@@ -46,7 +46,7 @@ The twenty-four lines opening `> **Stand-in.**` are yours. The others belong to 
 | `knowledge/0010-playbook/0015-coding/the-coding-axioms.md:45` | One layer of your project, and the one `code/` folder its session touches |
 | `knowledge/0010-playbook/0015-coding/the-stack/the-screen/the-screen-MOC.md:16` | Your own kinds of screen, one document each |
 | `knowledge/0010-playbook/0015-coding/the-stack/the-stack-MOC.md:12` | `the-look.md`, once you write it: what every frontend looks like, and its token file |
-| `knowledge/0010-playbook/0015-coding/the-stack/the-tools.md:90` | The languages every frontend carries |
+| `knowledge/0010-playbook/0015-coding/the-stack/the-tools.md:82` | The languages every frontend carries |
 | `knowledge/0010-playbook/0019-targeted/the-map/outside-the-project.md:5` | What sits beside your project, and the one folder holding it |
 | `knowledge/0010-playbook/0019-targeted/the-map/outside-the-project.md:9` | That folder, by its full path |
 | `knowledge/0010-playbook/0019-targeted/the-map/outside-the-project.md:13` | The folders it holds |
@@ -88,6 +88,9 @@ Document 03 set its name and branch. Every other key is optional too.
 | `hooks` | Your own hooks, by event: section 6 | None |
 | `own` | Folders an update leaves as you hold them: section 6 | None |
 | `usage` | A shared usage reader on this Mac: a program's path, `~` for your home. `.claude/lib/accounts.py` reads through it | None |
+| `outside` | Your folders outside the project: `layer`, the layer branch's, and `references`, your research's | None |
+| `lanes` | The command printing, as JSON, each package's folders and what its tests read. Your team lead asks it which green runs still hold | No run counts as proven |
+| `guards` | Each package's guard test files, and the command that starts one. Your team lead runs them at a check | None |
 
 Your prototypes app writes its own `band` entry: 16.
 

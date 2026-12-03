@@ -76,7 +76,7 @@ Then type:
 python3 .claude/lib/project.py
 ```
 
-It prints, as JSON, the twenty facts my layer reads. `name` and `branch` are yours, and `shift` and `fixed` read 20000. The sixteen others keep their defaults, most of them empty, until you set them: `folders`, `roles` and `sites` for your ports; `band`, `command` and `match` for band 00; `database`, `docs`, `editor` and `workspace`; `color` and `glyph` for 1100's icon; then `home`, `own`, `hooks` and `usage`. Document 20 says what each sets.
+It prints, as JSON, the twenty-four facts my layer reads. `name` and `branch` are yours, and `shift` and `fixed` read 20000. The twenty others keep their defaults, most of them empty, until you set them: `folders`, `roles` and `sites` for your ports; `band`, `command` and `match` for band 00; `database`, `docs`, `editor` and `workspace`; `color` and `glyph` for 1100's icon; then `home`, `own`, `hooks` and `usage`; `layer_folder` and `references`; `lanes` and `guards`. Document 20 says what each sets.
 
 ## Install the zero-turn mod
 
@@ -101,7 +101,7 @@ Plain `claude` starts on your first account, account 1. Document 04 starts the o
 
 It asks once per project, on each account. A trusted folder above it never counts: my walks trusted `~/Projects`, and each new project there still asked. Skipped on an account, every launch there fails after 90 seconds: document 04.
 
-Playwright, each session's own browser, then starts by itself. My settings approve it.
+A small stand-in for Playwright, each session's own browser, then starts by itself. The browser server itself starts at its first use. My settings approve it. It runs on macOS's own `/usr/bin/python3`.
 
 **Your status line.** Two lines under the prompt, drawn by my layer's settings. No setting of yours is needed. Yours read like this:
 

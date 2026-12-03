@@ -20,7 +20,7 @@ A session whose name ends in `-advisor` shows an Advise panel, atop its Transcri
 
 **A wave.** One round of decisions a session lays out for you. You answer on 1100, then press Send.
 
-**A plan.** A team lead's work, in stages A, B, C. A stage holds missions, run side by side, nine sessions at most. A mission is one session's whole work, written in one file. Every plan runs by need: a mission goes out once each mission it needs has stopped.
+**A plan.** A team lead's work, in stages A, B, C. A stage holds every mission that can run together, with no cap. A team's seats, nine, limit what runs at once. A mission is one session's whole work, written in one file. Every plan runs by need: a mission goes out once each mission it needs has stopped.
 
 ## Two kinds of answer
 

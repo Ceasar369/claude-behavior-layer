@@ -64,7 +64,7 @@ Type into 10:
 A1 is complete. Its report: .claude/state/sessions/11/report.md.
 ```
 
-10 reruns the test files 11's report names, never a browser walk, and keeps its verdict. It holds: 10 keeps 11's work, then stops 11 itself.
+10 reruns each test file 11's report names that no green run of 11's proves, never a browser walk, and keeps its verdict. It holds: 10 keeps 11's work, then stops 11 itself.
 
 That ends the plan. Then type `/9-session-stop` into 10.
 
