@@ -1,0 +1,37 @@
+  /* The Decisions tab: the locked prototype items-ledger g2/v1's reading column. */
+  .led { padding:24px 32px 60px; color:var(--text); }
+  .led .frame { border:1px solid var(--line); border-radius:8px; background:var(--panel); padding:18px 22px; }
+  .led .whead { display:flex; gap:12px; align-items:baseline; margin:22px 0 8px; padding-bottom:6px;
+    border-bottom:1px solid var(--line); font-size:13px; color:var(--dim); }
+  .led .wave:first-child .whead { margin-top:0; }
+  .led .whead b { color:var(--text); font-size:14px; }
+  /* A wave folds to its head, as the clarify page's "The case" does. */
+  .led summary.whead { list-style:none; cursor:pointer; }
+  .led summary.whead::-webkit-details-marker { display:none; }
+  .led summary.whead::before { content:"▸"; color:var(--dim); }
+  .led details[open] > summary.whead::before { content:"▾"; }
+  .led details.wave:not([open]) > summary.whead { margin-bottom:0; }
+  .led .it { padding:14px 0 16px; border-bottom:1px solid var(--line); }
+  .led .it:last-child { border-bottom:none; }
+  .led .q { display:flex; gap:10px; align-items:baseline; font-size:17px; font-weight:600; margin:0 0 8px; }
+  .led .chip { font-size:13px; line-height:20px; }
+  .led .k { display:inline-block; width:92px; flex:none; font-size:12px; color:var(--dim); }
+  .led .row { display:flex; gap:8px; margin:4px 0; font-size:14px; line-height:1.5; }
+  .led .row .v { min-width:0; }
+  .led .row .v p { margin:0; overflow-wrap:anywhere; }
+  .led .row .v .t { font-weight:600; }
+  .led .row .v .d { color:var(--dim); }
+  .led .op { font-size:12px; color:var(--dim); }
+  /* A closed wave's reason, atop its items, wears the opinion's small note. */
+  .led .why { margin:8px 0 4px; font-size:12px; color:var(--dim); }
+  .led .ag { color:var(--green); font-weight:600; }
+  .led .fb { color:var(--gold); font-weight:600; }
+  .led .un { color:var(--dim); font-weight:600; }
+  .led .words { margin:4px 0 0; padding:8px 12px; border-left:3px solid var(--gold);
+    background:var(--bg); border-radius:0 6px 6px 0; white-space:pre-wrap; overflow-wrap:anywhere; }
+  @media (hover:none) and (pointer:coarse) { .led summary.whead { min-height:44px; align-items:center; } }
+  @media (max-width:700px) {
+    .led { padding:16px 12px 40px; }
+    .led .frame { padding:14px 14px; }
+    .led .row { flex-direction:column; gap:2px; }
+  }

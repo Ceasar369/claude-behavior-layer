@@ -1,0 +1,35 @@
+  /* The rail: as wide as its widest name, --w, six characters at least,
+     then the box's padding and its own, never past half the glass, so 390
+     wide keeps room for the picture. No name breaks: one too long for it
+     slides the rail sideways. A journey's title wraps between its words
+     alone. Each box borrows the clarify page's number rail, nav.nums, and
+     each driver's team line wears the shell's own h2, above its flows. */
+  body:has(> header.top) > aside { width:min(calc(var(--w, 6ch) + 32px), 45vw); overflow-x:auto; }
+  .ws-j { margin:14px 0 8px; text-transform:none; letter-spacing:0; }
+  .ws-j:first-child { margin-top:0; }
+  .ws-t { margin:18px 0 0; }
+  .ws-t:first-child { margin-top:0; }
+  .ws-t + .ws-j { margin-top:6px; }
+  .tab.ws-row { white-space:nowrap; }
+  .tab.ws-row, .tab.ws-row:hover, .tab.ws-row.on { display:block; margin:0 0 6px; padding:3px 6px;
+    text-align:center; font-weight:700; border-radius:4px;
+    background:var(--c, var(--grey)); color:var(--text); }
+  .tab.ws-row.on { outline:2px solid var(--text); outline-offset:1px; }
+  /* The screenshot fills main's width, its shape kept, and a taller one
+     scrolls down inside main. */
+  body:has(> header.top) > main { display:flex; overflow:hidden; padding:8px; }
+  .ws-view { flex:1; min-width:0; min-height:0; overflow-y:auto; }
+  .ws-shot { display:block; width:100%; height:auto; border:1px solid var(--line); border-radius:5px; }
+  /* A touch screen: each box a fingertip tall. */
+  @media (hover:none) and (pointer:coarse) {
+    .tab.ws-row, .tab.ws-row:hover, .tab.ws-row.on { padding:0 6px; line-height:44px; }
+  }
+  /* My phone, upright: the screenshot takes three quarters of the glass
+     under the top rail, and the journeys the rest, each scrolling on its
+     own: shots-upright g1/v1's look 2. */
+  @media (hover:none) and (pointer:coarse) and (orientation:portrait) {
+    body:has(> header.top) { grid-template-columns:minmax(0, 1fr); grid-template-rows:auto minmax(0, 3fr) minmax(0, 1fr); }
+    body:has(> header.top) > main { grid-column:1 / -1; grid-row:2; }
+    body:has(> header.top) > aside { grid-column:1 / -1; grid-row:3; width:auto; border-right:0;
+      border-top:1px solid var(--line); }
+  }

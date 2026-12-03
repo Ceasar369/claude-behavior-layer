@@ -1,0 +1,103 @@
+---
+name: team-check
+description: Verifies one session's reported work on disk, and says in chat, and on the page, whether it holds.
+allowed-tools: Read, Glob, Grep, Write, Edit
+argument-hint: "A1 or 21 — the mission, or its session; omit for the session my words name"
+---
+
+# Team Check
+
+## Step 1 — Take the session
+
+Your number, MM, as `CLAUDE.md` defines it.
+
+A mission id finds its session: `python3 .claude/tools/plan-page.py states MM`. A number is the session.
+
+Its mission is its entry in `.claude/state/sessions/MM/stages.json`.
+
+## Step 2 — Read its report
+
+Your old `.claude/state/sessions/MM/answers/<id>.md` names its bookmark in its headline, after `read to`. Call it T.
+
+```
+python3 .claude/tools/transcript.py new NN --since T
+```
+
+It prints every turn after T, then the next bookmark. Its last session turn is its report, or names the report file holding it. Read that file whole. No old answer → no `--since`.
+
+A turn marked `Session NN · report` is its helper's report, never my ruling.
+
+Read its mission file.
+
+## Step 3 — Re-run its test files
+
+Re-run only the test files its report names, read-only. Never a whole folder, never a browser walk.
+
+Re-run them in the background, never in the foreground. Go on with your other work until the result wakes you.
+
+Every other claim its report makes is read on disk: its files, and the output it pastes.
+
+Its objectives file sits beside its mission, `missions/<id>-objectives.md`. Run each `Run:` line's command again, as the line writes it. It prints anything other than what the line says, or its `Shown:` quotes what it never printed → that line is not done. A command that writes is never run: that line is not done. A `Yours:` line holds once the wave its `Shown:` names reads my agree on that item, or my feedback asking a proof, and that proof holds on disk. One whose `Shown:` quotes my lock-in line holds once the session's transcript holds that line as my turn. Its mark is never proof. One line not holding → not done.
+
+A session that ran a helper holds only once its helper's checks pass too, and the helper is stopped.
+
+A prototype mission holds once `code/prototypes/<subject>/` keeps one generation with one variation, and its route renders on the prototypes app, on the port `python3 .claude/tools/prototype.py status NN` prints.
+
+Never write in its folder.
+
+## Step 4 — Write the answer
+
+Write `.claude/state/sessions/MM/answers/<id>.md` with the Write tool.
+
+```
+# Holds: I stop B1 · read to 2026-09-24T15:02:11
+## Your moves
+- 43 of 43 tests pass.
+- The spec check passes, in its pasted output.
+```
+
+Line one is the verdict, "Holds: I stop B1" or "Not done: " and what is missing, then `read to` and the bookmark `new` printed.
+
+`## Your moves` comes first. It holds → it carries no stop: you type it, by Step 6. Its work leaves steps for my hands → those steps alone sit under Your moves. Not done → its move sends the exact fixes to its session, as `> ` lines.
+
+One bullet per check, with its proof. A check not run says "unproven".
+
+Not done → one `##` per fix after the checks, with its why.
+
+A `> ` line goes to the session word for word. I never paste it. `.claude/rules/talking.md` rules its voice, under "Writing for another reader".
+
+## Step 5 — Carry what it taught
+
+Its report hands something to a mission needing it → add it to that mission's notes, one bullet.
+
+It holds → read my plan's finish list: `python3 .claude/tools/drive.py show MM`. Your proof shows a line holding → turn it green, that proof on stdin:
+
+```
+python3 .claude/tools/drive.py green MM <its number> <<'EOF'
+<the proof>
+EOF
+```
+
+Say how many are green.
+
+## Step 6 — Say it
+
+Lay the answer out in chat: its verdict, each check with its proof, and its moves. The page carries the same.
+
+Who stops a checked mission: axiom 3 of `knowledge/0010-playbook/0011-teams/the-teams-axioms.md`. It holds, and its stop is yours → stop it through `close-session`, which keeps its work. Its stop shows under Done.
+
+Steps left to my hands reach me first.
+
+In a drive, your verdict returns to `1-team` Step 8. It stops the session, or sends the fixes. Steps left to my hands reach me by `team-drive` Step 4. A session you drive gets its words typed, never handed, as `.claude/rules/talking.md` sets under Your move.
+
+Outside a drive, I asked for your help, never your hands, but for a held mission's stop. I send each other move myself, from 1100.
+
+There, your move is "Action: on 1100, send session NN the fixes." when it does not hold. It rules the verdict.
+
+It holds, and its work leaves steps for my hands → lay them out whole first, each with its clicks, its copy block inside it. Your move then reads "Action: do steps 1 to N above. Then tell me they are done." Your stop of session NN follows my word.
+
+## Never
+
+Never clear a stop on its word alone.
+
+Never fix its work.

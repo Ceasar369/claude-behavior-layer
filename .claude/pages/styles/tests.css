@@ -1,0 +1,142 @@
+  /* tests.css — Tests' own look, tools/tests-page.py's: the locked
+     prototypes tests-tab-plain g7 v1 and tests-tab-states g3 v1. A white
+     table, then each open run's clock. */
+  body > main { padding:12px; }
+  /* One column, never wider than the tab: a wide table once stretched every line past a phone's edge. */
+  .tp { display:grid; grid-template-columns:minmax(0,1fr); gap:14px; min-width:0; }
+  @keyframes beat { 50% { opacity:.25; } }
+
+  .tp-today { color:var(--dim); }
+  .tp-today b { color:var(--text); }
+  .tp-gold { color:var(--gold); }
+
+  /* What runs, and where: white, a thin line round each cell (page rules 37, 65). */
+  /* A table wider than its tab scrolls sideways, on every screen. */
+  .tp-where { display:block; overflow-x:auto; border-collapse:collapse; width:max-content; max-width:100%; color:var(--text); }
+  /* More past its edge, page rule 68: no scrollbar shows (rule 1), so a shade marks each side that hides more. */
+  /* The page's script sets each class as the table scrolls. */
+  .tp-where.tp-more-r { box-shadow:inset -14px 0 10px -10px var(--dim); }
+  .tp-where.tp-more-l { box-shadow:inset 14px 0 10px -10px var(--dim); }
+  .tp-where.tp-more-l.tp-more-r { box-shadow:inset -14px 0 10px -10px var(--dim), inset 14px 0 10px -10px var(--dim); }
+  .tp-where th, .tp-where td { border:1px solid var(--line); padding:4px 12px; text-align:left; white-space:nowrap; }
+  .tp-where th { font-weight:700; font-size:12px; }
+  .tp-where td:first-child, .tp-where th:first-child { padding:4px 4px 4px 10px; }
+  .tp-where td:nth-child(n+3), .tp-where th:nth-child(n+3) { text-align:right; font-variant-numeric:tabular-nums; }
+
+  /* Whose run it is, when not this tab's own: a tag in the page's colours turned over. */
+  /* It is written after its run's name, and drawn before it, so a long name never hides it. */
+  .tp-what { display:inline-flex; align-items:flex-start; column-gap:8px; max-width:100%; vertical-align:top; }
+  .tp-who { order:-1; flex:none; background:var(--text); color:var(--bg); border-radius:4px;
+    padding:1px 6px; font-weight:700; font-size:11px; line-height:16px; white-space:nowrap; }
+  .tp-comma { display:none; }
+
+  /* A session's shells, folded under everything else: each its plain name,
+     its command under it, whole, wrapping at the tab's edge, never cut. */
+  .tp-shfold > summary { color:var(--dim); }
+  .tp-shfold > summary b { color:var(--text); }
+  /* A table of its own width, never one scrolling: its command column takes what the others leave. */
+  .tp-where.tp-shells { display:table; width:100%; table-layout:fixed; }
+  .tp-shells th:first-child { width:30px; }
+  .tp-shells th:nth-child(3), .tp-shells th:nth-child(4) { width:76px; }
+  .tp-shells td:nth-child(2) { white-space:normal; overflow-wrap:anywhere; }
+  .tp-cmd { display:block; color:var(--dim); font-size:12px; }
+
+  /* A mark: a dot, a cross, or a hollow ring. */
+  .tp-mark { color:var(--c); display:inline-flex; justify-content:center; align-items:center; flex:none;
+    width:14px; margin-right:8px; font-weight:700; font-size:12px; vertical-align:middle; }
+  .tp-mark i { width:8px; height:8px; border-radius:50%; background:currentColor; }
+  .tp-mark.running i { animation:beat 1.4s ease-in-out infinite; }
+  .tp-mark.waiting i, .tp-mark.notready i, .tp-mark.skipped i, .tp-mark.unknown i {
+    background:none; border:1.5px solid currentColor; }
+
+  .tp-red, .tp-ready, .tp-still, .tp-step { display:flex; align-items:baseline; flex-wrap:wrap; column-gap:4px;
+    overflow-wrap:anywhere; min-width:0; }
+  .tp-red .tp-mark, .tp-ready .tp-mark, .tp-still .tp-mark, .tp-step .tp-mark { align-self:center; }
+  /* Where a thing runs, after its name, dim (page rule 67). */
+  .tp-at { color:var(--dim); font-weight:400; }
+  .tp-ready { color:var(--gold); }
+
+  /* Every clock, in one box, inside the page's own padding: no bar or word runs past it. */
+  .tp-clocks { display:grid; grid-template-columns:minmax(0,1fr); gap:10px; min-width:0; overflow:hidden;
+    border:1px solid var(--line); border-radius:8px; padding:10px 14px 8px 2px; }
+  /* The clock: each row a track. It fills its width, never scrolls sideways (rules 46, 50). */
+  .tp-time { display:grid; gap:2px; }
+  /* A clock's name, on a line of its own above it (page rule 62). */
+  .tp-chart-name { font-weight:700; margin:0 0 -6px 12px; }
+  /* A running bar's ▲, shown by the page's script once past twice its usual time. */
+  /* A run of one bar: its time so far and its usual time, under its name. */
+  .tp-said { display:block; color:var(--dim); font-weight:400; font-variant-numeric:tabular-nums; }
+  .tp-late::before { content:"▲"; }
+  .tp-late[hidden] { display:none; }
+  .tp-row { display:grid; grid-template-columns:230px minmax(0,1fr); column-gap:12px; align-items:center; }
+  .tp-row-name { color:var(--dim); font-size:12px; padding:2px 0 2px 12px; overflow-wrap:anywhere; }
+  .tp-row-name.lit, .tp-part.lit .tp-row-name { color:var(--text); font-weight:700; }
+  .tp-part .tp-row-name { padding-left:28px; }
+  .tp-track { position:relative; height:22px; border-left:1px solid var(--line); }
+
+  /* A lane: one row, ▸ folded, ▾ open. */
+  .tp-lane > summary { list-style:none; cursor:pointer; }
+  .tp-lane > summary::-webkit-details-marker { display:none; }
+  .tp-lane > summary .tp-row-name::after { content:" ▸"; font-weight:400; }
+  .tp-lane[open] > summary .tp-row-name::after { content:" ▾"; }
+
+  .tp-axis .tp-track { height:14px; border-left:none; border-top:1px solid var(--line); }
+  .tp-axis .tp-row-name { font-size:10px; color:var(--grey); }
+  .tp-tick { position:absolute; top:1px; font-size:10px; color:var(--grey); transform:translateX(-50%); }
+  .tp-tick:first-child { transform:none; }
+  .tp-now { position:absolute; top:-3px; bottom:-3px; width:2px; background:var(--blue); z-index:1; }
+
+  /* A bar: its state's colour alone. A piece not started is dashed. */
+  .tp-bar { position:absolute; top:5px; bottom:5px; min-width:3px; border-radius:3px; box-sizing:border-box;
+    background:color-mix(in srgb, var(--c) 30%, transparent); border:1px solid var(--c);
+    box-shadow:-1px 0 0 var(--bg); }
+  .tp-bar.running { animation:beat 1.4s ease-in-out infinite; }
+  .tp-bar.waiting, .tp-bar.skipped, .tp-bar.unknown { background:none; border-style:dashed; }
+  .tp-bar.notready { background:none; }
+
+  /* Beside a bar: signs alone, on the page's background, above the now line (rule 64). */
+  .tp-words { position:absolute; top:0; bottom:0; display:flex; align-items:center; white-space:nowrap;
+    font-size:12px; color:var(--dim); background:var(--bg); padding:0 4px; z-index:2; }
+  .tp-x { color:var(--red); margin-right:6px; }
+  .tp-slow { color:var(--gold); font-weight:700; margin-left:8px; }
+  .tp-words > .tp-slow:first-child { margin-left:0; }
+  /* Words that fit on neither side of their bar go under it, whole (page rule 68). */
+  .tp-track.tp-under { height:auto; min-height:22px; padding-top:20px; }
+  .tp-under .tp-bar { bottom:auto; height:12px; }
+  .tp-under .tp-words { position:static; white-space:normal; overflow-wrap:anywhere; background:none; padding:0 4px 2px; }
+
+  /* Before the open run: an older red in sight, then Earlier today, folded. */
+  /* One column, never wider than the tab: Earlier today once grew to its widest row, past a phone's edge. */
+  .tp-before { display:grid; grid-template-columns:minmax(0,1fr); min-width:0; gap:6px;
+    border-top:1px solid var(--line); padding-top:10px; }
+  .tp-earlier > summary { list-style:none; cursor:pointer; color:var(--text); }
+  .tp-earlier > summary::-webkit-details-marker { display:none; }
+  .tp-earlier > summary::before { content:"▸ "; }
+  .tp-earlier[open] > summary::before { content:"▾ "; }
+  .tp-earlier { min-width:0; }
+  .tp-earlier .tp-where { margin:6px 0 0 14px; max-width:calc(100% - 14px); }
+
+  /* My phone, and never a Mac: the table scrolls inside itself, a row's
+     name takes less room, and every fold takes a finger's tap. */
+  @media (hover:none) and (pointer:coarse) {
+    body > main { padding:6px; }
+    .tp-where th, .tp-where td { padding:4px 8px; }
+    /* A shell's name takes most of its row: its two times keep what they need. */
+    .tp-shells th:first-child { width:24px; }
+    .tp-shells th:nth-child(3), .tp-shells th:nth-child(4) { width:64px; }
+    .tp-shells th:nth-child(n+3), .tp-shells td:nth-child(n+3) { padding:4px; }
+    .tp-row { grid-template-columns:110px minmax(0,1fr); column-gap:8px; }
+    .tp-clocks { padding:8px 8px 6px 2px; }
+    .tp-chart-name { margin-left:4px; }
+    .tp-row-name { padding-left:4px; }
+    .tp-part .tp-row-name { padding-left:12px; }
+    .tp-lane > summary, .tp-earlier > summary { min-height:44px; display:grid; align-items:center; }
+    .tp-lane > summary.tp-row { grid-template-columns:110px minmax(0,1fr); }
+    /* Earlier today's arrow and its words read as one line: a grid gave the arrow a line of its own. */
+    .tp-earlier > summary { display:flex; }
+    /* The clock of one-bar runs: each name takes the whole line, its bar the next. */
+    .tp-ones .tp-row { grid-template-columns:minmax(0,1fr); margin-left:4px; }
+    .tp-ones .tp-row-name { padding-left:0; }
+    .tp-ones .tp-said { display:inline; margin-left:8px; }
+    .tp-ones .tp-axis .tp-row-name { order:2; }
+  }
