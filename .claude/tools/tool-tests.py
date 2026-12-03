@@ -1,0 +1,157 @@
+#!/usr/bin/env python3
+"""Picks a changed file's own test file, and runs only that.
+
+A changed file under .claude/tools, .claude/hooks or .claude/lib runs the
+one test file carrying its name, then -test.py: tools/clarify-page.py runs
+tools/clarify-page-test.py. A file inside a tool's folder takes the
+folder's name. A changed test file runs itself. Nothing else runs.
+
+It never follows what loads a file. It once did, through every file in
+turn: lib/page.py loads most pages, so one changed tool picked 70 of 76
+test files, near 40 minutes, on every session that changed one. A session
+runs the tests of what it changed, and never waits on tests of files it
+never changed. A tool another file breaks unseen is the price, and the
+day one does, a full run comes back as its own ruling, never as a wider
+pick here.
+
+  tool-tests.py pick <file>…   each changed file's own test file, one a line, sorted
+  tool-tests.py run <file>…    runs them, each verdict, then the whole one
+
+One test file runs on this Mac at a time, whichever session started it.
+Each takes the turn, one lock file, before it starts, and gives it back
+as it ends, or as its run dies. A run finding the turn taken prints one
+line, "waits · behind …", and goes on the moment it is free. Two runs at
+once went red together: on 24 November one session's clarify page test
+failed 13 tests while another session ran the same file, and passed
+alone. So a session runs a test file through here, never by itself.
+
+A file outside .claude/ picks nothing. A changed file with no test of its
+own prints under "no test:". With no file named, it refuses: it never
+runs all of them.
+"""
+
+import fcntl
+import os
+import subprocess
+import sys
+import time
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+CLAUDE = os.path.dirname(HERE)
+ROOT = os.path.dirname(CLAUDE)
+FOLDERS = ("tools", "hooks", "lib")
+# Where a test file lives.
+TESTS = ("tools", "hooks")
+# One test file's longest run, in seconds.
+LIMIT = 900
+# The turn: the one lock every run on this Mac takes, a test file at a time.
+TURN = os.environ.get("TOOL_TESTS_TURN", "/tmp/tool-tests.turn")
+REFUSAL = ("tool-tests: name each changed file: tool-tests.py pick|run <file>…\n"
+           "It runs each one's own test file, never all of them.")
+
+
+def relative(path: str) -> str:
+    """A changed file as the project names it: .claude/tools/drive.py."""
+    full = os.path.realpath(os.path.abspath(path))
+    rel = os.path.relpath(full, os.path.realpath(ROOT))
+    return rel if not rel.startswith("..") else ""
+
+
+def is_test(rel: str) -> bool:
+    parts = rel.split("/")
+    return len(parts) == 3 and parts[1] in TESTS and parts[2].endswith("-test.py")
+
+
+def own_tests(rel: str) -> list:
+    """A changed file's own test file, by its name, in either folder tests
+    live in. One file's name per pick: a second one would be a wider rule."""
+    parts = rel.split("/")
+    stem = parts[2][:-3] if len(parts) == 3 and parts[2].endswith(".py") else parts[2]
+    return [f".claude/{d}/{stem}-test.py" for d in TESTS
+            if os.path.isfile(os.path.join(CLAUDE, d, f"{stem}-test.py"))]
+
+
+def pick(changed: list) -> tuple:
+    """(each changed file's own test file, sorted; each changed file under .claude/'s three folders with none)."""
+    picked, alone = set(), []
+    for rel in (r for r in (relative(c) for c in changed) if r):
+        parts = rel.split("/")
+        if parts[0] != ".claude" or len(parts) < 3 or parts[1] not in FOLDERS:
+            continue
+        got = [rel] if is_test(rel) else own_tests(rel)
+        picked.update(got)
+        if not got and rel not in alone:
+            alone.append(rel)
+    return sorted(picked), sorted(alone)
+
+
+def said(picked: list, alone: list) -> str:
+    return "".join(f"{t}\n" for t in picked) + ("no test:\n" + "".join(f"{a}\n" for a in alone) if alone else "")
+
+
+def turn(test: str):
+    """The turn, taken for TEST: the open lock file, to close once it ends.
+    Taken already, it says once what holds it, then waits. A run that dies
+    gives the turn back by itself: the lock goes with its process."""
+    held = os.open(TURN, os.O_RDWR | os.O_CREAT, 0o666)
+    try:
+        fcntl.flock(held, fcntl.LOCK_EX | fcntl.LOCK_NB)
+    except BlockingIOError:
+        time.sleep(0.2)  # its holder writes its name right after taking it
+        holder = os.pread(held, 200, 0).decode("utf-8", "replace").strip() or "another run"
+        print(f"waits · {test} · behind {holder}", flush=True)
+        fcntl.flock(held, fcntl.LOCK_EX)
+    os.ftruncate(held, 0)
+    os.pwrite(held, f"{os.path.basename(test)}, started at {time.strftime('%H:%M:%S')}".encode(), 0)
+    return held
+
+
+def run(picked: list) -> bool:
+    """Each test file, one at a time on this Mac, at utility priority, its verdict as it ends. True when all are green."""
+    red = 0
+    for test in picked:
+        held = turn(test)
+        start = time.time()
+        try:
+            r = subprocess.run(["taskpolicy", "-c", "utility", sys.executable, os.path.join(ROOT, test)],
+                               capture_output=True, text=True, cwd=ROOT, timeout=LIMIT)
+            green, out = r.returncode == 0, r.stdout + r.stderr
+        except subprocess.TimeoutExpired as e:
+            green = False
+            out = f"{e.stdout or ''}{e.stderr or ''}\nCut off after {LIMIT} seconds."
+            out = out if isinstance(out, str) else out.decode("utf-8", "replace")
+        finally:
+            os.close(held)
+        seconds = time.time() - start
+        print(f"{'green' if green else 'red  '} {test} · {seconds:.0f} s", flush=True)
+        # Its end, one line in the log beside the turn, for 1100's Tests tab:
+        # its start's epoch, its verdict, its seconds, and the Claude pid it ran under.
+        with open(os.path.splitext(TURN)[0] + ".log", "a", encoding="utf-8") as f:
+            f.write(f"{start:.0f} · {'green' if green else 'red'} · {test} · {seconds:.0f}s"
+                    f" · claude {os.environ.get('CLAUDE_PID', '')} · pid {os.getpid()}\n")
+        if not green:
+            red += 1
+            print("".join(f"    {line}\n" for line in out.rstrip().splitlines()[-30:]), end="", flush=True)
+    if red:
+        print(f"RED: {red} of {len(picked)} test files.")
+    else:
+        print(f"OK: {len(picked)} test file{'' if len(picked) == 1 else 's'} green.")
+    return not red
+
+
+def main(argv: list) -> int:
+    if len(argv) < 2 or argv[0] not in ("pick", "run"):
+        print(REFUSAL, file=sys.stderr)
+        return 2
+    picked, alone = pick(argv[1:])
+    print(said(picked, alone), end="", flush=True)
+    if argv[0] == "pick":
+        return 0
+    if not picked:
+        print("Nothing to run: these files have no test file of their own.")
+        return 0
+    return 0 if run(picked) else 1
+
+
+if __name__ == "__main__":
+    sys.exit(main(sys.argv[1:]))

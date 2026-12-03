@@ -1,0 +1,254 @@
+  body > main { padding:0; overflow:hidden; }
+  /* The top rail. Its middle holds the counts, each a button opening its
+     list, then the orders, a chip for each and All. Its tools sit together
+     at its right. */
+  header.top.agenda .mid { display:flex; align-items:center; justify-self:stretch; justify-content:center;
+    gap:4px; font-size:13px; font-weight:400; color:var(--text); }
+  header.top.agenda .cts, header.top.agenda .ord { display:flex; align-items:center; gap:4px; min-width:0; }
+  header.top.agenda .cts, header.top.agenda .ord > .ct { flex:none; }
+  header.top.agenda .ct { display:inline-flex; align-items:center; gap:5px; height:28px; padding:0 8px;
+    border:1px solid transparent; border-radius:4px; background:none; color:var(--dim); font-size:13px;
+    font-weight:400; white-space:nowrap; }
+  header.top.agenda .ct b { font-size:13px; color:var(--text); }
+  header.top.agenda button.ct:hover { border-color:var(--line); }
+  header.top.agenda .ct.on { background:var(--bg); border-color:var(--dim); }
+  /* The Mine count wears the mark it counts, its number red too. */
+  header.top.agenda .ct .mk { flex:none; width:7px; height:7px; border-radius:50%; background:var(--red); }
+  header.top.agenda .ct b.rd { color:var(--red); }
+  /* A chip shows one order alone, or All. The chips wear the launch page's
+     pills, in its window and tab pills' shade. A row of chips too long for
+     its space scrolls sideways. */
+  header.top.agenda .sl { display:flex; min-width:0; overflow-x:auto; }
+  header.top.agenda .sl .pills { flex:none; --g:var(--blue); }
+  header.top.agenda .sl .group { gap:3px; }
+  header.top.agenda .acts, header.top.agenda .tl { display:flex; align-items:center; gap:8px; }
+  header.top.agenda .find { flex:0 1 220px; min-width:120px; }
+  header.top.agenda .acts button { display:inline-flex; align-items:center; justify-content:center; height:28px;
+    min-width:28px; padding:0 8px; border:1px solid var(--dim); border-radius:4px; background:var(--bg);
+    color:var(--text); font-size:13px; font-weight:700; line-height:1; }
+  header.top.agenda .acts button:hover:not(:disabled) { border-color:var(--text); }
+  header.top.agenda .acts button:disabled { background:var(--bg); color:var(--dim); border-color:var(--line);
+    cursor:default; }
+  header.top.agenda .pct { font-size:12px; color:var(--dim); }
+  /* Narrow, the counts lead the first line, then the search and the zoom
+     tools at its right, each as long as it fits. What does not fit takes
+     the next line, at the right. The orders and their chips take a row of
+     their own, under them. */
+  @media (max-width:1060px) {
+    header.top.agenda { display:flex; flex-wrap:wrap; justify-content:flex-end; row-gap:6px; column-gap:8px; }
+    header.top.agenda .mid, header.top.agenda .acts { display:contents; }
+    header.top.agenda .find { flex:1 1 120px; min-width:120px; max-width:220px; margin-left:auto; }
+    header.top.agenda .find input { width:0; }
+    header.top.agenda .ord { order:1; flex-basis:100%; }
+  }
+  .ag { position:relative; display:flex; height:100%; }
+  /* The chart's own window. Its bars hide, as every page's do: a swipe,
+     the wheel, or a drag moves it, and a pinch zooms it. Smaller than its
+     window, the chart sits in its middle. */
+  .sc { flex:1; min-width:0; display:flex; overflow:auto; overscroll-behavior:contain; cursor:grab; }
+  .sc.drag { cursor:grabbing; user-select:none; -webkit-user-select:none; }
+  .sc { container-type:inline-size; }
+  /* The window's content: the Flows list, over the charts. The first
+     chart's own margin tucks under the list, so the chart follows it. */
+  .pg { flex:none; margin:auto; }
+  .map { display:block; flex:none; }
+  .fls + .map { margin-top:calc(16px - var(--room)); }
+  /* The Flows list, as prototype agenda-lines-look g3/v1 draws it. It
+     keeps to the window's left as the charts pan, and over them. */
+  .fls { position:sticky; left:0; z-index:1; box-sizing:border-box; width:min(960px, 100cqw);
+    padding:10px 20px 0; font-size:13px; cursor:default; }
+  .fls .phh { margin:0 0 8px; font-size:18px; font-weight:700; text-transform:none; letter-spacing:normal; }
+  /* The top: each question holding a group, in the red of my Mine mark,
+     with its dot. */
+  .fls .asks { margin:0 0 8px; }
+  .fls .say { margin:0; }
+  .fls .say + .say { margin-top:2px; }
+  .fls .say.ask { display:flex; align-items:center; gap:6px; color:var(--red); font-weight:700; }
+  .fls .say.ask i { flex:none; width:7px; height:7px; border-radius:50%; background:var(--red); }
+  /* The five boxes, as prototype agenda-plain-top g5/v1 draws them: Can
+     start, a wider gap, Thinking, Ruled and Building, a wider gap, Done.
+     Every word reads white; each box wears its own colour on its edge, as
+     prototype agenda-tag-colours g2/v1 draws them, and every tag below
+     wears its box's. Can start's head carries the gold star. */
+  .fls .ct5 { display:grid; grid-template-columns:repeat(5, minmax(0, 1fr)); column-gap:8px; margin-bottom:8px;
+    align-items:start; }
+  .fls .ct5 > [data-card="thinking"], .fls .ct5 > [data-card="done"] { margin-left:12px; }
+  .fls .ct5 > div { border:1px solid var(--line); border-radius:6px; padding:3px 10px 4px; background:var(--panel); min-width:0; }
+  .fls .ct5 .k { color:var(--text); font-size:11px; font-weight:700; text-transform:uppercase; letter-spacing:.04em; }
+  .fls .ct5 ul { margin:1px 0 0; padding:0; list-style:none; }
+  .fls .ct5 li { display:flex; gap:8px; align-items:baseline; line-height:19px; }
+  .fls .ct5 li b { font-size:14px; font-weight:700; }
+  .fls .ct5 li .c { color:var(--text); font-size:12px; font-variant-numeric:tabular-nums; }
+  .fls .ct5 li .c em { font-style:normal; }
+  .fls .ct5 .none { color:var(--text); font-size:13px; }
+  .fls .ct5 .v { font-size:15px; font-weight:700; }
+  .fls .ct5 .two { display:grid; grid-template-columns:1fr 1fr; margin-top:1px; }
+  .fls .ct5 .two > div { min-width:0; }
+  .fls .ct5 .two > div + div { border-left:1px solid rgba(251,191,36,.45); padding-left:8px; }
+  .fls .ct5 .two .h { color:var(--text); font-size:12px; font-weight:700; line-height:16px; }
+  .fls .ct5 .two .val { line-height:19px; }
+  .fls .ct5 .two .val b { font-size:14px; font-weight:700; }
+  .fls .ct5 .now { border-color:var(--blue); }
+  .fls .ct5 .go { border-color:var(--gold); background:rgba(251,191,36,.12); }
+  .fls .ct5 .q { border-color:var(--violet); }
+  .fls .ct5 .bd { border-color:var(--orange); }
+  .fls .ct5 .dn { border-color:var(--green); }
+  /* A wait on my answer: my Mine mark's red, its dot, then its words. */
+  .fls .held { display:inline-flex; align-items:center; gap:4px; margin-left:8px; color:var(--red); font-size:11px;
+    font-weight:700; }
+  .fls .held i { flex:none; width:7px; height:7px; border-radius:50%; background:var(--red); }
+  .fls .gl { display:flex; flex-direction:column; }
+  /* A group's line: its place, its code and name, its counts. */
+  .fls .gr { display:grid; grid-template-columns:14px 24px 36px minmax(0, 1fr) auto; gap:6px; align-items:baseline;
+    padding:1px 8px; line-height:18px; border-left:3px solid transparent; border-radius:3px; cursor:pointer;
+    user-select:none; -webkit-user-select:none; }
+  .fls .gr:hover { background:var(--hover); }
+  .fls .gr .ca { color:var(--dim); font-size:10px; }
+  .fls .gr .pl { color:var(--dim); font-variant-numeric:tabular-nums; text-align:right; }
+  .fls .gr .gc { font-weight:700; }
+  .fls .gr .nm { overflow-wrap:anywhere; }
+  .fls .gr .lk { color:var(--dim); font-size:12px; white-space:nowrap; }
+  .fls .gr .lk b { color:var(--text); }
+  .fls .gr .lk b.gn { color:var(--green); }
+  /* A group line's left edge wears its tag's colour. */
+  .fls .gr.now { border-left-color:var(--blue); }
+  .fls .gr.ruled { border-left-color:var(--violet); }
+  .fls .gr.done { border-left-color:var(--green); }
+  .fls .gr.done :is(.gc, .nm) { color:var(--dim); }
+  /* A tag never breaks inside: short of room, it takes the next line whole. */
+  .fls .tag { display:inline-block; margin-left:6px; padding:0 6px; border-radius:4px; font-size:11px; font-weight:700;
+    line-height:16px; white-space:nowrap; }
+  .fls .gr .held { overflow-wrap:normal; }
+  .fls .tag.now { border:1px solid var(--blue); color:var(--blue); }
+  .fls .tag.ruled { border:1px solid var(--violet); color:var(--violet); }
+  .fls .tag.done { border:1px solid var(--green); color:var(--green); }
+  /* A status no box holds reads as grey words, never a badge. */
+  .fls .after { margin-left:6px; color:var(--dim); font-size:11px; white-space:nowrap; }
+  /* The gold star: do this now. It sits before its words. */
+  .fls .star { color:var(--gold); margin-right:4px; }
+  /* Building wears the orange the teams page wears; Ruled the purple the
+     walk list's links wear. */
+  .fls { --orange:#fb923c; --violet:#a78bfa; }
+  .fls .tag.building { border:1px solid var(--orange); color:var(--orange); }
+  .fls .gr.building { border-left-color:var(--orange); }
+  .fls .fl { list-style:none; margin:0 0 3px; padding:0 0 0 52px; }
+  /* A flow's line: its number, its name, its state, a red dot while a
+     question asks me now. */
+  .fls .f { display:grid; grid-template-columns:30px minmax(0, 1fr) auto 10px; gap:6px; align-items:center;
+    padding:0 8px; line-height:17px; border-radius:3px; cursor:pointer; }
+  .fls .f:hover { background:var(--hover); }
+  .fls .f.on { background:var(--raised); }
+  .fls .f .n { color:var(--dim); font-variant-numeric:tabular-nums; text-align:right; }
+  .fls .f .t { overflow-wrap:anywhere; }
+  .fls .f .s { color:var(--dim); font-size:11px; }
+  .fls .f .s.built { color:var(--green); }
+  .fls .dot { width:7px; height:7px; border-radius:50%; background:var(--red); }
+  @media (max-width:699px) {
+    .fls { padding:8px 8px 0; }
+    /* Upright on a phone, Can start across, then two boxes a row. */
+    .fls .ct5 { grid-template-columns:repeat(2, minmax(0, 1fr)); gap:4px; }
+    .fls .ct5 > div { padding:3px 6px 4px; }
+    .fls .ct5 > [data-card] { margin-left:0; }
+    .fls .ct5 > [data-card="start"] { grid-column:1 / -1; }
+    /* A group's line on a phone: its name and tag, then its counts on a
+       row of their own, under its name. */
+    .fls .gr { grid-template-columns:14px 24px 36px minmax(0, 1fr); row-gap:0; }
+    .fls .gr .lk { grid-column:4; }
+    .fls .fl { padding-left:16px; }
+  }
+  @media (hover:none) and (pointer:coarse) {
+    .fls .gr, .fls .f { min-height:44px; align-items:center; }
+  }
+  .map text { font-family:ui-monospace,SFMono-Regular,Menlo,monospace; }
+  .line { fill:none; stroke-width:2; }
+  /* A topic's rectangle, outlined in its topic's colour. */
+  .root rect { fill:var(--raised); stroke-width:1.5; }
+  .rn { fill:var(--text); font-size:14px; font-weight:600; }
+  /* A phase's heading, above its chart, and the rule between two phases. */
+  .ph { fill:var(--text); font-size:18px; font-weight:700; }
+  .split { stroke:var(--line); stroke-width:1; }
+  .node { cursor:pointer; }
+  .hit { fill:transparent; }
+  .name { fill:var(--text); font-size:13px; }
+  .node:hover .name { text-decoration:underline; }
+  .ring { fill:none; stroke:var(--text); stroke-width:1.5; }
+  /* An item whose next step is mine: a small red dot at its top right,
+     edged in the page's dark. */
+  .mine { fill:var(--red); stroke:var(--bg); stroke-width:1.5; }
+  /* A flow's state, its last line under its name, and under its note's
+     title: dim, built in green, blocked in red, as a wait on my answer
+     reads atop the list. A flow holding an open blocking question wears a
+     red dot at its top left, the Mine mark's size. */
+  .fs { fill:var(--dim); font-size:12px; }
+  .fs.built { fill:var(--green); }
+  .fs.blocked { fill:var(--red); }
+  .blk { fill:var(--red); stroke:var(--bg); stroke-width:1.5; }
+  .note .fst { margin:-4px 0 12px; font-size:13px; color:var(--text); }
+  .note .fst.built { color:var(--green); }
+  .note .fst.blocked { color:var(--red); }
+  /* A flow's card: never the faded grey. Size and weight order it. Each
+     part opens on a bold heading; each line under it is one closed line,
+     opened by a click, its rest beneath it. */
+  .note .sec { display:flex; align-items:center; gap:8px; margin:20px 0 6px; font-size:14px; font-weight:700; }
+  .note .sec .dot { flex:none; width:7px; height:7px; border-radius:50%; background:var(--red); }
+  .note :is(.qs, .rules) { margin:0; padding:0; list-style:none; }
+  .note :is(.qs, .rules) li, .note .more details { margin:0; border-top:1px solid var(--line); }
+  .note summary { display:block; padding:5px 0 5px 14px; text-indent:-14px; line-height:1.45; cursor:pointer;
+    overflow-wrap:anywhere; list-style:none; }
+  .note summary::-webkit-details-marker { display:none; }
+  .note summary::before { content:'▸'; display:inline-block; width:14px; text-indent:0; }
+  .note details[open] > summary::before { content:'▾'; }
+  .note summary:hover { background:var(--raised); }
+  /* A question's or a rule's label, and a proposed rule's mark, never break inside. */
+  .note summary b { margin-right:4px; white-space:nowrap; }
+  .note summary .pp { color:var(--gold); white-space:nowrap; }
+  .note .more summary { display:flex; justify-content:space-between; text-indent:0; padding-left:0; font-weight:700; }
+  .note .more summary .mh::before { content:'▸'; display:inline-block; width:14px; }
+  .note .more summary::before { content:none; }
+  .note .more details[open] > summary .mh::before { content:'▾'; }
+  .note .opn { padding:2px 0 10px 14px; font-size:12px; line-height:1.5; overflow-wrap:anywhere; }
+  .note .opn p { margin:0 0 6px; white-space:pre-wrap; }
+  .note .opn .nt { margin:0 0 10px; }
+  .note .opn ul { margin:0; }
+  /* A chip hides every item of the other orders, its name and its marks
+     with it. Every line stays. */
+  .node.off { display:none; }
+  .note { position:relative; flex:none; width:360px; overflow-y:auto; padding:18px 22px;
+    background:var(--panel); border-left:1px solid var(--line); color:var(--text); }
+  .note[hidden] { display:none; }
+  /* Its close button, the shell's, at its top right. */
+  .note .close { position:absolute; top:10px; right:10px; }
+  .nh { display:flex; align-items:center; gap:10px; margin:0 40px 12px 0; }
+  .nh h3 { margin:0; font-size:17px; line-height:1.3; }
+  .badge { position:relative; flex:none; width:22px; height:22px; border:2px solid var(--line);
+    border-radius:50%; overflow:hidden; }
+  .nt { margin:0 0 16px; line-height:1.55; white-space:pre-wrap; overflow-wrap:anywhere; }
+  .note h4 { margin:0 0 5px; font-size:10px; font-weight:600; letter-spacing:.08em; text-transform:uppercase;
+    color:var(--dim); }
+  .note ul { margin:0 0 14px; padding-left:16px; }
+  .note li { margin:0 0 2px; }
+  /* A list, where a note opens: an item a row, its title. It opens straight
+     on its rows, its first lines clear of the close button. */
+  .note ul.rows { padding:0; list-style:none; }
+  .note > .close + .rows > li:first-child, .note > .close + h4, .note > .close + h4 + .rows > li:first-child,
+  .note > .close + .nt { margin-right:40px; }
+  .rows button { display:block; width:100%; padding:5px 8px; border:0; border-radius:4px; background:none;
+    color:var(--text); font:inherit; text-align:left; cursor:pointer; }
+  .rows button:hover { background:var(--raised); }
+  /* An item in a list leads with a small dot in its colour. A note's
+     lists of items drop their bullets for it. */
+  .cd { display:inline-block; width:9px; height:9px; margin-right:8px; border-radius:50%; vertical-align:middle; }
+  .note ul.items { padding:0; list-style:none; }
+  .bad { position:absolute; left:8px; bottom:8px; z-index:1; margin:0; font-size:12px; color:var(--dim); }
+  .bad[hidden] { display:none; }
+  /* Narrow, the note covers the chart, its close button over it. */
+  @media (max-width:699px) {
+    .note { position:absolute; inset:0; z-index:2; width:auto; border-left:0; }
+  }
+  /* A touch screen, as my phone, and never a Mac, however narrow its pane.
+     Every control takes a fingertip: 44 by 44 points, Apple's minimum. */
+  @media (hover:none) and (pointer:coarse) {
+    header.top.agenda .acts button, header.top.agenda .ct, header.top.agenda .pills button { min-width:44px;
+      height:44px; }
+    .rows button, .note summary { min-height:44px; }
+  }

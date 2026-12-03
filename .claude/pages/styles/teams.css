@@ -1,0 +1,111 @@
+  /* The Teams tab, teams-page.py's: the locked prototypes teams-who-waits
+     g6/v1 and driver-tab-stages g1/v1. The Plan page's mission card and
+     the walk list's checklist come before this file. Only what is the
+     tab's own sits here. */
+  .tt { padding:10px 14px; }
+  .tt .adv { display:flex; align-items:center; gap:8px; margin:0 0 12px; font-size:14px; }
+  .tt .link { color:var(--blue); cursor:pointer; text-decoration:underline; background:none; border:0;
+    font:inherit; padding:0; }
+
+  /* The clarify page's strip, holding its flip alone. */
+  .tt .chart-strip { display:flex; align-items:center; gap:4px; padding:3px 6px; margin:0 0 10px;
+    background:var(--panel); border:1px solid var(--line); border-radius:5px; color:var(--dim); font-size:11px; }
+  .tt .chart-strip button { font:inherit; font-size:12px; font-weight:700; line-height:1;
+    min-width:24px; height:20px; padding:0 7px; border-radius:4px; cursor:pointer;
+    background:var(--bg); color:var(--text); border:1px solid var(--line); }
+  .tt .chart-strip button:hover { border-color:var(--dim); }
+
+  /* Horizontal: the teams one under another, each the whole width.
+     Vertical: a column per team, side by side. Either way a team is its
+     card, then a band per stage, and nothing scrolls sideways. */
+  .tchart { width:100%; }
+  .tchart .trow { display:flex; flex-direction:column; gap:10px; min-width:0; }
+  .tchart.lr .trow { margin:0 0 22px; }
+  .tchart.tb { display:grid; grid-template-columns:repeat(var(--teams), minmax(0,1fr)); column-gap:20px;
+    align-items:start; }
+  /* One team flips its stages instead: a column per stage, under its card. */
+  .tchart.tb.one .trow { display:grid; grid-template-columns:repeat(var(--stages), minmax(0,1fr));
+    column-gap:20px; align-items:start; }
+  .tchart.tb.one .tcard { grid-column:1 / -1; }
+
+  /* A team's card. */
+  .tchart .tcard { display:flex; flex-direction:column; gap:3px; padding:8px 10px;
+    box-sizing:border-box; background:var(--panel); border:1px solid var(--line);
+    border-left:4px solid var(--c); border-radius:5px; }
+  .tchart .tcard .ct { display:flex; align-items:center; gap:8px; }
+  .tchart .tcard .tst { font-size:12px; font-weight:700; color:var(--c); }
+  .tchart .tcard .dim { font-size:12px; }
+
+  /* A stage: its name, then its missions as tiles that wrap, the Plan
+     page's .cards grid. A tile's name takes a line of its own, the tile's
+     whole width, under its badge: page rule 62. */
+  .tchart .band { display:flex; flex-direction:column; gap:6px; min-width:0; }
+  .tchart .sname { font-size:11px; color:var(--dim); text-transform:uppercase; letter-spacing:.04em; }
+  #items .tchart .cards { gap:8px; grid-template-columns:repeat(auto-fill, minmax(170px, 1fr)); }
+  #items .tchart .card { display:flex; flex-direction:column; gap:4px; padding:6px 10px; min-width:0;
+    font:inherit; color:var(--text); text-align:left; }
+  #items .tchart .card .nm { margin:0; font-size:13px; overflow-wrap:break-word; }
+  #items .tchart .card .fl { font-size:11px; color:var(--dim); }
+  #items .tchart .card.on { box-shadow:0 0 0 2px var(--text); }
+  #items .tchart .card.lit { box-shadow:0 0 0 2px var(--gold); }
+
+  /* A wait on another team's mission: orange while open, grey once met.
+     The orange is the library page's. */
+  .tchart { --orange:#fb923c; }
+  #items .tchart .wt { align-self:flex-start; font:inherit; font-size:12px; font-weight:700; line-height:1.35;
+    padding:2px 8px; border-radius:9px; border:1px solid var(--orange); background:var(--bg);
+    color:var(--orange); text-align:left; overflow-wrap:break-word; cursor:pointer; }
+  #items .tchart .wt:hover, #items .tchart .wt.on { border-color:var(--gold); box-shadow:0 0 0 1px var(--gold); }
+  #items .tchart .wt.met { color:var(--dim); border-color:var(--grey); font-weight:400; }
+
+  /* On my phone: one team, then one tile a line, whichever way it is
+     flipped. A wait tag takes a finger: page rule 20. */
+  @media (hover:none) and (pointer:coarse) {
+    .tchart.tb, .tchart.tb.one .trow { grid-template-columns:minmax(0,1fr); row-gap:22px; }
+    #items .tchart .cards { grid-template-columns:minmax(0,1fr); }
+    #items .tchart .wt { min-height:44px; }
+  }
+
+  /* One mission opened, over the right half: page rule 15. Its checklist
+     takes the page's own background: page rule 44. */
+  .tt .tpane { display:none; position:fixed; top:0; right:0; bottom:0; width:50%; overflow:auto; z-index:5;
+    background:var(--bg); border-left:1px solid var(--line); padding:12px 16px; box-sizing:border-box; }
+  .tt .tpane.on { display:block; }
+  .tt .tpane .hd { display:flex; align-items:center; gap:8px; margin:0 0 8px; }
+  .tt .tpane .close { margin-left:auto; }
+  .tt .tpane .ob { background:none; color:var(--text); padding:0; min-height:0; }
+  .tt .tpane .ob th, .tt .tpane .ob td { border-color:var(--line); }
+  .tt .tpane .mark { color:var(--c); font-weight:700; white-space:nowrap; }
+  .tt .tpane pre { white-space:pre-wrap; font:13px/1.5 ui-monospace, Menlo, monospace; margin:0 0 18px; }
+
+  /* The locked prototype driver-side-panel g1/v1, look 1. A line summing
+     the objectives' states: page rule 58. Then the objectives, then the
+     mission, each folded under its heading as the Plan page's, plan.css
+     #items h2.fold: page rule 63. */
+  .tt .tpane .og-sum { display:flex; flex-wrap:wrap; gap:4px 14px; margin:0 0 4px; font-size:13px; font-weight:700; }
+  .tt .tpane .og-sum span { color:var(--c); }
+  .tt .tpane h2.fold { margin:12px 0 6px; }
+  .tt .tpane h2.fold .ob-path { text-transform:none; letter-spacing:0; }
+  .tt .tpane .og { cursor:pointer; }
+  .tt .tpane .og:hover { background:var(--hover); }
+  .tt .tpane .og-st { width:1%; }
+  .tt .tpane .og-pf[hidden] { display:none; }
+
+  /* An objective's proof, opened on a tap. Its command scrolls inside
+     itself: page rule 50. */
+  .tt .tpane .pf { display:grid; grid-template-columns:max-content minmax(0,1fr); gap:4px 10px;
+    align-items:baseline; font-size:12px; padding:2px 0 4px 18px; }
+  .tt .tpane .pf .pf-all { grid-column:1 / -1; }
+  .tt .tpane .pf pre.cmd { margin:0; overflow-x:auto; white-space:pre; font-size:12px; background:var(--panel);
+    border:1px solid var(--line); border-radius:4px; padding:4px 6px; }
+  .tt .tpane .pf code { font:12px ui-monospace, Menlo, monospace; overflow-wrap:anywhere; }
+
+  /* On my phone, the pane takes the whole tab. Each fact takes its own
+     line, and a row takes a finger: page rules 20 and 57. */
+  @media (hover:none) and (pointer:coarse) {
+    .tt .tpane { width:100%; border-left:0; padding:10px; }
+    .tt .tpane .og-sum { flex-direction:column; }
+    .tt .tpane h2.fold .ob-path { display:none; }
+    .tt .tpane .og td { padding:12px 8px; }
+    .tt .tpane .pf { grid-template-columns:minmax(0,1fr); padding-left:0; }
+  }

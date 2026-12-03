@@ -1,0 +1,49 @@
+// !$*UTF8*$!
+{
+	archiveVersion = 1;
+	classes = {};
+	objectVersion = 77;
+	objects = {
+		A0000000000000000000000A /* Project */ = {
+			isa = PBXProject;
+			attributes = { BuildIndependentTargetsInParallel = 1; LastSwiftUpdateCheck = 2600; LastUpgradeCheck = 2600; TargetAttributes = { A000000000000000000000C1 = { CreatedOnToolsVersion = 26.0; }; A000000000000000000000C2 = { CreatedOnToolsVersion = 26.0; TestTargetID = A000000000000000000000C1; }; }; };
+			buildConfigurationList = A000000000000000000000L0;
+			compatibilityVersion = "Xcode 15.0";
+			developmentRegion = en;
+			hasScannedForEncodings = 0;
+			knownRegions = (en, Base);
+			mainGroup = A000000000000000000000G0;
+			minimizedProjectReferenceProxies = 1;
+			preferredProjectObjectVersion = 77;
+			productRefGroup = A000000000000000000000G1;
+			projectDirPath = "";
+			projectRoot = "";
+			targets = (A000000000000000000000C1, A000000000000000000000C2);
+		};
+		A000000000000000000000G0 = { isa = PBXGroup; children = (A000000000000000000000S1, A000000000000000000000S2, A000000000000000000000G1); sourceTree = "<group>"; };
+		A000000000000000000000G1 = { isa = PBXGroup; children = (A000000000000000000000P1, A000000000000000000000P2); name = Products; sourceTree = "<group>"; };
+		A000000000000000000000S1 = { isa = PBXFileSystemSynchronizedRootGroup; path = Host; sourceTree = "<group>"; };
+		A000000000000000000000S2 = { isa = PBXFileSystemSynchronizedRootGroup; path = Taps; sourceTree = "<group>"; };
+		A000000000000000000000P1 = { isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = Host.app; sourceTree = BUILT_PRODUCTS_DIR; };
+		A000000000000000000000P2 = { isa = PBXFileReference; explicitFileType = wrapper.cfbundle; includeInIndex = 0; path = Taps.xctest; sourceTree = BUILT_PRODUCTS_DIR; };
+		A000000000000000000000B1 = { isa = PBXSourcesBuildPhase; buildActionMask = 2147483647; files = (); runOnlyForDeploymentPostprocessing = 0; };
+		A000000000000000000000B2 = { isa = PBXSourcesBuildPhase; buildActionMask = 2147483647; files = (); runOnlyForDeploymentPostprocessing = 0; };
+		A000000000000000000000C1 = {
+			isa = PBXNativeTarget; buildConfigurationList = A000000000000000000000L1; buildPhases = (A000000000000000000000B1); buildRules = (); dependencies = ();
+			fileSystemSynchronizedGroups = (A000000000000000000000S1); name = Host; productName = Host; productReference = A000000000000000000000P1; productType = "com.apple.product-type.application";
+		};
+		A000000000000000000000C2 = {
+			isa = PBXNativeTarget; buildConfigurationList = A000000000000000000000L2; buildPhases = (A000000000000000000000B2); buildRules = (); dependencies = (A000000000000000000000D1);
+			fileSystemSynchronizedGroups = (A000000000000000000000S2); name = Taps; productName = Taps; productReference = A000000000000000000000P2; productType = "com.apple.product-type.bundle.ui-testing";
+		};
+		A000000000000000000000D1 = { isa = PBXTargetDependency; target = A000000000000000000000C1; targetProxy = A000000000000000000000X1; };
+		A000000000000000000000X1 = { isa = PBXContainerItemProxy; containerPortal = A0000000000000000000000A; proxyType = 1; remoteGlobalIDString = A000000000000000000000C1; remoteInfo = Host; };
+		A000000000000000000000L0 = { isa = XCConfigurationList; buildConfigurations = (A000000000000000000000E0); defaultConfigurationName = Debug; };
+		A000000000000000000000L1 = { isa = XCConfigurationList; buildConfigurations = (A000000000000000000000E1); defaultConfigurationName = Debug; };
+		A000000000000000000000L2 = { isa = XCConfigurationList; buildConfigurations = (A000000000000000000000E2); defaultConfigurationName = Debug; };
+		A000000000000000000000E0 = { isa = XCBuildConfiguration; buildSettings = { SDKROOT = iphoneos; IPHONEOS_DEPLOYMENT_TARGET = 18.0; SWIFT_VERSION = 5.0; CODE_SIGN_STYLE = Automatic; CODE_SIGNING_ALLOWED = NO; ONLY_ACTIVE_ARCH = YES; }; name = Debug; };
+		A000000000000000000000E1 = { isa = XCBuildConfiguration; buildSettings = { PRODUCT_BUNDLE_IDENTIFIER = com.example.phone.host; PRODUCT_NAME = "$(TARGET_NAME)"; GENERATE_INFOPLIST_FILE = YES; INFOPLIST_KEY_UILaunchScreen_Generation = YES; TARGETED_DEVICE_FAMILY = 1; }; name = Debug; };
+		A000000000000000000000E2 = { isa = XCBuildConfiguration; buildSettings = { PRODUCT_BUNDLE_IDENTIFIER = com.example.phone.taps; PRODUCT_NAME = "$(TARGET_NAME)"; GENERATE_INFOPLIST_FILE = YES; TEST_TARGET_NAME = Host; TARGETED_DEVICE_FAMILY = 1; }; name = Debug; };
+	};
+	rootObject = A0000000000000000000000A;
+}
