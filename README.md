@@ -104,6 +104,22 @@ Keep its controller local; the public site is a static preview.
 
 The [guide](guide/00-read-me.md) walks every step, one document at a time.
 
+## Updating an old copy
+
+On 2 December 2026, this repository's history became one commit.
+A `git pull` from an older copy refuses.
+Run these once, in your copy, with your changes committed:
+
+```sh
+old=$(git rev-parse origin/main)
+git fetch origin
+git replace --graft origin/main "$old"
+git merge origin/main
+```
+
+Settle any clash, as in any merge.
+A project started with `layer.py` names its remote `layer`: use `layer/main` and `git fetch layer`.
+
 ## Checks and limits
 
 ```sh
