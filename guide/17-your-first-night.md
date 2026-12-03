@@ -6,7 +6,7 @@ A plan of missions, driven while you sleep, with nothing waiting on your press o
 
 You prepare the drive whole with one session, through `/autonomous-drive`. Then it runs to its end. Only what your hands alone may do waits for you.
 
-Your team lead is one session. It plans the work as stages, A then B. Each stage holds missions, run side by side. Each mission is one session's whole work. One session alone is a plan of one mission. Work across several teams makes your session their thinker: a `driver` session runs the drive, each team led by its own team lead.
+Your team lead is one session. It plans the work as stages, A then B. Each stage holds missions, run side by side. Each mission is one session's whole work. One session alone is a plan of one mission. Work across several teams makes your session their thinker. Teams that run together get a `driver` session, each team led by its own team lead. Teams in a row get none: your advisor's seat, 01, holds the row and owns its speed, and each lead's green push launches the next team.
 
 **Preparing, with you.** Your team lead:
 
@@ -21,7 +21,7 @@ Your team lead is one session. It plans the work as stages, A then B. Each stage
 **Running, without you.** Your team lead:
 
 - launches each stage's sessions, with no press;
-- waits in the background, and wakes at each one's finish;
+- waits in the background, and wakes at each one's finish, and once as a mission passes 55 percent of its context;
 - answers each session from your rulings;
 - takes a ruling of yours the work needs as its own recommendation, carries it, and records it in its `drive-rulings.md`, for your review at the end;
 - checks each finish on disk, keeps its work, and stops its session;
@@ -81,8 +81,10 @@ Only these wait for you during an autonomous drive:
 
 - anything shipped, committed, pushed or deployed;
 - anything deleted;
-- any money moved;
+- any money spent;
 - any step only your hands can take;
+- a guard's refusal;
+- a fix that contradicts a ruling of yours;
 - each pause point you named, with what finished and where to look. "Resume the drive." goes on.
 
 A session in trouble reaches you too:
@@ -95,6 +97,8 @@ A session in trouble reaches you too:
 - a failed pane arrangement, shown in the launch row's status.
 
 Each reaches you in the team lead's turn. A move asking you something turns the team lead red on 1100.
+
+1100's bell hears a drive standing still: an ask no seat answered, a mission's test run past five minutes, or a drive gone idle. It tells the seat above first, then the drive's owner, and buzzes your phone ten minutes later. It is off while you hold the drive.
 
 Only the session it concerns waits. The rest drive on.
 
@@ -117,6 +121,7 @@ One login on two Macs shares its limits. Each Mac's 1100 sees the other's use.
 - Each ruling it took for you, in its wave, to agree or change.
 - Each mission's report, kept by your team lead: `.claude/state/sessions/10/reports/A1/`, `A2/`, and on.
 - The stage's summary: `.claude/state/sessions/10/summaries/A.md`.
+- What each mission left, kept at each close: `.claude/state/sessions/10/points/A.md`, when any was left.
 - What each mission wrote, where it wrote it: `findings/python.md`, in my walk.
 
 ## Unproven here
