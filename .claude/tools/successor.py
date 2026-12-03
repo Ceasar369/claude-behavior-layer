@@ -16,7 +16,8 @@ says one line for each session, and fails on a refusal, writing nothing.
 
 A drive inside a flow's chain is taken on my one press: a session the
 seat launched, as its record's `by` says, a mission on its plan, a team
-whose lead its drive seats, or one it drives already. Any other drive is
+whose lead its drive seats, the thinker of a row of teams it holds, or
+one it drives already. Any other drive is
 custom, and takes my latest words in the seat's own conversation: they
 ask a drive, or session-control, naming the session by its number, or
 say yes to the seat's last turn, whose Ruling asked that drive, naming
@@ -44,6 +45,7 @@ does, and says one line for each, its own last:
   Hand over 31: 64%, past 60%.
   Wait for 32: 66%, past 60%, still working.
   Drive on 33: 41%, under 60%.
+  Drive on 34: 72%, under 92%. Past 70%: ask your thinker, once, to split it.
   Hand over: 74%, past 70%.
   Drive on: 41%, under 70%.
   Driven by 10: it hands you over.
@@ -91,11 +93,17 @@ naming what waits:
 A line its closer typed is one its transcript shows typed through
 `panes.py say --to NN`, read as the shell reads it, whatever command
 follows it, run in the background or not, or the session's first line
-when its closer launched it. A slash command, a helper's report, the keep-warm
-line, and the first line of a session no drive took, its mission's, are
+when its closer launched it. A line any session typed through panes.py say,
+loop or script, or a launch typed, is that typer's: lib/typist.py keeps it.
+So is its mission's own launch line, its record naming a launcher or not.
+A slash command, a helper's report, the keep-warm
+line, my timer's line, lib/standstill.py's TIMER, and the first line of a session no drive took, its mission's, are
 nobody's. So are my picks on a prototype's page, `g2/v1 — …`, once its
 mission's lock-in objective is marked, as lib/missions.py reads it. Any
 other line is mine, typed into its pane or sent from 1100.
+
+A refusal over a typed line alone, its report written, keeps the session's
+work, and names its route: no word of mine, `/reaper` ends it.
 
 A session gone, its process ended, has no Claude to stop: close keeps
 what its folder still holds, and says so. A session stopped already
@@ -110,24 +118,30 @@ import time
 
 sys.path.insert(0, os.path.join(
     os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "lib"))
+import context  # noqa: E402
 import drive  # noqa: E402
 import finish  # noqa: E402
 import follow  # noqa: E402
 import handover  # noqa: E402
 import hear  # noqa: E402
+import launch  # noqa: E402
 import missions  # noqa: E402
 import page  # noqa: E402
 import panes  # noqa: E402
 import plans  # noqa: E402
 import registry  # noqa: E402
-import successor  # noqa: E402
+import standstill  # noqa: E402
+import successor # noqa: E402
 import transcripts  # noqa: E402
+import typist  # noqa: E402
 import wake  # noqa: E402
 import waves  # noqa: E402
 
 # What close types: the report it asks for, then the stop.
 ASK = "/session-report"
 STOP = "/9-session-stop now"
+# How a refusal over a typed line opens.
+TYPED = "I typed into it at"
 # Seconds close waits for a typed stop to end its session.
 STOPPING = 60
 # A finish whose session is not done with its turn yet.
@@ -197,9 +211,12 @@ def ended(path: str, nn: str, since: str) -> bool:
 def chained(mm: str, nn: str, held: dict) -> bool:
     """Whether seat MM's drive of NN sits in a flow's chain, read from the
     records, never guessed: MM launched it, it is a mission on MM's plan,
-    MM's drive seats it as a team's lead, or MM drives it already."""
+    MM's drive seats it as a team's lead, MM holds a row of teams with no
+    driver and it answers for that drive as its thinker, or MM drives it already."""
+    row = drive.autonomous(mm)
     return ((held.get(nn) or {}).get("by") == mm or plans.owners(held).get(nn, ("", ""))[0] == mm
-            or registry.driver_of(nn) == mm or successor.drivers(held).get(nn) == mm)
+            or registry.driver_of(nn) == mm or successor.drivers(held).get(nn) == mm
+            or bool(row.get("chain")) and str(row.get("answers") or row.get("thinker") or "") == nn)
 
 
 def unasked(mm: str, nn: str, held: dict) -> str:
@@ -229,14 +246,14 @@ def unasked(mm: str, nn: str, held: dict) -> str:
 
 def waits(mm: str) -> bool:
     """Whether seat MM's one wait runs now: transcript.py wait naming no
-    session, under MM's own Claude process."""
+    session and no results file, under MM's own Claude process."""
     pid = registry.pid_of(registry.entries().get(mm) or {}, registry.claude_records())
     if not pid:
         return False
     procs = {p: (parent, command) for p, parent, command in wake.table()}
     for parent, command in procs.values():
         _, hit, rest = command.partition("transcript.py wait")
-        if not hit or re.search(r"(?<!\S)\d{1,2}(?!\S)", rest.split(" --", 1)[0]):
+        if not hit or " --all" in rest or re.search(r"(?<!\S)\d{1,2}(?!\S)", rest.split(" --", 1)[0]):
             continue
         seen = set()
         while parent and parent not in seen:
@@ -259,26 +276,34 @@ plain = successor.plain
 def lines(nn: str, mm: str, since: str) -> list:
     """Each line typed into session NN, oldest first, as (stamp, words, who):
     "me", its closer MM, "command" for a slash command, "watcher" for my
-    push watcher's note, or "pick" for my
-    pick once my lock-in is marked. Lines before `since`, the drive's take,
+    push watcher's note, "pick" for my
+    pick once my lock-in is marked, or the number of another session that
+    typed it, lib/typist.py's, or of the lead whose mission's launch line
+    it is. Lines before `since`, the drive's take,
     and nobody's lines, are left out. Its first line is MM's when MM
     launched it, as its record's `by` says: the take follows the launch
     within a second, so the line may share the take's stamp."""
-    rec = registry.entries().get(nn) or {}
+    held = registry.entries()
+    rec = held.get(nn) or {}
     path = rec.get("transcript", "")
     if not os.path.isfile(path):
         return []
     theirs, out, first = successor.typed_by(mm, nn), [], True
-    launched = rec.get("by") == mm
+    launched, kept = rec.get("by") == mm, typist.into(nn)
+    lead, k = plans.owners(held).get(nn, ("", ""))
+    file = (plans.mission(lead, k) or {}).get("file") if lead else ""
+    told = launch.told(file) if file else ""
     locked = missions.locked_in(nn)
     for d in transcripts.records(path):
         if d.get("type") not in ("user", "attachment") or not (said := transcripts.mine(d)):
             continue
         at, opening, first = transcripts.stamp(d), first, False
-        if (at < since if since else opening) or transcripts.warms(d) or transcripts.REPORT.match(said):
+        by = typist.typer(kept, said, at) or (lead if said == told else "")
+        if (at < since if since else opening) or transcripts.warms(d) or transcripts.REPORT.match(said) \
+                or said.startswith(standstill.TIMER):
             continue
         who = "command" if said.startswith("/") else "watcher" if said.startswith(transcripts.WATCH) \
-            else mm if plain(said) in theirs or opening and launched \
+            else mm if plain(said) in theirs or opening and launched else by if by \
             else "pick" if locked and PICK.match(said) else "me"
         out.append((at, said, who))
     return out
@@ -307,9 +332,10 @@ def speaks(nn: str, mm: str, f: dict) -> list:
             why.append(f"wave {k}'s item {'; '.join(moved)} moved to chat, and I have not answered it there")
     if f["kind"] == "asking" and follow.ASKS.match(f.get("move") or ""):
         why.append(f"its last turn asks of me: {f['move']}")
-    talk = [(at, words, who) for at, words, who in said if who not in ("command", "pick", "watcher")]
+    # Another session's line answers nothing of mine, so it never hides a line I typed before it.
+    talk = [(at, words, who) for at, words, who in said if who in ("me", mm)]
     if talk and talk[-1][2] == "me":
-        why.append(f"I typed into it at {talk[-1][0][11:16]}, after its closer last did: "
+        why.append(f"{TYPED} {talk[-1][0][11:16]}, after its closer last did: "
                    f"\"{plain(talk[-1][1])[:80]}\"")
     noted = [at for at, _, who in said if who == "watcher"]
     if noted and not turned(nn, noted[-1]):
@@ -343,7 +369,12 @@ def close(nn: str, mm: str) -> tuple:
     if f["kind"] in BUSY:
         return [f"Refused {nn}: it is still {finish.word(f)}. Nothing closed. Close it again once its turn ends."], 1
     if why := speaks(nn, mm, f):
-        return [f"Refused {nn}: I still speak to session {nn}. " + "; ".join(why) + ". Nothing closed."], 1
+        out = [f"Refused {nn}: I still speak to session {nn}. " + "; ".join(why) + ". Nothing closed."]
+        # A typed line alone holds it, its report written: the refusal keeps its work, and names the route.
+        if len(why) == 1 and why[0].startswith(TYPED) and os.path.isfile(os.path.join(registry.folder(nn), follow.REPORT)):
+            out.append(f"{keep()} That line is a word of mine → it holds. No word of mine → `/reaper {nn}` ends it, "
+                       f"once you checked its work, and this refusal goes to the session above you and my advisor.")
+        return out, 1
     if not os.path.isfile(os.path.join(registry.folder(nn), follow.REPORT)):
         if said := typed_into(nn, ASK):
             return [f"Refused {nn}: {said}"], 1
@@ -451,7 +482,9 @@ def main() -> None:
         if pct is None:
             print(f"Drive on {nn}: no context read.")
         elif not go:
-            print(f"Drive on {nn}: {pct}%, under {limit}%.")
+            split = runs and pct >= context.SPLIT and successor.mission(me, nn, registry.entries())
+            print(f"Drive on {nn}: {pct}%, under {limit}%."
+                  + (f" Past {context.SPLIT}%: ask your thinker, once, to split it." if split else ""))
         elif runs or f["kind"] in ("blocked", "capped", "error", "gone", "stopped"):
             print(f"Wait for {nn}: {pct}%, past {limit}%, {'still working' if runs else finish.word(f)}.")
         else:

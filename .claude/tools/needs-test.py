@@ -192,5 +192,104 @@ class EdgeAMissionNeedingAStoppedMissionWhoseCheckFailed(World):
         self.assertIn("C1 waits: B1 stopped, unchecked.", run("show", NN)[1].splitlines())
 
 
+def numbered(p: dict) -> dict:
+    """Plan P, each mission holding its number, 1 upward in the plan's order, and a name of its own."""
+    for no, m in enumerate((m for s in p["stages"] for m in s["missions"]), 1):
+        m.setdefault("no", no)
+        if m["name"] == f"work {m['id'].lower()}":
+            m["name"] = f"work {WORDS[no - 1]}"
+    return p
+
+
+WORDS = ("apple", "birch", "cedar", "delta", "ember", "fjord", "grove", "heron", "inlet", "jetty", "kelp", "larch")
+
+
+class APlanHoldingNumbers(World):
+    # Guards: the 2 December move, 90 missions renamed because seven sat one stage late by the cap
+    def test_a_stage_holds_every_mission_its_waits_give_with_no_cap(self):
+        eleven = [mission(f"A{i}") for i in range(1, 12)]
+        self.assertIn("A10 sits in stage A and names no need, and its first stage with room is B.",
+                      " ".join(engine().faults(plan(eleven), NN)))
+        self.assertEqual(engine().faults(numbered(plan([mission(f"A{i}") for i in range(1, 12)])), NN), [])
+
+    # Guards: a letter moving with no wait changed, as H2 came to sit under I
+    def test_a_letter_counts_from_the_plans_start_even_past_a_stopped_stage(self):
+        p = plan([ran(mission("A1"), GONE)], [mission("B1", {"on": "A1", "result": "r"}), mission("B2")])
+        self.assertEqual(engine().letters(p, {"A1"})["B2"], "B")
+        self.assertEqual(engine().letters(numbered(p), {"A1"})["B2"], "A")
+        self.assertEqual(engine().letter(26), "AA")
+
+    # Guards: a move renaming a mission, its file and every need naming it
+    def test_a_move_keeps_every_id_and_file(self):
+        p = numbered(plan([mission("A1")], [mission("B1", {"on": "A1", "result": "r"})],
+                          [mission("C1", {"on": "A1", "result": "r"}), mission("C2", {"on": "C1", "result": "r"})]))
+        self.stand(p)
+        self.assertEqual(run("place", NN, "C1"), (0, "mission 03 moves to stage B, its letter. Its id stays C1.\n"))
+        now = self.disk()
+        self.assertEqual([[m["id"] for m in s["missions"]] for s in now["stages"]], [["A1"], ["B1", "C1"], ["C2"]])
+        self.assertEqual(missions_of(now)["C1"]["file"], ".claude/state/sessions/20/missions/C1-work.md")
+        self.assertEqual(missions_of(now)["C2"]["needs"], [{"on": "C1", "result": "r"}])
+        self.assertEqual(run("place", NN, "C1"), (0, "mission 03 stays in stage B, its letter.\n"))
+
+    # Guards: a plan restaged by hand, one mission at a time
+    def test_place_with_no_id_restages_the_whole_plan_and_refuses_one_without_numbers(self):
+        p = plan([mission("A1")], [], [mission("C1", {"on": "A1", "result": "r"}), mission("C2")],
+                 [mission("D1", {"on": "C1", "result": "r"})])
+        self.stand(p)
+        code, said = run("place", NN)
+        self.assertEqual((code, said.splitlines()[-1]), (1, DONE))
+        self.stand(numbered(p))
+        code, said = run("place", NN)
+        self.assertEqual(code, 0, said)
+        self.assertEqual([[m["id"] for m in s["missions"]] for s in self.disk()["stages"]],
+                         [["A1", "C2"], ["C1"], ["D1"]])
+        self.assertEqual(run("check", NN), (0, "Session 20's plan names every need.\n"))
+
+    # Guards: two missions answering to one number, and a name that reads cut
+    def test_a_number_names_one_mission_and_a_name_reads_whole(self):
+        p = numbered(plan([mission("A1"), mission("A2"), mission("A3"), mission("A4"), mission("A5")]))
+        ms = missions_of(p)
+        ms["A2"]["no"] = 1
+        del ms["A3"]["no"]
+        ms["A4"]["name"] = "callers and the"
+        ms["A5"]["name"] = "one two three four five six"
+        self.assertEqual(engine().faults(p, NN), [
+            "A2 and A1 both hold mission 01. A number names one mission, for life.",
+            "A3 holds no number. Each mission of a plan holding numbers keeps one, for life: the next free is 06.",
+            "mission 04's name, “callers and the”, ends on “the”. A name reads whole.",
+            "mission 05's name, “one two three four five six”, runs past five words.",
+        ])
+        twin = numbered(plan([mission("A1", name="check open a door"), mission("A2", name="check open a file")]))
+        self.assertEqual(engine().faults(twin, NN), [
+            "mission 02 and mission 01 would both name their session check-open-a. "
+            "Their names differ within their first three words."])
+
+    # Guards: three checks waiting alike, each paying a session's start
+    def test_checks_that_wait_alike_fold_by_threes(self):
+        checks = [mission(f"B{i}", {"on": "A1", "result": "r"}, name=f"check part {w}")
+                  for i, w in enumerate(("one", "two", "three", "four"), 1)]
+        apart = mission("B5", {"on": "A1", "result": "r"}, name="check part five")
+        builder = mission("B6", {"on": "A1", "result": "r"}, name="build part six")
+        p = numbered(plan([mission("A1")], checks + [apart, builder], [mission("C1", {"on": "B5", "result": "r"})]))
+        self.assertEqual(engine().folds(p), [["B1", "B2", "B3"]])
+        self.stand(p)
+        self.assertEqual(run("folds", NN), (0, "mission 02, mission 03 and mission 04 fold into one session: "
+                                               "each waits on mission 01, and nothing waits on them.\n"
+                                               "1 fold spares 2 sessions.\n"))
+
+    # Guards: a fold of three offered a fourth check, and a folded mission's number handed out again
+    def test_a_fold_keeps_the_numbers_it_took_and_takes_no_more(self):
+        folded = mission("B1", {"on": "A1", "result": "r"}, name="check part one", folded=[3, 4])
+        late = mission("B4", {"on": "A1", "result": "r"}, name="check part four", no=5)
+        p = numbered(plan([mission("A1")], [folded, late]))
+        self.assertEqual(missions_of(p)["B1"]["no"], 2)
+        self.assertEqual(engine().folds(p), [])
+        self.assertEqual(engine().faults(p, NN), [])
+        missions_of(p)["B4"]["no"] = 4
+        self.assertEqual(engine().faults(p, NN), ["B4 and B1 both hold mission 04. A number names one mission, for life."])
+        del missions_of(p)["B4"]["no"]
+        self.assertIn("the next free is 05.", engine().faults(p, NN)[0])
+
+
 if __name__ == "__main__":
     unittest.main()

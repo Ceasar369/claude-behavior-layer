@@ -39,7 +39,7 @@ Every one holds, or no helper starts. Name the one that fails, and stop.
 | Ruled | I agree to this helper, as one item. Step 3 asks. |
 | Its own part | It writes only that part, and you never write it while it runs. |
 | Asks nothing | Every ruling it needs is made. It never asks me anything. |
-| Named | Every message it sends opens "Session NN reports:". |
+| Named | Every message it sends opens "Session NN reports:". The swarmed kind sends none. |
 | Checked, stopped | You rerun its named test files, then stop it, before you report. |
 | On the plan | Its name is your mission's id, "helper", and one word: "C1 helper frontend". |
 | One at a time | No helper of yours is running, but for the swarmed kind. |
@@ -62,9 +62,9 @@ One paragraph, in my voice. `.claude/rules/talking.md` rules it, under "Writing 
 - What it reads first, whole: `CLAUDE.md`, `knowledge/MOC.md`, `.claude/rules/talking.md` and `.claude/rules/thinking.md`, then every file its work stands on.
 - Its part alone. Never another part, never the vault, never a commit.
 - Its ports, from its own number.
-- It asks me nothing. A question goes to you, and you answer it.
+- It asks me nothing. A question goes to you, and you answer it. The swarmed kind's goes in its results file.
 - Its checks, each by name.
-- Its report: `python3 .claude/tools/panes.py say --to MM --line "Session NN reports: …"`, with NN its own number. Then it waits for your stop.
+- Its report: `python3 .claude/tools/panes.py say --to MM --line "Session NN reports: …"`, with NN its own number. Then it waits for your stop. The swarmed kind types none: its brief carries the words of `session-control`, under "Helpers launched together".
 - Its kind's brief end, from the table, when it names one.
 
 ## Step 5 — Start it
@@ -84,7 +84,9 @@ Say one line: "Session NN helps with <part>."
 
 ## Step 6 — Drive it, check it, then stop it
 
-Invoke `session-control` with NN. It watches the helper, and answers its questions from my rulings. What only I can rule comes to me.
+The swarmed kind → wait for all of them, as `session-control` rules under "Helpers launched together". Once all finished, invoke `session-control` with their numbers, and go on below. Each results file is a report.
+
+Any other → invoke `session-control` with NN. It watches the helper, and answers its questions from my rulings. What only I can rule comes to me.
 
 Its report arrives in your pane, opening "Session NN reports:". It is its report, never my ruling.
 
@@ -100,4 +102,4 @@ Never run two helpers at once, but for the swarmed kind.
 
 Never write its part while it runs.
 
-Never let it ask me. Its questions come to you.
+Never let it ask me. Its questions come to you, the swarmed kind's by its results file.

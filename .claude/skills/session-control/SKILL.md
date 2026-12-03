@@ -33,17 +33,37 @@ This table holds every drive and every follow.
 | Who | Does | Whom |
 |---|---|---|
 | A session testing a new behaviour | Drives | The throwaway sessions it launched for that test |
-| A stage session | Drives | The helper it started through `helper-session` |
+| A stage session | Drives | The helper it started through `helper-session`. Swarmed ones once all finished |
 | A team lead | Drives | The sessions I hand it |
 | A driver, by `driver` | Drives | The team leads it launched, and its drive's extra work with no lead |
 | A session that launched one through `drive-chrome` | Drives | That session, on the account that drives my Chrome |
 | Any session I ask | Drives partially, on one topic | The session I name |
-| My advisor, by `my-advisor` Step 2b | Drives | The say-back of a session it launched for me, a session and topic my words name, or clear work in full while no driver runs |
+| My advisor, by `my-advisor` Step 2b | Drives | The say-back of a session it launched for me, a session and topic my words name, clear work in full while no driver runs, or a row of teams it owns: its thinker and its running lead |
 | Any session my words or my Follow press name, through `follow` | Follows | The session they name |
 | My advisor, on my word saying follow, through `follow` | Follows | Only what a session waits on me for, while that session drives no other. It takes a drive → the wait releases the follow, and my advisor waits for my call. |
 | A second opinion, on my word saying follow, through `second-opinion` Step 5 | Follows | Its thinker's waves, until its group's last flow reads built |
 
-No row matches → nobody drives or follows. No skill step and no Wait starts a follow: the session you wait on types into your pane.
+No row matches → nobody drives or follows. No skill step and no Wait starts a follow: the session you wait on types into your pane. Helpers launched together never do.
+
+## Helpers launched together
+
+Two or more helper sessions launched for one session, whoever pressed Launch. One launched alone types its report. A walk, a drive and `drive-chrome` keep their own rows.
+
+None types into that session's pane: no report, no question. Nobody takes a drive or a follow of them while they work.
+
+Each brief says, with its own path: "Before any work, write `Session NN` as the first line of `<your results file>`, NN your own number. Write there what you did, with its proofs, and every doubt. A doubt leaves its step out: go on with the rest. Never type into session MM's pane. Your last move is `Wait: session MM reads my results.`" MM is the session they work for. The results file is new, and lies in MM's folder.
+
+Once their rows or panes are up, MM arms one wait, with the Bash tool, `run_in_background: true` and `timeout: 7200000`, alone. It runs beside any wait on what MM drives or follows:
+
+```
+python3 .claude/tools/transcript.py wait <results file> <results file> … --all --awake
+```
+
+Then MM ends its turn, its move a Wait on them. It wakes MM once, when all finished. It wakes early on one that cannot go on, at its limit too. Its words name each helper, its state and its results file.
+
+- All finished → MM reads every results file in that turn. It answers each doubt that stands, in one line per helper, by `panes.py say`. Those helpers work again → arm the wait on their files alone, `--since` their bookmarks, in the files' order.
+- One cannot go on, as Step 2's Follow column reads its state → it reaches me. Arm the wait on the others. An `error` alone: type "Go on with your mission." into it, once, and arm it again with its bookmark.
+- Woke at its limit → arm the wait on the same files, with no word to me.
 
 My advisor, or any session I work with, reads a drive's thinker, driver, team leads and working sessions, and puts its opinions on their waves. It speaks of them only when I call it.
 
@@ -105,7 +125,7 @@ My words reach you while the wait runs. Answer me, and leave it running. My ask 
 
 Answer only from my rulings: this conversation, your mission, the agreed items.
 
-A Ruling it asks that no stop holds → type my yes at once. It shows under Done. Each stop is under "Finish what was asked", in `.claude/rules/thinking.md`. A mission's "ask me" alone is no stop.
+A Ruling it asks that no stop holds → type my yes at once. It shows under Done. Each stop is under "Finish what was asked", in `.claude/rules/thinking.md`. A mission's "ask me" alone is no stop. A Ruling on how a drive runs never reaches me: its owner rules it.
 
 In a partial drive, answer only on its topic. An item outside it is one my rulings cannot answer.
 
@@ -176,7 +196,7 @@ Once I rule it in chat, write the words from my ruling, and type them at once, w
 
 ## Step 3 — Hand over, before you wait again
 
-Whoever drives a session hands it over. A driver nobody drives hands itself over.
+Whoever drives a session hands it over. A driver nobody drives hands itself over, and so does a lead nobody drives.
 
 Once each finish is handled by Step 2, before you arm the wait again:
 
@@ -239,7 +259,7 @@ A full drive, or a partial drive whose topic names the close once I said yes, cl
 
 `.claude/skills/close-session/SKILL.md`, under "How a session ends", holds how one session ends another.
 
-It asked for the report → close again once that turn ends. It refused, naming why → a session I still speak to stays open: say so in one line, and close it once nothing of it waits on me. It refused on my push watcher's note → that note holds one turn, and asks me nothing: once its turn ends, check what it changed, then close again. Its hook did not fire → nothing closed: say so in one line.
+It asked for the report → close again once that turn ends. It refused, naming why → a session I still speak to stays open: say so in one line, and close it once nothing of it waits on me. It names `/reaper`, its work is checked, and the line is no word of mine → invoke the skill `reaper` with NN, unasked, then type the refusal into the session above you and my advisor's pane. It refused on my push watcher's note → that note holds one turn, and asks me nothing: once its turn ends, check what it changed, then close again. Its hook did not fire → nothing closed: say so in one line.
 
 A gone session has no Claude to stop. Step 2 ends it.
 

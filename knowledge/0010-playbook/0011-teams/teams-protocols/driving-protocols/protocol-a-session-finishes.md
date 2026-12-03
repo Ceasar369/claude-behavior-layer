@@ -9,7 +9,7 @@ When a session you drive answers, asks, or stops working.
 1. **Read each session's need.** Skill: `1-team`.
 2. **Give every answer it needs, and send it yourself.** My clarify items are no blocker: you answer them. Skill: `team-answer` writes it, and `session-control` sends it.
 3. **Only a real blocker stops you.** `.claude/rules/thinking.md` lists every stop, under "Finish what was asked". Bring me what blocks you: [[protocol-stuck|Stuck]]. Skill: `session-control`.
-4. **Check it.** Skill: `team-check`, then `session-control`.
+4. **Check it.** What it leaves that blocks nothing waits for its stage's close. Skill: `team-check`, then `session-control`.
 5. **Keep its work.** As Held throughout says. Skill: `close-session`.
 6. **Stop it.** Who stops it: [[the-teams-axioms|The Teams Axioms]], axiom 3. Skill: `close-session`.
 7. **Capped: wait for its reset.** When the capped account is your own, "Resume the drive." is typed into you at the reset, and you go on from step 1. A drive I paused stays paused. Skill: `session-control`.

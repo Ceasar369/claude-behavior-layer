@@ -33,6 +33,9 @@ SETTINGS = {
     ("env", "CLAUDE_CODE_MAX_CONCURRENT_SUBAGENTS", "6"): "Six agents run at once, at most.",
     ("env", "CLAUDE_CODE_DISABLE_BG_SHELL_PRESSURE_REAP", "1"):
         "A background command runs to its end, never killed for memory.",
+    ("env", "BASH_DEFAULT_TIMEOUT_MS", "60000"): "A command past 60 seconds moves to the background, its limit unnamed.",
+    ("env", "BASH_MAX_TIMEOUT_MS", "60000"): "No foreground command holds a session past 60 seconds.",
+    ("env", "CLAUDE_CODE_MCP_AUTO_BACKGROUND_MS", "60000"): "A browser call past 60 seconds moves to the background.",
     ("disableClaudeAiConnectors", True): "No claude.ai connector loads in a session.",
     ("disableWorkflows", True): "No session runs a Claude Code workflow.",
     ("enableArtifact", False): "No session makes an artifact.",

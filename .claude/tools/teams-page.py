@@ -44,8 +44,17 @@ The direction, what is lit and what is open, each fold and each
 objective too, are mine, not 1100's: the tab's script keeps them across
 a redraw. The tab takes no press of its own.
 
+A team whose plan holds numbers, lib/needs.py's numbered(), draws the
+locked prototype teams-needs-tree g7/v1 instead: a tile's mission by its
+number, mission 05, as lib/plans.py's tag() names it, and a launched one
+as its square, the mission large and its session small beneath; each
+stage named by its letter and what it comes after; its finished missions
+folded into one line. A team holding none draws as above.
+
 1100 imports this file for tab: the tab shows while a session holds
-teams.json or drives a session, last among its tabs, and never waits on me. On the contract,
+teams.json or drives a session, last among its tabs, and never waits on me. A team
+lead driving only its own plan's missions wears none: its Plan page shows
+that plan, and one plan never shows on two pages. On the contract,
 lib/live.py's, it draws through drawn, files and LIVE.
 """
 
@@ -58,6 +67,7 @@ sys.path.insert(0, os.path.join(
     os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "lib"))
 import launch  # noqa: E402
 import live  # noqa: E402
+import needs  # noqa: E402
 import page  # noqa: E402
 import plans  # noqa: E402
 import registry  # noqa: E402
@@ -164,16 +174,19 @@ def team(nn: str, t: dict, held: dict, running: set, waiting: set) -> dict:
     if not p.get("stages") and not live_now:
         p, ended = closed_plan(nn, t["seat"])
     rows = launch.read(t["seat"])
-    stages = [{"name": s.get("name", ""), "missions": [
+    # A plan holding numbers names a stage by its letter and what it comes after, never by a stored word.
+    numbers = needs.numbered(p)
+    said = lambda i: f"Stage {needs.letter(i)} · " + ("needs nothing" if not i else f"after stage {needs.letter(i - 1)}")
+    stages = [{"name": said(i) if numbers else s.get("name", ""), "missions": [
         {**m, "file": moved(m.get("file", ""), t["seat"], ended),
          "state": "done" if ended else mission_state(m, held, rows)} for m in s.get("missions", [])]}
-              for s in p.get("stages", [])]
+              for i, s in enumerate(p.get("stages", []))]
     for s in stages:
         for m in s["missions"]:
             m["lines"] = finish_of(m)
     left = [f for f in p.get("finish", []) if f.get("state") != "out"]
     at = next((s["name"] for s in stages if any(m["state"] != "done" for m in s["missions"])), "")
-    return {**t, "stages": stages, "running": live_now,
+    return {**t, "stages": stages, "running": live_now, "numbers": numbers,
             "ready": not live_now and (t["seat"] in waiting or teams.ready(t)),
             "stage": at, "done": bool(stages) and not at,
             "finish": (sum(f.get("state") == "green" for f in left), len(left)) if left else None}
@@ -215,40 +228,74 @@ def team_card(t: dict) -> str:
             f'{builds}<span class="tst">{e(where)}</span>{finish}</div>')
 
 
-def wait_tag(on: str, names: dict, states: dict) -> str:
+def mark(m: dict, colour: str) -> str:
+    """A mission's badge on its tile and its pane. In a plan holding
+    numbers, its number, mission 05, and once it runs its square: the
+    mission large, its session small beneath, so the two never mix. In any
+    other plan, chip_of()'s chip."""
+    e = page.esc
+    if "no" not in m:
+        return f'<span class="chip" style="--c:var(--{colour})">{e(chip_of(m))}</span>'
+    if m.get("session") and m.get("state") == "running":
+        return (f'<span class="sqr" style="--c:var(--{colour})" title="session {e(m["session"])}, {e(plans.tag(m))}">'
+                f'{e(plans.tag(m).rpartition(" ")[2])}<span class="m">{e(m["session"])}</span></span>')
+    return f'<span class="chip" style="--c:var(--{colour})">{e(plans.tag(m))}</span>'
+
+
+def wait_tag(on: str, names: dict, states: dict, tags: dict | None = None) -> str:
     e = page.esc
     seat, _, mid = on.partition("-")
+    mid = (tags or {}).get(on, mid)
     met = states.get(on) == "done"
     words = f'{"met ·" if met else "waits on"} {seat} · {mid} · {names.get(on, "a mission not planned yet")}'
     return f'<button type="button" class="wt{" met" if met else ""}" data-on="{e(on)}">{e(words)}</button>'
 
 
-def mission_card(seat: str, m: dict, needs: dict, names: dict, states: dict) -> str:
+def mission_card(seat: str, m: dict, needs: dict, names: dict, states: dict, tags: dict | None = None) -> str:
     """A mission's tile: its badge and its state in words, its name whole
     on a line of its own, its finish count, then its wait: page rule 62."""
     e = page.esc
     k = f"{seat}-{m['id']}"
     colour = COLOUR[m["state"]]
-    tag = wait_tag(needs[k], names, states) if k in needs else ""
+    tag = wait_tag(needs[k], names, states, tags) if k in needs else ""
     lines = m.get("lines") or []
     finish = (f'<span class="fl">finish lines: {sum(st == "green" for st, _, _ in lines)} of {len(lines)} green</span>'
               if lines else "")
     return (f'<div role="button" tabindex="0" class="card mcard{" done" if m["state"] == "done" else ""}" '
-            f'data-k="{e(k)}" style="--c:var(--{colour})"><div class="hd"><span class="chip" style="--c:var(--{colour})">'
-            f'{e(chip_of(m))}</span><span class="st">{WORDS[m["state"]]}</span></div>'
+            f'data-k="{e(k)}" style="--c:var(--{colour})"><div class="hd">{mark(m, colour)}'
+            f'<span class="st">{WORDS[m["state"]]}</span></div>'
             f'<span class="nm">{e(m.get("name", ""))}</span>{finish}{tag}</div>')
+
+
+def numbered_bands(t: dict, card) -> str:
+    """A team whose plan holds numbers, under its card: its finished
+    missions folded into one line, then each stage with work left, its
+    letter in bold before what it comes after."""
+    done = [m for s in t["stages"] for m in s["missions"] if m["state"] == "done"]
+    out = (f'<details class="tfin"><summary class="finl"><span class="ok">✓ {len(done)} finished</span></summary>'
+           f'<div class="cards">{"".join(card(m) for m in done)}</div></details>') if done else ""
+    for s in t["stages"]:
+        left = [m for m in s["missions"] if m["state"] != "done"]
+        if left:
+            letter, _, after = s["name"].partition(" · ")
+            out += (f'<div class="band"><span class="sname"><b>{page.esc(letter)}</b> · {page.esc(after)}</span>'
+                    f'<div class="cards">{"".join(card(m) for m in left)}</div></div>')
+    return out
 
 
 def chart(d: dict) -> str:
     names = {f"{t['seat']}-{m['id']}": m.get("name", "") for t in d["teams"] for s in t["stages"]
              for m in s["missions"]}
     states = {f"{t['seat']}-{m['id']}": m["state"] for t in d["teams"] for s in t["stages"] for m in s["missions"]}
+    # A mission another team waits on is said as its own plan names it: its id, or mission 05.
+    tags = {f"{t['seat']}-{m['id']}": plans.tag(m) for t in d["teams"] for s in t["stages"] for m in s["missions"]}
     rows = ""
     for t in d["teams"]:
         bands = "".join(
             f'<div class="band"><span class="sname">{page.esc(s["name"])}</span><div class="cards">'
-            + "".join(mission_card(t["seat"], m, d["needs"], names, states) for m in s["missions"]) + "</div></div>"
-            for s in t["stages"])
+            + "".join(mission_card(t["seat"], m, d["needs"], names, states, tags) for m in s["missions"]) + "</div></div>"
+            for s in t["stages"]) if not t.get("numbers") else numbered_bands(
+                t, lambda m: mission_card(t["seat"], m, d["needs"], names, states, tags))
         rows += f'<div class="trow">{team_card(t)}{bands}</div>'
     one = len(d["teams"]) == 1
     stages = f';--stages:{max(1, len(d["teams"][0]["stages"]))}' if one else ""
@@ -365,7 +412,6 @@ def opened(t: dict, m: dict) -> str:
     mission = read(rel) if rel else m.get("text", "")
     goals = objectives_path(rel, m["id"]) if rel else ""
     lines = m.get("lines") or []
-    chip = chip_of(m)
     if lines:
         sums, table = objectives(lines)
         body = sums + fold("o", "Objectives", os.path.basename(goals), table, True)
@@ -375,7 +421,7 @@ def opened(t: dict, m: dict) -> str:
                  f"<pre>{e(mission)}</pre>" if mission else '<p class="dim">Its mission file is not written yet.</p>',
                  False)
     return (f'<div class="tpane" data-k="{e(k)}"><div class="hd">'
-            f'<span class="chip" style="--c:var(--{COLOUR[m["state"]]})">{e(chip)}</span>'
+            f'{mark(m, COLOUR[m["state"]])}'
             f'<b>{e(m.get("name", ""))}</b><span class="dim">{"session" if t.get("single") else "team"} {e(t["seat"])}</span>'
             f'<button type="button" class="close" aria-label="Close" title="Close">{page.icon("close", 15)}</button></div>'
             f'<div class="ob">{body}</div></div>')
@@ -398,16 +444,27 @@ def draw(d: dict, tail: str = "") -> str:
                 f'<button type="button" class="link wavego" data-nn="{page.esc(nn)}">Open wave {k}</button></div>')
     panes = "".join(opened(t, m) for t in d["teams"] for s in t["stages"] for m in s["missions"])
     body = f'<div class="tt" id="items">{wave}{chart(d)}{panes}</div>'
-    return page.render(f"{nn}-teams", [("", CSS + body + tail + f'<script src="{live.src("teams.js")}"></script>')],
+    # A team whose plan holds numbers adds its own rules: no other tab carries them.
+    css = CSS + ("<style>\n" + page.shared("plan-numbers.css") + "</style>"
+                 if any(t.get("numbers") for t in d["teams"]) else "")
+    return page.render(f"{nn}-teams", [("", css + body + tail + f'<script src="{live.src("teams.js")}"></script>')],
                        refresh=0)
 
 
 def tab(nn: str):
     """Session NN's tab, as (its line, its file), or None unless it holds
-    teams.json or drives a session: "1 team · 2 sessions"."""
+    teams.json or drives a session: "1 team · 2 sessions". A team lead
+    holding no teams.json and driving only its own plan's missions wears
+    none: its Plan page shows that plan. One it drives outside its plan
+    brings the tab back, counted alone."""
     if not kept(nn):
         return None
     seats = [t["seat"] for t in teams.load(nn)["teams"]]
+    if not seats and (own := plans.plan(nn).get("stages")):
+        seats = [m.get("session") for s in own for m in s.get("missions", []) if m.get("session")]
+        seats += [n for n, (lead, _) in plans.owners(registry.entries()).items() if lead == nn]
+        s = len([k for k in successor.taken(nn) if k not in seats])
+        return (f"{s} session{'' if s == 1 else 's'}", successor.path(nn)) if s else None
     n, s = len(seats), len([k for k in successor.taken(nn) if k not in seats])
     words = [f"{n} team{'' if n == 1 else 's'}"] * bool(n) + [f"{s} session{'' if s == 1 else 's'}"] * bool(s)
     return " · ".join(words), teams.path(nn) if n else successor.path(nn)
@@ -444,5 +501,6 @@ def files(nn: str) -> list:
     return list(dict.fromkeys(out))
 
 
-# The tab's contract, lib/live.py's: its address, its draw, its files.
-LIVE = live.Page(serve.address("teams", r"(\d{2})"), drawn, files=files)
+# The tab's contract, lib/live.py's: its address, its draw, its files. I
+# drive my teams from it, so it goes with the pages I act on.
+LIVE = live.Page(serve.address("teams", r"(\d{2})"), drawn, files=files, acts=True)

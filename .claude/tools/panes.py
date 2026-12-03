@@ -18,15 +18,18 @@ for a moment. Whatever say leaves untyped, it prints nothing, exits 1,
 and its one sentence goes to stderr, so no caller takes it for sent.
 
 say to a session still working types the line all the same: Claude Code
-holds it in line until the tool call it runs ends. It prints the pane,
-exits 0, and names the busy reader on stderr, opening "Typed", so no
+holds it in line, and lib/sendnow.py sends it past a running command,
+within seconds. It prints the pane, exits 0, and names the busy reader on stderr, opening "Typed", so no
 caller types it again.
 
 say refuses a line into an advised team's lead, a team lead on a running
 advisor's list, from any session but that advisor: the team hears
 through its advisor alone. A drive's chain and a walk's stay exempt: the
-lead's driver, and any session the lead drives, plans or launched. A line
-from outside any session, mine, is typed.
+lead's driver, its drive's thinker, and any session the lead drives,
+plans or launched. A line from outside any session, mine, is typed.
+
+A line a session sends is kept, lib/typist.py's, so a close never reads it
+as mine. One left in the prompt, --no-enter, is not: I send it.
 
   panes.py open  [--where down] [--from 07] [--cwd DIR]
   panes.py boot  [--where down] [--from 07] [--words "search api"]
@@ -48,6 +51,7 @@ import time
 
 sys.path.insert(0, os.path.join(
     os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "lib"))
+import drive  # noqa: E402
 import ending  # noqa: E402
 import follow  # noqa: E402
 import page  # noqa: E402
@@ -55,6 +59,7 @@ import panes  # noqa: E402
 import plans  # noqa: E402
 import registry  # noqa: E402
 import successor  # noqa: E402
+import typist  # noqa: E402
 
 # The pauses, in seconds, before each look for a pane iTerm does not list.
 SETTLE = (0, 1, 1, 2)
@@ -87,7 +92,7 @@ def unadvised(nn: str) -> str:
     me = registry.number_of(os.environ.get("CLAUDE_CODE_SESSION_ID", ""), held)
     if not me or me == nn or not (a := advisor_of(nn, held)) or me == a:
         return ""
-    if (successor.driven(nn, held) == me or registry.driver_of(nn) == me or successor.driven(me, held) == nn
+    if (successor.driven(nn, held) == me or drive.thinker(nn) == me or registry.driver_of(nn) == me or successor.driven(me, held) == nn
             or plans.owners(held).get(me, ("", ""))[0] == nn or (held.get(me) or {}).get("by") == nn):
         return ""
     return (f"Refused: session {nn} leads a team session {a} advises. The team hears through its advisor "
@@ -155,11 +160,16 @@ def main() -> None:
         at = open_pane(args.to)
         if not at:
             sys.exit(f"Nothing was typed: {where} is not open.")
+        held = registry.entries()
+        me = registry.number_of(os.environ.get("CLAUDE_CODE_SESSION_ID", ""), held)
+        to = nn or next((n for n, r in held.items() if r.get("pane") == at), "")
+        if me and to and args.enter:
+            typist.note(to, args.line, me)
         if not panes.say(at, args.line, enter=args.enter):
             sys.exit(f"iTerm did not take the line for {where}, so it may not have been typed.")
         print(at)
         if busy:
-            print(f"Typed: session {nn} is working, so the line waits in line until its tool call ends. "
+            print(f"Typed: session {nn} is working, so the line waits in line, seconds behind a command. "
                   "Never type it again.", file=sys.stderr)
     elif args.verb == "close":
         print(panes.anchor(args.to) if panes.close(panes.anchor(args.to)) else "")

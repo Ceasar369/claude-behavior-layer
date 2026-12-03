@@ -29,8 +29,8 @@ sys.path.insert(0, os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(
 import page  # noqa: E402
 import serve  # noqa: E402
 
-# The table of what runs now, first on the tab, and one of its rows: its
-# cells, and the epoch its time so far ticks from.
+# Each table of what runs or waits now, first on the tab, and one of its
+# rows: its cells, and the epoch its time so far ticks from.
 TABLE = re.compile(r'<table class="tp-where">.*?</table>', re.S)
 ROW = re.compile(r"<tr><td>.*?</td><td>(.*?)</td><td>(.*?)</td><td>(.*?)</td><td>(.*?)</td><td>(.*?)</td></tr>", re.S)
 SINCE = re.compile(r'data-since="(\d+)"')
@@ -43,10 +43,10 @@ def running(nn: str) -> list:
     Raises OSError when 1100 does not answer."""
     with urllib.request.urlopen(f"http://127.0.0.1:{serve.PORT}{serve.address('tests', nn)}", timeout=10) as r:
         got = r.read().decode("utf-8", "replace")
-    # What ended sits in a second table, under Earlier today: never read here.
-    table = TABLE.search(got.split('<div class="tp-before">')[0])
+    # What ended sits in a table of its own, under Earlier today: never read here.
+    tables = "".join(TABLE.findall(got.split('<div class="tp-before">')[0]))
     out = []
-    for what, where, _, so_far, usual in ROW.findall(table.group() if table else ""):
+    for what, where, _, so_far, usual in ROW.findall(tables):
         if since := SINCE.search(so_far):
             out.append((html.unescape(re.sub(r"<[^>]+>", "", what)).strip(), where, int(since.group(1)), usual.strip()))
     return out

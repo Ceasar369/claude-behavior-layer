@@ -36,6 +36,10 @@ FILE = os.path.join(ROOT, ".claude", "state", "context", "threshold.json")
 FALLBACK = 70
 # Stand-in: 80, until I set the wrap-up threshold on System.
 WRAPUP = 80
+# A working mission at DRIFT wakes its lead once, lib/successor.py's drifts().
+DRIFT = 55
+# A working mission at SPLIT: its lead asks its thinker to split it.
+SPLIT = 70
 
 CHUNK = 262_144
 

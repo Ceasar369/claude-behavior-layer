@@ -29,17 +29,29 @@ A turn marked `Session NN · report` is its helper's report, never my ruling.
 
 Read its mission file.
 
-## Step 3 — Re-run its test files
+## Step 3 — Re-run what nothing proves
 
-Re-run only the test files its report names, read-only. Never a whole folder, never a browser walk.
+Ask which test files its own runs prove: each its report or its Run lines name.
 
-Re-run them in the background, never in the foreground. Go on with your other work until the result wakes you.
+```
+python3 .claude/tools/proven.py files NN <each test file, from the project's root>
+```
+
+A `proven` file is not run again: its session's green stands, and nothing it reads changed since, by anyone. A `run it` file is re-run, read-only. Never a whole folder, never a browser walk.
+
+Run the guard files of what it changed: `python3 .claude/tools/proven.py guards <each path its report says it changed>` prints each command, run once. A guard's red on a file this mission wrote → not done. On another session's file → it holds, and your answer names the file and line.
+
+Re-run in the background, never in the foreground. Go on with your other work until the result wakes you.
 
 Every other claim its report makes is read on disk: its files, and the output it pastes.
 
-Its objectives file sits beside its mission, `missions/<id>-objectives.md`. Run each `Run:` line's command again, as the line writes it. It prints anything other than what the line says, or its `Shown:` quotes what it never printed → that line is not done. A command that writes is never run: that line is not done. A `Yours:` line holds once the wave its `Shown:` names reads my agree on that item, or my feedback asking a proof, and that proof holds on disk. One whose `Shown:` quotes my lock-in line holds once the session's transcript holds that line as my turn. Its mark is never proof. One line not holding → not done.
+Its objectives file sits beside its mission, `missions/<id>-objectives.md`. A `Run:` line running test files alone, each one `proven`, holds on its `Shown:`. Run each other `Run:` line's command again, as the line writes it. It prints anything other than what the line says, or its `Shown:` quotes what it never printed → that line is not done. A command that writes is never run: that line is not done. A `Yours:` line holds once the wave its `Shown:` names reads my agree on that item, or my feedback asking a proof, and that proof holds on disk. One whose `Shown:` quotes my lock-in line holds once the session's transcript holds that line as my turn. Its mark is never proof. One line not holding → not done.
 
 A session that ran a helper holds only once its helper's checks pass too, and the helper is stopped.
+
+A mission folding several checks is read flow by flow, each under its own heading in its objectives. One flow not done, the others holding → that flow leaves the fold: it joins the plan as a mission of its own, through `team-stages`, and the answer says so. The other flows' lines stay marked, and are not run again.
+
+In a plan holding numbers, your answer and your turns name the mission by its number, "mission 05": `python3 .claude/tools/needs.py show MM` prints it beside its id. Each file and command still takes the id.
 
 A prototype mission holds once `code/prototypes/<subject>/` keeps one generation with one variation, and its route renders on the prototypes app, on the port `python3 .claude/tools/prototype.py status NN` prints.
 
@@ -69,6 +81,16 @@ A `> ` line goes to the session word for word. I never paste it. `.claude/rules/
 ## Step 5 — Carry what it taught
 
 Its report hands something to a mission needing it → add it to that mission's notes, one bullet.
+
+A stale line it names, a stand-in it built, or a building choice you took for it, that blocks no mission → it waits for the stage's close, and nobody above you hears it now:
+
+```
+python3 .claude/tools/drive.py batch MM <id> <<'EOF'
+<each, with its file and line>
+EOF
+```
+
+One that blocks a mission goes up at once, by `team-drive` Step 4b.
 
 It holds → read my plan's finish list: `python3 .claude/tools/drive.py show MM`. Your proof shows a line holding → turn it green, that proof on stdin:
 

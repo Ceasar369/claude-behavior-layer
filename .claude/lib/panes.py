@@ -37,6 +37,7 @@ import accounts
 import ports
 import reader
 import registry
+import sendnow
 
 ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
@@ -548,9 +549,8 @@ def say(pane: str, line: str, delay: float = 0, enter: bool = True,
     clear. Every other button never does, since I may have added to what
     it typed.
 
-    A session that is working queues the line. A message reaches it once
-    the tool calls it is running end, within the same turn. A command
-    waits for the turn to end.
+    A session that is working queues the line. lib/sendnow.py then sends it
+    at once, past a running call. A command waits for the turn to end.
 
     False means part of the line, or all of it, never landed.
 
@@ -574,12 +574,19 @@ def say(pane: str, line: str, delay: float = 0, enter: bool = True,
     if not enter:
         return True
     time.sleep(A_RETURN)
-    return write(pane, RETURN)
+    if not write(pane, RETURN):
+        return False
+    try:
+        sendnow.after(pane, line)
+    except Exception:
+        traceback.print_exc()  # the line is sent: its key alone is lost
+    return True
 
 
 # The keys a page presses, each as the bytes my keyboard sends for it.
+# send-now is Claude Code's Ctrl+X Ctrl+S.
 KEYS = {"escape": "(character id 27)", "shift-tab": '((character id 27) & "[Z")',
-        "down": '((character id 27) & "[B")', "tab": "(character id 9)"}
+        "send-now": "((character id 24) & (character id 19))", "down": '((character id 27) & "[B")', "tab": "(character id 9)"}
 
 
 def press(pane: str, *keys: str) -> bool:

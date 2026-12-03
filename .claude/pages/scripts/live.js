@@ -445,10 +445,12 @@
 
   // ---- told it moved ------------------------------------------------------------
 
-  // One new picture at a time, five a second at most. While one is fetched
-  // the watch reads busy, so home asks about this page once a second, not
-  // without pause. A picture that will not come is asked for ever slower.
-  let moving = null, movedAt = 0, fails = 0, same = 0;
+  // One new picture at a time, five a second at most, and one that took long
+  // to come waits three times that before the next, a second at most: a
+  // heavy page never fills 1100's line. While one is fetched the watch reads
+  // busy, so home asks about this page only once it is done, and is told
+  // then. A picture that will not come is asked for ever slower.
+  let moving = null, movedAt = 0, cost = 0, fails = 0, same = 0, framed = false;
   function moved() {
     if (reloading) return reloading;
     return moving = moving || (async () => {
@@ -456,12 +458,13 @@
       if (w) w.dataset.busy = '';
       let keepBusy = false;
       try {
-        const wait = 200 - (Date.now() - movedAt);
+        const wait = Math.max(200, Math.min(1000, 3 * cost)) - (Date.now() - movedAt);
         if (wait > 0) await nap(wait);
         movedAt = Date.now();
         const r = await fetch(address(), {cache: 'no-store'});
         if (!r.ok) { away('stuck', true); throw new Error('answered ' + r.status); }
         const next = new DOMParser().parseFromString(await r.text(), 'text/html');
+        cost = Date.now() - movedAt;
         const mark = next.getElementById('watch');
         if (!mark || code(next) !== code(last)) { keepBusy = true; return await reload(); }
         // Told it moved, and nothing had: three times running, it waits.
@@ -482,6 +485,7 @@
       } finally {
         if (!keepBusy && here()) delete here().dataset.busy;
         moving = null;
+        if (framed && !keepBusy) { try { parent.watchFor(window); } catch (e) {} }
       }
     })();
   }
@@ -596,7 +600,6 @@
     for (const fn of waiting.splice(0)) run(fn);
     restore([document.body]);
     window.told = () => moved();
-    let framed = false;
     try { framed = parent !== window && typeof parent.watchFor === 'function'; } catch (e) {}
     if (framed) parent.watchFor(window); else watching();
   }

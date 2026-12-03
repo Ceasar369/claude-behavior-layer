@@ -76,6 +76,109 @@ class Watch(unittest.TestCase):
             return f.read()
 
     # Guards: a push GitHub fails, seen by nobody once the ship returns.
+    # ----- a watch that is gone -----
+    def push(self, ago: int = 120) -> None:
+        """A push of session 05 kept by 8-ship, `ago` seconds old, of a package changing no code."""
+        at = watch.time.strftime("%Y-%m-%d %H:%M:%S", watch.time.localtime(watch.time.time() - ago))
+        ships = os.path.join(self.root, "ships")
+        with open(ships, "w") as f:
+            f.write(f"{at} · pushed {SHA[:8]} · 9s · session 05 · pid 1\n")
+        for name, value in (("SHIPS", ships), ("ERRORS", os.path.join(self.root, "errors")),
+                            ("PROOFS", os.path.join(self.root, "proofs"))):
+            self.addCleanup(setattr, watch, name, getattr(watch, name))
+            setattr(watch, name, value)
+
+    # On 3 December e1f2a3b4's watch was gone, and four sessions waited three minutes on it.
+    def test_a_wait_on_a_push_whose_watcher_is_gone_ends_on_githubs_own_verdict(self):
+        self.push()
+        self.runs, self.sits = GREEN_RUN, {"05": "PANE"}
+        self.assertTrue(watch.gone(SHA))
+        line = watch.wait(SHA)
+        print(f"\nno watch runs for {SHA[:8]}; the wait ended on: {line}")
+        self.assertIn(watch.PASSED, line)
+        self.assertIn("session 05", line)
+        self.assertFalse(watch.gone(SHA))
+
+    # Guards: the session the gone watch was for is typed into, as it would have been.
+    def test_the_pushing_session_hears_the_red_a_gone_watch_never_told(self):
+        self.push()
+        self.sits = {"05": "PANE"}
+        watch.wait(SHA)
+        self.assertEqual([pane for pane, _ in self.typed], ["PANE"])
+        self.assertIn("GitHub's checks failed", self.typed[0][1])
+
+    # Guards: a watch that runs is waited for, and GitHub is not read beside it.
+    def test_a_watch_that_runs_is_not_gone(self):
+        self.push()
+        with watch.lock(SHA) as mine:
+            self.assertTrue(mine)
+            self.assertFalse(watch.gone(SHA))
+            self.assertFalse(watch.run_watch(SHA, "05", "PANE", False))
+        self.assertEqual(self.typed, [])
+
+    # Guards: a killed watch frees its lock, whatever killed it.
+    def test_a_killed_watch_reads_gone(self):
+        self.push()
+        code = ("import fcntl, sys, time; f = open(sys.argv[1], 'a'); "
+                "fcntl.flock(f, fcntl.LOCK_EX); print('held', flush=True); time.sleep(60)")
+        path = os.path.join(self.root, SHA[:8] + watch.LOCK)
+        p = subprocess.Popen(["/usr/bin/python3", "-c", code, path], stdout=subprocess.PIPE, text=True)
+        self.addCleanup(p.stdout.close)
+        p.stdout.readline()
+        self.assertFalse(watch.gone(SHA))
+        p.kill()
+        p.wait()
+        self.assertTrue(watch.gone(SHA))
+
+    # Guards: GitHub answering in no known shape is read again, never a crash with no line.
+    def test_an_answer_of_no_known_shape_is_read_again(self):
+        real, odd = watch.gh, ["", "{}", '{"data": null}', '{"data": {"repository": null}}']
+        self.runs = GREEN_RUN
+
+        def gh(*args):
+            if args[:2] == ("api", "graphql") and odd:
+                return subprocess.CompletedProcess(args, 0, odd.pop(0), "")
+            return real(*args)
+
+        watch.gh = gh
+        self.addCleanup(setattr, watch, "gh", real)
+        self.assertEqual(watch.checks(SHA), (watch.PASSED, []))
+
+    # Guards: a watch that fails says why, keeps no line, and reads gone.
+    def test_a_failed_watch_says_why_and_reads_gone(self):
+        self.push()
+        self.addCleanup(setattr, watch, "report", watch.report)
+        watch.report = lambda *a: 1 / 0
+        with self.assertRaises(ZeroDivisionError):
+            watch.run_watch(SHA, "05", "PANE", False)
+        self.assertIn("ZeroDivisionError", open(watch.ERRORS).read())
+        self.assertTrue(watch.gone(SHA))
+
+    # Guards: 1100 watches again only a settled push whose watch is gone.
+    def test_1100_starts_a_gone_watch_again_once_settled(self):
+        started = []
+        self.addCleanup(setattr, watch.subprocess, "Popen", watch.subprocess.Popen)
+        self.addCleanup(setattr, watch, "full", watch.full)
+        watch.full = lambda sha: SHA
+
+        class Stop(BaseException):
+            pass
+
+        def nap(_):
+            raise Stop
+
+        for ago, expected in ((10, 0), (120, 1), (watch.BACK + 60, 0)):
+            self.push(ago)
+            started.clear()
+            real, watch.subprocess.Popen = watch.subprocess.Popen, lambda cmd, **k: started.append(cmd)
+            sleep, watch.time.sleep = watch.time.sleep, nap
+            try:
+                with self.assertRaises(Stop):
+                    watch.mend()
+            finally:
+                watch.subprocess.Popen, watch.time.sleep = real, sleep
+            self.assertEqual(len(started), expected, ago)
+
     def test_a_red_is_typed_into_the_pushing_session_s_pane(self):
         self.assertEqual(watch.main([SHA, "11", "pane-9", "code"]), 0)
         self.assertEqual(len(self.typed), 1)

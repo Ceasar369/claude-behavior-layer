@@ -19,6 +19,23 @@ takes the next letter with room, in the plan's order. A launched mission,
 queued, with its session, or launching again, keeps the letter it holds,
 and is never refused or moved.
 
+A plan holding numbers reads another way. Each of its missions keeps a
+number of its own for life, `no`, 1 upward and never handed out twice:
+lib/plans.py's tag() names it by it, mission 05. Its id never changes, so
+no file is renamed and no need rewritten when it moves: on 2 December a
+move renamed 90 missions, because seven sat one stage late by the cap.
+Its letter is its count of waits alone, from the plan's start: no cap,
+and a stopped stage still takes the mission whose waits give it, so a
+letter moves only when a wait changes. A 27th stage reads AA. Its names
+read whole: five words at most, never ending on a joining word, and no
+two naming their sessions alike. A plan holding no number keeps every
+rule above, cap and ids.
+
+Checks that wait alike fold by threes, folds(): missions with check in
+their name, naming the same missions and waited on by the same ones, run
+as one session, three at most. A builder never folds, nor does work whose
+needs differ: the later would hold the earlier.
+
 So a letter groups missions, and never orders them. A mission is ready
 once it has no session, each mission it names stopped and was checked by
 its lead, it holds no word, and every pause point of an earlier stage was
@@ -45,6 +62,11 @@ KEYS = ("file", "result", "word")
 PLACE = "python3 .claude/tools/needs.py place {nn} {k}"
 # A stage never holds more missions than a team has seats, 11 to 19.
 CAP = 9
+# A name's most words, and the words it never ends on, in a plan holding numbers.
+WORDS = 5
+JOINING = ("a", "an", "and", "as", "at", "by", "for", "from", "in", "of", "on", "or", "the", "to", "with")
+# Checks folded into one session, at most.
+FOLD = 3
 
 
 def of(m: dict) -> list:
@@ -66,8 +88,17 @@ def _launched(m: dict) -> bool:
     return bool(m.get("session") or m.get("queued") or m.get("again"))
 
 
-def _letter(i: int) -> str:
-    return chr(ord("A") + i)
+def letter(i: int) -> str:
+    """Stage I's letter, from 0: A to Z, then AA."""
+    return (letter(i // 26 - 1) if i > 25 else "") + chr(ord("A") + i % 26)
+
+
+_letter = letter
+
+
+def numbered(p: dict) -> bool:
+    """Whether plan P holds numbers: one mission of it carries `no`."""
+    return any("no" in m for ms in _stages(p) for m in ms)
 
 
 def _on(m: dict, where: dict) -> list:
@@ -83,9 +114,11 @@ def _on(m: dict, where: dict) -> list:
 def _places(p: dict, stopped) -> dict:
     """Each mission's letter as a stage's place, or None inside or behind a
     loop. Launched missions hold their places first, then the rest take
-    theirs in the plan's order, each stage filling to CAP."""
+    theirs in the plan's order, each stage filling to CAP. A plan holding
+    numbers has no cap, and skips no stopped stage."""
     where, stages, stopped = _where(p), _stages(p), set(stopped)
-    done = [bool(ms) and all(m.get("id") in stopped for m in ms) for ms in stages]
+    capped = not numbered(p)
+    done = [capped and bool(ms) and all(m.get("id") in stopped for m in ms) for ms in stages]
     got: dict = {}
     count: dict = {}
     for k, (i, m) in where.items():
@@ -109,7 +142,7 @@ def _places(p: dict, stopped) -> dict:
                 got[k] = None
                 return None
             at = max(at, j + 1)
-        while (at < len(done) and done[at]) or count.get(at, 0) >= CAP:
+        while (at < len(done) and done[at]) or (capped and count.get(at, 0) >= CAP):
             at += 1
         got[k] = at
         count[at] = count.get(at, 0) + 1
@@ -178,6 +211,64 @@ def _listed(ids: list) -> str:
     return " and ".join(ids) if len(ids) < 3 else ", ".join(ids[:-1]) + f" and {ids[-1]}"
 
 
+def _named(p: dict) -> list:
+    """What refuses a plan holding numbers, in its order: a number held
+    twice or missing, then each name not launched that reads cut, runs
+    long, or names its session as another's does."""
+    out, held, titles = [], {}, {}
+    ms = [m for stage in _stages(p) for m in stage]
+    # A number a fold took stays its fold's: it is never handed out again.
+    for m in ms:
+        held.update({no: m.get("id") for no in _folded(m)})
+    free = max([m["no"] for m in ms if isinstance(m.get("no"), int)] + list(held), default=0) + 1
+    for m in ms:
+        no = m.get("no")
+        if not isinstance(no, int) or isinstance(no, bool) or no < 1:
+            out.append(f"{m.get('id')} holds no number. Each mission of a plan holding numbers keeps one, "
+                       f"for life: the next free is {free:02d}.")
+        elif no in held:
+            out.append(f"{m.get('id')} and {held[no]} both hold mission {no:02d}. A number names one mission, for life.")
+        else:
+            held[no] = m.get("id")
+    for m in ms:
+        name = str(m.get("name", ""))
+        words, title = name.split(), plans.registry.kebab(name)
+        if not _launched(m):
+            if len(words) > WORDS:
+                out.append(f"{plans.tag(m)}'s name, “{name}”, runs past five words.")
+            elif words and words[-1].lower() in JOINING:
+                out.append(f"{plans.tag(m)}'s name, “{name}”, ends on “{words[-1]}”. A name reads whole.")
+            if title in titles:
+                out.append(f"{plans.tag(m)} and {titles[title]} would both name their session {title}. "
+                           f"Their names differ within their first three words.")
+        titles.setdefault(title, plans.tag(m))
+    return out
+
+
+def _folded(m: dict) -> list:
+    """The numbers of the missions mission m folded into itself, `folded`: [] when it folded none."""
+    got = m.get("folded")
+    return [no for no in got if isinstance(no, int) and not isinstance(no, bool)] if isinstance(got, list) else []
+
+
+def folds(p: dict) -> list:
+    """Each fold of plan P, as its missions' ids, in the plan's order:
+    checks naming the same missions and waited on by the same ones, FOLD
+    to a session. A mission launched, one already holding a fold, or one
+    left alone, is in none: a fold never grows past FOLD unseen."""
+    where = _where(p)
+    waited = {k: [] for k in where}
+    for k, (_, m) in where.items():
+        for on in _on(m, where):
+            waited[on].append(k)
+    alike: dict = {}
+    for k, (_, m) in where.items():
+        if "check" in str(m.get("name", "")).lower().split() and not _launched(m) and not _folded(m):
+            alike.setdefault((frozenset(_on(m, where)), frozenset(waited[k])), []).append(k)
+    out = [ks[at:at + FOLD] for ks in alike.values() for at in range(0, len(ks), FOLD)]
+    return sorted((ks for ks in out if len(ks) > 1), key=lambda ks: list(where).index(ks[0]))
+
+
 def faults(p: dict, nn: str, stopped=frozenset()) -> list:
     """Every refusal of plan P, team lead NN's, in the plan's order, in
     shape.md's own words. Empty when the plan is sound. Only a mission not
@@ -185,6 +276,8 @@ def faults(p: dict, nn: str, stopped=frozenset()) -> list:
     out = []
     if "kind" in p:
         out.append(f"Session {nn}'s plan names a kind, {p['kind']}. Every plan runs by need. Remove the key.")
+    if numbered(p):
+        out += _named(p)
     where, places = _where(p), _places(p, stopped)
     loops = {walk[0]: (walk, part) for walk, part in _loops(p)
              if any(not _launched(where[k][1]) for k in part)}
@@ -281,7 +374,8 @@ def _entry(m: dict, on: str) -> dict:
 def _moved(p: dict, k: str, stopped) -> dict:
     """Mission k moved to its letter in plan P, in place: its new id, the
     missions left behind closing the gap, every entry and file following.
-    Returns each id changed, old to new."""
+    Returns each id changed, old to new. In a plan holding numbers, k
+    moves alone and keeps its id: it returns k to k."""
     where = _where(p)
     if k not in where:
         raise ValueError(f"The plan holds no {k}.")
@@ -299,6 +393,13 @@ def _moved(p: dict, k: str, stopped) -> dict:
     while len(stages) <= at:
         stages.append({"name": f"Stage {_letter(len(stages))}", "missions": []})
     target = stages[at]["missions"]
+    if numbered(p):
+        # Its id is for life: it moves, and nothing is renamed. A stage left
+        # empty between two others stays, so no letter shifts; the last ones go.
+        target.append(m)
+        while stages and not stages[-1].get("missions"):
+            stages.pop()
+        return {k: k}
     here = re.compile(rf"^{_letter(at)}(\d+)$")
     used = {int(g.group(1)) for x in target if (g := here.match(str(x.get("id", ""))))}
     # A capped stage numbers 1 to 9, each number a seat: it takes the lowest free.
@@ -342,6 +443,26 @@ def place(nn: str, k: str, stopped=frozenset()) -> dict:
     def edit(p: dict):
         got.update(_moved(p, k, stopped))
         return bool(got) and got
+
+    plans.change(nn, edit)
+    return got
+
+
+def restage(nn: str, stopped=frozenset()) -> list:
+    """Every mission of team lead NN's plan not launched, moved to its
+    letter, ids kept. Returns the ids moved. Raises ValueError, writing
+    nothing, for a plan holding no number: a move there renames."""
+    got: list = []
+
+    def edit(p: dict):
+        if not numbered(p):
+            raise ValueError(f"Session {nn}'s plan holds no number, so a move renames its missions. "
+                             f"Name the one to place: {PLACE.format(nn=nn, k='<id>')}")
+        for k, at in _places(p, stopped).items():
+            if at is not None and not _launched(_where(p)[k][1]) and _where(p)[k][0] != at:
+                _moved(p, k, stopped)
+                got.append(k)
+        return bool(got)
 
     plans.change(nn, edit)
     return got

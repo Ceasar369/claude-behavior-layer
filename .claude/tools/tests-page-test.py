@@ -352,6 +352,100 @@ class Drawn(unittest.TestCase):
         self.assertEqual(self.tool.tab("10")[0], "result not kept")
         self.assertEqual(self.pages()["tests:10"]["going"], "unknown")
 
+    def github_checks(self, sha: str, *ended: bool) -> None:
+        """GitHub's answer for commit `sha`: one check each, ended green or still running."""
+        self.github[sha] = [{"oid": sha, "checkSuites": {"nodes": [{
+            "status": "COMPLETED" if all(ended) else "IN_PROGRESS", "app": {"slug": "github-actions"},
+            "checkRuns": {"nodes": [{
+                "name": f"check {i}", "status": "COMPLETED" if done else "IN_PROGRESS",
+                "conclusion": "SUCCESS" if done else None, "startedAt": "2026-11-24T21:06:56Z",
+                "completedAt": "2026-11-24T21:09:58Z" if done else None} for i, done in enumerate(ended)]}}]}}]
+
+    def watch(self, sha: str) -> None:
+        """Session 05's watch on its push of `sha`, running now."""
+        self.process(PID["05"], 1, "claude")
+        self.process(51000, 1, f"/x/Python /x/.claude/tools/push-watch.py {sha} 05 %1 code")
+
+    # Guards: 2 December: session 30, 35 runs of its own, read "passed" while GitHub checked its push f2a3b4c5.
+    def test_a_push_github_checks_reads_running_over_the_sessions_own_tests(self):
+        self.red("17:00:00", "code/admin-console/backend", "src/x.test.ts", exit="exit 0")
+        self.assertEqual(self.tool.tab("05")[0], "passed")
+        sha = "a" * 40
+        self.watch(sha)
+        # One check ended, one still running: the blue dot.
+        self.github_checks(sha, True, False)
+        self.assertEqual(self.tool.tab("05")[0], "running")
+        self.assertEqual(self.pages()["tests:05"]["going"], "running")
+        # A push GitHub has started no check on yet runs too.
+        self.github_checks(sha)
+        self.assertEqual(self.tool.tab("05")[0], "running")
+        # Every check ended green, its watch not gone yet: its own tests' line again.
+        self.github_checks(sha, True, True)
+        self.assertEqual(self.tool.tab("05")[0], "passed")
+        self.assertEqual(self.pages()["tests:05"]["going"], "")
+        # Before GitHub's first answer, its watch alone says it runs.
+        with patch.object(self.tool, "pushes", lambda: {}):
+            self.assertEqual(self.tool.tab("05")[0], "running")
+            del self.procs[51000]
+            self.assertEqual(self.tool.tab("05")[0], "passed")
+
+    # Guards: 2 December: the push's blue covers a standing red and an unknown result until it ends, and
+    # a push GitHub does not answer covers nothing.
+    def test_a_push_github_checks_covers_a_red_and_an_unknown_result_until_it_ends(self):
+        sha = "a" * 40
+        self.red("15:36:42", "code/shop-console/frontend", "looks/read-looks.ts")
+        self.watch(sha)
+        self.github_checks(sha, False)
+        self.assertEqual(self.tool.tab("05")[0], "running")
+        self.assertFalse(self.pages()["tests:05"]["waits"])
+        # GitHub does not answer: the red shows.
+        self.github.clear()
+        self.assertEqual(self.tool.tab("05")[0], "1 failed")
+        # Its push ended: the red is back, and waits on me.
+        self.github_checks(sha, True)
+        self.assertEqual(self.tool.tab("05")[0], "1 failed")
+        self.assertTrue(self.pages()["tests:05"]["waits"])
+        # A later green clears the red. A run its process ended with no line kept is unknown.
+        self.red("15:50:00", "code/shop-console/frontend", "looks/read-looks.ts", exit="exit 0")
+        self.process(50001, PID["05"], "node --test code/a.test.ts")
+        self.tool.drawn("05")
+        del self.procs[50001]
+        self.assertEqual(self.tool.tab("05")[0], "result not kept")
+        self.github_checks(sha, False)
+        self.assertEqual(self.tool.tab("05")[0], "running")
+        self.github_checks(sha, True)
+        self.assertEqual(self.tool.tab("05")[0], "result not kept")
+        # GitHub not answering reads last, as today.
+        self.github.clear()
+        self.assertEqual(self.tool.tab("05")[0], "result not kept")
+
+    def test_a_push_github_checks_covers_a_test_waiting_its_turn(self):
+        sha = "a" * 40
+        self.limit("2026-11-24 21:11:33 · waits on memory · session 05, in code/shop-console/backend · "
+                   "memory free 38% (needs 40 or more) · swap-outs 0/s (needs 100 or fewer) · load 3.86 (needs 20 or less)")
+        self.process(PID["05"], 1, "claude")
+        self.process(50010, PID["05"], "/bin/bash -c bash /tmp/a1-runs.sh")
+        self.process(50011, 50010, "node ../../host/test-limit.ts node --env-file-if-exists=.env "
+                                   "--test-reporter=tap src/run/test.ts src/base/our-secrets.test.ts")
+        self.assertEqual(self.tool.tab("05")[0], "waits")
+        self.watch(sha)
+        self.github_checks(sha, False)
+        self.assertEqual(self.tool.tab("05")[0], "running")
+        self.github_checks(sha, True)
+        self.assertEqual(self.tool.tab("05")[0], "waits")
+
+    # A session with no test of its own reads its push the same way.
+    def test_a_push_alone_reads_running_until_its_checks_end(self):
+        sha = "a" * 40
+        self.assertIsNone(self.tool.tab("05"))
+        self.watch(sha)
+        with patch.object(self.tool, "pushes", lambda: {}):
+            self.assertEqual(self.tool.tab("05")[0], "running")
+        self.github_checks(sha)
+        self.assertEqual(self.tool.tab("05")[0], "running")
+        self.github_checks(sha, True)
+        self.assertEqual(self.tool.tab("05")[0], "passed")
+
     # Guards: g3's sections 23, 26 and 27, 27 November: sessions 31's and 32's shells showed nowhere.
     def test_a_sessions_shells_show_running_then_ended(self):
         # Session 31, 27 November at 20:40: its two servers and its hidden
@@ -451,7 +545,9 @@ class Drawn(unittest.TestCase):
         # Another seat's tab names it ended; a run no session started is mine, in Terminal.
         other = self.tool.drawn("05")
         self.assertSeen("[x] Still red since 15:36 · Program tests, frontend · session 10's, ended", other)
-        self.assertSeen("Earlier today · 1 small run, all passed", other)
+        self.assertSeen("Earlier today · 1 small run", other)
+        # Another's reds fold into one line, naming whose they are.
+        self.assertSeen("[x] 1 red still standing · session 10's, ended", other)
         for got in (seat, other):
             self.assertNotIn("no session's", got)
         rows = [t for t in self.tool.every() if t["name"].endswith("x.test.ts")]
@@ -488,6 +584,68 @@ class Drawn(unittest.TestCase):
         self.assertEqual(self.tool.tab("05")[0], "passed")
         self.assertFalse(self.pages()["tests:05"]["waits"])
         self.assertNotIn("Still red", self.tool.drawn("05"))
+
+    # Guards: 2 December: session 30's tab showed seven reds of ended
+    # sessions, six of them passed whole since, under other lists of files.
+    def test_a_red_goes_once_each_file_it_ran_passed_later(self):
+        # Session 32's red of 15:01 read "5 test files": its wildcards ran 120.
+        root = os.path.join(self.dir, "project")
+        for f in ("a.test.ts", "b.test.ts", "search.test.ts"):
+            os.makedirs(os.path.join(root, "code/x/src"), exist_ok=True)
+            open(os.path.join(root, "code/x/src", f), "w").close()
+        with patch.object(self.tool, "ROOT", root):
+            self.red("15:00:00", "code/x", "src/*.test.ts src/a.test.ts")
+            self.assertEqual(self.tool.tab("05")[0], "1 failed")
+            # One file alone, or one narrowed to a test of it, clears nothing.
+            self.red("15:10:00", "code/x", "src/a.test.ts", exit="exit 0")
+            self.red("15:11:00", "code/x", "--test-name-pattern=one src/b.test.ts src/search.test.ts", exit="exit 0")
+            self.assertEqual(self.tool.tab("05")[0], "1 failed")
+            # Wildcards leaving one file out leave the red standing.
+            self.red("15:20:00", "code/x", "src/!(search).test.ts", exit="exit 0")
+            self.assertEqual(self.tool.tab("05")[0], "1 failed")
+            self.red("15:30:00", "code/x", "src/search.test.ts", nn="10", exit="exit 0")
+            self.assertEqual(self.tool.tab("05")[0], "passed")
+            self.assertNotIn("Still red", self.tool.drawn("05"))
+            # A pass before the red says nothing of it.
+            self.red("15:40:00", "code/x", "src/a.test.ts src/b.test.ts")
+            self.assertEqual(self.tool.tab("05")[0], "1 failed")
+
+    # Guards: 2 December: "8 red" of session 30's small runs each passed since, and 102 of its shells only waited.
+    def test_earlier_today_counts_only_what_still_fails(self):
+        self.red("15:00:00", "code/a", "x.test.ts")
+        self.red("15:10:00", "code/a", "x.test.ts", exit="exit 0")
+        self.assertSeen("Earlier today · 2 small runs", self.tool.drawn("05"))
+        self.red("15:20:00", "code/a", "y.test.ts")
+        self.assertSeen("Earlier today · 3 small runs, 1 red", self.tool.drawn("05"))
+        waits = {"what": "Wait on every driven session", "cmd": "python3 .claude/tools/transcript.py wait --awake",
+                 "kind": "passed", "how": "ended", "exit": 0, "at": epoch("2026-11-24 15:21:00"),
+                 "end": epoch("2026-11-24 15:22:00"), "owner": "05", "by": {"nn": "05"}}
+        ran = {**waits, "what": "Read a log", "cmd": "cat x"}
+        with patch.object(self.tool, "shells_of", lambda nn: {"live": [], "ended": [waits, ran]}):
+            self.assertSeen("Earlier today · 1 shell · 3 small runs, 1 red", self.tool.drawn("05"))
+
+    # Guards: 2 December: the restart line sat under the reds, read as one more warning.
+    def test_the_restart_line_sits_last_inside_earlier_today(self):
+        self.red("15:00:00", "code/a", "x.test.ts")
+        with patch.object(self.tool, "STARTED", epoch("2026-11-24 15:30:00")):
+            rows = seen(self.tool.drawn("05"))
+        said = next(i for i, r in enumerate(rows) if "1100 restarted at 15:30:" in r)
+        head = next(i for i, r in enumerate(rows) if r.startswith("Earlier today"))
+        self.assertGreater(said, head, rows)
+        self.assertEqual(said, len(rows) - 1, rows)
+
+    # Guards: 2 December: session 30's tab read two crossed shells, "crashed,
+    # exit None", of the earlier session 30: each failed no test.
+    def test_an_earlier_sessions_crash_leaves_the_top_and_keeps_its_exit(self):
+        kept = {"calls": {"t1": ("cmd", "Re-run B1's objectives", 100)}, "tasks": {"b1": "t1"}, "out": [], "newest": 0}
+        self.tool.read_ended([json.dumps({"timestamp": "2026-12-02T16:42:24.769Z", "content":
+                              "<task-notification><task-id>b1</task-id><status>failed</status><summary>Background "
+                              "command \"Re-run B1's objectives\" failed with exit code 1</summary>"
+                              "</task-notification>"})], kept)
+        self.assertEqual([(s["how"], s["exit"]) for s in kept["out"]], [("crashed", 1)])
+        row = {"what": "Re-run B1's objectives", "how": "crashed", "exit": 1, "end": 100, "at": 90, "owner": "05"}
+        self.assertIn("crashed, exit 1", self.tool.crashed([row], [], "05"))
+        self.assertEqual(self.tool.crashed([{**row, "owner": None}], [], "05"), "")
 
     # Guards: the incident of 27 November: a test file ran 30 minutes, its usual 1 s, never ended.
     def test_a_run_cut_at_its_limit_reads_cut_off(self):
@@ -547,6 +705,36 @@ class Drawn(unittest.TestCase):
         self.assertIn("[wait]", rows[0])
         # Its reading short of its need, in plain words.
         self.assertIn("waits for free memory · 38% free, needs 40% | This Mac |", rows[0])
+
+    # Guards: 2 December: three of session 35's runs each wore its newest
+    # line: "waits waits for its session's other run to end".
+    def test_waiting_runs_fold_into_one_line(self):
+        line = "waits · session 05, in code/a waits for its session's other run to end."
+        self.assertEqual(self.tool.waited(line, "session 05"), "waits for its session's other run to end")
+        self.assertEqual(self.tool.waited("takes hidden-browser slot 2 · session 05, in code/a", "session 05"),
+                         "holds hidden-browser slot 2, not started yet")
+        self.limit(f"2026-11-24 21:11:33 · {line}")
+        self.process(PID["05"], 1, "claude")
+        for i, name in enumerate(("x", "y")):
+            self.process(50010 + i, PID["05"], f"node ../../host/test-limit.ts node --test src/{name}.test.ts")
+        rows = seen(self.tool.drawn("05"))
+        self.assertIn("[wait] 2 runs wait · for its session's other run to end", rows)
+        # Pressed, each run shows alone: neither wears the other's words.
+        for name in ("x", "y"):
+            self.assertTrue([r for r in rows if r.startswith(f"[wait] Test file, {name}.test.ts | This Mac | ")], rows)
+
+    # Guards: 2 December: one test file drew its row, then its bar again, under "Running now".
+    def test_a_test_file_shows_once_with_its_late_sign_in_its_row(self):
+        self.limit(f"2026-11-24 21:11:33 · starts · session 05, in code/a · {READING}")
+        self.process(PID["05"], 1, "claude")
+        self.process(50010, PID["05"], "node ../../host/test-limit.ts node --test src/x.test.ts")
+        self.process(50011, 50010, "node --test src/x.test.ts")
+        got = self.tool.drawn("05")
+        rows = [r for r in seen(got) if "x.test.ts" in r]
+        self.assertEqual(len(rows), 1, seen(got))
+        self.assertTrue(rows[0].startswith("[run] Test file, x.test.ts | This Mac | "), rows)
+        self.assertNotIn("Running now", got)
+        self.assertIn("data-late=", got)
 
     # Guards: 28 November: session 18's second deploy try waited at its door
     # from 13:13, and its tab read no test, under its first try's red.
@@ -621,6 +809,19 @@ class Drawn(unittest.TestCase):
         self.assertEqual(self.tool.late_runs(epoch("2026-11-23 21:09:59")), [])
         self.assertEqual(self.tool.late_runs(epoch("2026-11-23 21:10:00")),
                          [("05", "Proof", epoch("2026-11-23 21:00:00"), 300)])
+
+    # Guards: 3 December: one run of 59 files went on near half an hour, and no line said so.
+    def test_a_test_run_past_its_limit_reads_slow_and_one_waiting_never(self):
+        self.limit(f"2026-11-24 21:11:33 · starts · session 05, in code/a · {READING}")
+        self.process(PID["05"], 1, "claude")
+        self.process(50010, PID["05"], "node ../../host/test-limit.ts node --test src/x.test.ts")
+        self.process(50011, 50010, "node --test src/x.test.ts")
+        [(nn, what, since)] = self.tool.slow_runs(epoch("2026-11-25 00:00:00"), 300)
+        self.assertEqual((nn, what), ("05", "Test file, x.test.ts"))
+        self.assertEqual(self.tool.slow_runs(since + 299, 300), [])
+        self.assertEqual(self.tool.slow_runs(since + 300, 300), [(nn, what, since)])
+        del self.procs[50011]
+        self.assertEqual(self.tool.slow_runs(epoch("2026-11-25 00:00:00"), 300), [], "it waits for room")
 
 
 if __name__ == "__main__":

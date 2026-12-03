@@ -114,20 +114,34 @@ def opened(transcript: str, out: str, after: float) -> bool:
 
 # One draw asks for the process table once per session it shows. Inside
 # once(), this thread asks ps the first time, and every table() after
-# reads that same list.
+# reads that same list. So with each reading shared() names.
 _held = threading.local()
 
 
 @contextlib.contextmanager
 def once():
-    """Every table() inside, on this thread, reads one ps call's list."""
+    """Every table() inside, on this thread, reads one ps call's list, and
+    every reading shared() names is read once."""
     outer = getattr(_held, "on", False)
     _held.on = True
     try:
         yield
     finally:
         if not outer:
-            _held.on, _held.procs, _held.above = False, None, None
+            _held.on, _held.procs, _held.above, _held.shared = False, None, None, None
+
+
+def shared(name: str, read):
+    """What `read` answers: inside once(), read the first time this thread
+    asks for `name`, and handed again after. Read it, never change it."""
+    if not getattr(_held, "on", False):
+        return read()
+    kept = getattr(_held, "shared", None)
+    if kept is None:
+        kept = _held.shared = {}
+    if name not in kept:
+        kept[name] = read()
+    return kept[name]
 
 
 def table() -> list:

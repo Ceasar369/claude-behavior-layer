@@ -6,6 +6,7 @@ resuming it, keeping each session's work, closing a stage, ending it.
   drive.py pause 90                "Pause the drive.", or my "hold"
   drive.py resume 90               "Resume the drive."
   drive.py keep 90 B1              B1's session's folder, without screenshots but its looks/, and transcript, into 90's reports/B1/
+  drive.py batch 90 B1 <<'EOF'     what finished B1 left, stale lines and stand-ins, waiting for the next stage's close
   drive.py close 90 B <<'EOF'      B's summary as said in chat, into summaries/B.md, then B closed
   drive.py end 90                  the drive ended, once its end holds
   drive.py show 90                 the finish list, the drive, then where it stands
@@ -66,6 +67,9 @@ A mission is stopped or running the Plan page's own way, never a copy.
 A team another seat's autonomous drive launched reports to it, since no
 seat follows another on its own: close and end first tell its lead to
 type into that seat's pane, named by tools/autonomous-drive.py's driver().
+The points waiting move into one file at each close, and at the end, and
+its lead types that file's path into its thinker's pane, lib/drive.py's
+thinker(). With no thinker, the file is kept.
 """
 
 import argparse
@@ -258,7 +262,7 @@ def reached(nn: str, d: dict) -> tuple:
 def main() -> None:
     ap = argparse.ArgumentParser()
     ap.add_argument("verb", choices=["take", "pause", "resume", "keep", "close", "end", "show", "finish", "green",
-                                     "out", "point"])
+                                     "out", "point", "batch"])
     ap.add_argument("nn")
     ap.add_argument("keys", nargs="*")
     args = ap.parse_args()
@@ -300,6 +304,15 @@ def main() -> None:
             print("\n".join(said + [f"Next: stop {plans.tag(m)}, as its finish asks. Then nothing launches "
                                     f"or stops until \"Resume the drive.\""]))
             sys.exit(drive.PAUSED)
+        return
+    elif args.verb == "batch":
+        if len(args.keys) != 1 or args.keys[0] not in ids:
+            sys.exit("batch names one mission id of the plan.")
+        words = sys.stdin.read().strip()
+        if not words:
+            sys.exit(f"batch takes what {args.keys[0]} left on stdin.")
+        out = drive.waiting(nn, args.keys[0], words)
+        print(f"Waiting in {os.path.relpath(out, registry.ROOT)}. It goes up at the next stage's close.")
         return
     elif args.verb == "point":
         if not plan:
@@ -364,12 +377,28 @@ def main() -> None:
     listed = finish_lines(nn) if args.verb in ("show", "finish", "green", "out") else []
     d, said = reached(nn, d)
     out = listed + said + stands(nn, d, args.verb == "resume")
-    up = autonomous.driver(nn) if args.verb in ("close", "end") else ""
-    if up:
+    tells, up = [], autonomous.driver(nn) if args.verb in ("close", "end") else ""
+    if up and autonomous.chained(up):
+        # A row of teams with no driver: no act goes up, and its own push launches the next.
+        if args.verb == "end":
+            tells.append(f"once your push reads green on GitHub and on the real tests it starts, run "
+                         f"`python3 .claude/tools/autonomous-drive.py next {nn}`, then what it prints")
+    elif up:
         news = (f"stage {args.keys[0]} closed, its summary in "
                 f"{os.path.relpath(drive.summary(nn, args.keys[0]), registry.ROOT)}"
                 if args.verb == "close" else "your plan ended")
-        tell = f"type into session {up}'s pane, with `message`, that {news}"
+        tells.append(f"type into session {up}'s pane, with `message`, that {news}")
+    points = (drive.batch(nn, args.keys[0] if args.verb == "close" else "end")
+              if args.verb in ("close", "end") else "")
+    if points:
+        where, mm = os.path.relpath(points, registry.ROOT), drive.thinker(nn)
+        if mm:
+            what = f"stage {args.keys[0]}'s points" if args.verb == "close" else "your plan's last points"
+            tells.append(f"type into session {mm}'s pane, with `message`, that {what} wait in {where}")
+        else:
+            out.insert(len(out) - 1, f"Points kept in {where}.")
+    if tells:
+        tell = ", then ".join(tells)
         if out[-1].startswith("Next: "):
             out[-1] = f"Next: {tell}, then {out[-1][6:]}"
         else:

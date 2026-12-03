@@ -42,6 +42,12 @@ BUILDING = "building"
 # What the session's status line last printed. tools/statusline.py keeps it.
 STATUSLINE = "statusline"
 
+# A seat not claimed yet may hold its team's plan, put there by
+# tools/autonomous-drive.py's seat. This file says so, and names the seat
+# whose drive put it: no claim, sweep or stop takes the plan away until
+# the team takes it, and no launch picks the number unnamed.
+PLANNED = "planned"
+
 # A launch holds the number it picked, so no second launch picks it too.
 # The marker sits in the number's folder until the claim empties it, and
 # holds only while a claim may still come.
@@ -180,6 +186,15 @@ def files(number: str) -> list:
     return found
 
 
+def planned(number: str) -> str:
+    """The seat whose drive put a plan in this unclaimed seat's folder, or "" for none."""
+    try:
+        with open(os.path.join(folder(number), PLANNED)) as f:
+            return f.read().strip()
+    except OSError:
+        return ""
+
+
 def reserve(number: str) -> bool:
     """Hold a number for one launch. False when another launch holds it.
 
@@ -217,8 +232,11 @@ def release(number: str) -> None:
 def work(number: str) -> list:
     """Every file in one session's folder that a person or a session made:
     its waves, reports, plans, handovers, copies. Only its record, a
-    launch's marker, its status line and its launch's name are not."""
+    launch's marker, its status line and its launch's name are not.
+    Nor is a plan waiting there for its team, which a claim keeps: PLANNED."""
     import launch
+    if planned(number):
+        return []
     root = folder(number)
     kept = (RECORD, RESERVED, STATUSLINE, launch.NAMED)
     return [os.path.join(base, n) for base, _, names in os.walk(root) for n in sorted(names)
@@ -233,6 +251,8 @@ def clear(number: str) -> int:
     """
     if work(number):
         raise RuntimeError(f"Session {number}'s folder holds work. Nothing was deleted.")
+    if planned(number):
+        return 0    # its team's plan stays, whole
     shutil.rmtree(folder(number), ignore_errors=True)
     os.makedirs(folder(number), exist_ok=True)
     return 0
@@ -245,7 +265,17 @@ def remove(number: str) -> str:
 
     A team's lead first hands its keeps' looks pictures to its driver, so
     they stay on the driver's Screenshots tab: reports/<id>/looks/ moves
-    whole to the driver's looks/<seat>/<id>/."""
+    whole to the driver's looks/<seat>/<id>/.
+
+    A seat stopped before its team took the plan waiting there keeps that
+    plan: only the seat's own files go."""
+    if planned(number):
+        for name in (RECORD, RESERVED, STATUSLINE):
+            try:
+                os.remove(os.path.join(folder(number), name))
+            except OSError:
+                pass
+        return ""
     driver = driver_of(number)
     if driver:
         import drive  # drive imports this module, so it loads here
@@ -321,8 +351,8 @@ LIVE = accounts.FOLDERS
 # second read one process table.
 PUBLISHED: list = [0.0, None]
 A_SECOND = 1.0
-# Inside 1100, what that answer was read from: the process list's read, and
-# each record file's size and time.
+# What that answer was read from: each record file's size and time, and
+# inside 1100 the process list's read.
 READ_FROM: list = [None]
 
 
@@ -367,34 +397,33 @@ def claude_records(fresh: bool = False) -> dict:
     leave a file behind: its pid is dead, or handed to another process that
     started at another time than the file says. Either way it is skipped.
 
-    The answer is kept for a second: one process-table read serves every
-    draw of that second, however many sessions and pages ask. A press that
-    types into a pane asks `fresh`, page.typable's, so a dialog that just
-    opened is never typed into.
+    The answer is kept for a second, while every record file's size and
+    time hold: one process-table read serves every draw of that second, and
+    a status just moved is never read as it was. A press that types into a
+    pane asks `fresh`, page.typable's, so a dialog that just opened is
+    never typed into.
 
     Inside 1100 the process list is read in the background, and costs a
-    draw nothing. There the answer is kept only while that read and every
-    record file's size and time hold, so a page drawn right after a status
-    moved never keeps the older one.
+    draw nothing. There the answer is kept while that read holds too, for
+    as long as it does.
     """
+    def mark(f: str):
+        try:
+            st = os.stat(f)
+        except OSError:
+            return None
+        return st.st_size, st.st_mtime_ns
+
     kept = not fresh and ports.PROCESSES.running()
-    if not fresh and not kept and PUBLISHED[1] is not None and time.time() - PUBLISHED[0] < A_SECOND:
-        return PUBLISHED[1]
     paths = {}
     for base in LIVE:
         for f in glob.glob(os.path.expanduser(f"{base}/sessions/*.json")):
             paths.setdefault(os.path.realpath(f), f)
-    if kept:
-        def mark(f: str):
-            try:
-                st = os.stat(f)
-            except OSError:
-                return None
-            return st.st_size, st.st_mtime_ns
-        read_from = (ports.PROCESSES.at, tuple(sorted((f, mark(f)) for f in paths)))
-        if READ_FROM[0] == read_from and PUBLISHED[1] is not None:
-            return PUBLISHED[1]
-        READ_FROM[0] = read_from
+    read_from = (ports.PROCESSES.at if kept else None, tuple(sorted((f, mark(f)) for f in paths)))
+    if not fresh and PUBLISHED[1] is not None and READ_FROM[0] == read_from and (
+            kept or time.time() - PUBLISHED[0] < A_SECOND):
+        return PUBLISHED[1]
+    READ_FROM[0] = read_from
     found = []
     for f in paths:
         try:
@@ -519,7 +548,7 @@ def free(number: str, held: dict, live: dict | None = None) -> bool:
     """
     entry = held.get(number)
     return ((entry is None or not pid_of(entry, live)) and not work(number)
-            and not reserved(number))
+            and not planned(number) and not reserved(number))
 
 
 def write(record: dict) -> None:

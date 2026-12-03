@@ -69,6 +69,7 @@ MM is your own number. My words later add or drop a session → run it again wit
    My press on 1100 launches it.
 6. My words name a session and a topic → drive it partially on that topic, through `session-control`, my thinker and my driver included. Close a session only when my words name it. Never drive in full while my driver runs.
 7. A change reaching a group you advise → weigh it, then bring its thinker one clear item, through `message`. `knowledge/0010-playbook/0018-advising/advising-protocols/protocol-starting-a-group-of-flows.md` Step 9 holds the rule.
+8. A row of teams whose record your seat holds → you own its speed, by `knowledge/0010-playbook/0011-teams/the-drives.md`, under The seat that owns the speed. Take its thinker and its running lead in full, through `session-control`, with no word of mine.
 
 ## Step 3 — Each brief
 
@@ -141,7 +142,7 @@ python3 .claude/tools/clarify-page.py propose NN --note --by MM
 
 1. While you follow a session, every turn ends on `follow`'s one wait, by its Step 2. A turn answering no wave moves "Wait: session NN next waits on you."
 2. What wakes you, and what ends the follow, is `follow`'s table, its row "My advisor". Its block's head says which woke you.
-3. A new wave → Step 4, unasked. A move → Step 5, unasked, on that move. Then arm the wait again.
+3. A new wave → Step 4, unasked. A move → Step 5, unasked, on that move. Your Action named it, and it ended a turn since → it took my act: your move is point 1's Wait. It did not: the same Action stands. Then arm the wait again.
 4. `State:` says it drives sessions → the wait released it. Say so in one line. My call on it later → answer by Step 3, and arm no wait for it.
 5. It woke you on anything else → `follow`'s Step 3, by its `State:`.
 6. My brief arrives while the wait runs → answer it. Arm no second wait.

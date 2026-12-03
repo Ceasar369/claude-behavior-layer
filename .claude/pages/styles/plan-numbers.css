@@ -1,0 +1,35 @@
+  /* A plan holding numbers, on the Plan page and the Driver tab: the locked
+     look teams-needs-tree g7/v1. Put in beside plan.css only where a plan
+     holds numbers, so a plan holding none keeps its page as it was. */
+  /* The rail: "now" first, each stage's letter under the word stage, then
+     its missions by number. A launched one wears its session, small, beneath. */
+  nav.nums .tab { width:32px; }
+  nav.nums .tab.stg { color:var(--text); line-height:1.1; }
+  nav.nums .tab.stg small { display:block; font-size:9px; font-weight:400; color:var(--dim); }
+  nav.nums .tab .mi { display:block; font-size:9px; font-weight:700; line-height:1; opacity:.85; padding-bottom:2px; }
+  /* A launched mission's square: its number large, its session small beneath. */
+  .sqr { width:32px; height:32px; flex:none; display:inline-flex; flex-direction:column; align-items:center;
+    justify-content:center; gap:2px; border-radius:5px; background:var(--c); color:var(--bg);
+    font-size:13px; font-weight:800; letter-spacing:-.6px; line-height:1; }
+  .sqr .m { font-size:9px; font-weight:700; letter-spacing:-.3px; }
+  /* Beside it, both in words: session 31, mission 43. */
+  .sp { font-size:11px; line-height:1.25; color:var(--dim); }
+  #items .hd .at { color:var(--dim); font-size:11px; }
+  #items .nd .w b { color:var(--text); }
+  /* What a mission waits on, gold, and what it unfreezes, blue. */
+  #items .lab { font-size:12px; font-weight:700; margin:12px 0 4px; }
+  #items .lab.up { color:var(--gold); }
+  #items .lab.down { color:var(--blue); }
+  /* The Driver tab: a team's finished missions, folded into one line under its card. */
+  .tt details.tfin { width:100%; }
+  .tt details.tfin > summary { list-style:none; }
+  .tt details.tfin > summary::-webkit-details-marker { display:none; }
+  .tt .tchart .sname b { color:var(--text); }
+  @media (hover:none) and (pointer:coarse) {
+    nav.nums .tab { width:44px; }
+    nav.nums .tab.sq { line-height:1.1; padding:8px 0 0; height:44px; box-sizing:border-box; }
+    nav.nums .tab.stg { line-height:1.1; padding:10px 0 0; height:44px; box-sizing:border-box; }
+    nav.nums .tab.stg[data-k="now"] { padding-top:15px; }
+    .sqr { width:44px; height:44px; font-size:18px; gap:3px; }
+    .sqr .m { font-size:12px; }
+  }

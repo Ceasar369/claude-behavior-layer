@@ -208,9 +208,9 @@ def ready(nn: str, rows: list) -> tuple:
 
 
 def folded(nn: str, rows: list) -> tuple:
-    """The rows session NN's page shows as cards, then one line per stage
-    whose missions still wait on another: "Stage B: 9 missions, waits on
-    stage A". A row folds while a mission it needs has not stopped,
+    """The rows session NN's page shows as cards, then one line per stage,
+    in order, whose missions still wait on another: "Stage B: 9 missions,
+    waits on stage A". A row folds while a mission it needs has not stopped,
     checked. A shown row placed beside a folded one is placed afresh. A
     scheduled page folds nothing."""
     if scheduled(nn) or not any(r.get("mission") for r in rows):
@@ -225,7 +225,7 @@ def folded(nn: str, rows: list) -> tuple:
         ons = [e.get("on") for e in needs.of(plans.mission(nn, k))
                if e.get("on") in order and not (e.get("on") in stopped and e.get("on") in checked)]
         if ons:
-            held[r["uid"]] = (launch.stage(r), {launch.stage({"mission": on}) for on in ons})
+            held[r["uid"]] = (launch.stage(r, p), {launch.stage({"mission": on}, p) for on in ons})
     if not held:
         return rows, []
     shown, gone = [r for r in rows if r["uid"] not in held], {f"r:{u}" for u in held}
@@ -233,7 +233,7 @@ def folded(nn: str, rows: list) -> tuple:
         if isinstance(r.get("at"), dict) and r["at"].get("anchor") in gone:
             del r["at"]
     lines = []
-    for letter in dict.fromkeys(stage for stage, _ in held.values()):
+    for letter in sorted({stage for stage, _ in held.values()}):
         on = sorted(set().union(*(ons for stage, ons in held.values() if stage == letter)))
         n = sum(1 for stage, _ in held.values() if stage == letter)
         lines.append(f"Stage {letter}: {n} mission{'' if n == 1 else 's'}, "
@@ -472,7 +472,7 @@ def news(keys) -> list:
 def rows_part(d: dict) -> str:
     """Every row, in the order the cards stand: pos. What needs the browser's measure stays empty for the
     page's script: each lands line, and the row I picked."""
-    rows, wins, busy = d["rows"], d["layout"], d["busy"]
+    rows, wins, busy, plan = d["rows"], d["layout"], d["busy"], plans.plan(d["nn"])
     off = " disabled" if busy else ""
     web = launch.browser
     live_win = lambda k: next((w for w in wins if f"L:{w['window']}" == k), None)
@@ -561,7 +561,7 @@ def rows_part(d: dict) -> str:
                 + (f'<span class="grp"><span class="lbl drive">clone of {page.esc(str(r["clone"]))}</span></span>'
                    if r.get("clone") else "")
                 + (f'<span class="grp"><span class="lbl drive">mission {page.esc(str(r["mission"]))}, '
-                   f'stage {page.esc(launch.stage(r))}</span></span>' if r.get("mission") else "")
+                   f'stage {page.esc(launch.stage(r, plan))}</span></span>' if r.get("mission") else "")
                 + '</div>'
                 + f'<div class="line" style="margin:4px 0 0">{place_pills(r)}</div></div>')
 

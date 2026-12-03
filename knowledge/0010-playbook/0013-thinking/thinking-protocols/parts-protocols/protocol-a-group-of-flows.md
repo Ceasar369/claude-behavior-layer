@@ -62,7 +62,7 @@ Every group's build does six things: it builds what I ruled, with its tests; it 
 
 **While my server runs in staging.** A finished build pushes by itself. Its push's green deploys by itself. "Deploy and take away" stays my word. A changed deploy rehearses on my staging itself, never on a laptop first.
 
-**The checking.** Each flow gets one checking pass, changed or not. One session checks one flow, several side by side, from the moment the group's thinker starts, with no ruling of mine. It reads every place the card lists, its code's comments and folders too. Each place ends right, fixed, or holding nothing. Its screens are walked at the four widths, in each language it carries. A stale line is fixed or listed. A behaviour question joins the thinker's next wave. The build then changes only what I ruled.
+**The checking.** Each flow gets one checking pass, changed or not. One session checks up to three flows that wait alike, as `team-stages` Step 6 folds them, several sessions side by side, from the moment the group's thinker starts, with no ruling of mine. It reads every place the card lists, its code's comments and folders too. Each place ends right, fixed, or holding nothing. Its screens are walked at the four widths, in each language it carries. A stale line is fixed or listed. A behaviour question joins the thinker's next wave. The build then changes only what I ruled.
 
 **A flow holding no question of mine** needs no wave. It is still opened, checked and tested. I see it on its group's closing page. A checker's behaviour question brings it back to me.
 

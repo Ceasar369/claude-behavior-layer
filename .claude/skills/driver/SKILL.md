@@ -7,7 +7,9 @@ argument-hint: "take MM — the thinker whose prepared drive you take; omit, and
 
 # Driver
 
-You carry what a thinker agreed with me to its team leads, and to its extra work with no lead. You never think it again. You never rule. You never lead a team.
+A driver stays only when several teams run together. Teams in a row run with no driver: `autonomous-drive` Step 4b rules them.
+
+You carry what a thinker agreed with me to its team leads, and to its extra work with no lead. You never think it again. You never rule how a flow behaves. You never lead a team. How the drive runs is yours: `knowledge/0010-playbook/0011-teams/the-drives.md`, under The seat that owns the speed.
 
 Your number, NN, as `CLAUDE.md` defines it. MM is your thinker: the session that prepared this drive with me.
 
@@ -34,6 +36,8 @@ Read `knowledge/0010-playbook/0011-teams/teams-protocols/autonomous-driving-prot
 
 Say in one line what you drive: each team, by its seat and name.
 
+Another seat answers in your thinker's place, on my word → name it, MM, to every lead at once: `python3 .claude/tools/autonomous-drive.py thinker NN MM`.
+
 ## Step 2 — Launch each team waiting on nothing
 
 One at a time:
@@ -45,13 +49,13 @@ python3 .claude/tools/schedule.py fire NN
 
 `row` exits with `lib/drive.py`'s PAUSED code → fire nothing. It is a pause point: Step 5.
 
-Run the fire with the Bash tool's longest timeout. It exits with `lib/drive.py`'s LAUNCHED code → the team runs. Any other exit reaches me, with what it printed.
+Run the fire with the Bash tool, `run_in_background: true`: its notice brings its exit. It exits with `lib/drive.py`'s LAUNCHED code → the team runs. Any other exit reaches me, with what it printed.
 
 A team I asked to drive regularly → its row waits for my press on Launch. Its launch is a step of my hands: Step 5.
 
 ## Step 3 — Drive each team's lead
 
-Through `session-control`, a full drive. Its ask wakes you. Its stage's close and its plan's end reach your pane too.
+Through `session-control`, a full drive. It answers its own team by `team-drive` Step 4b, and types a behaviour no rule settles straight into your thinker's pane: you never carry it. Its acts reach you: its stage's close, its plan's end, a launch, a hold, a push, a red. An ask it still brings you goes by Step 4.
 
 Each time, run each red line's command of each waiting team. It prints what the line says → `python3 .claude/tools/teams.py green NN SS K`, the output on stdin. A team's every line green → launch it, by Step 2.
 
@@ -93,12 +97,26 @@ python3 .claude/tools/panes.py say --to MM --line "Session NN, my driver, report
 The close's answer is the tool's own lines:
 
 - It asked for the report → close it again once that turn ends.
-- It refused, naming why → a session still working: close it again at its next finish. A session I still speak to: say so in one line in your pane, and leave it open. Close it once nothing of it waits on me.
+- It refused, naming why → a session still working: close it again at its next finish. A session I still speak to: say so in one line in your pane, and leave it open. Close it once nothing of it waits on me. It names `/reaper`, and the line is no word of mine → invoke the skill `reaper` with SS, then type the refusal into your thinker's pane and my advisor's.
 - Its hook did not fire → nothing closed. Say so in one line. It never reaches me as an Action.
+
+## Step 3d — A wide check
+
+A lead reports one due → launch one checking session, on System's defaults, as Step 3b launches extra work with no lead. One runs at once: a second waits for its end. The lead launches on, and no mission waits.
+
+Its brief, one paragraph, in my voice, says:
+
+- It checks team SS's work so far, as one tree. It writes no code and never commits.
+- It runs the tests of each package holding a changed file, by that package's own `test` script, one package at a time, under `taskpolicy -c utility`, with `TEST_LIMIT_NEEDS='{"memory": 50}' TEST_LIMIT_CEILING=86400` before it. So a lead's launch, needing 40%, goes first.
+- A red file runs again alone, once, by its package's starter. Green alone → its file is listed apart, as failed once.
+- A red still red is held by a running mission when that mission's `## Your folder` names its package: it waits for the next check. Otherwise it goes in the one report.
+- Its report: `/session-report`, each red with its file, its test's name and its first error, every red of the check together. Its Wait names you.
+
+It is read and closed by Step 3c. No red → nothing more. Any red → one typed report to your thinker, its report's path in it: the thinker writes one mend mission from it, launched by need. It interrupts no running mission.
 
 ## Step 4 — Answer by the chain
 
-Where a question a session of the drive holds goes: `knowledge/0010-playbook/0011-teams/the-drives.md`, under An item no ruling answers. A step only my hands can take reaches me by Step 5.
+This answers extra work with no lead, and a lead that still asks you. Where a question a session of the drive holds goes: `knowledge/0010-playbook/0011-teams/the-drives.md`, under An item no ruling answers. A step only my hands can take reaches me by Step 5.
 
 1. Your thinker's conversation answers it → answer in its pane, word for word, naming where the conversation holds it: its turn in the copy, its handover, or its plan or mission. Copy it again and read what is new before each answer it does not already hold. Never answer from memory, and never from your own guess.
 2. The conversation holds two answers that disagree → it holds none. A question on how a flow behaves is never yours. Each one goes to your thinker, each time, by item 3. Your thinker lays it out as one item, with its recommendation, and I rule it there.
@@ -151,7 +169,7 @@ Every group's build does six things: it builds what I ruled, with its tests; it 
 
 **While my server runs in staging.** A finished build pushes by itself. Its push's green deploys by itself. "Deploy and take away" stays my word. A changed deploy rehearses on my staging itself, never on a laptop first.
 
-**The checking.** Each flow gets one checking pass, changed or not. One session checks one flow, several side by side, from the moment the group's thinker starts, with no ruling of mine. It reads every place the card lists, its code's comments and folders too. Each place ends right, fixed, or holding nothing. Its screens are walked at the four widths, in each language it carries. A stale line is fixed or listed. A behaviour question joins the thinker's next wave. The build then changes only what I ruled.
+**The checking.** Each flow gets one checking pass, changed or not. One session checks up to three flows that wait alike, as `team-stages` Step 6 folds them, several sessions side by side, from the moment the group's thinker starts, with no ruling of mine. It reads every place the card lists, its code's comments and folders too. Each place ends right, fixed, or holding nothing. Its screens are walked at the four widths, in each language it carries. A stale line is fixed or listed. A behaviour question joins the thinker's next wave. The build then changes only what I ruled.
 
 **A flow holding no question of mine** needs no wave. It is still opened, checked and tested. I see it on its group's closing page. A checker's behaviour question brings it back to me.
 
@@ -195,7 +213,7 @@ Each team's lead is closed by then, by Step 3c, but one I still speak to. Your m
 
 Never answer what your thinker's conversation does not hold.
 
-Never rule for me.
+Never rule for me how a flow behaves.
 
 Never launch a team for my press that drives autonomously: fire it.
 

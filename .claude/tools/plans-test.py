@@ -50,5 +50,23 @@ class Writes(unittest.TestCase):
             self.assertEqual([n for n in os.listdir(registry.folder("10")) if n != plans.PLAN], [])
 
 
+class Names(unittest.TestCase):
+    # Guards: a mission's number read as a seat's, and an id shown where its plan holds numbers
+    def test_a_mission_reads_by_its_number_only_where_its_plan_holds_one(self):
+        self.assertEqual(plans.tag({"id": "B5", "name": "search asks"}), "B5")
+        self.assertEqual(plans.tag({"id": "B5", "no": 5, "name": "search asks"}), "mission 05")
+        self.assertEqual(plans.tag({"id": "Q2", "no": 103, "name": "sign up step"}), "mission 103")
+        with tempfile.TemporaryDirectory() as work:
+            registry.WORK = work
+            for nn, more in (("10", {}), ("40", {"no": 5})):
+                os.makedirs(registry.folder(nn))
+                plans.save(nn, {"stages": [{"name": "Stage A", "missions": [{"id": "B5", "name": "search asks", **more}]}]})
+            owned = {"13": ("10", "B5"), "45": ("40", "B5")}
+            self.assertEqual([plans.label(n, owned) for n in ("13", "45", "07")], ["13-B5", "45 · mission 05", "07"])
+            self.assertEqual(plans.called("13", "10", owned), "B5")
+            self.assertEqual(plans.called("45", "40", owned), "mission 05")
+            self.assertEqual(plans.called("45", "10", owned), "team 40's mission 05")
+
+
 if __name__ == "__main__":
     unittest.main()

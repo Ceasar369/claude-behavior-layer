@@ -159,7 +159,7 @@ Given → the session runs it. On itself, through close-session, or `/reaper`.
 
 Not given → its move hands me the stop as an Action. My page buttons it.
 
-A team lead's checked mission is my word given.
+A team lead's checked mission is my word given. So is a close's refusal naming `/reaper`, over no word of mine.
 
 A press on my page is my yes, never a typed step.
 

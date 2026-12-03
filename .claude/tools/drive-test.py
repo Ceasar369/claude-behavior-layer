@@ -176,6 +176,70 @@ class PausePointTest(unittest.TestCase):
         self.assertEqual(drive.read("90")["passed"], ["A1", "A"])
 
 
+class BatchTest(PausePointTest):
+    """Team lead 90's stages, driven by 03, whose thinker is 06."""
+
+    def setUp(self):
+        super().setUp()
+        for nn, got in (("90", {"by": "03"}), ("03", {"thinker": "06"})):
+            os.makedirs(os.path.join(self.work.name, nn, "autonomous-drive"))
+            with open(os.path.join(self.work.name, nn, "autonomous-drive", "drive.json"), "w") as f:
+                json.dump(got, f)
+
+    test_a_drive_pauses_at_each_point_and_resumes_exactly_there = None
+
+    def text(self, name):
+        with open(os.path.join(self.seat, "points", name)) as f:
+            return f.read()
+
+    # Guards: 3 December, wave 8 item 25: fifteen finished missions each nudged the thinker alone in 72 minutes.
+    def test_finished_missions_points_go_up_as_one_batch_at_the_close(self):
+        said = self.run_tool("batch", "A1", words="A stale line in the-rows.md.")
+        self.assertIn("points/waiting.md", said)
+        self.assertNotIn("type into", said)
+        self.run_tool("batch", "A2", words="One stand-in, the trial's length.")
+        # Each stage's close is the one moment they go up, all together.
+        self.gone |= {"A1", "A2"}
+        said = self.run_tool("close", "A", words="Both wrote their files.")
+        self.assertIn("type into session 06's pane, with `message`, that stage A's points wait in "
+                      , said)
+        self.assertIn("/90/points/A.md", said.replace(os.sep, "/"))
+        self.assertEqual(self.text("A.md"), "## A1\n\nA stale line in the-rows.md.\n\n"
+                                            "## A2\n\nOne stand-in, the trial's length.\n\n")
+        self.assertFalse(os.path.exists(os.path.join(self.seat, "points", "waiting.md")))
+
+    def test_a_close_with_no_point_tells_the_thinker_nothing(self):
+        self.gone |= {"A1", "A2"}
+        said = self.run_tool("close", "A", words="Both wrote their files.")
+        self.assertNotIn("session 06", said)
+
+    def test_a_point_from_a_closed_stage_goes_up_at_the_next_close(self):
+        self.gone |= {"A1", "A2"}
+        self.run_tool("close", "A", words="Both.")
+        self.run_tool("batch", "A1", words="Found later.")
+        self.gone.add("B1")
+        self.assertIn("stage B's points", self.run_tool("close", "B", words="Third."))
+        self.assertIn("## A1\n\nFound later.", self.text("B.md"))
+
+    def test_a_lead_with_no_thinker_keeps_its_points_and_types_nothing(self):
+        os.remove(os.path.join(self.seat, "autonomous-drive", "drive.json"))
+        self.run_tool("batch", "A1", words="A stale line.")
+        self.gone |= {"A1", "A2"}
+        said = self.run_tool("close", "A", words="Both.")
+        self.assertNotIn("points wait", said)
+        self.assertIn("Points kept in", said)
+
+    def test_batch_refuses_a_mission_outside_the_plan_and_no_words(self):
+        for keys, words in ((("Z9",), "x"), (("A1",), " ")):
+            with self.assertRaises(SystemExit):
+                self.run_raw("batch", *keys, words=words)
+
+    def run_raw(self, verb, *keys, words=""):
+        with patch.object(sys, "argv", ["drive.py", verb, "90", *keys]), \
+                patch.object(sys, "stdin", io.StringIO(words)), patch.object(sys, "stdout", io.StringIO()):
+            tool.main()
+
+
 class KeepTest(unittest.TestCase):
     """Session 91's made-up folder, kept for team lead 90's mission A1."""
 

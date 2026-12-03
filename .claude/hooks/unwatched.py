@@ -17,7 +17,8 @@ told it.
 
 A turn ending on a Wait for a session the seat neither drives nor follows
 passes: a seat follows another only on my words, and the one it waits
-on types into its pane.
+on types into its pane. Helpers launched together never type: their own
+wait, transcript.py wait --all, wakes the seat.
 
 A paused drive arms no wait, and neither does a seat handing itself over:
 its successor waits instead. Both pass. A seat hands itself over by a
@@ -47,7 +48,8 @@ def waits(pid: int) -> list:
     numbers it names, or None for the one wait, which covers all."""
     procs, found = ports.table(), []
     for p, (parent, command) in procs.items():
-        if WAIT not in command:
+        # A wait for helpers, --all, covers no drive and no follow.
+        if WAIT not in command or " --all" in command.split(WAIT, 1)[1]:
             continue
         seen = set()
         while parent and parent not in seen:

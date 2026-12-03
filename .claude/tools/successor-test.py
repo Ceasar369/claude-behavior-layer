@@ -169,6 +169,27 @@ class CloseTest(unittest.TestCase):
                 self.assertEqual([t for t in self.typed if t[1] == tool.STOP], [], why)
                 self.assertIn(SESSION, self.held, why)
 
+    # Guards: 3 December, 02:44: a close refused over seat 33's own launch line, and team 30 still until 09:10.
+    def test_a_refusal_over_a_typed_line_alone_keeps_the_work_and_names_its_route(self):
+        self.reported()
+        self.talk(SESSION, [typed("13:50", "Read your mission, E3.", 3), said("13:52", "Read.", 3)])
+        out, code = self.close()
+        self.assertEqual(code, 1, out)
+        self.assertIn("I typed into it at 13:50", out)
+        self.assertIn(f"No word of mine → `/reaper {SESSION}` ends it", out)
+        self.assertTrue(os.path.isfile(os.path.join(self.kept(), "report.md")))
+        self.assertIn(SESSION, self.held)
+
+    def test_a_refusal_i_am_owed_names_no_route(self):
+        self.reported()
+        self.talk(SESSION, [typed("13:50", "Read your mission, E3.", 3), said("13:52", "Read.", 3)])
+        self.state.update(kind="asking", move="Ruling: keep the name `close`.")
+        self.assertNotIn("/reaper", self.close()[0])
+
+    def test_a_refusal_with_no_report_names_no_route(self):
+        self.talk(SESSION, [typed("13:50", "Read your mission, E3.", 3), said("13:52", "Read.", 3)])
+        self.assertNotIn("/reaper", self.close()[0])
+
     # Guards: ending a session still working, blocked, capped, erring or full
     def test_close_refuses_a_session_still_working(self):
         self.reported()
@@ -281,6 +302,176 @@ class CloseTest(unittest.TestCase):
         self.assertEqual(code, 1, out)
         self.assertIn("I typed into it at 13:45", out)
 
+    # Guards: 2 December at 12:35, my timer's late-run line made a checked mission's close read that I still spoke to it.
+    def test_close_never_reads_my_timers_line_as_mine(self):
+        late = tool.standstill.late_line("Proof", tool.standstill.epoch("2026-11-22T13:00:00"), "5 min")
+        for line in (late, "My timer: session 22 waits on you since 13:40."):
+            with self.subTest(line):
+                self.setUp()
+                self.reported()
+                self.talk(SESSION, [typed("13:50", line, 3),
+                                    said("13:52", "Read.\n\nYour move: Wait: session 09 checks E3.", 3)])
+                out, code = self.close()
+                self.assertEqual(code, 0, out)
+                self.assertNotIn(SESSION, self.held)
+
+    # Guards: my own words to a session, lost beside my timer's line
+    def test_close_still_refuses_my_own_words_beside_my_timers_line(self):
+        mine, timers = "Also rename the flag, please.", "My timer: session 22 waits on you since 13:40."
+        for first, then in ((mine, timers), (timers, mine)):
+            with self.subTest(first):
+                self.setUp()
+                self.reported()
+                self.talk(SESSION, [typed("13:45", first, 3), said("13:46", "Read.", 3),
+                                    typed("13:50", then, 4), said("13:52", "Done.", 4)])
+                out, code = self.close()
+                self.assertEqual(code, 1, out)
+                self.assertIn(f"I typed into it at {'13:45' if first == mine else '13:50'}", out)
+                self.assertIn(SESSION, self.held)
+
+    # ---- a line no hand of mine typed ---------------------------------------
+
+    def in_seconds(self, n: int) -> str:
+        """A record's timestamp n seconds from now: a line typed through panes.py is kept at the real time."""
+        import datetime
+        at = datetime.datetime.now(datetime.timezone.utc) + datetime.timedelta(seconds=n)
+        return at.strftime("%Y-%m-%dT%H:%M:%S.000Z")
+
+    def arrived(self, line: str, seconds: int = 1, nn: str = SESSION) -> None:
+        """LINE reaches session NN's transcript as a typed prompt, and its turn ends."""
+        heard, done = typed("13:00", line, 40 + seconds), said("13:00", "Done.", 40 + seconds)
+        heard["timestamp"], done["timestamp"] = self.in_seconds(seconds), self.in_seconds(seconds)
+        self.talk(nn, [heard, done])
+
+    def says(self, by: str, line: str, *to: str) -> None:
+        """Seat BY's shell runs panes.py say once per reader, as a loop or a script of its own does:
+        BY's transcript shows neither the number nor the words beside say. "" is no session's shell."""
+        spec = importlib.util.spec_from_file_location("panes_tool_close_test", os.path.join(HERE, "panes.py"))
+        cli = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(cli)
+        env = {k: v for k, v in os.environ.items() if k != "CLAUDE_CODE_SESSION_ID"}
+        env.update({"CLAUDE_CODE_SESSION_ID": f"sid-{by}"} if by else {})
+        for n in to:
+            with patch.object(panes, "anchor", side_effect=lambda t: f"pane-{int(t):02d}"), \
+                    patch.object(panes, "ids", return_value=None), patch.dict(os.environ, env, clear=True), \
+                    patch.object(sys, "argv", ["panes.py", "say", "--to", n, "--line", line]), \
+                    contextlib.redirect_stdout(io.StringIO()):
+                cli.main()
+
+    def launched_bare(self, line: str) -> None:
+        """Session 30 is mission P3 of lead 10's plan, its record naming no launcher, its launch line
+        typed after lead 10 took it, as seat 33's was at 02:30 on 3 December."""
+        self.planned("10")
+        self.put("10/stages.json", {"stages": [{"name": "Stage A", "missions": [
+            {"id": "P3", "name": "drive chain", "session": SESSION, "title": f"{SESSION}-a1-drive-chain",
+             "file": ".claude/state/sessions/10/missions/P3-drive-chain.md"}]}]})
+        self.put("10/driving.json", {SESSION: {"topic": "", "taken": TAKEN, "title": f"{SESSION}-a1-drive-chain",
+                                               "session": f"sid-{SESSION}", "bookmark": ""}})
+        self.talk(SESSION, [typed("13:01", line, 1),
+                            said("13:30", "Done.\n\nYour move: Action: stop this session.", 1)], fresh=True)
+
+    LAUNCH = "Read your mission file whole, .claude/state/sessions/10/missions/P3-drive-chain.md, then do what it says."
+
+    # Guards: 2 and 3 December, seats 34 and 33 refused over their own launch line, their records naming no launcher.
+    def test_close_never_reads_a_launch_line_as_mine(self):
+        self.launched_bare(self.LAUNCH)
+        out, code = self.close(by="10")
+        self.assertEqual(code, 0, out)
+        self.assertNotIn(SESSION, self.held)
+
+    # Guards: my own first line, or words beside the launch line, taken for the launch's
+    def test_close_still_refuses_my_own_line_beside_a_launch_line(self):
+        for mine_at, lines in (("13:01", ["Rename the flag first, please."]),
+                               ("13:01", [self.LAUNCH + " Also rename the flag."]),
+                               ("13:40", [self.LAUNCH, "Also rename the flag."])):
+            with self.subTest(lines):
+                self.setUp()
+                self.launched_bare(lines[0])
+                if lines[1:]:
+                    self.talk(SESSION, [typed("13:40", lines[1], 3), said("13:41", "Renamed.", 3)])
+                out, code = self.close(by="10")
+                self.assertEqual(code, 1, out)
+                self.assertIn(f"I typed into it at {mine_at}", out)
+                self.assertIn(SESSION, self.held)
+
+    # Guards: 3 December, seat 09's close refused at 00:04: session 03's loop typed one line into 06 and 09.
+    def test_close_never_reads_its_closers_loop_as_mine(self):
+        line = "Two thoughts of session 05's, my plan's writer, for you to weigh on my renaming ruling."
+        self.reported()
+        self.seat("06", "rework", [])
+        self.talk(DRIVER, [said("14:00", "Typing.", 1, f'T="{line}"; for s in 06 {SESSION}; do python3 '
+                                                       '.claude/tools/panes.py say --to $s --line "$T"; done')])
+        self.says(DRIVER, line, "06", SESSION)
+        self.arrived(line)
+        out, code = self.close()
+        self.assertEqual(code, 0, out)
+        self.assertNotIn(SESSION, self.held)
+
+    # Guards: 2 December, seat 07's close refused at 23:37: session 01 typed its lines through say.py.
+    def test_close_never_reads_its_closers_script_as_mine(self):
+        line = "Two small changes of mine, agreed on session 01's wave 6. One: a seat takes three hand-overs."
+        self.reported()
+        self.talk(DRIVER, [said("14:00", "Typing.", 1, "python3 .claude/state/sessions/01/say.py "
+                                                       f"{SESSION} .claude/state/sessions/01/night-07.txt")])
+        self.says(DRIVER, line, SESSION)
+        self.arrived(line)
+        out, code = self.close()
+        self.assertEqual(code, 0, out)
+        self.assertNotIn(SESSION, self.held)
+
+    # Guards: a line a session typed that is neither the closer nor driven by it, read as mine
+    def test_close_never_reads_another_sessions_line_as_mine(self):
+        self.reported()
+        self.seat("12", "neighbour", [])
+        self.says("12", "Session 12's fix landed; carry on.", SESSION)
+        self.arrived("Session 12's fix landed; carry on.")
+        out, code = self.close()
+        self.assertEqual(code, 0, out)
+        self.assertNotIn(SESSION, self.held)
+
+    # Guards: my own words lost behind a session's line, or taken for one, typed from a pane, 1100 or my own shell
+    def test_close_still_refuses_my_own_line_beside_a_sessions(self):
+        theirs, mine = "Session 12's fix landed; carry on.", "Also rename the flag, please."
+        for case in ("before", "after", "my shell"):
+            with self.subTest(case):
+                self.setUp()
+                self.reported()
+                self.seat("12", "neighbour", [])
+                self.says("12", theirs, SESSION)
+                if case == "my shell":
+                    self.says("", mine, SESSION)
+                if case == "after":
+                    self.arrived(theirs, 1)
+                    self.arrived(mine, 2)
+                else:
+                    self.arrived(mine, 1)
+                    self.arrived(theirs, 2)
+                out, code = self.close()
+                self.assertEqual(code, 1, out)
+                self.assertIn(f'"{mine}"', out)
+                self.assertIn(SESSION, self.held)
+
+    # Guards: a line kept for one session's say, hiding my own typing of the same words after it
+    def test_close_still_refuses_the_same_words_typed_again_by_me(self):
+        self.reported()
+        self.seat("12", "neighbour", [])
+        self.says("12", "Go on.", SESSION)
+        self.arrived("Go on.", 1)
+        self.arrived("Go on.", 2)
+        out, code = self.close()
+        self.assertEqual(code, 1, out)
+        self.assertIn('"Go on."', out)
+
+    # Guards: an earlier line of mine taken for a session's, which typed the same words only later
+    def test_close_still_refuses_my_line_typed_before_a_session_typed_the_same(self):
+        self.reported()
+        self.talk(SESSION, [typed("13:50", "Go on.", 3), said("13:51", "Going.", 3)])
+        self.seat("12", "neighbour", [])
+        self.says("12", "Go on.", SESSION)
+        out, code = self.close()
+        self.assertEqual(code, 1, out)
+        self.assertIn("I typed into it at 13:50", out)
+
     # Guards: ending a session another seat drives
     def test_close_refuses_a_session_another_seat_drives(self):
         self.reported()
@@ -355,8 +546,8 @@ class CloseTest(unittest.TestCase):
         self.held[SESSION]["by"] = by
         self.reported()
 
-    # Guards: ending a session another seat launched with words still unanswered, taken as its driver's
-    def test_a_launch_message_another_typed_at_the_take_still_holds(self):
+    # Guards: ending a session whose first line nobody kept as a launch's: it is mine
+    def test_a_first_line_no_launch_kept_still_holds(self):
         self.launched("12")
         out, code = self.close()
         self.assertEqual(code, 1, out)
@@ -545,6 +736,16 @@ class TakeTest(unittest.TestCase):
         self.assertEqual(out.splitlines()[-1], "No wait runs for seat 30. Arm it now, in the background: "
                                                "`python3 .claude/tools/transcript.py wait --awake`.")
 
+    # Guards: 3 December: my advisor holding a row of teams, its thinker refused without words of mine.
+    def test_the_thinker_of_a_row_of_teams_is_taken_with_no_word_of_mine(self):
+        record = {"state": "running", "thinker": "05", "answers": OTHER}
+        self.put(f"{LEAD}/autonomous-drive/drive.json", record)
+        self.assertEqual(self.take(OTHER)[1], 1, "a driver's drive names no row")
+        self.put(f"{LEAD}/autonomous-drive/drive.json", {**record, "chain": True})
+        out, code = self.take(OTHER)
+        self.assertEqual(code, 0, out)
+        self.assertIn(OTHER, self.driven())
+
     def test_a_take_beside_the_running_wait_joins_it(self):
         self.chained()
         out, code = self.take_beside("python3 .claude/tools/transcript.py wait --awake")
@@ -555,6 +756,11 @@ class TakeTest(unittest.TestCase):
     def test_a_wait_naming_sessions_never_covers_a_take(self):
         self.chained()
         out, _ = self.take_beside("python3 .claude/tools/transcript.py wait 22 --since 2026-11-22T13:00:00")
+        self.assertTrue(out.splitlines()[-1].startswith("No wait runs for seat 30."), out)
+
+    def test_a_wait_for_helpers_never_covers_a_take(self):
+        self.chained()
+        out, _ = self.take_beside("python3 .claude/tools/transcript.py wait /x/a-results.md /x/b-results.md --all --awake")
         self.assertTrue(out.splitlines()[-1].startswith("No wait runs for seat 30."), out)
 
     # Guards: Wave 13, item 40, S33: a driver armed its wait again on a lead whose plan had ended.
@@ -570,6 +776,27 @@ class TakeTest(unittest.TestCase):
         self.assertEqual(out.getvalue().splitlines()[0],
                          "Close 31: its plan ended. Close it now, before any wait: "
                          "`python3 .claude/tools/successor.py close 31 --by 30`.")
+
+    # Guards: 3 December, wave 8 item 26: a mission past 70% of its context, its thinker never asked to split it.
+    def test_due_names_a_working_mission_past_70_to_split(self):
+        self.chained()
+        self.put(f"{LEAD}/stages.json", {"stages": [{"name": "A", "missions": []}]})
+        self.take(MISSION)
+
+        def due(pct: int, kind: str) -> str:
+            out = io.StringIO()
+            with patch.object(tool.successor, "due", return_value=(pct, 92, False)), \
+                    patch.object(tool.finish, "read", return_value=finish_found(kind)), \
+                    patch.object(tool.wake, "waiting", return_value=False), \
+                    patch.object(sys, "argv", ["successor.py", "due", LEAD, MISSION]), contextlib.redirect_stdout(out):
+                tool.main()
+            return out.getvalue().splitlines()[0]
+
+        finish_found = tool.finish.found
+        self.assertEqual(due(70, "working"),
+                         "Drive on 31: 70%, under 92%. Past 70%: ask your thinker, once, to split it.")
+        self.assertEqual(due(69, "working"), "Drive on 31: 69%, under 92%.")
+        self.assertEqual(due(70, "idle"), "Drive on 31: 70%, under 92%.")
 
     # Guards: a refused take still taking some of its sessions
     def test_a_custom_drive_refused_takes_none_of_the_others(self):

@@ -10,7 +10,7 @@ A row is one pane. Its kind is a session, or a browser.
   browser   site, and name. A bare port is a page on this machine.
 
 A row a plan's mission launches names it, as "mission": "B2". Its stage
-is the id's letter, B. A page holding mission rows launches its ready
+is its mission's in the plan: stage(). A page holding mission rows launches its ready
 missions, in the plan's order, as many as seats are free, with every row
 naming none: going(). Each mission row takes its own seat then, its
 team's ten plus its number, B9 in team 10 as 19, or the team's lowest
@@ -59,10 +59,12 @@ import traceback
 import accounts
 import hear
 import iterm
+import needs
 import panes
 import plans
 import ports
 import registry
+import typist
 
 # Every launched session holds this file in its folder: the model and
 # effort its launch named, {"model": ..., "effort": ...}, or {} when it
@@ -214,9 +216,11 @@ def team_work(seat: str, name: str) -> bool:
 
 def driver(n: str) -> bool:
     """Whether session N is my driver now: its autonomous drive names a
-    thinker. The drive's end removes that record."""
+    thinker. The drive's end removes that record. A seat holding a row of
+    teams with no driver, "chain" there, is none: my advisor's."""
     import drive  # it loads page, which loads this module, so only a pick loads it
-    return bool(re.fullmatch(r"\d{2}", str(n))) and bool(drive.autonomous(str(n)).get("thinker"))
+    d = drive.autonomous(str(n)) if re.fullmatch(r"\d{2}", str(n)) else {}
+    return bool(d.get("thinker")) and not d.get("chain")
 
 
 def free(taken=(), by: str = "", name: str = "") -> list:
@@ -307,7 +311,10 @@ def problems(rows: list) -> list:
             out.append(f"Row {i}: a number is 01 to 99.")
         elif n in held:
             out.append(f"Row {i}: {n} is held by a live session.")
-        elif registry.files(n):
+        elif (by := registry.planned(n)) and str(r.get("message", "")).strip() != f"/autonomous-drive take {by}":
+            # A team's plan waits in its own seat: its team alone launches there.
+            out.append(f"Row {i}: {n}'s folder holds its team's plan, for session {by}'s row of teams alone.")
+        elif not registry.planned(n) and registry.files(n):
             out.append(f"Row {i}: {n}'s folder holds a stopped session's work.")
         elif n in seen:
             out.append(f"Row {i}: {n} is on another row too.")
@@ -326,9 +333,14 @@ def problems(rows: list) -> list:
     return out
 
 
-def stage(row: dict) -> str:
-    """The stage of the mission ROW launches, its id's letter: B for B2. Empty for none."""
-    m = re.match(r"[A-Za-z]+", str(row.get("mission") or ""))
+def stage(row: dict, plan: dict | None = None) -> str:
+    """The stage the mission ROW launches sits in, in PLAN. Its id's letter,
+    B for B2, when PLAN holds no such mission. Empty for none."""
+    k = str(row.get("mission") or "")
+    for i, s in enumerate((plan or {}).get("stages") or []):
+        if k and any(m.get("id") == k for m in s.get("missions") or []):
+            return needs._letter(i)
+    m = re.match(r"[A-Za-z]+", k)
     return m[0].upper() if m else ""
 
 
@@ -764,6 +776,7 @@ def arrive(row: dict, pane: str, by: str = "") -> bool:
     if row.get("drive") is True:
         message = f"/self-drive {message}".strip()
     if message:
+        typist.note(row["n"], message, by or typist.LAUNCH)
         typed = panes.say(pane, message)
         note(row, pane, "first message typed", typed)
         if not typed:

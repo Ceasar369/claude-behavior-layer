@@ -139,6 +139,8 @@ What it looks like, how it works and the end result are mine.
 
 Which architecture, functions or tools to use is the session's, as long as the result matches what I asked.
 
+In a drive, how its missions test, wait, wake, split and launch is its owner's. `knowledge/0010-playbook/0011-teams/the-drives.md` names that seat.
+
 - ❌ "Item 4: does the pricing page name both plans?"
 - ✅ "The pricing page names both plans. Wave 9, item 49 ruled it."
 

@@ -29,15 +29,18 @@ only then does the bookmark move: armed(). A wake never read keeps its
 bookmark, and its finish is told again at once: its record keeps "told",
 the bookmark that wake read to. A wake whose file no path names moves it
 as before. A successor arming it drops what its predecessor read, and
-reads it again.
+reads it again. A drive's record keeps "past" the same way: the mission's
+session its lead was woken on at lib/context.py's DRIFT, and the file that
+wake's words went to. Never read, it is dropped, and the lead woken again.
 
 My advisor, asked to follow by the my-advisor skill, follows only what a
 session waits on me for: its record adds "on": "waves", and "wave", the
 newest wave number already seen, which moves as its bookmark does. A
-turn wakes it when it wrote a newer wave, or its move is a Ruling, an
-Action or an Answer: wakes(). Any other finish moves its bookmark there,
-quietly. A Wait, or a turn still working, never wakes it, nor does idle.
-It follows only while its main session drives no other: drives(). Once
+turn wakes it when it wrote a newer wave, its move is a Ruling, an
+Action or an Answer, or it ended after the helper's own Action naming
+it: wakes(). Such a move a message overtook counts too: overtaken(). Any
+other finish moves its bookmark there, quietly. Idle never wakes it. It
+follows only while its main session drives no other: drives(). Once
 that session takes a drive, the wait releases the helper, which waits
 for my call.
 
@@ -314,8 +317,48 @@ def held(mm: str, nn: str, r: dict) -> bool:
 
 def wakes(nn: str, r: dict, f: dict) -> bool:
     """Whether a helper's finish of its main session NN wakes it: a newer
-    wave than its record `r` saw, or a move that waits on me."""
-    return newest_wave(nn) > r.get("wave", 0) or asks(f)
+    wave than its record `r` saw, a move that waits on me, or a turn ended
+    after its own Action naming NN, as helped() marks it."""
+    return newest_wave(nn) > r.get("wave", 0) or asks(f) or bool(f.get("acted"))
+
+
+def helped(mm: str, nn: str, f: dict, since: str) -> dict:
+    """Session NN's finish `f` as its helper MM hears it: an ask a message
+    overtook, overtaken()'s, or marked "acted", acted()'s, or as it is."""
+    f = overtaken(nn, f, since)
+    return {**f, "acted": True} if not asks(f) and acted(mm, nn, f) else f
+
+
+# A move handing me an act, which another session may take.
+ACTION = re.compile(r"^action\b", re.I)
+
+
+def acted(mm: str, nn: str, f: dict) -> bool:
+    """Whether session NN ended a turn after helper MM's own last move, an
+    Action naming NN. I may have done it: MM reads the turn, and its red
+    ends. On 2 December session 02 read red for 26 minutes, then 44, after I
+    had done what its Action asked."""
+    path = (registry.entries().get(mm) or {}).get("transcript", "")
+    if f["kind"] not in ("waits", "asking", "done") or not f["at"] or not os.path.isfile(path):
+        return False
+    _, at, said = transcripts.last_said(path)
+    return bool(ACTION.match(said)) and names(nn, said) and f["at"] > transcripts.stamp(at)
+
+
+def overtaken(nn: str, f: dict, since: str) -> dict:
+    """Session NN's finish `f` as a helper hears it: the newest turn closed
+    since its bookmark `since` that waits on me, when `f` is none. A message
+    landing as a turn ends opens the next at once, and `f` reads the newest
+    turn alone. On 2 December session 05's Ruling at 15:26:01 was lost so."""
+    import finish  # finish's own imports reach this module's, so it is named at the first ask
+    path = (registry.entries().get(nn) or {}).get("transcript", "")
+    if f["kind"] not in ("working", "idle", "waits", "asking", "done") or asks(f) or not os.path.isfile(path):
+        return f
+    missed = [(at, said) for at, said in transcripts.closed(path, since) if ASKS.match(said)]
+    if not missed:
+        return f
+    at, said = missed[-1]
+    return {**finish.found("asking", at, move=said), "overtaken": True}
 
 
 def drives(nn: str, held: dict | None = None) -> list:
@@ -383,6 +426,12 @@ def armed(mm: str, p: str, sid: str) -> dict:
     def change(d):
         unread.clear()
         for n, r in d.items():
+            if unproven(r):
+                p = r["past"]
+                if p.get("by") == sid and (not p.get("out") or wake.opened(seat, p["out"], p.get("woke", 0))):
+                    p["seen"] = True
+                else:
+                    r.pop("past")
             got = r.pop("read", None)
             if not (isinstance(got, dict) and got.get("by") == sid and got.get("to")):
                 continue
@@ -398,6 +447,11 @@ def armed(mm: str, p: str, sid: str) -> dict:
             # When the kept move was read: replied() counts what its driver typed after.
             if got.get("move"):
                 r["asked"] = got["to"]
-    if any("read" in r for r in records(p).values()):
+    if any("read" in r or unproven(r) for r in records(p).values()):
         update(mm, p, change)
     return unread
+
+
+def unproven(r: dict) -> bool:
+    """Whether a drive's record keeps a wake at context.DRIFT its lead is not yet proven to have read."""
+    return isinstance(r.get("past"), dict) and not r["past"].get("seen")

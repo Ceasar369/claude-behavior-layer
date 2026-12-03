@@ -19,7 +19,9 @@ stages keep the order the plan was written in. lib/needs.py reads the
 needs. knowledge/0010-playbook/0011-teams/the-stages.md rules them.
 
 A mission takes its own seat, B9 in team 10 as 19, and its session is
-named by its id too, 19-b9-close-out: found() matches both names.
+named by its id too, 19-b9-close-out: found() matches both names. In a
+plan holding numbers, a mission carrying `no`, its session takes the
+name alone, 45-search-asks, and tag() names the mission by its number.
 
 A plan also holds its finish list, `finish`: what is true once the team is
 done. tools/drive.py keeps it.
@@ -116,24 +118,37 @@ def owners(held: dict) -> dict:
 
 def tag(m: dict) -> str:
     """A plan's mission, as every turn, report and plan page names it: its
-    id alone. Mission B1 on seat 21 reads B1."""
-    return m["id"]
+    number for life, mission 05, two digits at least, in a plan holding
+    numbers; its id alone in any other. Mission B1 on seat 21 reads B1.
+    A mission's number is never its session's: the word mission marks it."""
+    no = m.get("no")
+    return f"mission {no:02d}" if isinstance(no, int) and not isinstance(no, bool) else m["id"]
+
+
+def named(nn: str, k: str) -> str:
+    """Mission K of team lead NN's plan, as tag() names it. K itself when the plan holds none."""
+    m = mission(nn, k)
+    return tag(m) if m else k
 
 
 def called(number: str, nn: str, owned: dict) -> str:
-    """Session NUMBER as plan NN's page names it: its mission's id while it
-    runs one of NN's, another team's as "team 30's B1", else its number.
-    OWNED is owners()'s."""
+    """Session NUMBER as plan NN's page names it: its mission, as tag()
+    names it, while it runs one of NN's, another team's as "team 30's B1",
+    else its number. OWNED is owners()'s."""
     lead, k = owned.get(number, ("", ""))
-    return number if not k else k if lead == nn else f"team {lead}'s {k}"
+    return number if not k else named(lead, k) if lead == nn else f"team {lead}'s {named(lead, k)}"
 
 
 def label(number: str, owned: dict | None = None) -> str:
     """A session's seat on 1100's session pages, as the sessions dashboard
     shows it: its number, then its mission's id while it runs one. Session
-    23 on mission A3 reads 23-A3."""
+    23 on mission A3 reads 23-A3. In a plan holding numbers the two stand
+    apart, each with its mark: 31 · mission 43."""
     owned = owners(registry.entries()) if owned is None else owned
-    return f"{number}-{owned[number][1]}" if number in owned else number
+    if number not in owned:
+        return number
+    lead, k = owned[number]
+    return f"{number}-{k}" if named(lead, k) == k else f"{number} · {named(lead, k)}"
 
 
 def claim(number: str) -> str:

@@ -140,7 +140,7 @@ Any other → fire your launch page:
 python3 .claude/tools/schedule.py fire NN
 ```
 
-Run it with the Bash tool's timeout at 600000. Each line reading "NN launched" adds that session to your wait. Any other line reaches me, as `team-drive` Step 4 says.
+Run it with the Bash tool, `run_in_background: true`: its notice brings its lines. Each line reading "NN launched" adds that session to your wait. Any other line reaches me, as `team-drive` Step 4 says.
 
 ## Step 8 — Drive what I hand you
 

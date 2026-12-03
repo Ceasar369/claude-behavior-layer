@@ -73,10 +73,10 @@ class SeatWork(unittest.TestCase):
                            ("handovers/1.md", "# 01-advisor\n"), ("transcript-01.md", "turns\n")):
             self.write("01", name, text)
 
-    def seat(self, number: str, session_id: str, title: str) -> None:
+    def seat(self, number: str, session_id: str, title: str, **more) -> None:
         os.makedirs(registry.folder(number), exist_ok=True)
         with open(os.path.join(registry.folder(number), registry.RECORD), "w") as f:
-            json.dump({"number": number, "title": title, "session_id": session_id, "pid": 0}, f)
+            json.dump({"number": number, "title": title, "session_id": session_id, "pid": 0, **more}, f)
 
     def record(self, number: str) -> str:
         with open(os.path.join(registry.folder(number), registry.RECORD)) as f:
@@ -110,6 +110,21 @@ class SeatWork(unittest.TestCase):
                          "old-advisor-session")
 
     # Guards: a take-over of a seat losing the work its folder holds
+    # Guards: on 3 December seat 40's team plan waited in its own folder, unclaimed.
+    def test_a_claim_of_a_seat_its_teams_plan_waits_in_keeps_the_plan_whole(self):
+        for name, text in (("planned", "01\n"), ("stages.json", '{"stages": []}\n'), ("launch.json", '{"rows": []}\n'),
+                           ("missions/A1-one.md", "# A1\n"), ("night.md", "Night.\n")):
+            self.write("40", name, text)
+        registry.reserve("40")
+        before = [n for n in self.listing(registry.folder("40")) if n != registry.RESERVED]
+        line = self.run_hook(start, said({"session_id": "new-session", "cwd": self.top}, "40", "night", "two"))
+        self.assertNotIn("Nothing was", line)
+        self.assertEqual(self.record("40"), "new-session")
+        after = self.listing(registry.folder("40"))
+        self.assertEqual([n for n in before if n not in after], [])
+        with open(os.path.join(registry.folder("40"), "missions", "A1-one.md")) as f:
+            self.assertEqual(f.read(), "# A1\n")
+
     def test_a_claim_taking_the_seat_over_keeps_its_work(self):
         before = self.listing(registry.folder("01"))
         with mock.patch.object(start, "end", lambda record: True):
@@ -117,6 +132,13 @@ class SeatWork(unittest.TestCase):
         self.assertIn("successfully took over 01-advisor", line)
         self.assertEqual(self.record("01"), "new-session")
         self.assertEqual(self.listing(registry.folder("01")), before)
+
+    # Guards: seats 33 and 34, launched, then running this hook themselves: their records lost who launched them
+    def test_a_session_claiming_its_own_number_again_keeps_who_launched_it(self):
+        self.seat("31", "mission-session", "31-drive-chain", by="30")
+        self.run_hook(start, said({"session_id": "mission-session", "cwd": self.top}, "31", "drive", "chain"))
+        with open(os.path.join(registry.folder("31"), registry.RECORD)) as f:
+            self.assertEqual(json.load(f).get("by"), "30")
 
 
 if __name__ == "__main__":

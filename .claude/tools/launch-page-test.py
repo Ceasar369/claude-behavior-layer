@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
-"""Check that a paused drive's launch page launches no mission, on
-lib/trial.py's made-up folder.
+"""Check that a paused drive's launch page launches no mission, and that
+each mission counts under its stage, on lib/trial.py's made-up folder.
 
   launch-page-test.py
 """
@@ -24,7 +24,7 @@ def text(d: dict) -> str:
 
 
 class Drawn(unittest.TestCase):
-    """The launch page's pause, from the made-up folder."""
+    """The launch page's pause and stages, from the made-up folder."""
 
     def setUp(self):
         world = trial.world()
@@ -50,6 +50,32 @@ class Drawn(unittest.TestCase):
             self.assertEqual(lp.waiting("05", rows), "Launches once you resume the drive")
             lp.drive.resume("05")
             self.assertEqual(lp.ready("05", rows), (["A1", "A2"], 1))
+
+    # Guards: the page naming a stage by a mission's letter, once the mission changed stage and kept its id
+    def test_a_mission_counts_under_the_stage_it_sits_in(self):
+        """A5 sits in stage C and B2 in stage D, their ids kept. A2's card
+        reads stage B. The lines come in the stages' order."""
+        need = lambda on: [{"on": on, "result": f"{on}'s work"}]
+        stages = [[{"id": "A1"}], [{"id": "B1", "needs": need("A1")}, {"id": "A2"}],
+                  [{"id": "A5", "needs": need("B1")}, {"id": "C1", "needs": need("B1")}],
+                  [{"id": "B2", "needs": need("A5")}]]
+        for s in stages:
+            for m in s:
+                m["name"] = f"mission {m['id']}"
+        self.w.put("05", "stages.json", json.dumps({"stages": [
+            {"name": f"Stage {chr(65 + i)}", "missions": ms} for i, ms in enumerate(stages)]}))
+        rows = [{"uid": i, "mission": k, "name": f"mission {k}", "message": "Go."}
+                for i, k in enumerate(("A1", "A2", "B2", "A5", "B1", "C1"), 1)]
+        self.w.put("05", "launch.json", text({"rows": rows}))
+        shown, folds = lp.folded("05", rows)
+        self.assertEqual([r["mission"] for r in shown], ["A1", "A2"])
+        self.assertEqual(folds, ["Stage B: 1 mission, waits on stage A",
+                                 "Stage C: 2 missions, waits on stage B",
+                                 "Stage D: 1 mission, waits on stage C"])
+        self.assertIn("mission A2, stage B<", lp.drawn("05"))
+        # A mission no plan holds keeps its letter.
+        self.assertEqual(launch.stage({"mission": "E4"}, lp.plans.plan("05")), "E")
+        self.assertEqual(launch.stage({"mission": "E4"}), "E")
 
 
 if __name__ == "__main__":

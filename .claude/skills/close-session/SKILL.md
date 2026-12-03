@@ -25,6 +25,7 @@ A `close-session` end keeps the report and the transcript first.
 | A partial drive, its close agreed | `close-session` | The report and the transcript |
 | My words naming the session | `reaper` | Nothing: its folder is deleted |
 | A gone session, no Claude left | `reaper` | Nothing: its folder is deleted |
+| A close refused over a typed line alone, no word of mine, its work checked | `reaper`, run by the session driving it, unasked | What the refusal kept |
 | This session itself | `9-session-stop` | — |
 
 Default: `close-session`.

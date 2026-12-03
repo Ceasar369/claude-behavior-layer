@@ -6,7 +6,12 @@
   autonomous-drive.py row 05 50        team 50's row, alone on 05's launch page, for schedule.py fire
   autonomous-drive.py resume 05         "Resume the drive." past a pause point before a team
   autonomous-drive.py take 50 05        team 50 takes the plan 05 wrote for it, once 50 is claimed
+  autonomous-drive.py chain 01 05       a row of teams with no driver: 01, my advisor's seat, holds its record
+  autonomous-drive.py seat 01 50        team 50's plan, put in seat 50's own folder before anyone claims it
+  autonomous-drive.py next 40           team 40's lead: the next team's red lines, or its row, on 40's own page
   autonomous-drive.py drive 30 05       driver 30 takes the whole drive thinker 05 prepared, and it runs
+  autonomous-drive.py thinker 50        the seat team lead 50 types a behaviour no rule settles into
+  autonomous-drive.py thinker 30 06    06 answers driver 30's drive now, in its thinker's place
   autonomous-drive.py end 05            the drive marked ended; a driver's, only on its thinker's word
   autonomous-drive.py revise 05         a written plan's revision opened, its plan copied first; nothing takes it
   autonomous-drive.py revised 05        the revision closed, once its three proofs hold
@@ -23,8 +28,22 @@ moves it into the team's folder, so the plan has one writer at a time.
 A drive over several teams is prepared by one session, its thinker, and
 run by another, its driver. drive moves the plan of teams and each
 waiting team's plan from the thinker's folder into the driver's, and the
-driver's drive.json names its thinker: the seat an item no plan settles
-is typed into, and lib/warm.py keeps warm until end.
+driver's drive.json names its thinker: the seat a lead types a behaviour
+no rule settles into. Another seat taking its place is "answers" there:
+each lead then types into it, lib/drive.py's thinker(), and the drive
+ends on its word. "thinker" stays the plan's writer, whose folder
+lib/revision.py reads.
+
+Teams in a row run with no driver. My advisor's seat holds the drive's
+record, its plan of teams and its thinker: chain moves both there, from
+the thinker's folder or from a driver's, and marks the record "chain".
+Nobody drives its teams' leads. Each team's plan sits in its own seat's
+folder from then: seat moves it there, and lib/registry.py's PLANNED keeps
+it, unclaimed. My advisor launches the first team, its row on 01's launch
+page, fired by my press. Each lead carries its team to its push. Its green
+push launches the next team itself: next names the red lines left on the
+next team's list, then puts that team's row on the lead's own page, for
+schedule.py fire. A driver stays only when several teams run together.
 
 The drive keeps my advisor's list itself, advise(): drive puts its
 thinker and its driver on it, take each team's lead, and end takes back
@@ -473,15 +492,23 @@ def write(p: str, d: dict) -> None:
     os.replace(p + ".tmp", p)
 
 
-def row(nn: str, seat: str) -> tuple:
-    """Team SEAT's row, alone on NN's launch page, its first message the take:
-    what to say, and whether a pause point held it instead."""
+def plan_at(nn: str, seat: str) -> str:
+    """The folder holding team SEAT's plan before its launch: NN's own, or
+    SEAT's, where `seat` put it."""
+    own = registry.folder(seat)
+    return own if registry.planned(seat) == nn else os.path.join(home(nn), seat)
+
+
+def row(nn: str, seat: str, page: str = "") -> tuple:
+    """Team SEAT's row, alone on PAGE's launch page, NN's when none is named, its first
+    message the take: what to say, and whether a pause point held it instead."""
+    page = page or nn
     import launch  # its iTerm imports cost a second, so only a row loads it
     t = next((t for t in load(os.path.join(registry.folder(nn), TEAMS)).get("teams", []) if t["seat"] == seat), None)
     if not t:
         sys.exit(f"No team sits at {seat} in session {nn}'s plan of teams.")
-    if not os.path.isfile(os.path.join(home(nn), seat, plans.PLAN)):
-        sys.exit(f"Team {seat}'s plan is not in {rel(os.path.join(home(nn), seat))}/.")
+    if not os.path.isfile(os.path.join(plan_at(nn, seat), plans.PLAN)):
+        sys.exit(f"Team {seat}'s plan is not in {rel(plan_at(nn, seat))}/.")
     d = load(os.path.join(home(nn), RECORD))
     if d.get("state") == "paused":
         sys.exit(f"The autonomous drive is paused before team {d.get('at')}: nothing launches until \"Resume the drive.\"")
@@ -495,11 +522,39 @@ def row(nn: str, seat: str) -> tuple:
                 f"Next: tell me so, then wait. \"Resume the drive.\" → `autonomous-drive.py resume {nn}`, "
                 "then this row again."), True
     with launch.LOCK:
-        if launch.read(nn):
-            sys.exit(f"Session {nn}'s launch page holds rows: fire or clear them first.")
-        launch.save(nn, [{"n": seat, "name": t["name"], "message": f"/autonomous-drive take {nn}",
+        if launch.read(page):
+            sys.exit(f"Session {page}'s launch page holds rows: fire or clear them first.")
+        launch.save(page, [{"n": seat, "name": t["name"], "message": f"/autonomous-drive take {nn}",
                           **{k: str(t[k]) for k in CHOICES if t.get(k)}}])
-    return f"Team {seat}'s row is on session {nn}'s launch page. Next: `python3 .claude/tools/schedule.py fire {nn}`.", False
+    return (f"Team {seat}'s row is on session {page}'s launch page. "
+            f"Next: `python3 .claude/tools/schedule.py fire {page}`."), False
+
+
+def chained(dd: str) -> bool:
+    """Whether DD's seat holds a row of teams with no driver."""
+    return bool(load(os.path.join(home(dd), RECORD)).get("chain"))
+
+
+def next_team(ss: str) -> tuple:
+    """Lead SS's next team in its row of teams: its row put on SS's own
+    launch page once every line of its list is green or out, else each red
+    line's command to run and mark. What to say, and the exit."""
+    nn = driver(ss)
+    if not nn or not chained(nn):
+        sys.exit(f"Session {ss} leads no team of a row with no driver.")
+    teams = load(os.path.join(registry.folder(nn), TEAMS)).get("teams", [])
+    waiting = [t for t in teams if t.get("launch") and registry.planned(t["seat"]) == nn]
+    if not waiting:
+        return [f"No team waits after session {ss}'s. The row ends on session {ss}'s thinker's word."], 0
+    t = waiting[0]
+    red = [(k, l["line"]) for k, l in enumerate(t["launch"], 1) if l["state"] == "red"]
+    if red:
+        return [f"Team {t['seat']} waits on {len(red)} red line{'s' if len(red) != 1 else ''}. Run each command; "
+                f"once it prints what the line says, mark it: `python3 .claude/tools/teams.py green {nn} {t['seat']} K`, "
+                "its output on stdin. Then run next again.",
+                *[f"  {k}. {line}" for k, line in red]], 1
+    said, paused = row(nn, t["seat"], ss)
+    return [said], drive.PAUSED if paused else 0
 
 
 def advise(verb: str, *args) -> None:
@@ -520,10 +575,20 @@ def take(seat: str, nn: str) -> list:
     folder, each path naming the new place, each mission unlaunched. Its
     lead joins my advisor's list."""
     src, dst = os.path.join(home(nn), seat), registry.folder(seat)
-    if not os.path.isfile(os.path.join(src, plans.PLAN)):
+    there = registry.planned(seat) == nn
+    if not there and not os.path.isfile(os.path.join(src, plans.PLAN)):
         sys.exit(f"Session {nn} holds no plan for team {seat}.")
     if not os.path.isfile(os.path.join(dst, registry.RECORD)):
         sys.exit(f"Seat {seat} is not claimed yet.")
+    if there:
+        # The plan waited in the seat's own folder: it is the team's from now.
+        p = load(os.path.join(dst, plans.PLAN))
+        for m in missions(p):
+            for k in ("queued", "session", "title"):
+                m.pop(k, None)
+        write(os.path.join(dst, plans.PLAN), p)
+        os.remove(os.path.join(dst, registry.PLANNED))
+        return taken_by(seat, nn)
     if os.path.exists(os.path.join(dst, plans.PLAN)):
         sys.exit(f"Session {seat} already holds a plan.")
     old, new = rel(src) + "/", rel(dst) + "/"
@@ -543,6 +608,11 @@ def take(seat: str, nn: str) -> list:
             with open(to, "w") as f:
                 f.write(body)
     shutil.rmtree(src)
+    return taken_by(seat, nn)
+
+
+def taken_by(seat: str, nn: str) -> list:
+    """Team SEAT's plan, taken: its record names NN, and its lead joins my advisor's list."""
     write(os.path.join(home(seat), RECORD), {"by": nn, "started": stamp()})
     advise("join", [seat], nn)
     p = plans.plan(seat)
@@ -589,6 +659,117 @@ def drive_from(dd: str, mm: str) -> list:
     n = len(load(os.path.join(registry.folder(dd), TEAMS)).get("teams", []))
     return [f"Session {dd} drives {n} team{'s' if n != 1 else ''}, prepared by session {mm}, its thinker.",
             f"Next: `python3 .claude/tools/teams.py show {dd}`, then each team waiting on nothing: its row, then its fire."]
+
+
+def moved_text(body: str, pairs: list) -> str:
+    for old, new in pairs:
+        body = body.replace(old, new)
+    return body
+
+
+def seat_plan(nn: str, seat: str) -> list:
+    """Team SEAT's plan moved from NN's folder into SEAT's own, each path
+    naming the new place, before anyone claims SEAT. A claim keeps it."""
+    src, dst = os.path.join(home(nn), seat), registry.folder(seat)
+    if registry.planned(seat) == nn and not os.path.isdir(src):
+        return [f"Team {seat}'s plan already sits in {rel(dst)}/."]
+    if not os.path.isfile(os.path.join(src, plans.PLAN)):
+        sys.exit(f"Session {nn} holds no plan for team {seat}.")
+    if not any(t["seat"] == seat for t in load(os.path.join(registry.folder(nn), TEAMS)).get("teams", [])):
+        sys.exit(f"No team sits at {seat} in session {nn}'s plan of teams.")
+    if os.path.exists(os.path.join(dst, registry.RECORD)) or registry.work(seat):
+        sys.exit(f"Seat {seat}'s folder is not empty. Nothing moved.")
+    os.makedirs(dst, exist_ok=True)
+    registry.write_whole(os.path.join(dst, registry.PLANNED), nn + "\n")
+    old, new = rel(src) + "/", rel(dst) + "/"
+    for here, _, files in os.walk(src):
+        for name in files:
+            frm = os.path.join(here, name)
+            to = os.path.join(dst, os.path.relpath(frm, src))
+            os.makedirs(os.path.dirname(to), exist_ok=True)
+            with open(frm) as f:
+                body = moved_text(f.read(), [(old, new)])
+            with open(to, "w") as f:
+                f.write(body)
+    shutil.rmtree(src)
+    # Another team's plan, and the record's own files, name this one's old place too.
+    others = [plan_at(nn, t["seat"]) for t in load(os.path.join(registry.folder(nn), TEAMS)).get("teams", [])
+              if registry.planned(t["seat"]) == nn and t["seat"] != seat]
+    for top in [home(nn), *others]:
+        for here, _, files in os.walk(top):
+            for name in files:
+                with open(os.path.join(here, name), "rb") as f:
+                    raw = f.read()
+                if old.encode() in raw:
+                    with open(os.path.join(here, name), "wb") as f:
+                        f.write(raw.replace(old.encode(), new.encode()))
+    p = load(os.path.join(dst, plans.PLAN))
+    return [f"Team {seat}'s plan sits in {rel(dst)}/: {len(missions(p))} missions. Nobody holds seat {seat} yet."]
+
+
+def chain(aa: str, mm: str) -> list:
+    """Seat AA, my advisor's, holds a row of teams with no driver: its plan
+    of teams and its record move there from MM's folder, MM a thinker or a
+    driver. Each lead's record names AA from now."""
+    teams, src = os.path.join(registry.folder(mm), TEAMS), home(mm)
+    if not os.path.isfile(teams):
+        sys.exit(f"Session {mm} holds no plan of teams.")
+    if not os.path.isfile(os.path.join(registry.folder(aa), registry.RECORD)):
+        sys.exit(f"Seat {aa} is not claimed yet.")
+    if os.path.exists(os.path.join(registry.folder(aa), TEAMS)) or os.path.exists(home(aa)):
+        sys.exit(f"Session {aa} already holds a drive.")
+    if revision(mm).get("state") == "open":
+        sys.exit(f"Session {mm}'s revision is open: close it first.")
+    was = load(os.path.join(src, RECORD))
+    old, new = rel(src) + "/", rel(home(aa)) + "/"
+    held = [(teams, os.path.join(registry.folder(aa), TEAMS))]
+    for here, _, files in os.walk(src):
+        held += [(os.path.join(here, n), os.path.join(home(aa), os.path.relpath(os.path.join(here, n), src)))
+                 for n in files if not (here == src and n == RECORD)]
+    for frm, to in held:
+        os.makedirs(os.path.dirname(to), exist_ok=True)
+        with open(frm, "rb") as f:
+            raw = f.read()
+        try:
+            raw = moved_text(raw.decode(), [(old, new)]).encode()
+        except UnicodeDecodeError:
+            pass
+        with open(to, "wb") as f:
+            f.write(raw)
+    os.remove(teams)
+    shutil.rmtree(src)
+    write(os.path.join(home(aa), RECORD), {
+        "started": was.get("started") or stamp(), "state": was.get("state", "running"), "chain": True,
+        "thinker": str(was.get("thinker") or mm), **({"answers": str(was["answers"])} if was.get("answers") else {})})
+    # Each team's lead, and each plan waiting in its own seat, names this seat from now.
+    for t in load(os.path.join(registry.folder(aa), TEAMS)).get("teams", []):
+        s = t["seat"]
+        p = os.path.join(home(s), RECORD)
+        if load(p).get("by") == mm:
+            write(p, {**load(p), "by": aa})
+        if registry.planned(s) == mm:
+            registry.write_whole(os.path.join(registry.folder(s), registry.PLANNED), aa + "\n")
+    advise("join", [aa, str(was.get("answers") or was.get("thinker") or mm)], aa)
+    n = len(load(os.path.join(registry.folder(aa), TEAMS)).get("teams", []))
+    return [f"Session {aa} holds a row of {n} teams with no driver. Its thinker stays session "
+            f"{was.get('answers') or was.get('thinker') or mm}.",
+            f"Next: `seat {aa} SS` for each team not launched, then the first one's row, for my press."]
+
+
+def answers(dd: str, mm: str) -> list:
+    """Session MM answers driver DD's drive from now on, in its thinker's
+    place: the record keeps it as "answers", beside the plan's writer. It
+    joins my advisor's list."""
+    d = load(os.path.join(home(dd), RECORD))
+    was = str(d.get("answers") or d.get("thinker") or "")
+    if not was:
+        sys.exit(f"Session {dd} drives no drive a thinker prepared.")
+    if not os.path.isfile(os.path.join(registry.folder(mm), registry.RECORD)):
+        sys.exit(f"Seat {mm} is not claimed yet.")
+    write(os.path.join(home(dd), RECORD), {**d, "answers": mm})
+    advise("join", [mm], dd)
+    return [f"Session {mm} is session {dd}'s thinker now, in place of session {was}." if mm != was
+            else f"Session {mm} is session {dd}'s thinker already."]
 
 
 def revise(nn: str) -> list:
@@ -696,7 +877,7 @@ def holds(nn: str) -> str:
     any session the driver drives still runs, its end is refused. A drive
     with no thinker, one run here or a team's lead's, ends as before."""
     d = load(os.path.join(home(nn), RECORD))
-    mm = str(d.get("thinker", ""))
+    mm = str(d.get("answers") or d.get("thinker") or "")
     if not mm:
         return ""
     held = registry.entries()
@@ -715,15 +896,19 @@ def holds(nn: str) -> str:
 
 def main() -> None:
     ap = argparse.ArgumentParser()
-    ap.add_argument("verb", choices=["check", "start", "row", "resume", "take", "drive", "end",
-                                     "revise", "revised", "unrevise"])
+    ap.add_argument("verb", choices=["check", "start", "row", "resume", "take", "drive", "thinker", "end",
+                                     "chain", "seat", "next", "revise", "revised", "unrevise"])
     ap.add_argument("nn")
     ap.add_argument("other", nargs="?", default="")
     args = ap.parse_args()
     nn = f"{int(args.nn):02d}"
     if not os.path.isdir(registry.folder(nn)):
         sys.exit(f"Session {nn} has no folder.")
-    if args.verb in ("row", "take", "drive") and not re.fullmatch(r"\d{2}", args.other):
+    if args.verb == "thinker" and not args.other:
+        mm = drive.thinker(nn)
+        print(f"Session {mm} is session {nn}'s thinker." if mm else f"Session {nn} has no thinker.")
+        return
+    if args.verb in ("row", "take", "drive", "thinker", "chain", "seat") and not re.fullmatch(r"\d{2}", args.other):
         sys.exit(f"{args.verb} names a second two-digit seat.")
     if args.verb in ("check", "start"):
         lines, every = check(nn)
@@ -742,6 +927,16 @@ def main() -> None:
         print("\n".join(take(nn, args.other)))
     elif args.verb == "drive":
         print("\n".join(drive_from(nn, args.other)))
+    elif args.verb == "chain":
+        print("\n".join(chain(nn, args.other)))
+    elif args.verb == "seat":
+        print("\n".join(seat_plan(nn, args.other)))
+    elif args.verb == "next":
+        said, code = next_team(nn)
+        print("\n".join(said))
+        sys.exit(code)
+    elif args.verb == "thinker":
+        print("\n".join(answers(nn, args.other)))
     elif args.verb in ("revise", "revised", "unrevise"):
         print("\n".join({"revise": revise, "revised": revised, "unrevise": unrevise}[args.verb](nn)))
     elif args.verb == "resume":

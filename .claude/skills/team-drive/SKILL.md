@@ -37,18 +37,54 @@ A session I hand you while you drive joins the same wait: take it. The running w
 
 `1-team` Step 8 routes it, by its state. Then go on here, at Step 5.
 
+A state reading `working, 57% of its context` is no finish. Its mission passed 55 percent, and it wakes you once. Read the one turn its block prints, against its objectives, and nothing else:
+
+- Building toward its objectives, or almost done → type nothing into it.
+- Drifting → type its own finish back: its objectives not marked yet, word for word, through `session-control` Step 2.
+
+Past 70 percent, whichever it is → also ask your thinker to split it, once, by Step 4b. That wake shows it, or `successor.py due` at a later moment.
+
 ## Step 4 — What reaches me
 
-Only these: an item my rulings cannot answer, when `the-drives.md` sends it to me, a wave whose only answers move to chat, steps a finished session leaves my hands, a blocked session, a gone session, an error three times in a row, a launch row failing three times, a failed handover, new work that does not fit my goal, a red finish line no mission can turn green.
+Under a driver, Step 4b wins over this list. Only these: an item my rulings cannot answer, when `the-drives.md` sends it to me, a wave whose only answers move to chat, steps a finished session leaves my hands, a blocked session, a gone session, an error three times in a row, a launch row failing three times, a failed handover, new work that does not fit my goal, a red finish line no mission can turn green.
 
 Reach me two ways at once, at every such moment:
 
 1. Your turn shows it whole, and your move names it, with its session and item: `Answer needed: …` or `Ruling: …`. A wave waiting for my Send: `Action: on 1100, rule session NN's wave K, then Send.` A move asking me anything turns you red on 1100.
 2. Drive on for every other session.
 
+A mission's test run past five minutes reaches you, never me: say go on, or cut it.
+
 Until I answer, your turn shows each thing waiting on me whole the first time; an open wave is named after, as talking.md sets.
 
 My answer comes in your chat. Type it into its session yourself, through `session-control` Step 2.
+
+## Step 4b — What goes up, under a driver
+
+Your plan, its missions and my ruled flows answer an item → answer it, and tell nobody. How to build is yours to choose.
+
+Your thinker, TT, is the seat this prints. It says you have none → `the-drives.md` says where an item goes:
+
+```
+python3 .claude/tools/autonomous-drive.py thinker NN
+```
+
+Only these are typed into its pane, at once, each once:
+
+- A behaviour no rule settles.
+- A point that blocks a mission, and your plan and my rules do not answer.
+- A mission past 70 percent of its context, to split.
+
+```
+python3 .claude/tools/panes.py say --to TT --line "Session NN, my team's lead, asks what no rule of mine settles: <the behaviour>. It blocks: <each mission that needs it, or none>. Type your answer into session NN's pane."
+python3 .claude/tools/panes.py say --to TT --line "Session NN, my team's lead, asks you to split mission <id>, at <its percent>: <what it built, and what it still owes>. Type the split into session NN's pane."
+```
+
+Its answer comes into your pane. Type it into the mission's, word for word. A split's new mission joins your plan, through `team-stages`, and you launch it. Everything it does not block goes on.
+
+A finished mission that reads right nudges nobody above you. Its stale lines, its stand-ins and each building choice you took wait in one file, by `team-check` Step 5. That file goes up at the stage's close, by Step 6.
+
+In a row of teams with no driver, nobody hears your acts: `autonomous-drive` Step 4c. Otherwise your driver hears acts alone: each stage's close, your plan's end, a launch, a close, a hold, a push, a red, a wide check due. A refused or stalled act of yours is one too, and so is a session blocked, gone or erring three times.
 
 ## Step 5 — After each moment, before you wait again
 
@@ -72,7 +108,21 @@ python3 .claude/tools/drive.py close NN <letter> <<'EOF'
 EOF
 ```
 
+It moves every point waiting into one file, `points/<letter>.md`. Its `Next:` line names your thinker: type that path into its pane, once. Your plan's end sends the last ones the same way.
+
 A close opens nothing. Missions go out by need alone: Step 7.
+
+## Step 6b — A wide check is due
+
+Every tenth mission stopped and checked, and the last, makes one due. Count them from `python3 .claude/tools/plan-page.py states NN`.
+
+A driver drives you → report it, and go on at once:
+
+```
+python3 .claude/tools/panes.py say --to MM --line "Session NN, my team's lead, reports that a wide check is due: <its count> missions stopped."
+```
+
+No driver → none is made. The proof mission at your plan's end reads the whole tree.
 
 ## Step 7 — Ready missions
 

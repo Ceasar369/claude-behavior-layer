@@ -4,7 +4,8 @@
 A server, on 12NN, holds watches. A held watch survives a socket
 numbered past 1024, which select() refuses. A page drawn off the queue,
 as the launch page is, holds its watch once it wears its new key, though
-no file was written.
+no file was written. The line serves a press first, then a page I act on,
+then one I read, which gives way only so long.
 
   serve-test.py [NN]     NN, else the session running it, else 06
 """
@@ -103,6 +104,38 @@ class HeardTest(unittest.TestCase):
         finally:
             for fd in filler:
                 os.close(fd)
+
+
+class TurnsTest(unittest.TestCase):
+    def served(self, ranks: list, gives: float) -> list:
+        """The order waiters of `ranks`, each arriving in turn, are served in,
+        behind one draw that holds the line past `gives`."""
+        turns, out, threads, serve.GIVES = serve.Turns(), [], [], gives
+
+        def wait(n: int, rank: int) -> None:
+            with turns.take(rank):
+                out.append(n)
+        with turns.take(serve.ACT):
+            for n, rank in enumerate(ranks):
+                threads.append(threading.Thread(target=wait, args=(n, rank)))
+                threads[-1].start()
+                time.sleep(0.02)
+            time.sleep(0.2)
+        for t in threads:
+            t.join(5)
+        self.assertEqual(turns.waiting, [])
+        return out
+
+    def tearDown(self):
+        serve.GIVES = 1.0
+
+    # Guards: a press, or a transcript's newest line, waiting behind a page I only read.
+    def test_a_press_goes_first_then_a_page_i_act_on_then_one_i_read(self):
+        self.assertEqual(self.served([serve.READ, serve.ACT, serve.ACT, serve.PRESS], 10), [3, 1, 2, 0])
+
+    # Guards: a page I read waiting forever behind busy ones.
+    def test_a_page_i_read_gives_way_no_longer_than_its_bound(self):
+        self.assertEqual(self.served([serve.READ, serve.ACT, serve.PRESS], 0.1), [2, 0, 1])
 
 
 if __name__ == "__main__":

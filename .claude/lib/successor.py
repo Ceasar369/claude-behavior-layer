@@ -30,6 +30,9 @@ threshold, hooks/wrap-up.py tells it, after each tool call, to finish its
 step and end its turn. Its driver then hands it over. A driver or a
 follower told so hands itself over once its step ends, never mid-turn.
 
+A lead's working mission at context.DRIFT wakes it once, through its one
+wait: drifts(). At context.SPLIT, due says to ask its thinker to split it.
+
 A team lead's successor drives on with the drive its seat last took:
 line(). Any other driver's successor arms the one wait again, on what
 its seat took and follows, each on the bookmark its record keeps.
@@ -147,6 +150,25 @@ def due(nn: str) -> tuple:
     pct = context.percent(registry.entries().get(nn) or {}, registry.claude_records())
     limit = context.threshold()
     return pct, limit, pct is not None and pct >= limit
+
+
+def mission(mm: str, nn: str, held: dict) -> bool:
+    """Whether session NN is a mission of lead MM: on its plan, or extra
+    work MM launched."""
+    return (plans.owners(held).get(nn, ("", ""))[0] == mm
+            or (held.get(nn) or {}).get("by") == mm and bool(plans.plan(mm).get("stages")))
+
+
+def drifts(mm: str, nn: str, kept: dict, held: dict) -> int:
+    """Mission NN's context, in whole percent, once at context.DRIFT and its
+    lead MM was not yet woken on it, else 0. `kept` is MM's record of NN,
+    whose "past" names the session it was woken on: a handed-over mission's
+    next session is another."""
+    rec = held.get(nn) or {}
+    if (kept.get("past") or {}).get("session") == rec.get("session_id"):
+        return 0
+    pct = context.percent(rec, registry.claude_records()) or 0
+    return pct if pct >= context.DRIFT and mission(mm, nn, held) else 0
 
 
 def path(mm: str) -> str:

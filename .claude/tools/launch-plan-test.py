@@ -211,6 +211,29 @@ class LostLineTest(unittest.TestCase):
         self.assertEqual(typed, 0)
         self.assertEqual(row["why"], "99 never claimed its number.")
 
+    # Guards: 3 December, seat 33's launch line read as mine: a launch keeps its first message as its launcher's
+    def test_a_launchs_first_message_is_kept_as_its_launchers(self):
+        for by, kept in (("30", "30"), ("", "launch")):
+            with self.subTest(by), tempfile.TemporaryDirectory() as root:
+                work = os.path.join(root, "sessions")
+                os.makedirs(os.path.join(work, "99"))
+                rec = {"number": "99", "title": "99-t", "session_id": "sid-99"}
+                with open(os.path.join(work, "99", "record.json"), "w") as f:
+                    json.dump(rec, f)
+                with patch.object(page.launch.registry, "WORK", work), \
+                        patch.object(page.launch.registry, "ROOT", root), \
+                        patch.object(page.launch.registry, "entries", return_value={"99": rec}), \
+                        patch.object(page.launch.registry, "claude_records", return_value={}), \
+                        patch.object(page.launch.registry, "pid_of", return_value=1), \
+                        patch.object(page.launch.panes, "pane", return_value="p"), \
+                        patch.object(page.launch.hear, "until", return_value=True), \
+                        patch.object(page.launch.time, "sleep"), \
+                        patch.object(page.launch.panes, "say", return_value=True) as say:
+                    self.assertTrue(page.launch.arrive({"n": "99", "name": "t", "message": "Read your mission."}, "p", by))
+                    self.assertEqual(say.call_args.args, ("p", "Read your mission."))
+                    entries = page.launch.typist.into("99")
+                self.assertEqual([page.launch.typist.typer(entries, "Read your mission.", "2999")], [kept])
+
 
 class LaunchAgainTest(unittest.TestCase):
     # Guards: Launch again typing into a pane where another program runs

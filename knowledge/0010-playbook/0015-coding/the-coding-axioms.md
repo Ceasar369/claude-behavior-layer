@@ -60,7 +60,9 @@ A code file's name and its folder's name say its purpose. A name that fits two p
 
 Which tests run while building, and its gate at the end: [[protocol-testing|Testing]] step 9.
 
-A whole suite runs only on GitHub, at your push. Real tests and looks run after it, by themselves.
+A whole suite runs on GitHub, at your push. Real tests and looks run after it, by themselves.
+
+A wide check runs its packages' tests beside a team.
 
 Real tests run on a test copy, never band 00. A push makes it, and removes it. No session makes one for itself.
 

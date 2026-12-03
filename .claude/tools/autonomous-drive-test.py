@@ -17,6 +17,7 @@ sys.path.insert(0, os.path.join(os.path.dirname(HERE), "lib"))
 import accounts  # noqa: E402
 import drive  # noqa: E402
 import finish  # noqa: E402
+import launch  # noqa: E402
 import page  # noqa: E402
 import registry  # noqa: E402
 import revision  # noqa: E402
@@ -77,6 +78,121 @@ class AutonomousDriveTest(unittest.TestCase):
         for n, title in (("05", "thinker"), ("30", "driver"), ("50", "lead"), ("51", "mission")):
             self.seat(n, title, by="07" if n == "30" else "")
 
+    # ----- a row of teams with no driver -----
+    def a_row(self) -> str:
+        """Driver 03's drive of teams 40 and 50, prepared by 05 and answered by 06. Team 30 runs, launched by it.
+        Returns team 40's plan folder."""
+        for s in ("40", "50"):
+            at = f".claude/state/sessions/03/autonomous-drive/{s}"
+            self.plan(at, [[self.mission(at, "A1", "one", body=f"# A1\n\nRead `{at}/missions/A1-objectives.md`.\n"
+                                                        "And `.claude/state/sessions/03/autonomous-drive/40/stages.json`.\n")]])
+        self.put(".claude/state/sessions/03/autonomous-drive/night.md", "`.claude/state/sessions/03/autonomous-drive/40/`")
+        self.put(".claude/state/sessions/03/autonomous-drive/drive.json",
+                 {"state": "running", "thinker": "05", "answers": "06"})
+        red = [{"line": "Green. Run: `true` → nothing", "state": "red"}]
+        self.put(".claude/state/sessions/03/teams.json", {"teams": [
+            {"seat": "30", "name": "one", **CHOSEN},
+            {"seat": "40", "name": "two", "launch": [{**red[0], "state": "green"}], **CHOSEN},
+            {"seat": "50", "name": "three", "launch": red, **CHOSEN}]})
+        self.put(".claude/state/sessions/30/autonomous-drive/drive.json", {"by": "03", "started": "x"})
+        for n, title in (("01", "advisor"), ("03", "driver"), ("05", "writer"), ("06", "thinker"), ("30", "lead")):
+            self.seat(n, title)
+        return ".claude/state/sessions/03/autonomous-drive/40"
+
+    def chained(self) -> None:
+        self.a_row()
+        self.assertEqual(self.run_tool("chain", "01", "03")[1], 0)
+        for s in ("40", "50"):
+            said, code = self.run_tool("seat", "01", s)
+            self.assertEqual(code, 0, said)
+
+    def test_my_advisors_seat_takes_a_row_of_teams_and_nobody_drives_it(self):
+        self.a_row()
+        said, code = self.run_tool("chain", "01", "03")
+        self.assertEqual(code, 0, said)
+        self.assertEqual(drive.thinker("30"), "06")
+        self.assertEqual(tool.driver("30"), "01")
+        self.assertFalse(launch.driver("01"))
+        self.assertFalse(os.path.exists(os.path.join(registry.folder("03"), "teams.json")))
+        self.assertFalse(os.path.exists(tool.home("03")))
+        with open(os.path.join(tool.home("01"), "night.md")) as f:
+            self.assertEqual(f.read(), "`.claude/state/sessions/01/autonomous-drive/40/`")
+
+    def test_a_teams_plan_sits_in_its_own_seat_and_a_claim_keeps_it(self):
+        self.chained()
+        folder = registry.folder("40")
+        with open(os.path.join(folder, "missions", "A1-one.md")) as f:
+            self.assertIn(".claude/state/sessions/40/missions/A1-objectives.md", f.read())
+        # What another team's plan, and the record, said of its old place now says this one.
+        with open(os.path.join(registry.folder("50"), "missions", "A1-one.md")) as f:
+            self.assertIn(".claude/state/sessions/40/stages.json", f.read())
+        with open(os.path.join(tool.home("01"), "night.md")) as f:
+            self.assertEqual(f.read(), "`.claude/state/sessions/40/`")
+        # Nothing hands the number out, sweeps it, or calls the plan work a claim must refuse.
+        self.assertFalse(registry.free("40", self.held))
+        self.assertEqual(registry.work("40"), [])
+        registry.clear("40")
+        registry.remove("40")
+        self.assertTrue(os.path.isfile(os.path.join(folder, "stages.json")))
+        # Run again, it changes nothing.
+        self.assertIn("already sits", self.run_tool("seat", "01", "40")[0])
+
+    def test_a_team_takes_the_plan_waiting_in_its_seat(self):
+        self.chained()
+        self.seat("40", "lead")
+        said, code = self.run_tool("take", "40", "01")
+        self.assertEqual(code, 0, said)
+        self.assertEqual(registry.planned("40"), "")
+        self.assertEqual(drive.thinker("40"), "06")
+        self.assertTrue(registry.work("40"))
+
+    def test_the_first_teams_row_waits_on_my_advisors_page(self):
+        self.chained()
+        said, code = self.run_tool("row", "01", "40")
+        self.assertEqual(code, 0, said)
+        with open(os.path.join(registry.folder("01"), "launch.json")) as f:
+            self.assertEqual(json.load(f)["rows"][0]["message"], "/autonomous-drive take 01")
+
+    def test_a_lead_names_the_next_teams_red_lines_then_puts_its_row_on_its_own_page(self):
+        self.chained()
+        self.seat("40", "lead")
+        self.run_tool("take", "40", "01")
+        said, code = self.run_tool("next", "40")
+        self.assertEqual(code, 1)
+        self.assertIn("1. Green. Run: `true`", said)
+        self.assertIn("teams.py green 01 50 K", said)
+        with open(os.path.join(registry.folder("01"), "teams.json")) as f:
+            p = json.load(f)
+        p["teams"][2]["launch"][0]["state"] = "green"
+        self.put(".claude/state/sessions/01/teams.json", p)
+        # Its own missions all launched by its push: its page holds no row.
+        self.put(".claude/state/sessions/40/launch.json", {"rows": []})
+        said, code = self.run_tool("next", "40")
+        self.assertEqual(code, 0, said)
+        self.assertIn("schedule.py fire 40", said)
+        with open(os.path.join(registry.folder("40"), "launch.json")) as f:
+            self.assertIn({"n": "50", "name": "three", "message": "/autonomous-drive take 01", **CHOSEN},
+                          [{k: r.get(k) for k in ("n", "name", "message", *CHOSEN)} for r in json.load(f)["rows"]])
+
+    # Guards: a lead under a driver, or of no row, launches no team.
+    def test_next_refuses_a_lead_of_no_row(self):
+        self.a_row()
+        said, code = self.run_tool("next", "30")
+        self.assertEqual(code, 1)
+        self.assertIn("no team of a row", said)
+
+    # Guards: a pause point before the next team still holds it.
+    def test_a_pause_point_holds_the_next_team(self):
+        self.chained()
+        self.seat("40", "lead")
+        self.run_tool("take", "40", "01")
+        with open(os.path.join(registry.folder("01"), "teams.json")) as f:
+            p = json.load(f)
+        p["teams"][2]["launch"][0]["state"], p["teams"][2]["pause"] = "green", True
+        self.put(".claude/state/sessions/01/teams.json", p)
+        self.assertEqual(self.run_tool("next", "40")[1], drive.PAUSED)
+        self.assertTrue(drive.held("40"))
+
     # Guards: a drive's end removing, unseen, a session I put on my advisor's list myself.
     def test_end_removes_what_the_drive_added_and_keeps_what_i_named(self):
         self.a_drive()
@@ -122,6 +238,35 @@ class AutonomousDriveTest(unittest.TestCase):
         os.remove(os.path.join(registry.folder("30"), "driving.json"))
         said, code = self.run_tool("end", "30")
         self.assertEqual(code, 0, said)
+
+    # Guards: 3 December: thinker 05 stood by, 06 answered in its place, and the drive still named 05 to each lead.
+    def test_a_drives_new_thinker_is_named_to_its_leads(self):
+        self.a_drive()
+        self.run_tool("drive", "30", "05")
+        self.run_tool("take", "50", "30")
+        self.assertEqual(drive.thinker("50"), "05")
+        self.seat("06", "standby")
+        said, code = self.run_tool("thinker", "30", "06")
+        self.assertEqual(code, 0, said)
+        self.assertIn("Session 06 is session 30's thinker now, in place of session 05.", said)
+        self.assertEqual(drive.thinker("50"), "06")
+        self.assertIn("Session 06 is session 50's thinker.", self.run_tool("thinker", "50")[0])
+        self.assertIn("Session 30 has no thinker.", self.run_tool("thinker", "30")[0])
+        # The plan's writer stays named: an open revision is read in its folder.
+        self.assertEqual(drive.autonomous("30")["thinker"], "05")
+        self.assertEqual(drive.autonomous("30").get("state"), "running")
+        # Its end now takes the new thinker's word, never the old one's.
+        self.word("30", "05")
+        self.assertEqual(self.run_tool("end", "30")[1], 1)
+        self.word("30", "06")
+        self.assertEqual(self.run_tool("end", "30")[1], 0)
+
+    def test_a_new_thinker_is_refused_where_none_is_or_its_seat_is_unclaimed(self):
+        self.a_drive()
+        self.run_tool("drive", "30", "05")
+        self.assertEqual(self.run_tool("thinker", "30", "44")[1], 1)
+        self.assertEqual(drive.autonomous("30").get("thinker"), "05")
+        self.assertEqual(self.run_tool("thinker", "05", "30")[1], 1)
 
     # Guards: a driver ending its drive before its thinker's word, leaving the work unfinished.
     def test_end_refuses_before_its_thinkers_word(self):

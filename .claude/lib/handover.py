@@ -45,6 +45,7 @@ import hear
 import launch
 import page
 import panes
+import plans
 import ports
 import registry
 import successor
@@ -52,6 +53,8 @@ import wake
 
 HANDOVERS = "handovers"
 RESUME = "resume.json"
+# A lead's rules for its drive, in its own folder. A cap I lifted is written there.
+RULES = "night.md"
 ACCOUNTS = sorted(set(registry.ACCOUNTS.values()))
 # A model or an effort that takes System's, whatever the seat was named.
 SYSTEM = "system"
@@ -107,6 +110,20 @@ def copies(nn: str) -> list:
     except OSError:
         return []
     return sorted((n for n in names if re.fullmatch(r"\d+\.md", n)), key=lambda n: int(n[:-3]))
+
+
+def lifted(nn: str) -> bool:
+    """Whether seat NN hands over past its limit: my ruling, the sentence
+    "Seat NN's cap is lifted." opening a line of its own folder's rules,
+    RULES, and its plan holding a mission not launched. One made ready to
+    launch again counts as not launched."""
+    try:
+        with open(os.path.join(registry.folder(nn), RULES)) as f:
+            ruled = any(line.startswith(f"Seat {nn}'s cap is lifted.") for line in f)
+    except OSError:
+        return False
+    return ruled and any(not m.get("session") and not m.get("queued")
+                         for s in plans.plan(nn).get("stages", []) for m in s.get("missions", []))
 
 
 def saved(nn: str) -> dict:

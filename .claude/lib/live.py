@@ -24,8 +24,8 @@ which watch() puts first in the page. It asks what moved, puts a changed
 picture in place part by part, keeps my unsent words on my device, and
 sends each press.
 
-riding() hands serve.run its route, keyof, take and hears, the table
-asked first. A page not yet on the contract rides on as it is.
+riding() hands serve.run its route, keyof, take, hears and rank, the
+table asked first. A page not yet on the contract rides on as it is.
 
 Imported, never run.
 """
@@ -41,6 +41,7 @@ import time
 import traceback
 
 import page
+import reader
 import serve
 
 # Every script the pages on the contract share or own, one file each:
@@ -185,11 +186,20 @@ class Page:
     `take` is given the posted form after the groups. It answers "" once
     done, one sentence when refused, a serve.Said, or a serve.Typing when
     it types into the session's pane.
+
+    `acts` is whether I act on it, so whether it goes ahead of what I only
+    read: its own press, unless stated.
+
+    `rest` is how long, in seconds, its picture stands at least before it
+    is drawn again: for a page many files move, home's. A change landing
+    meanwhile is drawn as the rest ends, never later.
     """
 
-    def __init__(self, at: str, draw, files=None, looks=(), take=None, query: bool = False):
+    def __init__(self, at: str, draw, files=None, looks=(), take=None, query: bool = False,
+                 acts: bool | None = None, rest: float = 0):
         self.at, self.draw, self.files, self.take, self.query = re.compile(at), draw, files, take, query
         self.looks = tuple(looks)
+        self.acts, self.rest = take is not None if acts is None else acts, rest
 
     def marks(self, path: str, args: tuple) -> tuple:
         """What this page's files and looks read as now. A look or a list
@@ -242,6 +252,8 @@ class Table:
         self.typing: dict = {}
         # When each page that moved with no file written was last named.
         self.named: dict = {}
+        # Each resting page whose change waits for its rest to end.
+        self.owed: set = set()
 
     def find(self, path: str):
         """The page at `path` and what its address hands it, or None."""
@@ -271,6 +283,10 @@ class Table:
         if held and held.marks == marks and 0 <= now - held.drawn < CHECK:
             held.asked = now
             return held
+        if held and 0 <= now - held.drawn < page.rest:
+            self.owe(path, page.rest - (now - held.drawn))
+            held.asked = now
+            return held
         body = page.drawn(path, args)
         got = Picture(serve.worn(body), body, marks, now, beat)
         if held and held.marks == marks and held.key != got.key and now - self.named.get(path, 0) >= 60:
@@ -281,6 +297,28 @@ class Table:
             for old in [p for p, k in self.kept.items() if not 0 <= now - k.asked < FORGOTTEN]:
                 del self.kept[old]
         return got
+
+    def owe(self, path: str, left: float) -> None:
+        """One beat as the rest of the page at `path` ends, so a change it
+        rested through is drawn then, whatever is written after."""
+        with self.lock:
+            if path in self.owed:
+                return
+            self.owed.add(path)
+
+        def due():
+            with self.lock:
+                self.owed.discard(path)
+            reader.moved()
+        waits = threading.Timer(left + 0.01, due)
+        waits.daemon = True
+        waits.start()
+
+    def rank(self, path: str) -> int:
+        """The page's place in the server's line: READ for one I only read,
+        ACT for one I act on, and for every address the table does not hold."""
+        found = self.find(path)
+        return serve.READ if found and not found[0].acts else serve.ACT
 
     def route(self, path: str):
         """What `path` answers: a shared file, a page's picture, or None
@@ -371,9 +409,9 @@ class Table:
         return serve.Typing(typed, after)
 
     def riding(self, route=None, keyof=None, take=None, hears=None) -> dict:
-        """What serve.run takes as route, keyof, take and hears: this table
-        asked first, then the older four, for every address it does not
-        hold. A page not yet on the contract rides on as it is."""
+        """What serve.run takes as route, keyof, take, hears and rank: this
+        table asked first, then the older four, for every address it does
+        not hold. A page not yet on the contract rides on as it is."""
         def routed(path: str):
             got = self.route(path)
             return got if got is not None else route(path) if route else None
@@ -389,4 +427,4 @@ class Table:
         def heard() -> list:
             return self.hears() + (hears() if hears else [])
 
-        return {"route": routed, "keyof": keyed, "take": took, "hears": heard}
+        return {"route": routed, "keyof": keyed, "take": took, "hears": heard, "rank": self.rank}

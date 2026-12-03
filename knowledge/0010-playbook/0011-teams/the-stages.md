@@ -22,11 +22,15 @@ A plan's missions and their helpers run at once only on its team's seats, as `.c
 
 Every plan runs by need, and nothing else. Its stages keep the order the plan was written in.
 
-A need is a shared file, or a result used. Each mission past stage A names the mission it waits on, and that need beside it, unless its stage filled before it.
+A need is a shared file, or a result used. Each mission past stage A names the mission it waits on, and that need beside it.
 
 A mission needing nothing sits in stage A. Any other sits one stage past the latest mission it names.
 
-A stage holds missions up to `.claude/lib/needs.py`'s cap, stopped ones counted. A mission its stage has no room for takes the next letter with room. So a letter groups missions, and never orders them. Its needs alone say when it runs.
+A stage holds every mission its needs give, with no cap. Its team's seats alone limit what runs at once. So a letter groups missions, and never orders them. Its needs alone say when it runs.
+
+A plan holding no number keeps `.claude/lib/needs.py`'s cap, stopped missions counted. A mission its stage has no room for takes the next letter with room, and names no need for it.
+
+Checks that wait alike fold by threes: check missions naming the same missions, and waited on by the same ones, run as one session. A builder never folds with its own check: its fresh eyes would go. Work whose needs differ never folds: the later would hold the earlier.
 
 A mission launches once each mission it names as a need has stopped, checked by its lead. It goes out from the plan's launch page, as soon as a seat is free.
 

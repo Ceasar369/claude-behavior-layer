@@ -48,6 +48,13 @@ folder's name. A file that cannot be read names nothing.
             my home: its "layer", the layer branch's folder, which the
             export writes and the guard refuses a plain push from, and its
             "references", which searching jurors read. None: none.
+  lanes     the command, as its words, printing as JSON each package's lane:
+            its "folders", under code/, and its "runs", every path whose
+            change its tests read. tools/proven.py asks it. None: no file
+            is proven.
+  guards    the guard files, by package folder from the root: the "run"
+            that starts a test file there, and its "files", the only guard
+            files there are. tools/proven.py prints them. None: none.
 
 A shift moves every port of this project clear of another project's, so
 both run on one Mac: 20000 puts 1100 on 21100, and session 05's 7205 on
@@ -227,6 +234,10 @@ def facts(root: str) -> dict:
         "usage": os.path.expanduser(text(got.get("usage"))),
         "layer_folder": place(root, outside.get("layer")),
         "references": place(root, outside.get("references")),
+        "lanes": words(got.get("lanes")),
+        "guards": {folder.rstrip("/"): {"run": text(held.get("run")), "files": words(held.get("files"))}
+                   for folder, held in part(got, "guards").items()
+                   if isinstance(held, dict) and text(held.get("run")) and words(held.get("files"))},
     }
 
 
@@ -241,6 +252,7 @@ USAGE = FACTS["usage"]
 COLOR, GLYPH = FACTS["color"], FACTS["glyph"]
 HOME, HOOKS, OWN = FACTS["home"], FACTS["hooks"], FACTS["own"]
 LAYER_FOLDER, REFERENCES = FACTS["layer_folder"], FACTS["references"]
+LANES, GUARDS = FACTS["lanes"], FACTS["guards"]
 
 
 def identity() -> str:
