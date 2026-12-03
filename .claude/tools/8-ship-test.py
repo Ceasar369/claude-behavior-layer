@@ -48,7 +48,7 @@ class Ship(unittest.TestCase):
         remote, self.root = os.path.join(self.top, "remote.git"), os.path.join(self.top, "project")
         run(self.top, "init", "--bare", "-q", remote)
         run(self.top, "init", "-q", "-b", ship.BRANCH, self.root)
-        run(self.root, "config", "user.name", "Ship Test")
+        run(self.root, "config", "user.name", "Committer 1")
         run(self.root, "config", "user.email", "ship-test@example.invalid")
         # The project's own rules, where this layer sits in one: a fix's copy holds none.
         rules = os.path.join(os.path.dirname(CLAUDE), ".gitleaks.toml")

@@ -1,6 +1,6 @@
 ---
 name: team-stages
-description: Plans the work in hand as missions, each naming the missions it needs, in stages A, B, C set by those needs.
+description: Plans the work in hand as missions, each with its number for life and the missions it needs, in stages A, B, C set by those needs.
 allowed-tools: Read, Glob, Grep, Write, Skill
 argument-hint: "[the work to plan] — omit for the work this session holds"
 ---
@@ -67,7 +67,10 @@ I ask for discovery → it comes first, stated or not.
 
 A mission building something I will look at, whose look I have not settled, gets a prototype mission. Its part is its subject. The mission needs its winner.
 
-A mission's name is one to three words, unique in the plan. Its session takes that name.
+A mission's name reads whole, in five words at most, unique in the plan. It never ends on a joining word, like "and" or "the". Its session takes its first three words, so no two names share those.
+
+- ❌ "callers and the"
+- ✅ "search asks"
 
 ## Step 6 — Name each need, then place each mission
 
@@ -75,11 +78,15 @@ Follow `knowledge/0010-playbook/0011-teams/teams-protocols/protocol-sizing-a-sta
 
 Each mission names every mission it waits on, and why: the file both write, or the result it uses.
 
-Its needs set its stage. A mission needing nothing is in stage A. Any other sits one letter past the latest mission it names. A stage holds missions up to `.claude/lib/needs.py`'s cap: one past it takes the next letter with room, its needs unchanged. A mission joining a stage takes its lowest free number there: A2 after A1.
+Its needs set its stage. A mission needing nothing is in stage A. Any other sits one letter past the latest mission it names. A stage holds every mission its needs give, with no cap.
 
-A mission joining mid-drive is placed the same way. A letter whose missions all stopped takes no new mission: it takes the first letter not stopped, at or past the one its needs give. A stage the session adding it names is never its place.
+A mission joining mid-drive is placed the same way, even in a stage whose missions all stopped. A stage the session adding it names is never its place.
 
-Stages keep the order the plan was written in. Never reorder one. A mission moves between stages through `python3 .claude/tools/needs.py place NN <id>`, which renumbers it and each need naming it.
+Stages keep the order the plan was written in. Never reorder one. A mission moves between stages through `python3 .claude/tools/needs.py place NN <id>`. Its id and its number stay, and nothing is renamed. `python3 .claude/tools/needs.py place NN`, with no id, moves every mission not launched to its letter.
+
+Checks that wait alike fold into one mission, three at most. `python3 .claude/tools/needs.py folds NN` prints each fold: check missions naming the same missions, and waited on by the same ones. The fold keeps its first mission's id and number, and takes one step per flow. Each need naming a folded mission names that one. It keeps the numbers it took, as `"folded": [84, 90]`: none is ever handed out again, and the fold takes no fourth check.
+
+A plan written with no number stays so, to its end. A mission joining it takes an id and no number. `.claude/lib/needs.py` keeps its cap of nine a stage, and `needs.py place` renumbers there.
 
 ## Step 7 — Write the plan
 
@@ -88,19 +95,21 @@ Write `.claude/state/sessions/NN/stages.json` with the Write tool.
 ```json
 {"stages": [
   {"name": "Stage A", "missions": [
-    {"id": "A1", "name": "vault and docs",
+    {"id": "A1", "no": 1, "name": "vault and docs",
      "file": ".claude/state/sessions/NN/missions/A1-vault-and-docs.md",
      "model": "claude-opus-5-5", "effort": "medium"}]},
   {"name": "Stage B", "missions": [
-    {"id": "B1", "name": "docs pages",
+    {"id": "B1", "no": 2, "name": "docs pages",
      "file": ".claude/state/sessions/NN/missions/B1-docs-pages.md",
      "model": "claude-opus-5-5", "effort": "medium",
      "needs": [{"on": "A1", "result": "the vault's new pages"}]}]}]}
 ```
 
-A mission takes `id`, `name`, `file`, `model` and `effort`. Its model and effort are its row's in `knowledge/0010-playbook/0011-teams/the-models.md`. It names no account. The tool adds the rest.
+A mission takes `id`, `no`, `name`, `file`, `model` and `effort`. Its model and effort are its row's in `knowledge/0010-playbook/0011-teams/the-models.md`. It names no account. The tool adds the rest.
 
-A mission past stage A also takes `needs`, unless the stages before it are full: one entry per mission it waits on, and per reason. Each names `on`, a mission of this plan, and exactly one of three beside it:
+`no` is its number for life: 1 upward in the order written, never handed out twice, even once its mission is gone. A mission joining later takes the next number never used. I read it as "mission 05", on my page and in your turns. Its `id` is written once, from the stage it first sits in, and never changes: a need's `on` and each command take it.
+
+A mission past stage A also takes `needs`: one entry per mission it waits on, and per reason. Each names `on`, a mission of this plan, and exactly one of three beside it:
 
 - `file`: the path both missions write.
 - `result`: what of that mission's work it uses, in a few words.
@@ -118,7 +127,7 @@ Then check the plan:
 python3 .claude/tools/needs.py check NN
 ```
 
-It refuses a mission past stage A naming no need while an earlier stage has room, a mission in a stage its needs and the cap do not give, an entry naming none or two of `file`, `result` and `word`, and a plan naming a kind. It prints each fault, one line each, and writes nothing. Fix each, then run it again, until it prints "Session NN's plan names every need."
+It refuses a mission past stage A naming no need, a mission in a stage its needs do not give, an entry naming none or two of `file`, `result` and `word`, and a plan naming a kind. It refuses a number held twice or missing, a name past five words or ending on a joining word, and two names sharing their first three words. It prints each fault, one line each, and writes nothing. Fix each, then run it again, until it prints "Session NN's plan names every need."
 
 Then put the plan on its launch page, a row for every mission of every stage. It keeps every row I changed:
 
@@ -145,7 +154,7 @@ My want is not stated yet → propose no lines. The discovery mission's objectiv
 
 ## Step 9 — Say it
 
-Lay the plan out in chat: one line per stage, its letter, then each mission's id and name.
+Lay the plan out in chat: one line per stage, its letter, then each mission's number and name, as "mission 05, search asks". A plan holding no number names each by its id.
 
 Under each mission, one line per need: the mission it needs, then the file or the result. A hold reads "held by your word alone", my order's words beside it.
 
@@ -158,3 +167,7 @@ Then each proposed line of the finish list. My ruling on the plan rules them too
 Never leave a wait out of the plan. Each mission names every mission it waits on, as a need.
 
 Never give two missions one name.
+
+Never change a mission's number or its id.
+
+Never fold a builder with its own check, nor work whose needs differ.

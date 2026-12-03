@@ -84,6 +84,10 @@ BEATS = [0]
 HOLD = 25
 # How long a page drawn for its key is kept for the ask that follows.
 KEPT = 2
+# Who goes first in the line, Turns: a press, then a page I act on, then one
+# I only read, which gives way this many seconds at most.
+PRESS, ACT, READ = 0, 1, 2
+GIVES = 1.0
 # A burst of draws is named in the log, once a minute at most: each address
 # drawn, the page that asked and its browser, and how many watches are held
 # then. At 12:16 on 6 November a launch page was drawn 48 times in ten
@@ -149,22 +153,31 @@ class Server(socketserver.ThreadingMixIn, socketserver.TCPServer):
 
 
 class Turns:
-    """One draw at a time, mine first. A draw I asked for, a page or a take,
-    goes ahead of every draw that only reads a key for a watch, so it waits
-    at most for the one draw already running."""
+    """One draw at a time, by rank, and by arrival within one: a press,
+    PRESS, then a page I act on, ACT, opened or checked alike, then a page
+    I only read, READ, which gives way GIVES seconds at most. So a press
+    waits for the one draw already running, and no page waits forever."""
 
     def __init__(self):
         self.cond = threading.Condition()
         self.busy = False
-        self.asked = 0
+        self.waiting: list = []
+
+    def first(self):
+        """Who goes next, of those waiting."""
+        now = time.monotonic()
+        return min(self.waiting, key=lambda w: (ACT if w[0] == READ and now - w[1] >= GIVES else w[0], w[1]))
 
     @contextlib.contextmanager
-    def take(self, mine: bool):
+    def take(self, rank: int):
+        me = [rank, time.monotonic()]
         with self.cond:
-            self.asked += mine
-            self.cond.wait_for(lambda: not self.busy and (mine or not self.asked))
-            self.asked -= mine
-            self.busy = True
+            self.waiting.append(me)
+            try:
+                self.cond.wait_for(lambda: not self.busy and self.first() is me)
+                self.busy = True
+            finally:
+                self.waiting.remove(me)
         try:
             yield
         finally:
@@ -399,8 +412,11 @@ def tunnel(h, port: int) -> None:
 
 
 def run(skill: str, port: int, render, take=None, route=None,
-        hears=None, recheck: float = 3, keyof=None, raw=None, through=None) -> None:
+        hears=None, recheck: float = 3, keyof=None, raw=None, through=None, rank=None) -> None:
     """Serve one page until killed. `render` returns the HTML, per request.
+
+    `rank` is given a path, and answers its place in the line, ACT or READ,
+    for its draws and its key alike. With none, a draw is ACT, a key READ.
 
     `through` is (prefix, port): every address under the prefix, any method,
     goes whole to that port, through `tunnel`. 1100 passes /proto/ to 1400.
@@ -444,9 +460,8 @@ def run(skill: str, port: int, render, take=None, route=None,
     was heard. With no `hears`, only it wakes /heard.
 
     Every draw and every take runs one at a time, as when the server took
-    one request at a time. Only the waiting runs beside. A page or a take I
-    asked for goes ahead of every draw that only reads a watch's key:
-    Turns. A take is a beat, so no key drawn before it is answered after it.
+    one request at a time. Only the waiting runs beside, by rank: Turns. A
+    take is a beat, so no key drawn before it is answered after it.
 
     The answer to a POST is a redirect, so a refresh never posts twice.
     """
@@ -524,7 +539,7 @@ def run(skill: str, port: int, render, take=None, route=None,
         its asker hung up, `left`, while it waited its turn: a load given up
         is drawn for nobody."""
         beat = pulse.beat
-        with turns.take(mine=True):
+        with turns.take(rank(path) if rank else ACT):
             if left and left():
                 return None
             got = kept.pop(path, None)
@@ -563,7 +578,7 @@ def run(skill: str, port: int, render, take=None, route=None,
     def known(path: str) -> str:
         """The page's key at `path`, drawn once per beat, whoever asks."""
         beat = pulse.beat
-        with turns.take(mine=False):
+        with turns.take(rank(path) if rank else READ):
             got = keys.get(path)
             if got and got[0] == beat:
                 return got[1]
@@ -819,12 +834,12 @@ def run(skill: str, port: int, render, take=None, route=None,
             # A take that raises answers in one sentence, as a refusal does,
             # never with a dropped connection, and its error goes to the log.
             try:
-                with turns.take(mine=True):
+                with turns.take(PRESS):
                     why = take(form, bare) if route else take(form)
                 if isinstance(why, Typing):
                     said = why.outside()
                     if why.inside:
-                        with turns.take(mine=True):
+                        with turns.take(PRESS):
                             said = why.inside(said)
                     why = said
             except Exception:
@@ -922,7 +937,7 @@ def stop(skill: str, port: int) -> bool:
 
     The port's listener is the page, and it cannot go stale. A pidfile can:
     its process may be long gone, and its pid handed to another program. So
-    a pidfile is only asked when there is no port, as for band 00's pnpm.
+    a pidfile is only asked when there is no port, as for band 00's starter.
     """
     saved, p = kept(skill), pidfile(skill)
     if os.path.isfile(p):

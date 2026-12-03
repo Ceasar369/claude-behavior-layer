@@ -15,9 +15,9 @@ waits on me. A Tests tab shows while a session holds a test of its own,
 tests-page.py's tab(), and waits on me while its line reads a count of
 failures: a red run left standing, which no later green covered, from its
 session's turn ending. While
-a run of its own goes, running or waiting its turn, it wears the Tests
-page's mark for that instead, which brings nothing: no dot on its square,
-no hub opening. Every other page shows only while it waits on me: a clarify wave not sent, a
+a run of its own goes, running or waiting its turn, or GitHub checks its
+push, it wears the Tests page's mark for that instead, which brings
+nothing: no dot on its square, no hub opening. Every other page shows only while it waits on me: a clarify wave not sent, a
 launch with rows, a prototype a running session holds, not locked in, or
 a handover once a session's context passes System's threshold. A launch a
 drive scheduled shows too, and so does a handover once pressed, until its
@@ -253,8 +253,8 @@ def since_prototype(nn: str, subject: str) -> int:
     return born(gens[-1][1]) if gens else born(views.prototypes.subject_file(nn))
 
 
-# A Tests tab's line while a run of its session's goes, or its result is
-# unknown, tests-page.py's tab(), to the mark its tab wears: the Tests
+# A Tests tab's line while a run of its session's or its push's checks go,
+# or a result is unknown, tests-page.py's tab(), to the mark its tab wears: the Tests
 # page's own for that test. Unknown never looks like a pass.
 GOING = {"running": "running", "waits": "waiting", "result not kept": "unknown",
          "GitHub does not answer": "unknown"}
@@ -281,10 +281,9 @@ def left_to_me(held: dict, nn: str, by: str) -> bool:
     return bool(mine and its and its > mine)
 
 
-# A ring the standstill bell typed and buzzed my phone for, as its log
-# writes it: lib/standstill.py's once(). A late run tells only its own
-# session, and buzzes nothing.
-RANG = re.compile(r"^(\S+) (?:standstill|hang|idle) of (\d{2}) since [\d:]+: told ([\d, ]+), and my phone$")
+# A ring the standstill bell typed, as its log writes it: lib/standstill.py's
+# once(). A late run tells only its own session, and buzzes nothing.
+RANG = re.compile(r"^(\S+) (?:standstill|hang|idle) of (\d{2}) since [\d:]+: told ([\d, ]+)(?:, and my phone)?$")
 
 
 def rung() -> dict:
@@ -538,8 +537,10 @@ def files() -> list:
 
 # The model's contract: its address, its draw, its files, and what no file
 # carries: a pane opening or closing, a session's program starting or
-# ending, a handover press's program ending, and a push's tests ending.
-LIVE = live.Page("/model", pictured, files=files,
+# ending, a handover press's program ending, and a push's tests ending. Its
+# dots are what I act on. Every transcript moves it, so it rests between two
+# draws: a dot comes half a second after its write, at most.
+LIVE = live.Page("/model", pictured, files=files, acts=True, rest=0.5,
                  looks=(plan_page.panes_open, plan_page.programs, views.handover.alive, wake.pushing))
 
 
@@ -576,14 +577,16 @@ GLASS = ('<meta name="viewport" content="width=device-width, initial-scale=1, ma
 SHEET = "<script>\n" + page.shared("sheet.js") + "</script>\n"
 
 
-def home() -> str:
+def home(drawn: str = "") -> str:
     """The workstation. It draws itself from /model, and reloads only when
     its own code moved. Its watch starts from the key of the model drawn
-    in, so a change landing while it loads is told at once. So does its
-    show order's, read first: the newest stamp of any view's, since home is
+    in, so a change landing while it loads is told at once. `drawn` is that
+    model when the caller holds it, as 1100 does its table's picture: home
+    never opens on one newer than /model then answers. So does its show
+    order's, read first: the newest stamp of any view's, since home is
     drawn the same for each. An order older than the load is never acted on."""
     shown = str(show.last())
-    drawn = json.dumps(model())
+    drawn = drawn or json.dumps(model())
     return around(drawn, serve.hashed(drawn), shown)
 
 
@@ -1177,8 +1180,8 @@ function home(id) {
 }
 
 const RED = '<span class="dot" style="--c:var(--red)"></span>';
-// A Tests tab while a run of its session's goes: the Tests page's own mark
-// for that test, a blue dot beating while it runs, a dim ring while it
+// A Tests tab while a run of its session's or its push's checks go: the
+// Tests page's own mark, a blue dot beating while it runs, a dim ring while it
 // waits its turn, a gold ring while its result is unknown: not kept, or
 // GitHub not answering. It marks the tab alone, and brings nothing.
 const GOING = {running: '<span class="dot go" style="--c:var(--blue)"></span>',
@@ -1679,7 +1682,8 @@ function waked(line) {
   let line = '';
   for (;;) {
     const marks = [];
-    for (const w of watched) { const m = watchOf(w); if (!m) watched.delete(w); else if (shown(w)) marks.push(m); }
+    // A page fetching its new picture is asked about once it is done: it hands its watch up again.
+    for (const w of watched) { const m = watchOf(w); if (!m) watched.delete(w); else if (shown(w) && !m.busy) marks.push(m); }
     const q = [['/model', seen], [SHOW, order], ['/app', line], ...marks.map(m => [m.path, m.key])]
       .map(([p, k]) => 'path=' + encodeURIComponent(p) + '&key=' + encodeURIComponent(k)).join('&');
     const ask = asking = new AbortController();
@@ -1688,8 +1692,14 @@ function waked(line) {
       if (r.headers.get('X-Heard')) {
         silent(false);
         const got = (await r.text()).split('\n');
-        let moved = got[0] !== seen;
-        if (moved) { seen = got[0]; apply(await (await fetch('/model')).json()); }
+        // A page on show is told first: it never waits on what home asks next.
+        let moved = false;
+        marks.forEach((m, i) => {
+          const now = got[i + 3], still = watchOf(m.w);
+          if (now !== undefined && now !== m.key && still && !still.busy && still.key === m.key
+              && typeof m.w.told === 'function') { m.w.told(now); moved = true; }
+        });
+        if (got[0] !== seen) { moved = true; seen = got[0]; apply(await (await fetch('/model')).json()); }
         if (got[1] !== undefined && got[1] !== order) {
           order = got[1];
           const o = await (await fetch(SHOW)).json();
@@ -1700,11 +1710,6 @@ function waked(line) {
           line = got[2];
           if (APP_HOME) { waked((await (await fetch('/app')).json()).line); moved = true; }
         }
-        marks.forEach((m, i) => {
-          const now = got[i + 3], still = watchOf(m.w);
-          if (now !== undefined && now !== m.key && still && !still.busy && still.key === m.key
-              && typeof m.w.told === 'function') { m.w.told(now); moved = true; }
-        });
         // An answer that moved nothing here waits a second before the next
         // ask, so nothing is ever asked about without pause.
         if (!moved) await nap(1000);

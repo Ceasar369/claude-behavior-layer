@@ -45,17 +45,21 @@ Its page carries each answer too, under its mission, ready to send.
 
 ## 6. It checks before it clears a stop
 
-It re-runs the test files a session's report names. Only then does its stop line appear.
+It re-runs what no run proves. Only then does its stop line appear.
 
-## 7. Stages take letters, missions carry them
+## 7. Stages take letters, a mission keeps one number
 
-Stages are A, B, C. A mission takes its stage's letter and a number: A1, A2, B1.
+Stages are A, B, C. A stage holds every mission that can run together, with no cap: its seats alone limit what runs at once.
 
-A stage holds missions up to `.claude/lib/needs.py`'s cap, numbered from 1. A mission that moves, or stays alone, is renumbered before it launches. A launched mission keeps its number.
+A mission keeps one number for life, from 1, never handed out twice. I say "mission 59" and "stage C". Its id never changes, so a move renames nothing.
 
-Its session's number attaches at launch, never before. `.claude/lib/launch.py` picks its seat, and a helper's. It never waits for a seat.
+A stage's letter counts its missions' waits from the plan's start. It moves only when a wait changes.
 
-Its session's name opens with its id. C2 on seat 13 reads `13-c2-` and its name.
+A mission's number is never its session's. Its session's number attaches at launch, never before. `.claude/lib/launch.py` picks its seat, and a helper's. It never waits for a seat. The two show side by side: session 31, mission 43.
+
+Its session takes its name alone: mission 05, search asks, on seat 45 reads `45-search-asks`.
+
+A plan holding no number keeps the rules it was written under: `.claude/lib/needs.py`'s cap of nine a stage, a mission named by its id, A1, and renumbered when it moves before its launch.
 
 ## 8. A mission is written when it is ready
 

@@ -33,7 +33,8 @@ spec = importlib.util.spec_from_file_location("sessions_dashboard_test", os.path
 tool = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(tool)
 
-import registry  # noqa: E402  lib/, on the path once the tool loads
+import finish  # noqa: E402  lib/, on the path once the tool loads
+import registry  # noqa: E402
 
 # The session's number, as given or as running: the restart checks serve on its port.
 NN = (next((a for a in sys.argv[1:] if re.fullmatch(r"\d{2}", a)), "")
@@ -98,6 +99,12 @@ class GateTest(unittest.TestCase):
     def test_a_draw_leaning_on_the_clock_is_refused(self):
         with patch.object(tool.views.plan_page, "quiet", side_effect=lambda m, held: int(time.time())):
             self.assertIn("draws differently once the clock moves", self.refused())
+
+    # Guards: the 3 December restart refused because a real account had hit its weekly limit
+    def test_a_real_account_past_its_limit_is_no_clock_moving(self):
+        past = {"seven_day": {"used_percentage": 100, "resets_at": int(time.time()) + 4 * 86400}}
+        with patch.object(finish, "limits", lambda account: past):
+            self.assertIn("made-up /", tool.made_up())
 
     # Guards: the 25 November restart refused because a session wrote my agenda between the gate's two draws
     def test_the_made_up_agenda_draws_the_same_while_my_agenda_is_written(self):

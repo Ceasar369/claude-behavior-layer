@@ -355,6 +355,12 @@ def contained(fn):
     return run
 
 
+def front() -> str:
+    """Home, around the model its table holds, so home and /model agree."""
+    got = TABLE.route("/model")
+    return workstation.home(got[0].decode()) if isinstance(got, tuple) else got
+
+
 def route(path: str):
     """Home is /. Every page is the table's. Every other address is named
     here, and one named nowhere answers not found."""
@@ -747,7 +753,8 @@ def main() -> None:
         # account goes on at the reset, a session done buzzes my phone, a
         # mission's session waiting on me is handed to its team lead, every
         # account is asked for its windows, band 00's log is kept short, and
-        # a drive standing still rings its bell. Only 1100 does any.
+        # a drive standing still rings its bell. A push whose
+        # watch is gone is watched again. Only 1100 does any.
         if args.port == PORT:
             for nn in [*registry.entries(), "00"]:
                 views.launcher.resume(nn)
@@ -759,6 +766,7 @@ def main() -> None:
             threading.Thread(target=serve.keep_short, args=("band-00",), daemon=True).start()
             threading.Thread(target=warm.watch, daemon=True).start()
             threading.Thread(target=standstill.watch, daemon=True).start()
+            threading.Thread(target=page.tool("push-watch").mend, daemon=True).start()
             # A file of 1100's own written restarts it, once the new code loads.
             threading.Thread(target=watch, args=(PORT, os.path.abspath(__file__)), daemon=True).start()
         # iTerm's pane list is read on a thread of its own, so no draw ever
@@ -781,7 +789,7 @@ def main() -> None:
         # The prototype page is 1100's own: its address is never passed
         # through to 1400, every other under its prefix is.
         through = (views.prototypes.BASE, views.prototypes.PORT, lambda path: TABLE.find(path) is not None)
-        serve.run(skill, args.port, contained(one_list(workstation.home)), raw=raw, through=through, **riding)
+        serve.run(skill, args.port, contained(one_list(front)), raw=raw, through=through, **riding)
     elif args.verb == "band":
         print(start_band())
     elif args.verb == "stop":

@@ -39,7 +39,7 @@ python3 .claude/tools/follow.py take MM NN --waves --for "<its row's follower, a
 
 | Follower | Wakes on | Ends |
 |---|---|---|
-| My advisor | What waits on me | When I stop it |
+| My advisor | What waits on me, and its next turn after your Action names it | When I stop it |
 | A second opinion | A new wave, or a move naming it | Its group's last flow built |
 
 ## Step 2 — Wait on it

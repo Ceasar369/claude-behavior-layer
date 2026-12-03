@@ -11,6 +11,8 @@
   .tb-stage::before { content:""; }
   /* The active stage's own view names it in its heading: the bar's name goes. */
   .tb-stage.here h2 { display:none; }
+  /* The tab opening the bar as a panel: my phone's alone, below. */
+  header.top.fam.plan .tb-tab { display:none; }
   header.top.fam .btn { height:22px; padding:0 8px; font-size:11px; gap:5px; }
   header.top.fam .btn.sq { width:22px; padding:0; }
   #items h3.sub .mk { display:inline-block; width:1.4em; }
@@ -121,22 +123,41 @@
     #items .card { min-height:44px; }
     #items .vs .chip { min-width:44px; height:44px; line-height:44px; }
     #items .col .nm, #items h3.sub.go { display:flex; align-items:center; min-height:44px; }
+    #items .col .hd, #items .card .hd { gap:5px; }
+    #items .hd .sp, #items .hd .st { white-space:nowrap; }
     #items .finl, #items .back, #items h2.fold { min-height:44px; }
     #items .paste { min-height:60px; }
     #items .paste > button { min-height:44px; }
-    /* The team bar packs as tight as it goes: no label but the stage's,
-       no icon on a worded button. Auto-send's pills sit beside See the
-       whole plan, the drive's two under them. The stage's sit as the
-       driven band does: edge to edge, raised, under the plan's. */
-    header.top.fam.plan { padding:6px 8px; }
-    header.top.fam.plan .acts { display:block; }
-    #auto { order:1; }
-    .tb-row > .btn.ask { order:2; }
-    .tb-stage { margin:6px -8px -6px; padding:6px 8px; background:var(--raised);
-      border-top:1px solid var(--line); }
+    /* The team bar is a panel, as the advisor's. The head takes no height:
+       its tab sits above the rail, as wide as it, and main starts at the
+       page's top. Open, the panel covers the page's top, the tab white. */
+    header.top.fam.plan:has(.tb-tab) { position:relative; z-index:6; height:0; min-height:0; padding:0; border:0; }
+    header.top.fam.plan:has(.tb-tab) .who { display:none; }
+    header.top.fam.plan:has(.tb-tab) ~ nav.nums { margin-top:50px; }
+    header.top.fam.plan .acts:has(.tb-tab) { display:block; position:absolute; top:0; left:0; width:53px; height:50px;
+      background:var(--panel); border-right:1px solid var(--line); }
+    header.top.fam.plan .tb-tab { display:flex; align-items:center; justify-content:center; width:44px; height:44px;
+      margin:0 4px; padding:0; color:var(--text); background:var(--raised); border:1px solid var(--grey); border-top:0;
+      border-radius:0 0 6px 6px; box-shadow:0 4px 12px rgba(0,0,0,.4); }
+    header.top.fam.plan:not(.open) .tb-row { display:none; }
+    header.top.fam.plan.open .acts { width:min(100%, 420px); height:auto; max-height:calc(100 * var(--vh, 1vh));
+      overflow-y:auto; overscroll-behavior:contain; background:var(--bg); border-right:1px solid var(--grey);
+      border-bottom:1px solid var(--grey); border-radius:0 0 6px 0; box-shadow:0 10px 24px rgba(0,0,0,.55); }
+    header.top.fam.plan.open .tb-tab { position:absolute; top:0; left:0; color:#000; background:#fff; border-color:#fff;
+      box-shadow:none; }
+    /* The plan's: See the whole plan beside the tab, the drive's two, then
+       Auto-send with its name. The stage's two under its name, raised. */
+    .tb-row { display:grid; grid-template-columns:44px minmax(0,1fr) auto; gap:6px; padding:6px 8px 8px; }
+    .tb-row > .btn { grid-column:2 / -1; }
+    .tb-row > .btn.ask { grid-column:1 / 3; }
+    header.top.fam .tb-row > .btn.ask.sq { grid-column:3; width:auto; }
+    .tb-row .tb-label { grid-column:1 / 3; }
+    .tb-row .tb-label:first-child, .tb-row .cut { display:none; }
+    .tb-stage { display:block; padding:8px; background:var(--raised); border-top:1px solid var(--line); }
     .tb-stage::before { content:none; }
-    header.top.fam .btn, header.top.fam .pills button { height:44px; min-width:44px; padding:0 10px; }
-    header.top.fam .btn.sq { width:44px; padding:0; }
+    .tb-stage h2, .tb-stage.here h2 { display:block; margin:0 0 6px; }
+    .tb-stage .group { display:grid; width:100%; }
+    header.top.fam .btn, header.top.fam .pills button { height:44px; min-width:44px; padding:0 8px; }
+    header.top.fam .btn { white-space:normal; font-size:12px; line-height:1.2; }
     header.top.fam .btn:not(.sq) .i { display:none; }
-    .tb-row .tb-label, .tb-row .cut { display:none; }
   }

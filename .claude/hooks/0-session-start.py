@@ -164,6 +164,8 @@ def main() -> None:
         "account": registry.account(),
         "transcript": event.get("transcript_path") or "",
         "claimed": time.strftime("%Y-%m-%dT%H:%M:%S"),
+        # A launched session claiming again keeps who launched it.
+        **({"by": held[mine]["by"]} if mine == number and held[mine].get("by") else {}),
     })
 
     # A session launched for a queued mission writes itself into the plan

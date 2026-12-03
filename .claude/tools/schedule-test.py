@@ -119,6 +119,14 @@ class FireTakesTest(unittest.TestCase):
         self.assertNotIn("A1", booted, lines)
         self.assertEqual(sorted(successor.taken(LEAD)), [booted["A2"]], lines)
 
+    # Guards: the plan's last line naming a stage by a letter, once a mission changed stage and kept its id
+    def test_the_last_line_names_the_plans_own_stages(self):
+        """A3 sits in stage B, its id kept."""
+        plans.change(LEAD, lambda p: p["stages"].append({"name": "Stage B", "missions": [
+            {"id": "A3", "name": "close out", "file": ".claude/state/sessions/70/missions/A3.md",
+             "needs": [{"on": "A1", "result": "its pages"}]}]}) or True)
+        self.assertTrue(schedule.plan(LEAD).endswith("stages A, B."))
+
 
 if __name__ == "__main__":
     unittest.main()

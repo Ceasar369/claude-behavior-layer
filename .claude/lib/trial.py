@@ -318,6 +318,8 @@ def world():
              (accounts, "read", lambda: {"order": [], "next": 0}), (accounts, "take", lambda: accounts.FALLBACK),
              (accounts, "model", lambda: MODEL), (accounts, "effort", lambda: "high"),
              (accounts, "login", lambda account: {}), (accounts, "shared", lambda: None),
+             # The clock moved on would pass a real account's reset.
+             (finish, "past", lambda account: False),
              (push, "public", lambda: ""), (subprocess, "Popen", refuse),
              (page.tool("tests-page"), "LOGS", os.path.join(root, "runs")), *held(root)]
     with contextlib.ExitStack() as stack:

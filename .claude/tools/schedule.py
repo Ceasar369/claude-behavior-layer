@@ -286,7 +286,7 @@ def plan(nn: str, by: str = "") -> str:
                                                              for r in rows]}, indent=2) + "\n")
         elif os.path.exists(file):
             os.remove(file)
-    stages = sorted({launch.stage(r) for r in rows if launch.stage(r)}, key=lambda s: (len(s), s))
+    stages = sorted({launch.stage(r, held) for r in rows} - {""}, key=lambda s: (len(s), s))
     return (f"Session {nn}'s launch page holds {len(rows)} rows, {len(rows) - before:+d}: "
             f"stages {', '.join(stages) or 'none'}.")
 

@@ -16,8 +16,9 @@ The successor opens below the pane that typed this. It takes seat 23,
 which ends session 23 and closes its pane, then reads every copy in its
 handovers/, oldest first. Nothing is written in 23's folder here.
 
-A seat hands over twice at most. A third saved conversation is refused:
-the seat closes instead.
+A seat hands over three times at most. A fourth saved conversation is refused:
+the seat closes instead. A seat whose cap I lifted goes on while its plan
+holds a mission not launched: lib/handover.py's lifted().
 """
 
 import json
@@ -34,7 +35,7 @@ import registry  # noqa: E402
 
 TRIGGER = "/handover-resume"
 LAUNCH = os.path.join(hook.ROOT, ".claude", "tools", "launch.py")
-LIMIT = 2  # the handovers one seat takes; a third is refused
+LIMIT = 3  # the handovers one seat takes; a fourth is refused, its cap not lifted
 
 
 def main() -> None:
@@ -50,7 +51,7 @@ def main() -> None:
         hook.done(f"There is no seat {nn}. Nothing was launched.")
     if not handover.copies(nn):
         hook.done(f"handover-prepare was never run on {nn}. Nothing was launched.")
-    if len(handover.copies(nn)) > LIMIT:
+    if len(handover.copies(nn)) > LIMIT and not handover.lifted(nn):
         hook.done(f"Seat {nn} already handed over {LIMIT} times, its limit. It closes instead: "
                   "its leftovers reach me in its last turn, then it stops. Nothing was launched.")
 

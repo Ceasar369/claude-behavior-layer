@@ -393,15 +393,39 @@ def closed_at(path: str):
     """When the session writing this transcript ended its last turn, as a
     bookmark: stamp()'s. None while a turn runs. Claude Code closes a turn
     with one record, its turn_duration. A word or act after it, mine or the
-    session's, opens the next."""
+    session's, opens the next. A notice kept for the transcript alone,
+    queueTranscriptOnly, is answered by no turn, so it opens none."""
     for d in reversed(tail(path)):
-        if d.get("isSidechain"):
+        if d.get("isSidechain") or d.get("queueTranscriptOnly"):
             continue
         if d.get("type") == "system" and d.get("subtype") == "turn_duration":
             return stamp(d)
         if d.get("type") in ("user", "assistant"):
             return None
     return None
+
+
+def closed(path: str, since: str) -> list:
+    """Each turn closed after the bookmark `since`, oldest first, as (when
+    its last words were written, its move): what last_said() reads of the
+    newest alone. A turn whose end a message overtook is one of them."""
+    recs = tail(path)
+    if recs and since and min((stamp(d) for d in recs if moment(d)), default="") > since:
+        recs = list(records(path))
+    out, said, at = [], "", {}
+    for d in recs:
+        if d.get("isSidechain"):
+            continue
+        if d.get("type") == "assistant":
+            if text := texts(d.get("message") or {}).strip():
+                said, at = text, d
+        elif d.get("type") == "user" and mine(d):
+            said, at = "", {}
+        elif d.get("type") == "system" and d.get("subtype") == "turn_duration" and said:
+            if stamp(at) > since:
+                out.append((stamp(at), move(said) or said.splitlines()[-1].replace("**", "").strip()))
+            said, at = "", {}
+    return out
 
 
 def turns(path: str, number: str) -> list:

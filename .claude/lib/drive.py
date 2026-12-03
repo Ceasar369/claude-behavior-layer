@@ -57,6 +57,9 @@ import transcripts
 FILE = "drive.json"
 REPORTS = "reports"
 SUMMARIES = "summaries"
+# Finished missions' points, in the team lead's folder: those waiting, then one file per stage's close.
+POINTS = "points"
+WAITING = "waiting.md"
 PLAN = "plan"
 STATES = ("running", "paused", "ended")
 
@@ -98,6 +101,25 @@ def autonomous(nn: str) -> dict:
     except (OSError, ValueError):
         return {}
     return got if isinstance(got, dict) else {}
+
+
+def held(nn: str) -> bool:
+    """Whether I put seat NN's drive on hold: its own drive paused, or the
+    autonomous drive it runs, or was launched by, at a pause point."""
+    if state(nn) == "paused":
+        return True
+    d = autonomous(nn)
+    return d.get("state") == "paused" or bool(d.get("by")) and autonomous(str(d["by"])).get("state") == "paused"
+
+
+def thinker(nn: str) -> str:
+    """The seat team lead NN types a behaviour no rule settles into: the
+    thinker answering its driver's drive. One that took the place of the
+    plan's writer is "answers", and the writer stays "thinker". "" for a
+    lead no driver launched."""
+    by = str(autonomous(nn).get("by", ""))
+    d = autonomous(by) if by else {}
+    return str(d.get("answers") or d.get("thinker") or "")
 
 
 # ---- the file -------------------------------------------------------------------
@@ -209,6 +231,29 @@ def report(nn: str, k: str) -> str:
 def summary(nn: str, at: str) -> str:
     """Where stage AT's summary is kept, in aeam lead NN's folder."""
     return os.path.join(registry.folder(nn), SUMMARIES, f"{at}.md")
+
+
+def waiting(nn: str, k: str, words: str) -> str:
+    """What finished mission K left, waiting for the next stage's close, in
+    the one file its lead sends up there. Returns that file."""
+    out = os.path.join(registry.folder(nn), POINTS, WAITING)
+    os.makedirs(os.path.dirname(out), exist_ok=True)
+    with open(out, "a") as f:
+        f.write(f"## {k}\n\n{words.strip()}\n\n")
+    return out
+
+
+def batch(nn: str, at: str) -> str:
+    """Every point waiting, moved into points/AT.md as one batch: the file,
+    or "" when none waits and none was sent for AT. Run twice, it names the
+    same file."""
+    src = os.path.join(registry.folder(nn), POINTS, WAITING)
+    out = os.path.join(registry.folder(nn), POINTS, f"{at}.md")
+    if os.path.isfile(src):
+        with open(src) as f, open(out, "a") as g:
+            g.write(f.read())
+        os.remove(src)
+    return out if os.path.isfile(out) else ""
 
 
 def stopped(nn: str, k: str, number: str) -> str:

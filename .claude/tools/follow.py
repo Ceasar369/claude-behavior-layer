@@ -26,8 +26,8 @@ its number.
 --waves is my advisor's follow, taken by the my-advisor skill: my words
 for that skill ask it only when they say follow, naming 10 or no number.
 The skill alone takes none. Only a turn of 10 writing
-a newer wave, or whose move is a Ruling, an Action or an Answer, wakes
-01: lib/follow.py's wakes(). It says whether 10 already waits on me.
+a newer wave, whose move is a Ruling, an Action or an Answer, or ended
+after 01's own Action naming 10, wakes 01: lib/follow.py's wakes(). It says whether 10 already waits on me.
 While 10 drives another session, it is refused: my advisor waits for my
 call, and the wait releases it once 10 takes a drive.
 
@@ -93,7 +93,8 @@ def refused(mm: str, nn: str, on_waves: bool = False) -> str:
                 "Wait for my call.")
     if not asked((held.get(mm) or {}).get("transcript", ""), nn, on_waves):
         return (f"Refused {nn}: my latest words ask no follow of it. A seat follows another only on my words. "
-                "The one you wait on types into your pane.")
+                "The one you wait on types into your pane, and helpers launched together wake you by "
+                "`transcript.py wait --all`, as session-control says.")
     return ""
 
 

@@ -64,6 +64,8 @@ An item holding my draft → weigh my draft, never the item afresh. In a session
 - It asks a question, or says Explain → answer it, in plain words.
 - Anything else → feedback: sharper words, my meaning kept whole.
 
+In a session a driven team's lead drives, read your plan, its missions and my ruled flows first: `python3 .claude/tools/agenda.py show <flow>`. They answer it → that is the answer, and nobody else hears it. How to build is your choice. A behaviour none of them settles → your thinker, by `team-drive` Step 4b.
+
 In a session I handed you, an item my rulings cannot answer goes where `knowledge/0010-playbook/0011-teams/the-drives.md` rules. It goes to your own recommendation → that answers it. It goes above you → it takes this feedback, word for word: "This one moves to chat. My answer comes there. Go on with everything else."
 
 ## Step 5 — Reach every session it touches

@@ -12,6 +12,21 @@ thin line between two stages. Each id wears its session's live state, as
 
 A mission reads by its id alone, B1, launched or not.
 
+A plan holding numbers, lib/needs.py's numbered(), draws the locked
+prototype teams-needs-tree g7/v1 instead, and a plan holding none keeps
+every line of its page. A mission reads by its number, mission 43, as
+lib/plans.py's tag() names it, and by its own name, whole. Once it runs
+it wears its square: the mission large, its session small beneath, then
+"session 31, mission 43" in words, so the two numbers never mix. The
+rail opens with "now", then each stage, the word stage over its letter,
+and its missions by number. A stage is named by its letter and what it
+comes after. The page opens on Working now: each running mission's card,
+its stage beside it. A need line names the mission it waits on by its
+number and name. An opened mission lists what it waits on, then what it
+unfreezes, and the rail rings each: gold for the first, blue for the
+second, by .claude/pages/scripts/plan-numbers.js. A press still types
+the mission's id, which the lead's commands take.
+
 A stage, opened by its letter or its heading, heads with its name, its
 count, then Send this stage and Drive the stage, save the active stage,
 whose two sit in the team bar. Its finished missions fold into one lighter
@@ -56,10 +71,8 @@ and play/pause, then Auto-send, on or off. The active stage's follow,
 only while one of its missions started and not every one stopped: the
 stage's name, Send this stage and Drive the stage. Between stages they
 are gone. While the stage's own view shows, its heading names it, and
-the bar's name goes. On my phone the bar packs as tight as it goes: no label but
-the stage's, no icon on a worded button. Auto-send's pills sit beside
-See the whole plan, the drive's two under them, and the stage's on a
-raised band below.
+the bar's name goes. On my phone the bar is a panel, as the advisor's: a
+tab above the rail opens it over the page, closed until I press it.
 
 While the plan is driven, each stage row shows its three moments, launch,
 work and close, and each stage none of whose missions launched holds
@@ -166,8 +179,8 @@ its own live state.
           "queued": "2026-09-23T15:40:12",
           "session": "21", "title": "21-search-backend"}]}]}
 
-A mission's name is one to three words, and its launch row carries them,
-so its session is named NN-search-backend. Queue stamps each mission
+A mission's name is five words at most, and its launch row carries them,
+so its session is named by its first three, NN-search-backend. Queue stamps each mission
 just before its launch. The one session with that name, claimed since, is
 its own, and its claim writes its number and title into the plan. A number
 is handed out again once its session closes, so only a running session
@@ -290,8 +303,35 @@ def named(m: dict) -> str:
 
 
 def short(m: dict) -> str:
-    """A card's name, its session's number dropped: a mission is named by its id."""
+    """A card's name, its session's number dropped: a mission is named by its id.
+    A mission holding a number reads by its own name, whole: a session's cuts it at three words."""
+    if "no" in m:
+        return m["name"]
     return re.sub(r"^\d{2}-", "", m.get("title") or "") or m["name"]
+
+
+def two(m: dict) -> str:
+    """A numbered mission's number, as the rail and a square show it: two digits at least."""
+    return plans.tag(m).rpartition(" ")[2]
+
+
+def pair(m: dict, grey: str) -> str:
+    """A mission's mark at the head of its card. One holding a number and a
+    live session wears its square, the mission large and its session small
+    beneath, then both in words, so the two numbers never mix. Any other
+    wears its tag's chip."""
+    if "no" in m and m.get("session") and " done" not in grey:
+        n = page.esc(m["session"])
+        return (f'<span class="sqr" title="session {n}, {page.esc(plans.tag(m))}">{two(m)}<span class="m">{n}</span></span>'
+                f'<span class="sp">session {n}<br>{page.esc(plans.tag(m))}</span>')
+    return f'<span class="chip{grey}">{page.esc(plans.tag(m))}</span>'
+
+
+def counted(tags: list) -> str:
+    """Several numbered missions, said once: mission 43, or missions 43 and 55."""
+    nums = [t.rpartition(" ")[2] for t in tags]
+    return ("mission " if len(nums) == 1 else "missions ") + (
+        " and ".join(nums) if len(nums) < 3 else ", ".join(nums[:-1]) + f" and {nums[-1]}")
 
 
 def typed(nn: str, k: str) -> str:
@@ -603,13 +643,15 @@ def switch(nn: str, on: bool) -> str:
 
 
 def bar(nn: str, driven: dict, active: tuple) -> str:
-    """The team bar: the plan's tools, then the active stage's. `active` is
-    the active stage, as (letter, its name already escaped, taken), or ()
-    between stages."""
+    """The team bar: the tab opening it on my phone, the plan's tools, then
+    the active stage's. `active` is the active stage, as (letter, its name
+    already escaped, taken), or () between stages."""
     on = auto_on(nn)
     pill = lambda v, word, tone: (f'<button type="button" data-v="{v}" class="{"on" if (v == "on") == on else ""}" '
                                   f'style="--g:var(--{tone})" onclick="autoSend(this)">{word}</button>')
-    row = ('<div class="tb-row"><h2 class="tb-label">Plan</h2>'
+    row = ('<button type="button" class="tb-tab" aria-expanded="false" aria-label="The team\'s buttons">'
+           f'{page.icon("plan", 20)}</button>'
+           '<div class="tb-row"><h2 class="tb-label">Plan</h2>'
            '<button class="btn" onclick="tab(\'all\')">See the whole plan</button>'
            + drive.controls(nn, driven)
            + '<span class="cut"></span><h2 class="tb-label">Auto-send</h2>'
@@ -896,11 +938,12 @@ def due(nn: str, held: dict, live: dict, open_ids) -> list:
     return out
 
 
-def answer_btn(k: str, to: str) -> str:
+def answer_btn(k: str, to: str, name: str = "") -> str:
     """Send answers to K, mission K's own, beside a wave's title, coloured by
-    its session, TO. Its click never opens the card."""
+    its session, TO. Its click never opens the card. NAME is how a plan
+    holding numbers names it: mission 43."""
     return (f'<button class="{page.into(to)}" onclick="event.stopPropagation();'
-            f'pressType(this,\'{k}\', true, \'\', \'answers\')">{page.icon("send", 11)}Send answers to {k}</button>')
+            f'pressType(this,\'{k}\', true, \'\', \'answers\')">{page.icon("send", 11)}Send answers to {name or k}</button>')
 
 
 def since(ask: dict, btn: str = "") -> str:
@@ -927,10 +970,11 @@ def fin(m: dict) -> str:
     return f'<div class="fin"><b>✓ Completed</b><span>{page.esc(plans.tag(m))} finished, and stopped.</span></div>'
 
 
-def face(m: dict, grey: str, word: str, aides: list, go: str = "", lines: str = "") -> str:
-    """A card's top: the mission's id and the state, the name, its need lines, then each helper."""
-    return (f'<div class="hd"><span class="chip{grey}">{page.esc(plans.tag(m))}</span>'
-            f'<span class="st">{page.esc(word)}</span></div>'
+def face(m: dict, grey: str, word: str, aides: list, go: str = "", lines: str = "", at: str = "") -> str:
+    """A card's top: the mission's id and the state, the name, its need lines, then each helper.
+    AT names its stage, where the card sits outside its stage's own view."""
+    return (f'<div class="hd">{pair(m, grey)}' + (f'<span class="at">stage {at}</span>' if at else "")
+            + f'<span class="st">{page.esc(word)}</span></div>'
             f'<div class="nm"{go}>{page.esc(short(m))}</div>' + lines
             + "".join(f'<div class="hp"><span class="chip" style="--c:var(--{c})">{n}</span>'
                       f' helper · {page.esc(w)}</div>' for n, r, w, c, _ in aides))
@@ -954,46 +998,78 @@ def need_marks(p: dict, stopped: set, checked: set, launched: set) -> dict:
             for s in p.get("stages", []) for m in s.get("missions", [])}
 
 
-def hold(e: dict) -> str:
+def hold(e: dict, by: dict | None = None) -> str:
     """An order of mine naming no need, on its own line: held by my word
     alone, my words quoted, nothing to press. It lifts on my word in chat."""
-    on, said = page.esc(str(e.get("on", ""))), page.esc(str(e.get("word", "")))
+    on, said = str(e.get("on", "")), page.esc(str(e.get("word", "")))
+    on = page.esc(plans.tag(by[on]) if by and on in by else on)
     return (f'<div class="hold"><div class="hw">Behind {on}: held by your word alone</div>'
             f'<div class="ord">“{said}”</div></div>')
 
 
-def need_lines(m: dict, marks: dict, whole: bool = False) -> str:
+def need_lines(m: dict, marks: dict, whole: bool = False, by: dict | None = None) -> str:
     """Mission M's needs, one line each: a mark for the mission it waits on,
     that mission's id, then the file or result, its key named when WHOLE,
-    as the mission view shows it. Each word entry is its own hold line."""
+    as the mission view shows it. Each word entry is its own hold line.
+    BY is a plan holding numbers' missions, by id: a line then names the
+    mission by its number, its session before it while it runs, then its
+    name, whole."""
     out = []
     for e in needs.of(m):
         on = str(e.get("on", ""))
         if "word" in e:
-            out.append(hold(e))
+            out.append(hold(e, by))
             continue
         key = next((x for x in ("file", "result") if x in e), "")
         what = (f"{key} · {e[key]}" if whole else str(e[key])) if key else "names no file, result or word"
         sign, tip, colour = NEED_MARKS[marks.get(on, "no")]
+        if by and on in by:
+            its = by[on]
+            who = plans.tag(its) if marks.get(on) != "on" or not its.get("session") else f"session {its['session']}, {plans.tag(its)}"
+            out.append(f'<div class="nd {marks.get(on, "no")}" title="{page.esc(f"{who} {tip}")}"><b>{sign}</b>'
+                       f'<span class="chip g" style="--c:var(--{colour})">{page.esc(who)}</span>'
+                       f'<span class="w"><b>{page.esc(its.get("name", ""))}</b> · {page.esc(what)}</span></div>')
+            continue
         out.append(f'<div class="nd {marks.get(on, "no")}" title="{page.esc(f"{on} {tip}")}"><b>{sign}</b>'
                    f'<span class="chip g" style="--c:var(--{colour})">{page.esc(on)}</span>'
                    f'<span class="w">{page.esc(what)}</span></div>')
     return f'<div class="nds">{"".join(out)}</div>' if out else ""
 
 
-def waits_word(p: dict, k: str, stopped: set, checked: set, passed: list) -> tuple:
+def frees(k: str, by: dict, stopped: set, checked: set) -> tuple:
+    """What mission K unfreezes, in a plan holding numbers, as (how many,
+    their lines): each mission not stopped that names K, with what else it
+    still waits on, or that K's check alone readies it."""
+    out = []
+    for m in by.values():
+        ons = list(dict.fromkeys(str(e.get("on", "")) for e in needs.of(m)))
+        if k not in ons or m["id"] in stopped:
+            continue
+        more = [plans.tag(by[on]) for on in ons if on != k and on in by and not (on in stopped and on in checked)]
+        said = (f"waits on {counted(more)} too" if more else "waits on nothing else" if k in stopped and k in checked
+                else f"ready once {plans.tag(by[k])} is checked")
+        out.append(f'<div class="nd no"><b>–</b><span class="chip g" style="--c:var(--blue)">{page.esc(plans.tag(m))}</span>'
+                   f'<span class="w"><b>{page.esc(m.get("name", ""))}</b> · {page.esc(said)}</span></div>')
+    return len(out), f'<div class="nds">{"".join(out)}</div>' if out else ""
+
+
+def waits_word(p: dict, k: str, stopped: set, checked: set, passed: list, by: dict | None = None) -> tuple:
     """A mission with no session: its word and its colour. Ready, or what
     it still waits on, lib/needs.py's waits() made short: a need stopped
-    unchecked first, in red, then my hold, the missions not stopped, the pause."""
+    unchecked first, in red, then my hold, the missions not stopped, the pause.
+    BY is a plan holding numbers' missions, by id: each is then said by its number."""
     causes = needs.waits(p, k, stopped, checked, passed)
     if not causes:
         return "ready", "blue"
     bad = [c for c in causes if c.endswith("stopped, unchecked")]
     if bad:
-        return f"waits: {bad[0]}", "red"
+        on = bad[0].split()[0]
+        return f"waits: {plans.tag(by[on]) + bad[0][len(on):] if by and on in by else bad[0]}", "red"
     if any(c.startswith("held by your word alone") for c in causes):
         return "waits on you", "grey"
     ons = [c.split()[0] for c in causes if c.endswith(("still runs", "has not started"))]
+    if ons and by and all(on in by for on in ons):
+        return "waits on " + counted([plans.tag(by[on]) for on in ons]), "grey"
     if ons:
         return "waits on " + (" and ".join(ons) if len(ons) < 3 else ", ".join(ons[:-1]) + f" and {ons[-1]}"), "grey"
     if any(c.endswith("pause point is not passed") for c in causes):
@@ -1047,6 +1123,11 @@ def drawing(nn: str, p: dict) -> dict:
     # A move's receiver is named by its mission's id while it runs one.
     owned = plans.owners(held)
     say = lambda n: plans.called(n, nn, owned)
+    # A plan holding numbers draws the locked look teams-needs-tree g7/v1.
+    # BY is its missions by id, each with its session; None for any other plan.
+    by = ({m["id"]: {**m, **plans.found(m, held, nn)} for s in stages for m in s.get("missions", [])}
+          if needs.numbered(p) else None)
+    now = []
 
     # The rail is clarify's: ids only, a thin line between two stages, and
     # each stage's letter above its own.
@@ -1055,12 +1136,17 @@ def drawing(nn: str, p: dict) -> dict:
              "on": ("on", "●", "running", "blue")}
     first = ""
     for i, s in enumerate(stages):
-        at = chr(65 + i)
+        at = needs.letter(i) if by else chr(65 + i)
         # A stage a session wrote with no name still draws, by its letter.
         name = page.esc(s.get("name") or f"Stage {at}")
+        if by:
+            # Its letter is its count of waits, so its name says that, never a stored word.
+            name = f"Stage {at} · " + ("needs nothing" if not i else f"after stage {needs.letter(i - 1)}")
         if rail:
             rail.append('<div class="gap"></div>')
-        rail.append(f'<div class="tab stg" data-k="{at}" title="{name}" onclick="tab(\'{at}\')">{at}</div>')
+        rail.append(f'<div class="tab stg" data-k="{at}" title="{name}" onclick="tab(\'{at}\')">'
+                    f'<small>stage</small>{at}</div>' if by else
+                    f'<div class="tab stg" data-k="{at}" title="{name}" onclick="tab(\'{at}\')">{at}</div>')
         cards, cols, fins, finls, looks, handoffs, ms = [], [], [], [], [], [], []
         for m in s.get("missions", []):
             m = {**m, **plans.found(m, held, nn)}
@@ -1069,14 +1155,16 @@ def drawing(nn: str, p: dict) -> dict:
             word, colour, look = state(m, held, live, open_ids)
             unlaunched = not m.get("session")
             if unlaunched:
-                word, colour = waits_word(p, m["id"], stopped, checked, passed)
+                word, colour = waits_word(p, m["id"], stopped, checked, passed, by)
             done = look == " done"
             running = not done and not unlaunched
             aides = [(n, r, *page.live_state(live.get(r.get("session_id")), r, open_ids))
                      for n, r in helpers(m, held)]
             looks.append(look or ("not started" if unlaunched else word))
-            lines = need_lines(m, marks_of)
+            lines = need_lines(m, marks_of, by=by)
             grey = (" g" if colour == "grey" else "") + look
+            # A plan holding numbers names the mission on each button: mission 43.
+            its = plans.tag(m) if by else ""
             go = f' onclick="tab(\'{k}\')"'
             answer_file = os.path.join(folder, "answers", f"{m['id']}.md")
             text = read(answer_file)
@@ -1084,7 +1172,7 @@ def drawing(nn: str, p: dict) -> dict:
             gone = bool(m.get("session")) and (spent(m, text) or delivered(text, m["id"], written, held))
             ask = {} if done or not m.get("session") else asks(m, held.get(m["session"]) or {}, word, text)
             ready = running and bool(m.get("session")) and clarify.ready(m["session"])
-            asked = since(ask, answer_btn(k, m["session"]) if ready else "")
+            asked = since(ask, answer_btn(k, m["session"], its) if ready else "")
             # Words for another session outlive what hides the rest of the
             # answer: its own session's stop, a newer ask, a wave since sent.
             left = answer(still(m, text, written, held), k, say=say) if m.get("session") and (done or asked or gone) else ""
@@ -1095,13 +1183,26 @@ def drawing(nn: str, p: dict) -> dict:
             took = running and taken(m, at, got, held)
             if running and m.get("session"):
                 handoffs.append(took)
-            rail.append(f'<div class="tab{grey}" data-k="{k}" style="--c:var(--{colour})" '
-                        f'title="{page.esc(m["name"])}"{go}>{k}</div>')
+            if by:
+                # Its number, its session small beneath while it runs, and the ids it waits on, for the rings.
+                ups = " ".join(page.esc(on) for on in dict.fromkeys(str(e.get("on", "")) for e in needs.of(m)))
+                who = (f'session {m["session"]}, ' if running else "") + f'{plans.tag(m)} · {m["name"]}'
+                rail.append(f'<div class="tab{grey}{" sq" if running else ""}" data-k="{k}" data-up="{ups}" '
+                            f'style="--c:var(--{colour})" title="{page.esc(who)}"{go}>{two(m)}'
+                            + (f'<span class="mi">{page.esc(m["session"])}</span>' if running else "") + '</div>')
+            else:
+                rail.append(f'<div class="tab{grey}" data-k="{k}" style="--c:var(--{colour})" '
+                            f'title="{page.esc(m["name"])}"{go}>{k}</div>')
             cards.append(f'<div class="card{grey}" style="--c:var(--{colour})"{opens}>'
                          + face(m, grey, word, aides, lines=lines) + '</div>')
             more = f'<p class="hl">Still to send</p>{left}' if left else ""
-            summary = (asked + more or ("" if gone else brief(k, text, answer_btn(k, m["session"]) if ready else "", say))) \
+            summary = (asked + more or ("" if gone else brief(k, text, answer_btn(k, m["session"], its) if ready else "", say))) \
                 if m.get("session") else '<p class="none">Not started.</p>'
+            if by and running:
+                # Working now: the same card, its stage named, since it sits outside its stage's view.
+                now.append(f'<div class="col{grey}" style="--c:var(--{colour})">'
+                           + face(m, grey, word, aides, opens, lines, at)
+                           + (f'<div class="sum">{summary}</div>' if summary else "") + acts(k, took) + '</div>')
             if done and not left:
                 finls.append(f'<span class="one"><span class="chip{grey}" style="--c:var(--{colour})">'
                              f'{page.esc(plans.tag(m))}</span>'
@@ -1117,15 +1218,22 @@ def drawing(nn: str, p: dict) -> dict:
             # Its objectives sit beside it, as team-mission writes them.
             goals = os.path.join(os.path.dirname(m["file"]), f"{k}-objectives.md") if m.get("file") else ""
             objectives = read(goals) if goals else ""
+            if by:
+                # What it waits on, gold, then what it unfreezes, blue: the rail rings both.
+                freed, free_lines = frees(m["id"], by, stopped, checked)
+                linked = (f'<div class="lab up">Waits on · {len(needs.of(m))}</div>{need_lines(m, marks_of, True, by)}'
+                          f'<div class="lab down">Unfreezes · {freed}</div>{free_lines}')
+            else:
+                linked = f'<h2 class="sec">Needs</h2>{need_lines(m, marks_of, True)}' if needs.of(m) else ""
             items.append(
                 f'<section class="item" id="t-{k}" style="--c:var(--{colour})">'
                 f'<button class="back" onclick="tab(\'{at}\')">{page.icon("back", 12)}{name}</button>'
-                f'<div class="hd"><span class="chip{grey}">{page.esc(plans.tag(m))}</span>'
+                f'<div class="hd">{pair(m, grey)}'
                 f'<b class="st">{page.esc(word)}</b></div>'
                 + "".join(f'<p class="kick">Helper · session {n}, {page.esc(r.get("title", ""))} · '
                           f'<b>{page.esc(w)}</b></p>' for n, r, w, c, _ in aides)
                 + f'<h1 class="q">{page.esc(short(m))}</h1>'
-                + (f'<h2 class="sec">Needs</h2>{need_lines(m, marks_of, True)}' if needs.of(m) else "")
+                + linked
                 + (fin(m) if done
                    else f'<h2 class="sec">Waiting on you</h2><div class="ans{" go" if "wave" in ask else ""}"'
                         f'{opens if "wave" in ask else ""}>{asked}</div>' if asked
@@ -1135,9 +1243,9 @@ def drawing(nn: str, p: dict) -> dict:
                       else '<p class="kick">No answer yet.</p>'))
                 + (f'<h2 class="sec">Still to send</h2><div class="ans">{left}</div>' if left else "")
                 + (acts(k, took) if running else "")
-                + (fold(f"o-{k}", f"Objectives · {os.path.basename(goals)}",
+                + (fold(f"o-{k}", f"Objectives · {its or os.path.basename(goals)}",
                         f'<pre class="doc">{page.esc(objectives)}</pre>') if objectives else "")
-                + fold(f"m-{k}", f'Mission · {os.path.basename(m.get("file", "")) or "none yet"}',
+                + fold(f"m-{k}", f'Mission · {its or os.path.basename(m.get("file", "")) or "none yet"}',
                        f'<pre class="doc">{page.esc(mission)}</pre>' if mission
                        else '<p class="kick">Not written yet.</p>')
                 + "</section>")
@@ -1179,13 +1287,24 @@ def drawing(nn: str, p: dict) -> dict:
     past = (folded(f"{len(done_rows)} finished",
                    [f'<span class="one">{n}</span>' for n, _ in done_rows])
             + f'<div class="fins rows">{"".join(r for _, r in done_rows)}</div>') if done_rows else ""
+    working = []
+    if by:
+        # The page opens on what works now, unless a mission waits on my hand.
+        rail[:0] = ['<div class="tab stg" data-k="now" title="Working now" onclick="tab(\'now\')">now</div>',
+                    '<div class="gap"></div>']
+        working = ['<section class="item" id="t-now" style="--c:var(--blue)"><div class="shead">'
+                   '<h1 class="q">Working now</h1>'
+                   f'<span class="dim">{page.count(len(now), "mission")}, each with its stage</span></div>'
+                   + (f'<div class="cols">{"".join(now)}</div>' if now
+                      else '<p class="none">No mission works now.</p>') + '</section>']
+        first = first if owing or not now else "now"
     items = ['<section class="item" id="t-all">'
              f'<p class="kick">{page.count(len(stages), "stage")} · {page.count(count, "mission")}</p>'
              f'<div class="phead"><h1 class="q">The whole plan</h1></div>'
-             f'{past}{"".join(r for _, r in rows)}</section>'] + views + items
+             f'{past}{"".join(r for _, r in rows)}</section>'] + working + views + items
 
     tag_ = plans.label(nn, owned)
-    return {"stages": bool(stages), "tag": tag_,
+    return {"stages": bool(stages), "tag": tag_, "numbers": bool(by),
             "items": f'<div id="items" data-first="{first or "all"}" data-due="{page.esc(owed_key)}">'
                      f'{"".join(items)}</div>',
             "head": page.head("plan", tag_, "", bar(nn, driven, active)) if stages else "",
@@ -1261,6 +1380,10 @@ def drawn(nn: str) -> str:
     note = "".join(f'<p class="note">{html.escape(line, quote=False)}</p>\n' for line in said)
     style = PILLS + STYLE + drive.STYLE
     scripts = page.TABS + page.COPY + f'<script src="{live.src("plan.js")}"></script>\n'
+    if drew.get("numbers"):
+        # A plan holding numbers adds its own rules and its script: no other plan's page carries them.
+        style += "<style>\n" + page.shared("plan-numbers.css") + "</style>\n"
+        scripts += f'<script src="{live.src("plan-numbers.js")}"></script>\n'
     head = (drew["head"] if drew.get("stages")
             else page.head("plan", drew.get("tag") or plans.label(nn, plans.owners(held))))
     return page.render(f"{nn}-plan",

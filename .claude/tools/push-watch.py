@@ -2,6 +2,7 @@
 """push-watch.py — GitHub's checks on one push, watched to their end, and told to the session each verdict is for.
 
     push-watch.py <commit> <NN> <pane> <code|no-code>
+    push-watch.py wait <commit>     wait for that push's verdict, and print its line
 
 hooks/8-ship.py starts it, on its own, the moment a push lands: the push
 returns within a minute, and this waits for GitHub instead. It waits WAIT
@@ -31,15 +32,27 @@ push watcher's report:
   any other green types nothing: the tab shows it;
   checks still unread, or still running, once WAIT ends are typed too.
 Each verdict is also kept as one line in LOG, typed or not.
+
+A watch can be gone: on 3 December e1f2a3b4's ended with no line, and four
+sessions waited three minutes on a signal nobody was going to send. So a
+watch holds its push's lock, LOCK, for as long as it runs, and the kernel
+frees it however it ends. Nobody holding it and no line kept → it is gone.
+`wait` then reads GitHub itself, and types and keeps the verdict in its
+place. So does 1100, in mend(), for every push of the last hours: a session
+idle on the watcher's typed line hears it without asking. A watch that
+fails says why in ERRORS, and its push reads gone.
 """
 
+import contextlib
 import datetime
+import fcntl
 import json
 import os
 import re
 import subprocess
 import sys
 import time
+import traceback
 
 sys.path.insert(0, os.path.join(
     os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "lib"))
@@ -49,6 +62,14 @@ import transcripts  # noqa: E402
 ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 WORKFLOWS = os.path.join(ROOT, ".github", "workflows")
 LOG = os.path.join(ROOT, ".claude", "state", "push-watch", "log")
+# A watch's lock, its push's first 8 characters before it, and where a failed one says why.
+LOCK, ERRORS = ".lock", os.path.join(os.path.dirname(LOG), "errors")
+# Each push, as hooks/8-ship.py keeps it, and the proof's log one changing code starts.
+SHIPS = os.path.join(ROOT, ".claude", "state", "8-ship", "ships")
+PROOFS = os.path.join(ROOT, ".claude", "state", "proof", "pushes")
+SHIP = re.compile(r"^(\S+ \S+) · pushed (\S+) · .*?session (\S+) ")
+# Seconds a push has to start its watch, and seconds mend() looks back for one gone.
+SETTLE, BACK = 60, 2 * 3600
 # Where the staging says whether it is open.
 TARGETS = os.path.join("code", "checks", "targets.ts")
 
@@ -166,7 +187,14 @@ def checks(sha: str) -> tuple:
                 return f"GitHub's checks were not read: {last_line(r)}", []
             time.sleep(EVERY)
             continue
-        run = push_run(r.stdout)
+        try:
+            run = push_run(r.stdout)
+        except (ValueError, KeyError, TypeError):
+            # An answer of no known shape is no verdict either.
+            if time.monotonic() + EVERY > end:
+                return "GitHub's checks were not read: its answer has no known shape.", []
+            time.sleep(EVERY)
+            continue
         if run.get("status") == "COMPLETED":
             break
         if time.monotonic() + EVERY > end:
@@ -274,22 +302,130 @@ def keep(sha: str, nn: str, said: str, typed: bool, told: list) -> None:
         f.write(f"{stamp} · {sha[:8]} · session {nn or '--'} · {'typed' if typed else 'not typed'} · {first}\n")
 
 
+@contextlib.contextmanager
+def lock(sha: str):
+    """The lock of one push's watch, taken: True, or False while another holds it."""
+    os.makedirs(os.path.dirname(LOG), exist_ok=True)
+    with open(os.path.join(os.path.dirname(LOG), sha[:8] + LOCK), "a") as f:
+        try:
+            fcntl.flock(f, fcntl.LOCK_EX | fcntl.LOCK_NB)
+        except OSError:
+            yield False
+            return
+        yield True
+
+
+def verdict(sha: str) -> str:
+    """The line LOG keeps for a push, or "" for none yet."""
+    try:
+        with open(LOG) as f:
+            return next((x.rstrip("\n") for x in f if f" · {sha[:8]} · " in x), "")
+    except OSError:
+        return ""
+
+
+def gone(sha: str) -> bool:
+    """Whether no watch runs for a push, and no line of it is kept."""
+    if verdict(sha):
+        return False
+    with lock(sha) as free:
+        return free and not verdict(sha)
+
+
+def pushes() -> list:
+    """Each push SHIPS keeps from the last BACK seconds: commit, session, age in seconds."""
+    out, now = [], time.time()
+    try:
+        with open(SHIPS) as f:
+            lines = f.readlines()
+    except OSError:
+        return []
+    for line in lines:
+        if m := SHIP.match(line):
+            age = now - time.mktime(time.strptime(m[1], "%Y-%m-%d %H:%M:%S"))
+            if age <= BACK:
+                out.append((m[2], m[3], age))
+    return out
+
+
+def run_watch(sha: str, nn: str, pane: str, code: bool, again: bool = False) -> bool:
+    """One push watched to its verdict, typed and kept. False while another
+    watch holds it, or once its line is kept, unless it is asked again."""
+    with lock(sha) as mine:
+        if not mine or (verdict(sha) and not again):
+            return False
+        try:
+            said, reds, typed = report(sha, code)
+            told = []
+            if reds:
+                said, told = tell(sha, nn, said, reds)
+            if typed:
+                # One line: a newline in a pane presses Return.
+                line = f"{transcripts.WATCH}{sha[:8]}, your push: " + " ".join(said.splitlines())
+                typed = panes.say(pane, line)
+            keep(sha, nn, said, typed, told)
+        except Exception:
+            with open(ERRORS, "a") as f:
+                f.write(f"{time.strftime('%Y-%m-%d %H:%M:%S')} {sha[:8]}\n{traceback.format_exc()}")
+            raise
+    return True
+
+
+def start(sha: str, nn: str) -> tuple:
+    """The words a push's own watch was started with, read again: its pane
+    by its session, and whether it changes code by the proof it started."""
+    return panes.pane_of(nn) or "", os.path.isfile(os.path.join(PROOFS, sha[:8] + ".log"))
+
+
+def wait(sha: str) -> str:
+    """The line a push's verdict is kept as, waited for. The watch gone, this
+    reads GitHub itself."""
+    seen = 0
+    while not (line := verdict(sha)):
+        seen = seen + 1 if gone(sha) else 0
+        if seen >= 2:
+            nn = next((n for s, n, _ in pushes() if s[:8] == sha[:8]), "--")
+            pane, code = start(sha, nn)
+            run_watch(sha, nn, pane, code)
+            seen = 0
+        else:
+            time.sleep(EVERY)
+    return line
+
+
+def mend(every: int = 60) -> None:
+    """1100's timer, for good: each push of the last hours whose watch is gone is watched again."""
+    while True:
+        try:
+            for sha, nn, age in pushes():
+                if age > SETTLE and gone(sha):
+                    pane, code = start(sha, nn)
+                    subprocess.Popen([sys.executable, os.path.abspath(__file__), full(sha), nn, pane,
+                                      "code" if code else "no-code"], cwd=ROOT, stdin=subprocess.DEVNULL,
+                                     stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, start_new_session=True)
+        except Exception:
+            traceback.print_exc()
+        time.sleep(every)
+
+
+def full(sha: str) -> str:
+    """A commit's whole name, as GitHub takes it."""
+    r = subprocess.run(["git", "rev-parse", sha], cwd=ROOT, capture_output=True, text=True)
+    return r.stdout.strip() or sha
+
+
 def main(argv: list) -> int:
+    if len(argv) == 2 and argv[0] == "wait":
+        print(wait(full(argv[1])))
+        return 0
     if len(argv) != 4 or argv[3] not in ("code", "no-code"):
-        print("push-watch.py takes four words: <commit> <NN> <pane> <code|no-code>.", file=sys.stderr)
+        print("push-watch.py takes four words: <commit> <NN> <pane> <code|no-code>, or wait <commit>.",
+              file=sys.stderr)
         return 2
     sha, nn, pane, code = argv
     if not os.path.isdir(WORKFLOWS):
         return 0
-    said, reds, typed = report(sha, code == "code")
-    told = []
-    if reds:
-        said, told = tell(sha, nn, said, reds)
-    if typed:
-        # One line: a newline in a pane presses Return.
-        line = f"{transcripts.WATCH}{sha[:8]}, your push: " + " ".join(said.splitlines())
-        typed = panes.say(pane, line)
-    keep(sha, nn, said, typed, told)
+    run_watch(sha, nn, pane, code == "code", again=True)
     return 0
 
 

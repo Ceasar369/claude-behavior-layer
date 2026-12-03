@@ -62,6 +62,8 @@ class Lights(unittest.TestCase):
         self.assertEqual(lit(moves, log=log)[1], {"20", "22"})
         moved = {"22": "2026-11-29T13:10:00", "20": "2026-11-29T13:10:00"}
         self.assertEqual(lit(moves, ended=moved, log=log)[1], set(), "both moved after the ring")
+        quiet = log.replace(", and my phone", "")
+        self.assertEqual(lit(moves, log=quiet)[1], {"20", "22"}, "its owner told, my phone not yet")
 
     def test_a_late_run_lights_nothing(self):
         log = "2026-11-29T13:55:02 late Proof of 18, started 13:54: told 18\n"

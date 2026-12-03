@@ -19,22 +19,25 @@ part kept green from an earlier proof drawing no bar. Rows overlapping in
 time run together; the row running now is lit, page rule 60. Beside a
 row's bar sit only signs, ✕ and ▲, page rule 64; an opened part says its
 time, and a slow part its slow file. Everything else the table shows
-running draws a bar too, all in one box with the clocks: each push GitHub
-checks, on its own clock, its checks one lane; then every run of one bar
-on one clock, a row each, its place, its time so far and its usual time
-under its name. A running bar's ▲ shows once it runs past twice its
-usual time. Below, every older red no later run passed again, of any
-day, then every earlier run of today, folded under Earlier today: each
-big run, each small run red or with no result kept, the rest as one
-count, page rule 55.
+running, but a run of one test, draws a bar too, all in one box with the
+clocks: each push GitHub checks, on its own clock, its checks one lane;
+then every deploy on one clock, a row each, its place, its time so far
+and its usual time under its name. A run of one test has its row alone.
+A running bar's ▲, or a running row's, shows once it runs past twice its
+usual time. Runs of one test waiting fold into one line under the table.
+Below, every older red no later run passed again, file by file, of any
+day, another's folded into one line; then every earlier run of today,
+folded under Earlier today: each big run, each small run red or with no
+result kept, the rest as one count of what still fails, page rule 55,
+then whether 1100 restarted.
 
 Under the table and its words, the session's shells running now, each
 its plain name, its command whole under it, its start and time so far: a
 background shell, a command of its turn, its hidden browser, one left
 running by an earlier session of its seat, said stopped. A background
-shell that ended joins Earlier today, how it ended beside it; one that
-crashed reads red up top until a shell of its name starts again. A
-session with shells and no test still has its tab.
+shell that ended joins Earlier today, how it ended beside it; one of
+this session's own that crashed reads red up top until a shell of its
+name starts again. A session with shells and no test still has its tab.
 
 Every name is the tab's fixed one, what_of()'s, and every place one of
 six words, where_of()'s, page rule 67: This Mac, Test copy, Deploy copy,
@@ -132,6 +135,7 @@ Imported, never run.
 
 import calendar
 import fnmatch
+import functools
 import json
 import os
 import re
@@ -146,6 +150,7 @@ import ports  # noqa: E402
 import project  # noqa: E402
 import reader  # noqa: E402
 import serve  # noqa: E402
+import wake  # noqa: E402
 
 ROOT = page.registry.ROOT
 # Every whole run's folder, as whole-test-run.ts names its place.
@@ -688,6 +693,53 @@ def named(words: list, at: str, root: str = "") -> tuple:
     return ("files", ", ".join(files)) if files else ("programs", at)
 
 
+def ran_files(words: list, at: str) -> dict:
+    """What a limit or kept run was given, from its node arguments: `ran`,
+    each test file and wildcard, from the project's root, and whether a
+    name pattern `narrowed` it to some of their tests."""
+    return {"ran": [os.path.normpath(os.path.join(at, w)) for w in words if TEST_FILE.search(w)],
+            "narrowed": any(w.startswith("--test-name-pattern") or w == "--test-only" for w in words)}
+
+
+WILD = re.compile(r"[*?]|[!@]\(")
+
+
+@functools.lru_cache(maxsize=1024)
+def wildcard(glob_: str):
+    """A run's wildcard as the shell-like runner reads it, `**`, `*`, `?`,
+    `@(a|b)` and `!(a|b)` alike, as a pattern over a whole path."""
+    out, i = "", 0
+    word = lambda s: re.escape(s).replace(r"\*", "[^/]*").replace(r"\?", "[^/]")
+    while i < len(glob_):
+        if glob_[i] in "!@" and glob_[i + 1:i + 2] == "(" and (end := glob_.find(")", i)) > 0:
+            names = "|".join(word(n) for n in glob_[i + 2:end].split("|"))
+            rest = glob_[end + 1:].partition("/")[0]
+            out += (f"(?:{names})" if glob_[i] == "@" else f"(?!(?:{names}){word(rest)}(?:/|$))[^/]*")
+            i = end + 1
+        elif glob_.startswith("**/", i):
+            out, i = out + "(?:[^/]+/)*", i + 3
+        else:
+            out, i = out + word(glob_[i]), i + 1
+    return re.compile(out + r"\Z")
+
+
+def opened_files(ran: list) -> list:
+    """Each test file a run was given, its wildcards opened on disk."""
+    out = []
+    for one in ran:
+        wild = WILD.search(one)
+        if not wild:
+            out.append(one)
+            continue
+        base = os.path.dirname(one[:wild.start()])
+        want = wildcard(one)
+        for folder, inner, names in os.walk(os.path.join(ROOT, base)):
+            inner[:] = [d for d in inner if d != "node_modules"]
+            rel = os.path.relpath(folder, ROOT)
+            out += [f for n in sorted(names) if want.match(f := os.path.normpath(os.path.join(rel, n)))]
+    return out
+
+
 def elsewhere(root: str) -> bool:
     """Whether a run's project folder is neither this project nor a deploy's
     own copy of it: a trial in a scratch folder, whose red is no red of the
@@ -747,6 +799,7 @@ def ended_limit(lines: list, seated: dict, live_names: set) -> list:
             t = test(what[1], "passed" if how == "exit 0" else "failed", what[0], owner,
                      start[0] if start else at, seconds=at - start[0] if start else None,
                      nobody=not name.startswith("session "), **kept_who(name, claude))
+            t |= ran_files(args.split(), folder)
             if t["kind"] == "failed":
                 t["why"] = CUT if was_cut else f"stopped by {how}" if how.startswith("SIG") else how
             out.append(scratch(t, root) if elsewhere(root) else t)
@@ -760,6 +813,7 @@ def ended_limit(lines: list, seated: dict, live_names: set) -> list:
                      seated.get(int(claude)) if claude else None, at - int(seconds), seconds=int(seconds),
                      pid=int(pid), kept=at, nobody=not name.startswith("session "), **kept_who(name, claude),
                      runner=what[0] == "programs" and any(w.endswith("src/run/test.ts") for w in args.split()))
+            t |= ran_files(args.split(), folder)
             if t["kind"] == "failed":
                 t["why"] = CUT if was_cut else how
             out.append(scratch(t, root) if elsewhere(root) else t)
@@ -995,8 +1049,12 @@ def waited(words: str, name: str) -> str:
     said = words.replace(f" · {name}", " ").replace(f"{name} ", "")
     reading = said.partition(" · memory free")[2]
     said = re.sub(r"^waits · ", "", said).split(" · memory free")[0]
-    said = re.sub(r", in \S+", "", said).strip().rstrip(".")
-    if not said.startswith(("waits", "takes")):
+    said = " ".join(re.sub(r", in \S+", "", said).split()).rstrip(".")
+    # The limit's line of a turn says its own "waits" before its session's.
+    said = re.sub(r"^waits (?=waits )", "", said)
+    if slot := re.match(r"takes hidden-browser slot \d", said):
+        return slot.group().replace("takes", "holds") + ", not started yet"
+    if not said.startswith("waits"):
         return "waits to start"
     short = []
     for m in READS.finditer("memory free" + reading if reading else ""):
@@ -1286,7 +1344,8 @@ ENDED_TAIL = 64_000_000
 ENDED_FOR = 86400
 # A Bash call's result naming its task: started in the background, or moved there past its time limit.
 TASK_ID = re.compile(r"(?:Command running in background with ID: |moved to the background \(ID: )(\w+)")
-NOTICE = re.compile(r"<task-id>(\w+)</task-id>.*?<status>(\w+)</status>(?:.*?\(exit code (\d+)\))?")
+# Its exit code reads both ways Claude Code writes it: "completed (exit code 0)", "failed with exit code 1".
+NOTICE = re.compile(r"<task-id>(\w+)</task-id>.*?<status>(\w+)</status>(?:.*?exit code (\d+))?")
 STAMP_AT = re.compile(r'"timestamp":\s*"(\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d)')
 # Each transcript's ended shells, by its path, with its size when read: read again only once it grows.
 ENDED_SHELLS: dict = {}
@@ -1349,6 +1408,8 @@ def shell_name(cmd: str, cwd: str, sid: str = "") -> str:
     if m := re.search(r"transcript\.py wait((?: \d\d)+)", cmd):
         seats_ = m.group(1).split()
         return f"Waits for session{'s' * (len(seats_) > 1)} {' and '.join(seats_)} to speak"
+    if re.search(r"transcript\.py wait\b.* --all\b", cmd):
+        return "Waits for its helpers to finish"
     if "transcript.py wait" in cmd:
         return "Waits for the sessions it follows to speak"
     if "src/server.ts" in cmd:
@@ -1507,17 +1568,23 @@ def shells_of(nn: str) -> dict:
     runs now, those left running by an earlier session of its seat, said
     stopped, and its background shells that ended, each as owned() reads
     whose it is."""
+    return {key: [r for r in rows if r["owner"] == nn or (r.get("by") and r["by"]["nn"] == nn)]
+            for key, rows in wake.shared("shells", every_shell).items()}
+
+
+def every_shell() -> dict:
+    """Every session's shells, as shells_of() draws each one's: {"live":
+    [...], "ended": [...]}."""
     found = shells()
     procs = processes()
     out = {}
     for key in ("live", "ended"):
-        rows = [test(s["what"], "running" if key == "live" else {"crashed": "failed", "stopped": "skipped"}.get(
-                     s["how"], "passed"),
-                     "shell", None, s["at"], **{k: v for k, v in s.items() if k not in ("at", "stopped")},
-                     stopped=(f"session {s['seat']}" if s["seat"] else "a session") if s["stopped"] else "")
-                for s in (shown_live(found[key], procs) if key == "live" else found[key])]
-        owned(rows)
-        out[key] = [r for r in rows if r["owner"] == nn or (r.get("by") and r["by"]["nn"] == nn)]
+        out[key] = [test(s["what"], "running" if key == "live" else {"crashed": "failed", "stopped": "skipped"}.get(
+                         s["how"], "passed"),
+                         "shell", None, s["at"], **{k: v for k, v in s.items() if k not in ("at", "stopped")},
+                         stopped=(f"session {s['seat']}" if s["seat"] else "a session") if s["stopped"] else "")
+                    for s in (shown_live(found[key], procs) if key == "live" else found[key])]
+        owned(out[key])
     return out
 
 
@@ -1566,10 +1633,12 @@ def ended_shell_row(r: dict, nn: str) -> str:
             f"<td>{when(r['at'])}</td><td>{so_far(r['at'], r['end'])}</td><td></td></tr>")
 
 
-def crashed(rows: list, live_: list) -> str:
-    """Up top, each shell that crashed, until a shell of the same name starts again."""
+def crashed(rows: list, live_: list, nn: str) -> str:
+    """Up top, each shell of session NN's own that crashed, until a shell
+    of the same name starts again. An earlier session's crash sits under
+    Earlier today alone: its session is gone, and no shell of its names it."""
     return "".join(f'<div class="tp-red">{mark("failed")}<b>{page.esc(r["what"])}:</b> crashed, exit {r["exit"]}, '
-                   f'at {when(r["end"])}</div>' for r in rows if r["how"] == "crashed"
+                   f'at {when(r["end"])}</div>' for r in rows if r["how"] == "crashed" and r["owner"] == nn
                    and not any(s["what"] == r["what"] and s["at"] > r["at"] for s in live_ + rows))
 
 
@@ -2069,6 +2138,14 @@ def late_runs(now: float) -> list:
             if "block" in t and going(t) and t["owner"] and now >= late_at(t["since"] or t["at"], t["usual"])]
 
 
+def slow_runs(now: float, limit: int) -> list:
+    """Each test a session runs, a test file or a program's tests, past
+    `limit` seconds, as (its seat, what it is, its start). One waiting for
+    room is none. lib/standstill.py's bell reads them."""
+    return [(t["owner"], what_of(t), t["since"] or t["at"]) for t in every()
+            if small(t) and t["kind"] == "running" and t["owner"] and now - (t["since"] or t["at"]) >= limit]
+
+
 def usual_now(names: list = ()) -> list:
     """What a run starting now shows as Usually, as (what it is, its time
     as the tab says it, or "unknown"): a push's proof, a measurement, a
@@ -2139,9 +2216,34 @@ def place_row(t: dict, nn: str) -> str:
                                              and (small(t) or t.get("block") in ("deploy", "proof"))) else "")
     if no_verdict(t):
         why = " · no verdict: its process is gone"
+    # A running test's ▲, page.py's rule 64's sign, sits beside its time: no bar draws it.
+    sign = late([{"kind": "running", "from": t["since"] or t["at"], "usual": t["usual"], "alone": True}]) \
+        if small(t) and t["kind"] == "running" else ""
     return (f"<tr><td>{mark(standing(t))}</td><td>{whose(t, nn)}{page.esc(why)}</td>"
             f"<td>{where_of(t)}</td><td>{when(t['at'])}</td>"
-            f"<td>{so_far(t['at'], end)}</td><td>{usually(t['usual'])}</td></tr>")
+            f"<td>{so_far(t['at'], end)}{' ' + sign if sign else ''}</td><td>{usually(t['usual'])}</td></tr>")
+
+
+def waiting_fold(waiting: list, nn: str) -> str:
+    """Each run of one test waiting, as one line saying why, folded under
+    the top table: pressed, each run's own row. A row says why its run
+    waits only when its session has one waiting: the limit's log names a
+    session's newest line, never which of its runs it is of."""
+    if not waiting:
+        return ""
+    why = lambda t: re.sub(r"^waits ", "", t["why"])
+    told = {}
+    for t in waiting:
+        told.setdefault((tag(t, nn), why(t)), None)
+    reasons = " · ".join((f"{who}: " if who else "") + said for who, said in told)
+    count: dict = {}
+    for t in waiting:
+        count[t["owner"], t.get("claude")] = count.get((t["owner"], t.get("claude")), 0) + 1
+    rows = [place_row(t if count[t["owner"], t.get("claude")] == 1 else {**t, "why": ""}, nn)
+            for t in sorted(waiting, key=lambda t: t["at"])]
+    n = len(waiting)
+    return (f'<details class="tp-earlier"><summary><span>{mark("waiting")}{n} run{"s" * (n != 1)} '
+            f'wait{"s" * (n == 1)} · {page.esc(reasons)}</span></summary>{table(rows)}</details>')
 
 
 # GitHub's reader asks again this often, GITHUB's every.
@@ -2151,6 +2253,22 @@ ASKS_EVERY = 10
 def push_name(push: dict) -> str:
     """A push, named by its commit: two pushes on GitHub at once read apart."""
     return f"Push checks, {push['sha'][:7]}"
+
+
+def push_of(nn: str):
+    """Session NN's push, as GitHub checks it, or None. Before GitHub's
+    first answer, its watch alone shows it, running."""
+    if got := pushes().get(nn):
+        return got
+    watched = wake.shared("watches", lambda: watches(processes(), seats())).get(nn)
+    return watched and {"sha": watched[0], "said": "", "at": watched[1], "red": 0, "running": 1,
+                        "checks": [], "usual": None}
+
+
+def push_going(push) -> bool:
+    """Whether GitHub checks a push now. One it has started no check on yet
+    goes; one it does not answer is not known to."""
+    return bool(push) and not push.get("said") and not push_ended(push)
 
 
 def push_ended(push: dict) -> bool:
@@ -2471,9 +2589,8 @@ def clock_of(rows: list, usual, going_: bool, began=None) -> str:
 
 
 def alone_clock(runs_: list, nn: str) -> str:
-    """Every run of one bar going now, on one clock, a row each: a test
-    file, a program's tests, a tool test file, a test copy, a push on its
-    way out, a deploy. Its row is named as its table row is."""
+    """Every deploy going now, on one clock, a row each. Its row is named
+    as its table row is."""
     rows = []
     for t in sorted(runs_, key=lambda t: t["at"]):
         rows.append((whose(t, nn), [{"name": what_of(t), "kind": "running", "from": t["since"] or t["at"],
@@ -2550,26 +2667,44 @@ def still_red(earlier: list, everything: list) -> list:
     """Each older red part no later green covered, newest first. A green
     is any run started after the red that passed its part, whoever
     started it, on this Mac or under a push's proof, or a check GitHub
-    passed after it."""
-    passes = [(t["at"], n) for t in everything for n, k in parts_of(t) if k == "passed"] + greens()
+    passed after it. A red of test files also goes once each file it ran,
+    its wildcards opened, passed in a run started after it, whatever else
+    that run held; a run narrowed to some of a file's tests is none."""
+    passes = [(t["at"], n) for t in everything if not t.get("narrowed")
+              for n, k in parts_of(t) if k == "passed"] + greens()
+    ran = [(t["at"], {f for f in t["ran"] if not WILD.search(f)}, [wildcard(f) for f in t["ran"] if WILD.search(f)])
+           for t in everything if t["kind"] == "passed" and t.get("ran") and not t["narrowed"]
+           and not t.get("elsewhere")]
+
+    def passed_each(t: dict) -> bool:
+        later = [(files, wild) for at, files, wild in ran if at > t["at"]]
+        had = opened_files(t.get("ran") or [])
+        return bool(had) and all(any(f in files or any(w.match(f) for w in wild) for files, wild in later)
+                                 for f in had)
+
     out = []
     for t in sorted(earlier, key=lambda t: -t["at"]):
+        # A run's name leaves its wildcards out: a pass of the same name, on
+        # this Mac, may have run none of them.
+        by_name = [(at, p) for at, p in passes if p.startswith(GITHUB_GREEN)] \
+            if any(WILD.search(f) for f in t.get("ran") or []) else passes
         for n, k in parts_of(t):
             if k == "failed" and all(n != x[1] for x in out) \
-                    and not any(at > t["at"] and covers(p, n) for at, p in passes):
+                    and not any(at > t["at"] and covers(p, n) for at, p in by_name) and not passed_each(t):
                 out.append((t, n))
     return out
 
 
 def before(own: list, live_: list, found: list, ended: list, nn: str, reds_too: list = (),
-           shells_: list = ()) -> str:
+           shells_: list = (), waits: int = 0) -> str:
     """Below what runs now: every older red no run of `found` passed
-    since, whatever its day, `reds_too`'s too, each tagged when another's;
-    then every run of the newest run's day that ended, folded: each big
-    run, each small run that failed or kept no result, the rest as one
-    count; `ended`, the rows of each push and deploy that ended; and
-    `shells_`, each background shell that ended. Its head names that day
-    as the page's script reads it: today, yesterday, or its date."""
+    since, whatever its day, `reds_too`'s too; another's fold into one
+    line, each tagged; then every run of the newest run's day that ended,
+    folded: each big run, each small run that failed or kept no result,
+    the rest as one count; `ended`, the rows of each push and deploy that
+    ended; and `shells_`, each background shell that ended, `waits` of
+    them only waiting. Its head names that day as the page's script reads
+    it: today, yesterday, or its date; its last line says 1100 restarted."""
     newest = max([t["at"] for t in own] + [at for at, _ in [*ended, *shells_]], default=0)
     today_ = day(newest)
     past = [t for t in own if t not in live_ and not going(t)]
@@ -2578,15 +2713,23 @@ def before(own: list, live_: list, found: list, ended: list, nn: str, reds_too: 
     if not rest and not ended and not reds and not shells_:
         return ""
     # A run the limit cut says so: its time limit, never its tests, ended it.
-    lines_ = "".join(f'<div class="tp-still">{mark("failed")}<b>Still red since {when(t["at"])} · '
-                     f'{page.esc(part_name(n) if not small(t) else what_of(t))}'
-                     f'{" · " + CUT if t.get("why") == CUT else ""}'
-                     f'{" · " + page.esc(tag(t, nn)) if tag(t, nn) else ""}</b></div>' for t, n in reds)
+    still = lambda t, n: (f'<div class="tp-still">{mark("failed")}<b>Still red since {when(t["at"])} · '
+                          f'{page.esc(part_name(n) if not small(t) else what_of(t))}'
+                          f'{" · " + CUT if t.get("why") == CUT else ""}'
+                          f'{" · " + page.esc(tag(t, nn)) if tag(t, nn) else ""}</b></div>')
+    # The tab's own reds show; another's fold into one line, saying whose.
+    others = [(t, n) for t, n in reds if tag(t, nn)]
+    lines_ = "".join(still(t, n) for t, n in reds if not tag(t, nn))
+    if others:
+        owners = " · ".join(dict.fromkeys(page.esc(tag(t, nn)) for t, _ in others))
+        lines_ += (f'<details class="tp-earlier"><summary><span>{mark("failed")}{len(others)} '
+                   f'red{"s" * (len(others) != 1)} still standing · {owners}</span></summary>'
+                   f'{"".join(still(t, n) for t, n in others)}</details>')
     # 1100 restarted on the day shown, after a run of it: a run keeping no
-    # line that ended before then is gone, so the page says so.
-    if day(STARTED) == today_ and any(t["at"] < STARTED for t in rest):
-        lines_ += (f'<div class="tp-ready">{mark("unknown")}<b>1100 restarted at {when(STARTED)}:</b> '
-                   f'a run that keeps no line and ended before then is not shown</div>')
+    # line that ended before then is gone, so the fold's last line says so.
+    restarted = (f'<div class="tp-today">{mark("unknown")}1100 restarted at {when(STARTED)}: '
+                 f'a run that keeps no line and ended before then is not shown</div>'
+                 if day(STARTED) == today_ and any(t["at"] < STARTED for t in rest) else "")
     big = [t for t in rest if not small(t)]
     tiny = [t for t in rest if small(t)]
     # A small run red or with no result kept takes its own row, at its
@@ -2597,15 +2740,16 @@ def before(own: list, live_: list, found: list, ended: list, nn: str, reds_too: 
                                      key=lambda r: -r[0])]
     count = ""
     if tiny:
-        red = sum(standing(t) == "failed" for t in tiny)
-        lost = sum(standing(t) == "unknown" for t in tiny)
-        said = [f"{red} red"] * bool(red) + [f"{lost} not kept"] * bool(lost) or ["all passed"]
-        count = f" · {len(tiny)} small run{'s' * (len(tiny) != 1)}, " + ", ".join(said)
+        # A red that passed since is left out: the count is what still fails.
+        red = len({id(t) for t, _ in reds} & {id(t) for t in tiny})
+        count = f" · {len(tiny)} small run{'s' * (len(tiny) != 1)}" + (f", {red} red" if red else "")
     n = len(rows) - len(shown) - len(shells_)
+    # A shell that only waits on other sessions is listed, never counted.
+    ran_ = len(shells_) - waits
     earlier = f'<span data-day="{newest}" data-word="">Earlier today</span>'
     head = (earlier + (f" · {n} run{'s' * (n != 1)}" if n else "")
-            + (f" · {len(shells_)} shell{'s' * (len(shells_) != 1)}" if shells_ else "") + count)
-    inside = table(rows) if rows else ""
+            + (f" · {ran_} shell{'s' * (ran_ != 1)}" if ran_ else "") + count)
+    inside = (table(rows) if rows else "") + restarted
     # Its head in one span: on a phone the summary lays its children in a row.
     fold = (f'<details class="tp-earlier"><summary><span>{head}</span></summary>{inside}</details>'
             if rest or ended or shells_ else "")
@@ -2694,11 +2838,7 @@ def drawn(nn: str) -> str:
     newest_at = max((t["at"] for t in found), default=0)
     stale = [t for t in ended_elsewhere(found, nn) if t.get("block") != "deploy" and t["at"] >= newest_at - 86400]
     # The push this session's watch waits on, then the newest on record, when another.
-    my_push, newest_push = pushes().get(nn), pushes().get("")
-    # Before GitHub's first answer, the watch alone shows its push, running.
-    if not my_push and (watched := watches(processes(), seats()).get(nn)):
-        my_push = {"sha": watched[0], "said": "", "at": watched[1], "red": 0, "running": 1,
-                   "checks": [], "usual": None}
+    my_push, newest_push = push_of(nn), pushes().get("")
     if my_push and newest_push and newest_push["sha"] == my_push["sha"]:
         newest_push = None
     # Two tries begun in one second: the later try is the newest.
@@ -2712,16 +2852,16 @@ def drawn(nn: str) -> str:
         # A run I ran in Terminal shows on every tab: while it goes, as another's; once ended, among the earlier.
         nobody = [t for t in tests if t["nobody"] and not going(t) and t.get("block") != "deploy"]
         open_ = chosen(own) or chosen(nobody)
-        # The top table: what runs right now, by its start, and each run of
-        # one test waiting, with why. A waiting run draws no bar, and a whole
-        # run waiting its turn no row: neither is a run yet. A push refused
-        # on its way out stays until its next push. What ended goes under
-        # Earlier today.
+        # The top table: what runs right now, by its start. Each run of one
+        # test waiting folds into one line under it, waiting_fold()'s. A
+        # whole run waiting its turn draws no row: it is no run yet. A push
+        # refused on its way out stays until its next push. What ended goes
+        # under Earlier today.
         deploys_ = [t for t in found if t.get("block") == "deploy"]
         now = [t for t in own + others if t["kind"] == "running" and t.get("block") != "deploy"]
         waiting = [t for t in own + others if t["kind"] == "waiting" and (small(t) or t.get("block") == "proof")]
         pinned = [t for t in own if t["group"] == "push" and t["kind"] == "failed"]
-        top = [(t["at"], place_row(t, nn)) for t in now + waiting + pinned]
+        top = [(t["at"], place_row(t, nn)) for t in now + [t for t in waiting if not small(t)] + pinned]
         top += [(t["at"], place_row(t, nn)) for t in deploys_ if going(t)]
         ended, pushed, words = [], [], ""
         for push, mine_ in ((my_push, True), (newest_push, False)):
@@ -2742,22 +2882,24 @@ def drawn(nn: str) -> str:
             ended += [(last["at"], place_row(last, nn))] if last else []
         words += "".join(deploy_words(t) for t in deploys_ if t["kind"] == "running")
         rows = [row for _, row in sorted(top, key=lambda r: r[0])]
-        # A clock for everything the table shows: each open run of this
-        # session's, every other still going, each push GitHub checks,
-        # then every run of one bar, on one clock.
+        # A clock for each open run of this session's, every other still
+        # going, each push GitHub checks, then each deploy, on one clock.
+        # A run of one test has its row alone, its ▲ beside its time.
         charts = [*[t for t in open_ if t.get("block") in ("proof", "whole")],
                   *[t for t in others if t.get("block") in ("proof", "whole")]]
         # A deploy waiting at its door draws its bar too: its wait is what I watch.
-        alone = [t for t in now if small(t)] + [t for t in deploys_ if going(t)]
+        alone = [t for t in deploys_ if going(t)]
         quiet = "Nothing runs now." if not sh["live"] else "No test of its own runs now."
         body = ('<div class="tp">' + today(own) + (table(rows) if rows else page.blank(quiet))
-                + crashed(sh["ended"], sh["live"])
+                + waiting_fold([t for t in waiting if small(t)], nn)
+                + crashed(sh["ended"], sh["live"], nn)
                 + "".join(red_words(t) for t in open_ if standing(t) == "failed")
                 + "".join(gone_words(t) + ready_words(t) for t in open_) + words
                 + clocks([*(chart(t, nn) for t in charts), *pushed, ("Running now", alone_clock(alone, nn), "")])
                 + "".join(step_words(t) for t in open_)
                 + before(own + nobody + earlier, now + pinned, found, ended, nn, stale,
-                         [(r["at"], ended_shell_row(r, nn)) for r in sh["ended"]])
+                         [(r["at"], ended_shell_row(r, nn)) for r in sh["ended"]],
+                         sum("transcript.py wait" in r["cmd"] for r in sh["ended"]))
                 + shell_rows(sh["live"], nn) + "</div>")
     owner = (page.registry.entries().get(nn) or {}).get("session_id", "")
     return page.render(f"{nn}-tests", [("", live.watch(owner) + STYLE + body
@@ -2767,28 +2909,29 @@ def drawn(nn: str) -> str:
 def tab(nn: str):
     """Session NN's Tests tab, as (its line, the file it was born with), or
     None while it holds no test of its own. Its line is its newest batch's
-    state, each test at its newest run there: running, waits; then every
-    red of its own still standing, of any batch; a result not kept, or
-    GitHub not answering its push; or passed. With no test of its own,
-    its push's checks, else its shells running, whose tab shows them. A
-    failure a later green covered, still_red()'s, is stale and counts for
-    none."""
-    everything = every()
+    state, each test at its newest run there: running, as it also reads
+    while GitHub checks its push; waits; then every red of its own still
+    standing, of any batch; a result not kept, or GitHub not answering its
+    push; or passed. With no test of its own, its push's checks, else its
+    shells running, whose tab shows them. A failure a later green covered,
+    still_red()'s, is stale and counts for none."""
+    # Home draws every session's tab at once: each reads the same tests.
+    everything = wake.shared("tests", every)
     all_own = [t for t in mine(everything, nn) if t["owner"] == nn]
     found = batches(all_own)
-    push = pushes().get(nn)
+    push = push_of(nn)
     if not found and not push:
         live_ = shells_of(nn)["live"]
         return (f"{len(live_)} shell{'s' * (len(live_) != 1)} running", place("HOLDERS")) if live_ else None
     if not found:
-        line = (push["said"] or ("running" if push["running"] else
+        line = (push["said"] or ("running" if push_going(push) else
                                  f"{push['red']} failed" if push["red"] else "passed"))
         return line, place("PUSHES")
     # Each test at its newest run in the batch: a red rerun green since fails nothing.
     own = list({(t["group"], t["name"]): t for t in found[0]["tests"]}.values())
     # A red a later green covered is stale: it counts for nothing, and lights no dot.
     failed = len(still_red([t for t in all_own if not going(t)], everything))
-    line = ("running" if any(t["kind"] == "running" for t in own) else
+    line = ("running" if push_going(push) or any(t["kind"] == "running" for t in own) else
             "waits" if any(t["kind"] == "waiting" for t in own) else f"{failed} failed" if failed else
             "result not kept" if any(t["kind"] == "unknown" for t in own) else
             push["said"] if push and push.get("said") else "passed")

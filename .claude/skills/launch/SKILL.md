@@ -87,7 +87,7 @@ Who launches a plan's ready mission: `knowledge/0010-playbook/0011-teams/the-sta
 
 A plan I handed you, as my team lead, waits on a page holding one key more: `{"after": "needs", "rows": [...]}`. A fire sets it on what is left. Its button reads Schedule, and a press launches nothing. You fire it once a mission is ready, as `1-team` Step 7 says, so nothing waits on my press. Each row is mine to change until its mission launches. Your move is a Wait, like "Wait: B1 stops, and I check it. I then launch C1, which needs it."
 
-A plan's page never comes down: its missions not yet ready wait there. Any other page found not ready before my press comes down at once, scheduled or not. Delete `.claude/state/sessions/NN/launch.json`. My edits on it go with it. Your move is a Wait naming what brings it back, like "Wait: the three helpers report. I then put their page back." Once it is ready, write it again, as this step does. Its move comes back with it.
+A plan's page never comes down: its missions not yet ready wait there. Any other page found not ready before my press comes down at once, scheduled or not. Delete `.claude/state/sessions/NN/launch.json`. My edits on it go with it. Your move is a Wait naming what brings it back, like "Wait: the three helpers finish. I then put their page back." Once it is ready, write it again, as this step does. Its move comes back with it.
 
 ## Every message
 

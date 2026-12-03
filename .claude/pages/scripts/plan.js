@@ -2,8 +2,9 @@
 
    1100 draws the whole page, tools/plan-page.py's drawn(), and live.js
    puts each change in place. This script keeps the view, the folds and the
-   scroll I left, opens a stage once when words newly wait for my send, and
-   sends each press.
+   scroll I left, opens a stage once when words newly wait for my send,
+   rests the rail on the active stage, opens the team bar's panel on my
+   phone, and sends each press.
 
    The page's buttons call it by name, as tab(), pressType() and unfold():
    lib/drive.py draws some of them too, for its own page as for this one.
@@ -73,7 +74,63 @@
     h.classList.add('hit');
     setTimeout(() => h.classList.remove('hit'), 1600);
   };
-  addEventListener('ws-home', () => tab(opening()));
+  addEventListener('ws-home', () => { tab(opening()); mine = false; rest(); });
+
+  // My phone's team bar: its tab opens and closes it. A press anywhere else
+  // on the page closes it, and so does See the whole plan, which it covers.
+  function bar(open) {
+    const t = document.querySelector('.tb-tab');
+    if (!t) return;
+    t.closest('header').classList.toggle('open', open);
+    t.setAttribute('aria-expanded', open);
+  }
+  document.addEventListener('click', e => {
+    if (!e.target.closest) return;
+    if (e.target.closest('.tb-tab')) bar(!document.querySelector('header.plan.open'));
+    else if (e.target.closest('.tb-row > .btn:not(.ask)')) bar(false);
+  });
+  document.addEventListener('pointerdown', e => { if (e.target.closest && !e.target.closest('header.plan')) bar(false); });
+
+  // The rail rests with the active stage first. It rests again as the page
+  // opens, shows, turns or goes home, and once another stage is the active
+  // one. A rail I scrolled stays where I left it until then, and one that
+  // shows whole is never moved. A last stage has too little under it to
+  // reach the top, so the rail's foot takes up the rest.
+  let at = '', mine = false, wide = 0, put = 0;
+  const rail = () => document.querySelector('nav.nums');
+  function rest() {
+    const nav = rail(), stage = document.querySelector('.tb-stage');
+    if (!nav || !innerWidth) return;
+    const now = stage ? stage.dataset.at : '';
+    if (now !== at) mine = false;
+    at = now;
+    const letter = now && nav.querySelector('.tab.stg[data-k="' + CSS.escape(now) + '"]');
+    if (mine || !letter) return;
+    nav.style.paddingBottom = '';
+    put = 0;
+    if (nav.scrollHeight <= nav.clientHeight) return;
+    put = letter.offsetTop - nav.firstElementChild.offsetTop;
+    const short = put + nav.clientHeight - nav.scrollHeight;
+    if (short > 0) nav.style.paddingBottom = parseFloat(getComputedStyle(nav).paddingBottom) + short + 1 + 'px';
+    nav.scrollTop = put;
+  }
+  // The scroll event comes after a resize or a redraw already rested the
+  // rail, so only a scroll of mine finds it elsewhere.
+  document.addEventListener('scroll', e => {
+    if (e.target === rail() && innerWidth) mine = Math.abs(rail().scrollTop - put) > 2;
+  }, true);
+  addEventListener('resize', () => {
+    if (innerWidth !== wide) mine = false;
+    wide = innerWidth;
+    rest();
+  });
+  addEventListener('ws-zoom', rest);
+  // Home hides and shows a page with no resize: what comes into view says so.
+  const showing = new IntersectionObserver(seen => {
+    if (!seen[seen.length - 1].isIntersecting) return;
+    mine = false;
+    rest();
+  });
 
   // The view stands: words newly waiting for my send open their stage once,
   // whatever view I left. Otherwise the view I picked stays, and a view the
@@ -116,6 +173,6 @@
     scroll();
   }
 
-  live.ready(() => { land(); back(); });
-  live.drawn(land);
+  live.ready(() => { land(); back(); wide = innerWidth; rest(); showing.observe(document.body); });
+  live.drawn(() => { land(); rest(); });
 })();

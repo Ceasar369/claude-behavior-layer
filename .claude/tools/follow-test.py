@@ -177,6 +177,73 @@ class WaitTest(Seats):
         said = self.run_wait({"10": "asking"}, move="Nothing waits on you; I go on with B2.")
         self.assertTrue(said.startswith("Woke at its limit"), said)
 
+    def spoke(self, nn, *records):
+        """Seat NN's transcript: each (kind, words, seconds past 17:00:00 UTC) as Claude Code writes it. "end" closes a turn."""
+        with open(self.held[nn]["transcript"], "w") as f:
+            for i, (kind, words, at) in enumerate(records):
+                d = {"uuid": f"u{i}", "parentUuid": f"u{i - 1}" if i else None,
+                     "timestamp": f"2026-10-29T17:{at // 60:02d}:{at % 60:02d}.000Z"}
+                d.update({"type": "system", "subtype": "turn_duration"} if kind == "end" else
+                         {"type": kind, "message": {"role": kind, "content": [{"type": "text", "text": words}]}})
+                f.write(json.dumps(d) + "\n")
+        registry.TAILS.pop(self.held[nn]["transcript"], None)
+
+    def here(self, at):
+        """A spoke() moment, as a bookmark on this Mac's clock."""
+        return transcripts.stamp({"timestamp": f"2026-10-29T17:{at // 60:02d}:{at % 60:02d}.000Z"})
+
+    def waited(self, mark, kind="waits", at=600, move="Wait: team 30 builds."):
+        """Seat 01's one wait, its waves follow of 10 bookmarked at `mark`, 10's finish read as given."""
+        follow.take("01", "10", "its waves", "it stops", on_waves=True)
+        follow.update("01", follow.path("01"), lambda d: (d["10"].pop("read", None), d["10"].update(
+            {"bookmark": self.here(mark), "wave": 0})))
+        out = io.StringIO()
+        found = finish.found(kind, None if kind == "working" else self.here(at), move="" if kind == "working" else move)
+        with patch.object(finish, "read", side_effect=lambda n, mark="": found if n == "10" else finish.found("working")), \
+                patch.object(hear, "until", side_effect=lambda check, *a, **k: check()), \
+                patch.dict(os.environ, {"CLAUDE_CODE_SESSION_ID": SID["01"]}), redirect_stdout(out):
+            wait_tool.seat_main("01", SID["01"], 0)
+        return out.getvalue()
+
+    # Guards: 2 December, session 02 read red for 26 then 44 minutes after I had done what its Action asked.
+    def test_a_turn_finished_after_my_advisors_action_naming_it_wakes_it(self):
+        self.spoke("01", ("user", "Advise me.", 0), ("assistant", "**Your move**\n\nAction: send that yes to session 10.", 300),
+                   ("end", "", 301))
+        said = self.waited(240)
+        self.assertTrue(said.startswith("Woke on 10."), said)
+        self.assertIn("Your Action named it", said)
+
+    def test_a_wait_stays_quiet_unless_my_advisors_action_names_that_session_and_came_first(self):
+        for move, at in (("Wait: session 10 speaks next.", 300), ("Action: press Launch on 1100.", 300),
+                         ("Ruling: I ready a fresh writer for seat 10.", 300), ("Action: send that yes to session 11.", 300),
+                         ("Action: send that yes to session 10.", 700)):
+            with self.subTest(move, at=at):
+                self.spoke("01", ("user", "Advise me.", 0), ("assistant", f"**Your move**\n\n{move}", at), ("end", "", at + 1))
+                said = self.waited(240)
+                self.assertTrue(said.startswith("Woke at its limit"), said)
+
+    # Guards: 2 December, session 05's Ruling at 15:26:01 was overtaken by a message and never reached its advisor.
+    def test_an_ask_overtaken_by_the_next_turn_wakes_its_follower(self):
+        asked = (("user", "go", 100), ("assistant", "**Your move**\n\nRuling: I reword thirteen openings.", 200), ("end", "", 200),
+                 ("user", "Session 03, my driver, reports.", 201))
+        for kind, more in (("working", (("assistant", "Looking.", 210),)),
+                           ("waits", (("assistant", "**Your move**\n\nWait: team 30 builds.", 600), ("end", "", 600)))):
+            with self.subTest(kind):
+                self.spoke("10", *asked, *more)
+                said = self.waited(150, kind)
+                self.assertTrue(said.startswith("Woke on 10."), said)
+                self.assertIn("10 · asking · Ruling: I reword thirteen openings.", said)
+                self.assertIn("another turn overtook", said)
+                # It was read: the same ask never wakes it twice.
+                follow.armed("01", follow.path("01"), SID["01"])
+                self.assertEqual(follow.records(follow.path("01"))["10"]["bookmark"], self.here(200))
+
+    def test_an_ask_already_read_never_wakes_again(self):
+        self.spoke("10", ("user", "go", 100), ("assistant", "**Your move**\n\nRuling: I reword thirteen openings.", 200),
+                   ("end", "", 200), ("user", "Yes.", 201), ("assistant", "**Your move**\n\nWait: team 30 builds.", 600),
+                   ("end", "", 600))
+        self.assertTrue(self.waited(200).startswith("Woke at its limit"))
+
     # Guards: a driver woken again on an ask it already read, and typed no answer to.
     def test_a_driven_turn_repeating_the_move_already_read_never_wakes_its_driver(self):
         """Session 71 asked "rule items 12 to 15" again, and woke 01 on what it had read, on 19 November."""
@@ -343,6 +410,14 @@ class HoldTest(Seats):
         self.assertEqual(said["decision"], "block")
         self.assertIn("session 10", said["reason"])
         self.assertIn(successor.WAIT, said["reason"])
+
+    def test_a_wait_for_helpers_covers_no_drive(self):
+        wait = "python3 .claude/tools/transcript.py wait"
+        table = {110: (100, "/bin/zsh -c snapshot"), 111: (110, f"{wait} /x/a-results.md --all --awake"), 112: (110, wait)}
+        with patch.object(unwatched.ports, "table", return_value=table):
+            self.assertEqual(unwatched.waits(100), [None])
+            del table[112]
+            self.assertEqual(unwatched.waits(100), [])
 
 
 class LetGoTest(Seats):

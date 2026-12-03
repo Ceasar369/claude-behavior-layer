@@ -49,7 +49,7 @@ Work I name for teams → prepare it with me, by `autonomous-drive`, or for a re
 
 Once its plan is written and checked, you hand it to a driver's row on your wave's own line, launch nothing, and stay open until its drive ends. My advisor readies the row. My press on 1100 starts the drive.
 
-An item no plan settles reaches your pane, typed by your driver as a report: "Session NN, my driver, reports that …". Its drive's file rules your hand-over and your answer:
+A behaviour no rule settles reaches your pane, typed by a team's lead: "Session NN, my team's lead, asks …". You answer in that lead's pane. An act, or work with no lead, comes from your driver: "Session NN, my driver, reports that …". Its drive's file rules your hand-over and your answer:
 
 | Drive | Its hand-over is written in |
 |---|---|
@@ -59,7 +59,7 @@ An item no plan settles reaches your pane, typed by your driver as a report: "Se
 
 ## Never
 
-Never answer your driver's item alone in a regular drive.
+Never answer a lead's or your driver's item alone in a regular drive.
 
 Never read a MOC or a protocol off the matching branch.
 
