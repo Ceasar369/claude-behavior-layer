@@ -34,12 +34,11 @@ A line opening `> **Stand-in.**` waits for your project's facts. Find them:
 git grep -n "Stand-in"
 ```
 
-The twenty-four lines opening `> **Stand-in.**` are yours. The others belong to my code and skills, or to this guide: leave them. On a fresh download, they are these:
+The twenty-three lines opening `> **Stand-in.**` are yours. The others belong to my code and skills, or to this guide: leave them. On a fresh download, they are these:
 
 | File | What goes there |
 |---|---|
 | `.claude/app-skills/start-app-link/SKILL.md:14` | Each of your project's names, its extension and its 1100, one step each |
-| `.claude/skills/walk-drive/SKILL.md:89` | Each Prep your walks name, and the browser function it runs |
 | `AGENTS.md:3` | Your project's name and what it is |
 | `CLAUDE.md:3` | Your project's name and what it is |
 | `knowledge/0010-playbook/0013-thinking/the-parts.md:15` | Your project's parts that run nowhere, beside Behaviour |
@@ -58,16 +57,14 @@ The twenty-four lines opening `> **Stand-in.**` are yours. The others belong to 
 | `knowledge/0010-playbook/0019-targeted/the-map/running-locally.md:59` | A session's port, from your project's digits |
 | `knowledge/0010-playbook/0019-targeted/the-map/running-locally.md:75` | One backend's port, and the band 00 address it calls |
 | `knowledge/0010-playbook/0019-targeted/the-map/running-locally.md:95` | Your database, when you have one: its port, and what writes to it |
-| `knowledge/0010-playbook/0019-targeted/the-map/the-browser.md:30` | Each Chrome profile on your Mac: its directory, and its Chrome label |
-| `knowledge/0010-playbook/0019-targeted/the-map/the-browser.md:36` | Each site you sign into, its address, and the profile holding its login |
+| `knowledge/0010-playbook/0019-targeted/the-map/the-browser.md:26` | Each Chrome profile on your Mac: its directory, and its Chrome label |
+| `knowledge/0010-playbook/0019-targeted/the-map/the-browser.md:32` | Each site you sign into, its address, and the profile holding its login |
 | `knowledge/0010-playbook/0019-targeted/the-map/the-repository.md:17` | Your folders under `code/`, each one and its layer |
 | `knowledge/MOC.md:12` | Your own vault areas, `0020` to `0090`, one line each |
 
 A project with no servers can leave the server lines as they are.
 
 Before any new research, `thinking.md` sends a session to your references folder, and files new research there. Fill that line first, if you keep research.
-
-Two links lead nowhere. One names a document your project writes under `walks/`. The other is a placeholder.
 
 `the-stack/` holds my own stack's choices: its tools, its layout, its formats, its screens. Keep what fits your project, and rewrite the rest.
 
