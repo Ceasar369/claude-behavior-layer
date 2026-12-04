@@ -24,9 +24,9 @@ caller types it again.
 
 say refuses a line into an advised team's lead, a team lead on a running
 advisor's list, from any session but that advisor: the team hears
-through its advisor alone. A drive's chain and a walk's stay exempt: the
-lead's driver, its drive's thinker, and any session the lead drives,
-plans or launched. A line from outside any session, mine, is typed.
+through its advisor alone. A drive's chain stays exempt: the lead's
+driver, its drive's thinker, and any session the lead drives, plans or
+launched. A line from outside any session, mine, is typed.
 
 A line a session sends is kept, lib/typist.py's, so a close never reads it
 as mine. One left in the prompt, --no-enter, is not: I send it.
@@ -87,7 +87,7 @@ def advisor_of(nn: str, held: dict) -> str:
 def unadvised(nn: str) -> str:
     """Why this session may not type into session NN, or "" when it may:
     NN leads a team an advisor holds, and this session is neither that
-    advisor nor in NN's drive or walk chain."""
+    advisor nor in NN's drive chain."""
     held = registry.entries()
     me = registry.number_of(os.environ.get("CLAUDE_CODE_SESSION_ID", ""), held)
     if not me or me == nn or not (a := advisor_of(nn, held)) or me == a:

@@ -68,6 +68,16 @@ refuses neither. The next wave the session writes opens atop my page on
 the wave it replaces, and why, unless I answered that one in chat. My
 Decisions tab shows the reason on the closed wave.
 
+Export, beside the wave's number, saves the wave as an explanation document,
+for a reader outside: one HTML file, NN-name-wave-N.html, saved as the Explanation
+tab's downloads save. It is a link, and 1100 answers the file, answer()'s:
+explained() writes the wave as a document, and explanation-page.py's
+exported() draws it headless. Its title names the session, the wave and its
+count of items; each item is its own section, then what comes next. My
+answers and the opinions stay behind. In my iPhone's home-screen app, iOS's
+Share sheet takes it: page.SAVE. On a glass under 521px, the wave's number
+hides, and Export with it.
+
 A launch row a session addresses to my advisor, as a thinker's driver's,
 rides the wave's own row: line, never my side note. The page shows it
 apart, above my side note, taking no press, and Send never waits on it.
@@ -927,8 +937,11 @@ def table_look() -> str:
             "</style>\n")
 
 
-# The line a replacing wave opens on, a launch row's box, and a tree legend's marks in their colours.
+# The line a replacing wave opens on, a launch row's box, a tree legend's
+# marks in their colours, and Export, beside the wave's number.
 OWN_LOOK = ("<style>\n"
+            "  header.top.clarify .mid .wx { width:28px; height:24px; margin-left:10px; padding:0; vertical-align:middle; }\n"
+            "  @media (hover:none) and (pointer:coarse) { header.top.clarify .mid .wx { width:44px; height:44px; } }\n"
             "  #items p.replaces { margin:0 0 14px; padding:8px 12px; border-left:3px solid var(--gold);"
             " background:var(--panel); color:var(--text); font-size:14px; }\n"
             "  #items .arow { margin:18px 0; padding:10px 14px; border:1px dashed var(--line); border-radius:5px;"
@@ -1217,7 +1230,12 @@ def drawn(nn: str) -> str:
 
     by = successor.driven(nn)
     tools = '<span class="group"><button id="send"></button></span>' if items else ""
-    top = page.head("clarify", plans.label(nn), f"Wave {wave}" if wave else "", tools,
+    # Export, beside the wave's number: a link to the file 1100 answers, answer()'s.
+    export = (f'<a class="btn wx" id="export" href="{serve.address("clarify", nn)}/wave-{wave}.html"'
+              f' download="{saved(nn, wave)}" aria-label="Export"'
+              f' title="Export the wave as one explanation document">{page.icon("download", 14)}</a>'
+              if items else "")
+    top = page.head("clarify", plans.label(nn), f"Wave {wave}{export}" if wave else "", tools,
                     band(by, successor.topics().get(nn, "")) if items else "")
     mine = (registry.entries().get(nn) or {}).get("session_id", "")
     # The answers alone, as the page's own script reads them, and the key
@@ -1231,7 +1249,7 @@ def drawn(nn: str) -> str:
                                   "lean": "green" if suggested(it)[0] == "agree" else "red" if it.get("proposed") else "",
                                   "opinions": [{k: o[k] for k in ("by", "v", "words")} for o in opinions(it)]}
                                  for it in items]}).replace("</", "<\\/")
-    scripts = (page.TABS + page.ANYWHERE + page.ZOOM + page.COPY
+    scripts = (page.TABS + page.ANYWHERE + page.ZOOM + page.COPY + page.SAVE
                + f'<script src="{live.src("charts.js")}"></script>\n<script src="{live.src("clarify.js")}"></script>\n')
     srcs = sources(path)
     cards = lambda: "".join(card(it, srcs[i] if i < len(srcs) else "") for i, it in enumerate(items))
@@ -1255,8 +1273,111 @@ def files(nn: str) -> list:
     return out
 
 
+# ---- the wave, exported ----------------------------------------------------------
+
+def saved(nn: str, wave: int) -> str:
+    """The name Export saves wave `wave` of session NN under: its number,
+    its name, then the wave. Session 04, named 04-ports, saves wave 1 as
+    04-ports-wave-1.html. A session with no name saves 04-wave-1.html."""
+    name = named(nn)
+    name = name[len(nn) + 1:] if name.startswith(f"{nn}-") else name
+    rest = page.tool("explanation-page").slug(name) if name.strip() else ""
+    return "-".join([nn] + ([rest] if rest else []) + ["wave", str(wave)]) + ".html"
+
+
+def named(nn: str) -> str:
+    """Session NN's name while it runs, else its title, or ""."""
+    mine = registry.entries().get(nn) or {}
+    rec = registry.claude_records().get(mine.get("session_id")) or {}
+    return rec.get("name") or mine.get("title", "")
+
+
+# The case's parts, in the order the page draws them, each with its word.
+CASE = (("out", "Leaves out"), ("today", "Today"), ("instead", "Instead"), ("from", "From"),
+        ("after", "After"), ("sources", "Sources"))
+
+
+def blocks(text: str) -> list:
+    """A field's lines as Markdown blocks, as the page draws them: each line
+    its own paragraph, a list, a table or a fence kept whole, and a
+    picture's "Figure: …" right under it, where explanation-page.py reads it."""
+    out, prev, inside = [], "", False
+    for raw in text.split("\n"):
+        s = raw.strip()
+        if inside:
+            out.append(s if s.startswith("```") else raw)
+            inside = not s.startswith("```")
+            prev = "fence" if inside else "pic"
+            continue
+        if not s:
+            continue
+        kind = ("fence" if s.startswith("```") else "row" if s.startswith("|")
+                else "li" if re.match(r"[-*•]\s|\d+\.\s", s) else "figure" if FIGURE.fullmatch(s) else "p")
+        glued = kind == prev and kind in ("row", "li") or kind == "figure" and prev in ("pic", "row")
+        if out and not glued:
+            out.append("")
+        out.append(re.sub(r"^•\s*", "- ", s))
+        inside, prev = kind == "fence", kind
+    return out
+
+
+def explained(nn: str, wave: int, head: dict, items: list) -> str:
+    """Wave `wave` of session NN as an explanation document's Markdown, as
+    explanation-page.py reads one. Its title names the session, the wave and
+    its count of items, and its line the session's name. Each item is its
+    own section: its question, Phase 1 and decision, its picture, Why,
+    Wrong if and its case. Then what comes next. My answers and the
+    opinions stay out."""
+    name, count = named(nn), f"{len(items)} item{'' if len(items) == 1 else 's'}"
+    span = f"items {items[0]['n']} to {items[-1]['n']}" if len(items) > 1 else f"item {items[0]['n']}"
+    out = [f"# Session {nn} · Wave {wave} · {count}", "",
+           f"Session {nn}{f', named {name},' if name and name != nn else ''} asks wave {wave}: {span}.", ""]
+    line = lambda v, sep=" ": sep.join(re.sub(r"^[-•]\s*", "", x.strip()) for x in v.split("\n") if x.strip())
+    for it in items:
+        rows = [("Question", it.get("question")),
+                ("Kind", "Explaining: it shows what exists, and rules nothing." if it.get("kind") else ""),
+                ("Phase 1", it.get("phase1"))]
+        out += [f"## Item {it['n']}: {it['title']}", ""] + [f"- **{k}** — {line(v)}" for k, v in rows if v] + [""]
+        for k in ("decision", "show"):
+            out += blocks(it[k]) + [""] if it.get(k) else []
+        if it.get("why"):
+            reason, *facts = [re.sub(r"^[-•]\s*", "", x.strip()) for x in it["why"].split("\n") if x.strip()]
+            out += ["### Why", "", reason, ""] + [f"- {x}" for x in facts] + ([""] if facts else [])
+        if it.get("wrong"):
+            out += ["### Wrong if", ""] + blocks(it["wrong"]) + [""]
+        case = [(word, it[k]) for k, word in CASE if it.get(k)]
+        plain = [(w, v) for w, v in case if "```" not in v and not re.search(r"^\s*\|", v, re.M)]
+        if case:
+            out += ["### The case", ""] + [f"- **{w}** — {line(v, ' · ' if w == 'Sources' else ' ')}"
+                                           for w, v in plain] + [""]
+            for w, v in case:
+                out += [f"**{w}**", ""] + blocks(v) + [""] if (w, v) not in plain else []
+    coming, _, pictured = head.get("next", "").partition("\n")
+    if coming.strip():
+        out += ["## What comes next", "", coming.strip(), ""] + blocks(pictured)
+    return "\n".join(out).rstrip() + "\n"
+
+
+def answer(nn: str, rest: str, query: str = ""):
+    """Wave N of session NN at /wave-N.html, as an explanation document: a
+    file to save, as the Explanation tab's downloads are. A wave gone or
+    empty, or one that could not be drawn, answers not found, and so does
+    any other address."""
+    m = re.fullmatch(r"/wave-(\d+)\.html", rest or "")
+    path = dict(waves(nn)).get(int(m.group(1))) if m else None
+    if not path:
+        return None
+    wave = int(m.group(1))
+    with open(path) as f:
+        head, items = parse(f.read())
+    if not items:
+        return None
+    html = page.tool("explanation-page").exported(explained(nn, wave, head, items), saved(nn, wave)[:-5])
+    return (html.encode(), "text/html; charset=utf-8", 200, saved(nn, wave)) if html else None
+
+
 # The page's contract, lib/live.py's: its address, its draw, its files, its take.
-LIVE = live.Page(serve.address("clarify", r"(\d{2})"), drawn, files=files, take=take)
+LIVE =live.Page(serve.address("clarify", r"(\d{2})"), drawn, files=files, take=take)
 
 
 def main() -> None:

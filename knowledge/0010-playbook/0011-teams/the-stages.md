@@ -18,11 +18,19 @@ A plan's missions and their helpers run at once only on its team's seats, as `.c
 
 [[protocol-sizing-a-stage|Sizing A Stage]] applies the test, mission by mission.
 
+## A plan is cut by unlock
+
+A mission is one piece that unlocks others, never a whole feature. What most missions need is cut smallest, first.
+
+A plan is judged by its longest chain: the missions that run one after another, counted in minutes, each by its effort. A cut that shortens it wins.
+
 ## Every plan runs by need
 
 Every plan runs by need, and nothing else. Its stages keep the order the plan was written in.
 
-A need is a shared file, or a result used. Each mission past stage A names the mission it waits on, and that need beside it.
+A need is a result used, or one function both rewrite. Each mission past stage A names the mission it waits on, and that need beside it.
+
+Two missions writing their own lines of one file wait on nothing. Their seam says whose lines are whose, each new name and each migration number: `team-stages` Step 5.
 
 A mission needing nothing sits in stage A. Any other sits one stage past the latest mission it names.
 
@@ -31,6 +39,8 @@ A stage holds every mission its needs give, with no cap. Its team's seats alone 
 A plan holding no number keeps `.claude/lib/needs.py`'s cap, stopped missions counted. A mission its stage has no room for takes the next letter with room, and names no need for it.
 
 Checks that wait alike fold by threes: check missions naming the same missions, and waited on by the same ones, run as one session. A builder never folds with its own check: its fresh eyes would go. Work whose needs differ never folds: the later would hold the earlier.
+
+Two small missions in line merge into one session, as `needs.py folds` prints them: the second waits on the first alone, and nothing else waits on the first. Missions that wait alike merge only when seats are short: merged, they run in turn.
 
 A mission launches once each mission it names as a need has stopped, checked by its lead. It goes out from the plan's launch page, as soon as a seat is free.
 
@@ -90,4 +100,4 @@ Only a thinker plans across teams, and only when I ask. It keeps its plan of tea
 
 The reasoning is the team lead's own.
 
-The plan names each stage and its missions. Each mission names the missions it needs, and each need: the file both write, the result it uses, or my word. Nothing else links two missions.
+The plan names each stage and its missions. Each mission names the missions it needs, and each need: the result it uses, the function both rewrite, or my word. Nothing else links two missions.

@@ -25,7 +25,7 @@ One line each: how it shows, and the move it ends on.
 - **Sessions to order.** Two sessions meet on a file, or one waits on another. Inside one plan, a Ruling naming the need of the one that waits. Outside any plan, a Ruling on who goes first, or a Wait.
 - **A ruling asked in prose.** Its reply asks me to decide, with no wave open. A Ruling, or an Action with the exact words.
 - **Waiting on work.** A helper, a command, a report or another session holds its next step. A Wait, naming who works and what ends it.
-- **A walk asks me.** Its lead or its walker asks at a check. Follow [[protocol-a-walk-asks-me|A Walk Asks Me]].
+- **A walk asks me.** Its map and findings sit in its wave, as [[protocol-my-walk|My Walk]] rules. Step 3.
 - **Finished work to check.** A result, a report or a research claim stands against its assignment and its proof. A Ruling, or an Action for a handoff.
 - **My hands are needed.** A login, a phone step, a clipboard, a dashboard press or an email remains. An Action naming its place, its control and its order.
 - **Every session at once.** I ask about several sessions. One Action, sessions waiting on me first.

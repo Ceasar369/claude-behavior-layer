@@ -62,7 +62,7 @@ class StagesTest(unittest.TestCase):
             # Its session claims its number: the row leaves the page.
             launch.mark(nn, row["uid"], None)
 
-        config = {a: f"CLAUDE_CONFIG_DIR=/acct{a} " for a in ("1", "2", "3")}
+        config = {a: f"CLAUDE_CONFIG_DIR=/acct{a} " for a in ("1", "2", "3", "4")}
         for p in (patch.object(registry, "ROOT", self.root.name), patch.object(registry, "WORK", work),
                   patch.object(registry, "entries", lambda: {"70": {"number": "70"}}),
                   patch.object(registry, "claude_records", lambda fresh=False: {}),

@@ -1,68 +1,73 @@
 ---
 name: 7-walk
-description: Leads my walk of an area of my app, a section, a subject, or any one thing, as its lead. "Walk my app with me" means this skill.
-allowed-tools: Read, Skill
-argument-hint: "[an area] [a section, a subject like the email sender, words naming one thing, or looks and a section] · or a walker's report, a walker's question, my answer to it, a reader's report, a fix that ended, my yes to walk a journey, my words ending the walk — the area omitted, as protocol-my-walk.md's ‘The area’ rules; the rest omitted, the first section I have not walked whole"
+description: Walks one part of my app I name, alone, and answers my question on it. "Walk …" means this skill.
+argument-hint: "[a part: a screen, a docs page, or a flow across screens] [my question on it] — the question omitted, everything I can do there, then every finding; the part omitted, ask me which"
 ---
 
 # 7 — Walk
 
-A router. It reads the walking folder, then calls its children in order, each given what the last returned. This session is the walk's lead.
+You walk one part of my app yourself, and judge what you see.
 
-My yes to your ruling is my word. You carry it out yourself, the same turn, typing into the walker or a fixer included. Never hand me words to type.
+## Step 1 — Read the protocol
 
-While the walk runs, no step here and no child brings me a ruling, as the protocol's "How each one reaches me" rules.
+Read `knowledge/0010-playbook/0017-walking/walking-protocols/protocol-my-walk.md`.
 
-## Step 1 — Read the walking folder
+Its axioms hold for the whole walk.
 
-1. Read `knowledge/0010-playbook/0017-walking/walking-MOC.md` and `knowledge/0010-playbook/0017-walking/walking-protocols/protocol-my-walk.md`.
+## Step 2 — Find the part
 
-The protocol holds for this whole turn, and for each child it calls.
+1. No part named → ask me which, and stop.
+2. Read the part's console's file, `walks/<its console>.md`. My words name no console → the one whose code holds the part.
+3. Find the part in the code that file's Code names: each screen's route, its words, and each server rule its presses reach.
+4. A docs page → its source, and the code behind each call it names.
+5. A flow → each of its screens, in the order a person meets them.
+6. My words fit two parts → ask me which, and stop.
+7. A part no screen offers, like an act no screen offers → say so first. Then walk what the console shows of it, and the call that does it.
 
-## Step 2 — Pick what my words are
+## Step 3 — Read what judges it
 
-1. A reader's report, "Session RR reports: <a docs step> read, …" → invoke `walk-case` with the report, whole. Stop.
-2. A walker's report, "Session WW reports: …" → Step 6.
-3. A walker's question, "Session WW asks: …" → Step 8.
-4. My answer to a walker's question → invoke `walk-launch` with "answer", then my words, whole. Stop.
-5. A fixer's last report, its fix done → Step 7.
-6. My yes to walk a journey, or to walk one again → invoke `walk-launch` with "walk <the journey>", or "walk <the journey> again". A first walk → then invoke `walk-write` with the journey after it. Stop.
-7. My words end the walk → invoke `walk-launch` with "end the walk". Stop.
-8. A start → Step 3.
+1. The screen rules `knowledge/0010-playbook/0015-coding/coding-protocols/protocol-screen.md` names under "The parts it touches".
+2. Each screen document the console's file names under Rules.
+3. Each docs page naming the part.
+4. A screen no document of its own rules → the general rules judge it alone.
 
-## Step 3 — Find it
+## Step 4 — Get in
 
-1. No `walks/walks-MOC.md` → invoke `walk-write` with "start the walks". Stop.
-2. Take the area as the protocol's "The area" rules, from `walks/walks-MOC.md`.
-3. Invoke `walk-find` with the area and my words. The area is walked whole → stop.
+1. Band 00 down → start it, through `00-sessions-dashboard`.
+2. Make your own login, as the console's file says under Logins.
+3. Open the part in your own hidden Playwright, at the address the file's Where gives.
+4. Walk at the width `knowledge/0010-playbook/0015-coding/coding-protocols/protocol-screen.md` step 4 names, in English. Resize each tab you open.
 
-## Step 4 — Check the first journey
+## Step 5 — Walk it
 
-Invoke `walk-write`, with the area and what `walk-find` returned. It writes the walk's list, adds what the walk lacks, then checks its first journey with me.
+1. Use every press, field and state of the part's own screens once. Note each for the map: what it is, and where it leads. One left unused → the map says so, with why.
+2. Then ask each screen every angle, as the protocol's axiom 3 lists them. A docs page takes its own six. Keep each angle's answer, per screen: walked, read in the code, not reachable with why, none with why, or Not designed.
+3. Then hold each screen against each line of Step 3's documents, one line at a time. A line a screen breaks is an Inconsistent finding.
+4. A code, a link or a device → where the console's file says it comes from. A limit the walk itself hits → the dev door that file names lifts it.
+5. `.claude/skills/7-walk/scripts.md` holds each browser script. Read it before your first picture.
+6. Save a picture of each screen of the map, and of each finding, under your own folder's `walk/`, as `.claude/rules/talking.md` places a picture. Its area is the console. Its section and its journey both take the part's name. Each is the whole page, by the first script of `scripts.md`. Read each one yourself.
+7. A step only my hands can do → list it as not walked, with why.
+8. A screen reloading under another session's save is no finding. Do the step again.
+9. End the walk with `browser_close`.
 
-## Step 5 — Launch the walker
+## Step 6 — Answer
 
-1. Invoke `walk-launch` with the area.
-2. Once it has put the walker on the page, invoke `walk-write` with the walk's second journey.
+1. Sort each finding into its kind, as the protocol's axiom 4 rules.
+2. My question names one thing, like whether it fails → that leads. The rest follows.
+3. Lay it all out through `clarify-items`. The map: one explaining item, a table, one row per press, field and state, by screen, then each screen's angles, one row per screen. Each finding: one ruling item, in the protocol's order. Past the wave's cap, the rest wait, as `clarify-items` Step 2 rules.
+4. A finding's item says where it shows, and names its picture on your Screenshots tab, in its `today`.
+5. An Inconsistent finding's item quotes each side in its `today`. Its title is the side you recommend.
+6. Nothing found → say so in one line, after the map.
 
-## Step 6 — Judge a journey
+## Step 7 — My yes
 
-1. Invoke `walk-case` with the report, whole.
-2. Each docs step it names ready for my read → invoke `walk-launch` with "read <area>/<section> · <the step>".
-3. Then invoke `walk-write` with the next journey to check.
-
-## Step 7 — A fix ended
-
-1. Invoke `walk-write` with the fix that ended.
-2. Your move: "Ruling: walk <what the fix touched> again.", as the protocol's "When a fix ends" rules.
-
-## Step 8 — A walker asks
-
-1. Read what its question names: the journey file, the line it stopped on, its evidence.
-2. Bring it to me: where it stands, what it did, its question, then your recommendation and its case.
-3. Your move: "Ruling: session WW <what it does>." A step needing my hands → an Action, naming what I do and where.
-4. Never answer it yourself. Only my answer reaches it.
+1. Each finding I agree → build it, as the protocol's axiom 6 rules.
+2. Then walk again what the fix touched, and say what shows now.
 
 ## Never
 
-Never do a child's work here.
+1. Never write a walk file, a checklist or a mark.
+2. Never change code before my yes on its finding.
+3. Never walk in my Chrome.
+4. Never reset the test data, or act on a login that is not yours.
+5. Never judge from a helper's word. Open it, and look.

@@ -9,21 +9,17 @@ Where my logins live. Which Chrome profile holds which site, and which session r
 Playwright is a session's own hidden browser. `.mcp.json` starts one for each session.
 
 It holds no login. A page behind one shows logged out.
-My Chrome holds my logins. A session reaches it through the Claude in Chrome extension.
+My Chrome holds my logins. A session reaches it through Microsoft's Playwright Extension.
 
-## The listed account reaches my Chrome
+## Every session reaches my Chrome
 
-Each Chrome profile holds its own copy of the extension.
+Each Chrome profile holds its own copy of the extension. It belongs to no Claude account.
 
-A copy is logged into one Claude account. A session reaches only the copies logged into its own.
+`.mcp.json` gives every session one server per profile, named for its directory: `Profile 6`'s is `chrome-profile-6`.
 
-Only the account the list names drives my Chrome: `~/.claude-accounts.json`, under `chrome`.
+A server connects with its profile's key, which `.claude/tools/chrome.py` reads from Chrome's own files.
 
-A profile is reachable when its extension is logged into the account the list names, and its window is open.
-
-Each reachable profile is a browser of its own, with its own browser ID.
-
-`.claude/tools/chrome.py` reads each profile's browser ID, and the account it is logged into.
+A profile without the extension has no server. Chrome lets no extension click its Web Store, so I add it by hand.
 
 ## The profiles
 

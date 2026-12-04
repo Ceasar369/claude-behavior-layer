@@ -372,8 +372,6 @@ PATHS = {
             '<path d="M7 21h10"/><path d="M12 3v18"/><path d="M3 7h2c2 0 5-1 7-2 2 1 5 2 7 2h2"/>',
     "shots": '<path d="M18 22H4a2 2 0 0 1-2-2V6"/><path d="m22 13-1.296-1.296a2.41 2.41 0 0 0-3.408 0L11 18"/>'
              '<circle cx="12" cy="8" r="2"/><rect width="16" height="16" x="6" y="2" rx="2"/>',
-    "walk": '<path d="m3 17 2 2 4-4"/><path d="m3 7 2 2 4-4"/><path d="M13 6h8"/><path d="M13 12h8"/>'
-            '<path d="M13 18h8"/>',
     "advisor": '<circle cx="12" cy="12" r="10"/><path d="m16.24 7.76-1.804 5.411a2 2 0 0 1-1.265 1.265'
                'L7.76 16.24l1.804-5.411a2 2 0 0 1 1.265-1.265z"/>',
     # A session's Tests tab, its whole test run: Lucide's flask-conical, a stand-in until ruled.
@@ -455,7 +453,7 @@ PATHS["teams"] = PATHS["team"] = PATHS["plan"]
 WORDS = {"clarify": "Clarify", "plan": "Plan",
          "prototype": "Prototype", "launch": "Launch", "handover": "Handover",
          "system": "System", "skills": "Skills", "files": "Files", "agenda": "Agenda",
-         "shots": "Screenshots", "walk": "Walk", "jury": "Jury", "explanation": "Explanation",
+         "shots": "Screenshots", "jury": "Jury", "explanation": "Explanation",
          "teams": "Driver", "tests": "Tests"}
 # Every kind of tab a session shows, once: its word, and the tool that
 # draws its page, in the order a session's tabs run: those that can wait
@@ -466,8 +464,7 @@ TAB_KINDS = {"clarify": ("Clarify", "clarify-page"), "jury": ("Jury", "jury-page
              "handover": ("Handover", "handover-page"), "launch": ("Launch", "launch-page"),
              "prototype": ("Prototype", "prototype-page"), "transcript": ("Transcript", "transcript-page"),
              "decisions": ("Decisions", "decisions-page"), "explanation": ("Explanation", "explanation-page"),
-             "tests": ("Tests", "tests-page"),
-             "walk": ("Walk", "walk-list-page"), "shots": ("Screenshots", "walk-shots-page"),
+             "tests": ("Tests", "tests-page"), "shots": ("Screenshots", "walk-shots-page"),
              "teams": ("Driver", "teams-page")}
 
 
@@ -605,6 +602,10 @@ TYPING = "<script>\n" + shared("typing.js") + "</script>\n"
 # block's. Each page showing a session's reply calls copied() from its own
 # click.
 COPY = "<script>\n" + shared("copy.js") + "</script>\n"
+
+# A download link, pressed in my iPhone's home-screen app: its file goes to
+# iOS's Share sheet, never over 1100. Before a page's own script.
+SAVE = "<script>\n" + shared("save.js") + "</script>\n"
 
 # On my Mac, a letter or a paste landing anywhere on a page, never in a
 # field, goes to the page's box, with no click. Space still scrolls, and a

@@ -83,7 +83,7 @@ class GateTest(unittest.TestCase):
     # Guards: the restart gate no longer drawing a kind of page, so one that fails to draw reaches 1100 unrefused
     def test_the_made_up_folder_holds_every_kind_of_page_and_all_draw(self):
         drawn = tool.made_up()
-        for kind in ("plan", "clarify", "explanation", "handover", "jury", "launch", "shots", "transcript", "walk"):
+        for kind in ("plan", "clarify", "explanation", "handover", "jury", "launch", "shots", "transcript"):
             self.assertTrue(any(path.startswith(f"made-up /p/{kind}/") for path in drawn), kind)
         self.assertIn("made-up /", drawn)
 
@@ -144,9 +144,9 @@ class GateTest(unittest.TestCase):
 
     # Guards: the restart gate no longer refusing a draw that starts a program
     def test_a_draw_that_starts_a_program_is_refused(self):
-        was = tool.views.walk_list.LIVE.draw
+        was = tool.views.shots.LIVE.draw
         started = lambda nn: (subprocess.run(["/bin/ls"], capture_output=True), was(nn))[1]
-        with patch.object(tool.views.walk_list.LIVE, "draw", started):
+        with patch.object(tool.views.shots.LIVE, "draw", started):
             self.assertIn("started a program", self.refused())
 
     # Guards: the restart gate no longer refusing a shared script that does not parse

@@ -37,7 +37,9 @@ FALLBACK = 70
 # Stand-in: 80, until I set the wrap-up threshold on System.
 WRAPUP = 80
 # A working mission at DRIFT wakes its lead once, lib/successor.py's drifts().
-DRIFT = 55
+DRIFT = 50
+# A working mission at FAULT is a fault, never a size: its lead reads it, then splits its work or its tests, or keeps it.
+FAULT = 60
 # A working mission at SPLIT: its lead asks its thinker to split it.
 SPLIT = 70
 

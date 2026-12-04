@@ -6,7 +6,7 @@ Playwright server open, about 120 MB, whether it browsed or not: on 3
 December, 12 sessions held 1.5 GB. This holds about 7 MB.
 
   browser-start.py <pin> <the server's own words>   stand in, over stdin and stdout
-  browser-start.py save                             write browser-tools.json from the pin .mcp.json names
+  browser-start.py save                             write browser-tools.json from the servers .mcp.json names
 
 Until a tool is called it answers the session itself, from
 browser-tools.json: the server's name, its protocol versions and its tools.
@@ -14,9 +14,15 @@ The first call starts the real server, hands it the session's own opening,
 then passes every line both ways, unread. One already started answers as it
 always did.
 
-browser-tools.json is kept for one pin and one set of words. Any other, or
-no file, starts the real server at once: every session can browse still,
-and only the saving is lost. `save` after a new pin.
+browser-tools.json keeps one entry per pin and set of words, for every
+server .mcp.json runs through this. Words naming no other tools, like a
+Chrome profile, share an entry. Any other, or no file, starts the real
+server at once: every session can browse still, and only the saving is
+lost. `save` after a new pin or server.
+
+A server driving my own Chrome, --extension with --profile-dir-name, needs
+that profile's Playwright key. The real server gets it as it starts, from
+tools/chrome.py: reading it takes seconds, so no session pays it at boot.
 
 The real server is the one npx keeps for the pin, run by node itself. npx
 runs it when it keeps none, and fetches it.
@@ -32,6 +38,7 @@ memory of any Python here.
 import glob
 import json
 import os
+import shlex
 import signal
 import subprocess
 import sys
@@ -46,12 +53,13 @@ VERSIONS = ("2024-11-05", "2025-03-26", "2025-06-18", "2025-11-25")
 
 
 def shape(words: list) -> list:
-    """The words that change which tools a server has: all but where it writes."""
+    """The words that change which tools a server has: all but where it
+    writes, and which Chrome profile it drives."""
     out, skip = [], False
     for w in words:
         if skip:
             skip = False
-        elif w == "--output-dir":
+        elif w in ("--output-dir", "--profile-dir-name"):
             skip = True
         else:
             out.append(w)
@@ -72,18 +80,31 @@ def command(pin: str, words: list) -> list:
 
 
 def saved(pin: str, words: list) -> dict:
-    """browser-tools.json, when it holds this pin and these words. {} otherwise."""
+    """browser-tools.json's entry for this pin and these words. {} when it holds none."""
     try:
         with open(SAVED) as f:
-            got = json.load(f)
-        return got if got["pin"] == pin and got["words"] == shape(words) else {}
-    except (OSError, ValueError, KeyError):
+            kept = json.load(f)["kept"]
+        return next((e for e in kept if e["pin"] == pin and e["words"] == shape(words)), {})
+    except (OSError, ValueError, KeyError, TypeError):
         return {}
+
+
+def env(words: list) -> dict:
+    """The real server's environment: this one's, and the Playwright key of
+    the Chrome profile it drives, when it drives one."""
+    out = dict(os.environ)
+    if "--extension" in words and "--profile-dir-name" in words[:-1]:
+        sys.path.insert(0, HERE)
+        import chrome  # takes seconds to load: only a server that drives my Chrome needs it
+        got = chrome.key(words[words.index("--profile-dir-name") + 1])
+        if got:
+            out["PLAYWRIGHT_MCP_EXTENSION_TOKEN"] = got
+    return out
 
 
 class StandIn:
     def __init__(self, pin: str, words: list, out=None):
-        self.command, self.kept = command(pin, words), saved(pin, words)
+        self.command, self.kept, self.words = command(pin, words), saved(pin, words), words
         self.out = out or sys.stdout
         self.writing, self.calling = threading.Lock(), threading.Lock()
         self.real, self.hello, self.ready, self.owed, self.tries = None, None, False, {}, 0
@@ -111,7 +132,8 @@ class StandIn:
     def start(self) -> None:
         """The real server started, and opened with the session's own opening
         when the session was already answered. Raises OSError when it cannot."""
-        self.real = subprocess.Popen(self.command, stdin=subprocess.PIPE, stdout=subprocess.PIPE, text=True)
+        self.real = subprocess.Popen(self.command, stdin=subprocess.PIPE, stdout=subprocess.PIPE, text=True,
+                                     env=env(self.words))
         if self.hello is not None:
             self.tries += 1
             ask = {**self.hello, "id": f"{OURS}{self.tries}"}
@@ -232,17 +254,26 @@ def ask(cmd: list, version: str) -> tuple:
 
 
 def save() -> str:
-    """browser-tools.json written from the pin and words .mcp.json names."""
+    """browser-tools.json written for every server .mcp.json runs through this."""
     with open(os.path.join(ROOT, ".mcp.json")) as f:
-        args = json.load(f)["mcpServers"]["playwright"]["args"][-1].split()
-    at = next(i for i, w in enumerate(args) if w.startswith("@playwright/mcp@"))
-    pin, words = args[at], shape(args[at + 1:])
-    versions = [v for v in VERSIONS if ask(command(pin, words), v)[0]["protocolVersion"] == v]
-    hello, tools = ask(command(pin, words), VERSIONS[-1])
+        servers = json.load(f)["mcpServers"]
+    kept, said = [], []
+    for server in servers.values():
+        args = shlex.split(server["args"][-1])
+        if not any(a.endswith("browser-start.py") for a in args):
+            continue
+        at = next(i for i, w in enumerate(args) if w.startswith("@playwright/mcp@"))
+        pin, words = args[at], shape(args[at + 1:])
+        if any(e["pin"] == pin and e["words"] == words for e in kept):
+            continue
+        versions = [v for v in VERSIONS if ask(command(pin, words), v)[0]["protocolVersion"] == v]
+        hello, tools = ask(command(pin, words), VERSIONS[-1])
+        kept.append({"pin": pin, "words": words, "versions": versions, "hello": hello, "tools": tools})
+        said.append(f"Kept {len(tools['tools'])} tools of {pin} {' '.join(words)}.")
     with open(SAVED, "w") as f:
-        json.dump({"pin": pin, "words": words, "versions": versions, "hello": hello, "tools": tools}, f, indent=1)
+        json.dump({"kept": kept}, f, indent=1)
         f.write("\n")
-    return f"Kept {len(tools['tools'])} tools of {pin}."
+    return "\n".join(said)
 
 
 def main(argv: list) -> int:

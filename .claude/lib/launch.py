@@ -139,14 +139,6 @@ def browser(row: dict) -> bool:
     return row.get("kind") == "browser"
 
 
-def chrome(row: dict) -> bool:
-    """Whether a session row's message opens with /drive-chrome. Such a
-    session runs only on the account driving my Chrome, accounts.CHROME:
-    any other has no way to click it."""
-    words = str(row.get("message", "")).split()
-    return not browser(row) and bool(words) and words[0] == "/drive-chrome"
-
-
 def browser_number(nn: str, name: str) -> int:
     """K, when a pane's name is NN-browser-K. Otherwise 0."""
     m = re.fullmatch(rf"{nn}-browser-(\d+)", name or "")
@@ -320,9 +312,6 @@ def problems(rows: list) -> list:
             out.append(f"Row {i}: {n} is on another row too.")
         elif r.get("clone") and not cloned(str(r["clone"])):
             out.append(f"Row {i}: {refuse_clone(str(r['clone']))}")
-        elif chrome(r) and r.get("account") and str(r["account"]) != accounts.CHROME:
-            out.append(f"Row {i}: /drive-chrome runs only on account {accounts.CHROME}, the one "
-                       f"driving Chrome. Account {r['account']} cannot click it.")
         elif r.get("account") and str(r["account"]) not in panes.CONFIG:
             out.append(f"Row {i}: account {r['account']} is not on this Mac's list. "
                        f"Pick one of {', '.join(sorted(panes.CONFIG))}.")
@@ -633,8 +622,7 @@ def start(row: dict, pane: str) -> None:
     own pages already names itself, so it is left alone.
 
     A session with no account named takes the order's next turn here, once
-    its pane is open, so a launch that never opens takes none. One opening
-    /drive-chrome takes Chrome's account instead, and no turn. Its line
+    its pane is open, so a launch that never opens takes none. Its line
     reads an unnamed model and effort here too. An account past its limit
     or logged out gives way to the order's next usable one: usable().
 
@@ -644,10 +632,7 @@ def start(row: dict, pane: str) -> None:
         if row.get("name") and not own_page(row):
             iterm.name(pane, row["name"], wait=True)
         return
-    if chrome(row):
-        row["account"] = row.get("account") or accounts.CHROME
-    else:
-        row["account"] = settled(row, row.get("account") or accounts.take())
+    row["account"] = settled(row, row.get("account") or accounts.take())
     if row.get("clone"):
         note(row, pane, "transcript carried", carry(cloned(str(row["clone"])), row["account"]))
     WATCHED[pane] = row
@@ -929,10 +914,10 @@ def load(nn: str) -> list:
 
 def system(row: dict, key: str) -> str:
     """What System gives a session row's account, model or effort: the
-    order's next account, its turn taken now, or Chrome's for a row opening
-    /drive-chrome, with no turn; the model and effort set on 1100/system."""
+    order's next account, its turn taken now; the model and effort set on
+    1100/system."""
     if key == "account":
-        return accounts.CHROME if chrome(row) else accounts.take()
+        return accounts.take()
     return default()[key]
 
 

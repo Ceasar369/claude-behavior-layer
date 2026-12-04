@@ -187,31 +187,6 @@ class Realistic(unittest.TestCase):
         self.assertFalse(refuses(run("early-compaction.py", json.dumps({**event, "trigger": "manual",
                                                                        "transcript_path": early}))))
 
-    # Guards: a walker running its own script in a page, free to read cookies or change what it walks.
-    def test_walker_scripts_holds_a_walker_to_walk_drives_scripts(self):
-        # A made-up walk-drive, naming one script.
-        named = "() => { window.fetch = window.__realFetch; }"
-        skills = os.path.join(TREE, ".claude", "skills")
-        os.makedirs(os.path.join(skills, "walk-drive"))
-        self.addCleanup(shutil.rmtree, skills)
-        with open(os.path.join(skills, "walk-drive", "SKILL.md"), "w") as f:
-            f.write(f"Back online:\n\n```js\n{named}\n```\n")
-
-        def evaluate(script: str) -> subprocess.CompletedProcess:
-            return run("walker-scripts.py", json.dumps({
-                "hook_event_name": "PreToolUse", "tool_name": "mcp__playwright__browser_evaluate",
-                "session_id": SESSION, "tool_input": {"function": script}}))
-
-        # A session that walks nothing runs any script.
-        self.assertFalse(refuses(evaluate("() => 1")))
-        walk = os.path.join(TREE, ".claude", "state", "sessions", "77", "walk.json")
-        with open(walk, "w") as f:
-            f.write("{}")
-        self.addCleanup(os.remove, walk)
-        self.assertTrue(refuses(evaluate("() => document.cookie")))
-        r = evaluate(named)
-        self.assertEqual((r.returncode, r.stdout, r.stderr), (0, "", ""))
-
     # Guards: a wave I sent and no session folded, my answers lost unseen.
     def test_wave_open_names_a_wave_sent_and_never_folded(self):
         r = run("wave-open.py", json.dumps({"hook_event_name": "UserPromptSubmit", "prompt": "ok",

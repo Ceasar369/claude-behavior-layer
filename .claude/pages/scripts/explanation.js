@@ -4,8 +4,8 @@
    1100 draws both, tools/explanation-page.py's pictured(), and live.js puts
    each change in place. This script draws what the browser alone can: each
    chart, the way it opens, the rail lit by the section in view, the list's
-   order, the rail's tab, Download all, and each download's Share sheet in
-   the home-screen app. Export is a link: 1100 answers its file to save. It loads after
+   order, the rail's tab, and Download all. Each download's Share sheet in
+   the home-screen app is save.js's. Export is a link: 1100 answers its file to save. It loads after
    charts.js, and adds a document's states and kinds to its marks. It touches the
    screen only from live.ready and live.drawn, and hears every click from
    the document, so a part 1100 draws later needs no wiring. */
@@ -114,48 +114,6 @@
     }).catch(() => { busy = false; zip = true; all.click(); });
   }
 
-  /* 1100 opened from my iPhone's home-screen icon has one window, and no
-     way back: a download there replaces 1100 with the file, and a pop-up
-     page saves nothing. So the press fetches the file, and hands it to
-     iOS's Share sheet, whose Save to Files keeps it. Closing the sheet
-     leaves 1100 as it was. iOS lets a press open the sheet only within a
-     moment of it, and a file 1100 draws takes longer: the button then
-     reads Save, and its next press opens the sheet with the file kept.
-     The tab sits in 1100's frame, so the window asked is the top one. */
-  const APP = (() => {
-    try { return top.navigator.standalone === true || top.matchMedia('(display-mode: standalone)').matches; }
-    catch (e) { return false; }
-  })();
-  const kept = new Map();
-  async function shared(save) {
-    const ready = kept.get(save.href);
-    if (ready) {
-      if (save.dataset.was) { save.innerHTML = save.dataset.was; delete save.dataset.was; }
-      try { await navigator.share({files: [ready]}); } catch (e) {}
-      return;
-    }
-    if (save.dataset.busy) return;
-    save.dataset.busy = '1';
-    save.style.opacity = '.5';
-    try {
-      const r = await fetch(save.href);
-      if (!r.ok) throw new Error(r.status);
-      const blob = await r.blob();
-      const file = new File([blob], save.getAttribute('download'), {type: blob.type || 'application/octet-stream'});
-      kept.set(save.href, file);
-      try { await navigator.share({files: [file]}); }
-      catch (e) {
-        if (e.name !== 'NotAllowedError') return;
-        save.dataset.was = save.innerHTML;
-        save.textContent = 'Save';
-        save.style.textDecoration = 'none';
-      }
-    } catch (e) {} finally {
-      delete save.dataset.busy;
-      save.style.opacity = '';
-    }
-  }
-
   document.addEventListener('click', e => {
     const link = e.target.closest('.ed-rail a[data-id]');
     if (link) {
@@ -171,10 +129,9 @@
     if (cp) return copied(cp);
     const pill = e.target.closest('#order button');
     if (pill) { order(pill.dataset.o); try { localStorage.setItem('explanation-order', pill.dataset.o); } catch (e) {} return; }
-    const save = e.target.closest('a[download]');
-    if (save && APP && navigator.share) { e.preventDefault(); shared(save); return; }
+    // A download in my iPhone's home-screen app is save.js's, which loads first.
     const all = e.target.closest('a.ed-all');
-    if (all) downloadAll(all, e);
+    if (all && !e.defaultPrevented) downloadAll(all, e);
   });
 
   /* The page as 1100 drew it, brought in line with this device. */

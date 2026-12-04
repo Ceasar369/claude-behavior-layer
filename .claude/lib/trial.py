@@ -5,7 +5,7 @@ A test never reads or writes a real session's folder, never asks iTerm,
 and starts no program. world() stands a temporary folder in
 registry.WORK's place for as long as its block runs, with four sessions
 that between them hold every kind of page: 05 waits on me with a wave,
-launch rows, an explanation, a jury's plan, a walk, a whole test run and a
+launch rows, an explanation, a jury's plan, a walk's screenshot, a whole test run and a
 context past the handover threshold; 10 leads a plan of three missions; 11 works one;
 12, gone with its transcript, held another. drove() adds a drive on
 request: 20 driving 22 and 23. Each one's
@@ -220,7 +220,6 @@ def filled(w: World) -> None:
         {"uid": 2, "kind": "browser", "site": "1100"}]}, indent=2) + "\n")
     w.put("05", "explanations/trial.md", "# A trial document\nFor a test, from made-up state.\n\n"
                                          "## One section\nA paragraph.\n")
-    w.put("05", "walk-list.md", "# A trial walk\n\n- app/trial · Sign up\n")
     w.put("05", "walk/app/trial/sign-up/1.png", base64.b64decode(PIXEL))
     w.put("05", "named.json", json.dumps({"model": "opus", "effort": "high"}))
     # 05's whole test run, ended with one red, in the runs' made-up place.

@@ -429,7 +429,7 @@ def opened(t: dict, m: dict) -> str:
 
 # ---- the tab ---------------------------------------------------------------------
 
-CSS = "<style>\n" + page.shared("plan.css") + page.shared("walk-list.css") + page.shared("teams.css") + "</style>"
+CSS = "<style>\n" + page.shared("plan.css") + page.shared("teams.css") + "</style>"
 
 
 def draw(d: dict, tail: str = "") -> str:

@@ -16,13 +16,13 @@ Steps 3 and 4 run side by side. Steps 2 to 5 run while my batch is open.
 
 1. **Open the revision, on my word "revise".** Any session hears it, and launches the plan's seat at once. Its first message takes that seat through `0-session-start`, with the seat and `keep`, reads no handover, runs no `session-successor`, then runs `/autonomous-drive revise`, carrying my batch. That session is the plan's writer: it alone writes the plan's files, and its helpers edit missions in lots, under its check. It opens the revision, which copies the plan first. Its record stays in this seat, even once a driver takes the plan. Naming my batch, it lists each point the plan left for my ruling that I have not ruled. Tool: `autonomous-drive.py revise`.
 2. **Each touched group is ruled again, with me.** One thinker per touched group, by [[protocol-a-group-of-flows|A Group Of Flows]]. A rule changes only through `agenda.py reopen`: its list of touched flows is where the trace starts. Touched groups past my cap on groups thought at once wait. A freed thinker takes the next, in my agenda's order. A point the plan left for my ruling goes to whoever owns what it changes: a rule's words, its group's thinker; a mission's words alone, the plan's writer. Each is ruled before any mission is edited. My advisor readies each row and gives its opinion on each wave. It never thinks a flow.
-3. **The study asks what more must enter.** It reads six sources against the plan, each asked one question. One test admits a find: Phase 1 cannot open without it, or a planned mission is wrong without it. Each find reaches me as one item, in one wave. I rule it into the plan, to Phase 2, or dropped. Nothing is folded in before my ruling.
+3. **The study asks what more must enter.** It reads six sources against the plan, each asked one question. One test admits a find: the first release cannot open without it, or a planned mission is wrong without it. Each find reaches me as one item, in one wave. I rule it into the plan, to the full release, or dropped. Nothing is folded in before my ruling.
 
    | Source | What it is asked | Who reads it |
    |---|---|---|
    | Each changed rule | Which other flows it touches | That flow's thinker |
    | The documents outside parties gave me, the newest set against the one before | What a user relies on | The session I name |
-   | My agenda's Phase 1 items | Which one no mission reaches | The plan's writer |
+   | My agenda's first-release items | Which one no mission reaches | The plan's writer |
    | The code changed since the plan was written | Which mission names a moved file | The plan's writer |
    | Tests other sessions ran | Which proven fact a mission must carry | The plan's writer |
    | The points the plan left for my ruling | Which one I have not ruled | The plan's writer |

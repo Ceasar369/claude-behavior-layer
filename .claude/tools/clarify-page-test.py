@@ -199,6 +199,44 @@ class Presses(unittest.TestCase):
         self.assertIn("Phase 1: Member 1 sees the console on 1104.", got)
         self.assertLess(got.index('<h1 class="ans">'), got.index("Phase 1: Member 1 sees"))
 
+    # Guards: the incident of 4 December: Export saved through the page, and the tab changed instead.
+    def test_export_is_a_link_to_the_file_1100_answers(self):
+        """Beside the wave's number, as the Explanation tab's downloads are:
+        a link, its file named for the session's number, its name, then the
+        wave. A session with no name keeps its number alone."""
+        with patch.object(clarify, "named", return_value="05-walk-proof-keys"):
+            got = clarify.drawn("05")
+        mid = got[got.index('<span class="mid">'):got.index('<span class="acts">')]
+        self.assertIn("Wave 3", mid)
+        self.assertIn('<a class="btn wx" id="export" href="/p/clarify/05/wave-3.html"'
+                      ' download="05-walk-proof-keys-wave-3.html"', mid)
+        self.assertIn(clarify.page.SAVE, got)
+        with patch.object(clarify, "named", return_value=""):
+            self.assertEqual(clarify.saved("05", 3), "05-wave-3.html")
+
+    # Guards: an exported wave that names no session, no wave, or runs its items together.
+    def test_a_wave_exports_as_a_document_one_section_an_item(self):
+        """My answers stay out. A picture's title sits right under it, where
+        the explanation page reads it."""
+        with open(self.path, "w") as f:
+            f.write("# Wave 3\nsent:\nnext: Wave 4 asks about ports.\n\n"
+                    "## 1 · Use port 1104\nquestion: Which port?\nphase1: The console answers on 1104.\n"
+                    "decision: 1104 is free.\n  It sits in band 11.\nshow: ```mermaid\n  flowchart LR\n  A --> B\n  ```\n\n"
+                    "  Figure: The port's path.\nwhy: Want: one port each.\n  Fast: no clash.\n"
+                    "sources: lib/ports.py\n  lib/serve.py\nagree: yes\nfeedback: Keep it.\n\n"
+                    "## 2 · The band stays\nkind: explaining\nquestion: Where does the band sit?\n")
+        with patch.object(clarify, "named", return_value="05-ports"):
+            doc = clarify.explained("05", 3, *clarify.parse(self.saved()))
+        self.assertTrue(doc.startswith("# Session 05 · Wave 3 · 2 items\n\nSession 05, named 05-ports, asks wave 3: items 1 to 2.\n"))
+        self.assertIn("## Item 1: Use port 1104\n\n- **Question** — Which port?\n- **Phase 1** — The console answers on 1104.\n", doc)
+        self.assertIn("1104 is free.\n\nIt sits in band 11.\n", doc)
+        self.assertIn("```\nFigure: The port's path.\n", doc)
+        self.assertIn("### Why\n\nWant: one port each.\n\n- Fast: no clash.\n", doc)
+        self.assertIn("- **Sources** — lib/ports.py · lib/serve.py\n", doc)
+        self.assertIn("## Item 2: The band stays\n\n- **Question** — Where does the band sit?\n- **Kind** — Explaining", doc)
+        self.assertTrue(doc.endswith("## What comes next\n\nWave 4 asks about ports.\n"))
+        self.assertNotIn("Keep it.", doc)
+
     # Guards: a save cut short leaving half a wave, my answers lost.
     def test_a_save_swaps_the_wave_whole_and_keeps_its_birth(self):
         was = os.stat(self.path)

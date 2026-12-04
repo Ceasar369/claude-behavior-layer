@@ -1538,7 +1538,7 @@ READS = {
     "transcript": "read_session", "handover": "read_session", "clarify": "read_wave", "decisions": "read_wave",
     "plan": None,
     "jury": None, "launch": "read_launch", "prototype": None,
-    "explanation": "read_explanation", "walk": None, "shots": None, "teams": None, "tests": None,
+    "explanation": "read_explanation", "shots": None, "teams": None, "tests": None,
     "skills": "read_skills", "system": "read_system", "agenda": "read_agenda", "prototypes": None,
     "files": "read_session_files", "library": "read_library",
 }

@@ -36,4 +36,4 @@ My own words on a launch win over the chart.
 
 ## What it leaves alone
 
-A walker, a reader, a swarmed helper and a lookup across files each keep the model their own skill or protocol names.
+A swarmed helper and a lookup across files each keep the model their own skill or protocol names.

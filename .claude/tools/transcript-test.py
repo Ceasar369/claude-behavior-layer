@@ -175,14 +175,14 @@ class PastTest(Seat):
             self.addCleanup(p.stop)
         successor.take("01", ["11", "12"])
 
-    # Guards: 3 December, wave 8 item 26: a mission drifting past 55% of its context, told to nobody.
-    def test_a_working_mission_past_55_wakes_its_lead_once(self):
-        self.pct["11"] = 54
+    # Guards: 3 December, wave 8 item 26: a mission drifting past half its context, told to nobody.
+    def test_a_working_mission_past_50_wakes_its_lead_once(self):
+        self.pct["11"] = 49
         self.assertTrue(self.run_wait({}).startswith("Woke at its limit"))
-        self.pct["11"] = 55
+        self.pct["11"] = 50
         said = self.run_wait({})
         self.assertTrue(said.startswith("Woke on 11."), said)
-        self.assertIn("11 · working, 55% of its context", said)
+        self.assertIn("11 · working, 50% of its context", said)
         self.assertNotIn("Woke on 12", said)
         # Its last turn alone, never its history.
         self.assertIn("done it", said)
@@ -193,7 +193,7 @@ class PastTest(Seat):
         self.assertTrue(self.run_wait({}).startswith("Woke at its limit"))
         self.assertTrue(self.run_wait({}).startswith("Woke at its limit"))
 
-    def test_a_wake_past_55_never_read_is_told_again(self):
+    def test_a_wake_past_50_never_read_is_told_again(self):
         self.assertTrue(self.run_wait({}).startswith("Woke on 11."))
         self.assertTrue(self.run_wait({}).startswith("Woke on 11."))
 

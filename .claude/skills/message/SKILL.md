@@ -23,7 +23,7 @@ A team with an advisor hears through that advisor alone. No other session types 
 
 When the session that acts is an advised team's lead, urgent work goes to its advisor.
 
-A drive's own chain stays exempt: a driver and its thinker keep typing into its leads. So does a walk's, as `knowledge/0010-playbook/0017-walking/walking-protocols/protocol-my-walk.md` rules.
+A drive's own chain stays exempt: a driver and its thinker keep typing into its leads.
 
 Helpers launched together never message the session they work for: `session-control` rules how they tell it.
 

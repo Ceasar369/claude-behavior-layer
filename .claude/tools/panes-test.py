@@ -25,7 +25,7 @@ TOOL = importlib.util.module_from_spec(SPEC)
 SPEC.loader.exec_module(TOOL)
 
 SID = {n: f"aaaaaaaa-0000-0000-0000-0000000000{n}" for n in ("05", "07", "13", "20", "21", "30")}
-TITLES = {"05": "05-advisor", "07": "07-docs", "13": "13-driver", "20": "20-lead", "21": "21-walker", "30": "30-other"}
+TITLES = {"05": "05-advisor", "07": "07-docs", "13": "13-driver", "20": "20-lead", "21": "21-launched", "30": "30-other"}
 
 
 class Say(unittest.TestCase):
@@ -109,7 +109,7 @@ class AdvisedTest(Say):
         self.advise("20")
         successor.take("13", ["20"])
         self.assertEqual(self.say("20", "Go on with stage B.", by="13")[2], 0)
-        self.assertEqual(self.say("20", "Session 21 reports: journey 3 walked.", by="21")[2], 0)
+        self.assertEqual(self.say("20", "Session 21 reports: its work is done.", by="21")[2], 0)
         self.assertEqual(len(self.typed), 2)
 
     # Guards: 3 December, wave 9 item 28: a lead's thinker refused its answer, so each one climbed the driver.

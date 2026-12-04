@@ -7,9 +7,8 @@ always shows while its session holds a plan, and waits on me while one of
 its missions needs my hand: plan-page.py's due. A jury
 tab shows from its plan landing, for its session's newest run, and waits
 on me only while that plan waits for Launch: jury-page.py's tab(). A
-Walk tab shows while a session holds walk-list.md, and a Screenshots tab
-once its own walk holds a screenshot:
-walk-list-page.py's and walk-shots-page.py's tab(). A Teams tab shows
+Screenshots tab shows once its own walk holds a screenshot:
+walk-shots-page.py's tab(). A Teams tab shows
 while a session holds teams.json: teams-page.py's tab(). None of them
 waits on me. A Tests tab shows while a session holds a test of its own,
 tests-page.py's tab(), and waits on me while its line reads a count of
@@ -66,8 +65,8 @@ session, its head first, then each member, lowest number first, as the
 rail runs, on my Mac and my phone alike. Each session's run by kind:
 those that can wait on me first, then those I read: its clarify, jury,
 handover, launch and prototype, then its transcript, transcript-page.py's,
-its decisions, decisions-page.py's, its explanation documents, its whole test run, tests-page.py's, its
-walk, its screenshots, and an advisor's
+its decisions, decisions-page.py's, its explanation documents, its whole test run, tests-page.py's,
+its screenshots, and an advisor's
 plan of teams last: page.TAB_KINDS.
 A number on the rail opens its
 hub on its own session's first tab waiting on me, of any kind. Otherwise its Clarify, while it holds a wave
@@ -113,7 +112,7 @@ number's square wears its session's colour, at one size, page rule 41's.
 Its number sits on the left; what it wears stacks in a black column on
 its right, inside the square: first a white dot while a page of its own
 waits on me, driven or not; then the wheel and its driver's number while
-another session drives it; then its role's icon, the lead's Walk, the walker's Screenshots, the
+another session drives it; then its role's icon, the
 advisor's Advise or the driver's Plan. The Team icon wears the
 dot on its corner while the team tab waits on me, and its head's number
 never does for it. The outline sits on the session
@@ -361,9 +360,8 @@ def model() -> dict:
                 own[nn].append(key)
                 pages[key] = {"kind": kind, "nn": nn, "label": label, "waits": waits, "since": since, "path": path}
 
-            # Its role, the badge its square wears: the advisor; a driver, whose
-            # autonomous drive names its thinker; a walk's lead, which holds
-            # the walk's list; or a walker, which holds walk.json.
+            # Its role, the badge its square wears: the advisor, or a driver,
+            # whose autonomous drive names its thinker.
             if views.advisor.seated((live.get(mine.get("session_id")) or {}).get("name") or mine.get("title", "")):
                 sessions[nn]["role"] = "advisor"
             elif drive.autonomous(nn).get("thinker"):
@@ -375,11 +373,6 @@ def model() -> dict:
             if got := jury.tab(nn):
                 label, began, waits = got
                 add("jury", label, born(began), serve.address("jury", nn), waits=waits)
-            if got := views.walk_list.tab(nn):
-                sessions[nn].setdefault("role", "lead")
-                add("walk", got[0], born(got[1]), serve.address("walk", nn), waits=False)
-            elif os.path.isfile(os.path.join(registry.folder(nn), "walk.json")):
-                sessions[nn].setdefault("role", "walker")
             if got := views.shots.tab(nn):
                 add("shots", got[0], born(got[1]), serve.address("shots", nn), waits=False)
             if rows := launcher.read(nn):
@@ -527,7 +520,7 @@ def files() -> list:
         out += [mine.get("transcript", ""), views.handover.handover.path(nn),
                 os.path.join(own, views.handover.handover.HANDOVERS), os.path.join(own, views.advisor.LIST),
                 os.path.join(own, plan_page.AUTO)]
-        if os.path.exists(os.path.join(own, "walk.json")) or os.path.isdir(os.path.join(own, "walk")):
+        if os.path.isdir(os.path.join(own, "walk")):
             out += views.shots.files(nn)
         if subject := views.prototypes.subject_of(nn):
             home = os.path.join(views.APP, subject)
@@ -1007,11 +1000,10 @@ const told = k => `\n${WORD[M.pages[k].kind]} · ${M.pages[k].label}, waiting ${
 // What a square wears stacks in its black column, the white dot first,
 // driven or not, while a page of its own waits on me, and its bubble names
 // each one; then the wheel and its driver's number while another session
-// drives it; then its role's icon: the lead's Walk, the walker's
-// Screenshots, the advisor's Advise, the driver's Plan.
+// drives it; then its role's icon: the advisor's Advise, the driver's Plan.
 // The outline sits on the session on
 // show, or on the Team icon while the team tab shows alone.
-const ROLE = {lead: 'walk', walker: 'shots', advisor: 'advisor', driver: 'plan'};
+const ROLE = {advisor: 'advisor', driver: 'plan'};
 function number(id) {
   const hub = M.hubs[id], members = hub.members || [], here = hereOf(id), team = teamOn(id);
   const one = (nn, member) => {

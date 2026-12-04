@@ -79,11 +79,43 @@
       "mcp__playwright__browser_video_chapter",
       "mcp__playwright__browser_video_hide_actions",
       "mcp__playwright__browser_video_show_actions",
-      "mcp__playwright__browser_wait_for"
+      "mcp__playwright__browser_wait_for",
+      "mcp__chrome-default__browser_click",
+      "mcp__chrome-default__browser_close",
+      "mcp__chrome-default__browser_console_messages",
+      "mcp__chrome-default__browser_drag",
+      "mcp__chrome-default__browser_drop",
+      "mcp__chrome-default__browser_emulate_media",
+      "mcp__chrome-default__browser_evaluate",
+      "mcp__chrome-default__browser_file_upload",
+      "mcp__chrome-default__browser_fill_form",
+      "mcp__chrome-default__browser_find",
+      "mcp__chrome-default__browser_handle_dialog",
+      "mcp__chrome-default__browser_hover",
+      "mcp__chrome-default__browser_mouse_click_xy",
+      "mcp__chrome-default__browser_mouse_down",
+      "mcp__chrome-default__browser_mouse_drag_xy",
+      "mcp__chrome-default__browser_mouse_move_xy",
+      "mcp__chrome-default__browser_mouse_up",
+      "mcp__chrome-default__browser_mouse_wheel",
+      "mcp__chrome-default__browser_navigate",
+      "mcp__chrome-default__browser_navigate_back",
+      "mcp__chrome-default__browser_network_request",
+      "mcp__chrome-default__browser_network_requests",
+      "mcp__chrome-default__browser_pdf_save",
+      "mcp__chrome-default__browser_press_key",
+      "mcp__chrome-default__browser_resize",
+      "mcp__chrome-default__browser_select_option",
+      "mcp__chrome-default__browser_snapshot",
+      "mcp__chrome-default__browser_tabs",
+      "mcp__chrome-default__browser_take_screenshot",
+      "mcp__chrome-default__browser_type",
+      "mcp__chrome-default__browser_wait_for"
     ]
   },
   "enabledMcpjsonServers": [
-    "playwright"
+    "playwright",
+    "chrome-default"
   ],
   "disableClaudeAiConnectors": true,
   "hooks": {
@@ -303,15 +335,6 @@
           {
             "type": "command",
             "command": "python3 \"$CLAUDE_PROJECT_DIR/.claude/hooks/stray-wait.py\""
-          }
-        ]
-      },
-      {
-        "matcher": "mcp__playwright__browser_evaluate|mcp__playwright__browser_run_code_unsafe",
-        "hooks": [
-          {
-            "type": "command",
-            "command": "python3 \"$CLAUDE_PROJECT_DIR/.claude/hooks/walker-scripts.py\""
           }
         ]
       }

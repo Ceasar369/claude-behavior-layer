@@ -1,7 +1,6 @@
   /* The Teams tab, teams-page.py's: the locked prototypes teams-who-waits
-     g6/v1 and driver-tab-stages g1/v1. The Plan page's mission card and
-     the walk list's checklist come before this file. Only what is the
-     tab's own sits here. */
+     g6/v1 and driver-tab-stages g1/v1. The Plan page's mission card comes
+     before this file. Only what is the tab's own sits here. */
   .tt { padding:10px 14px; }
   .tt .adv { display:flex; align-items:center; gap:8px; margin:0 0 12px; font-size:14px; }
   .tt .link { color:var(--blue); cursor:pointer; text-decoration:underline; background:none; border:0;
@@ -73,8 +72,11 @@
   .tt .tpane.on { display:block; }
   .tt .tpane .hd { display:flex; align-items:center; gap:8px; margin:0 0 8px; }
   .tt .tpane .close { margin-left:auto; }
-  .tt .tpane .ob { background:none; color:var(--text); padding:0; min-height:0; }
-  .tt .tpane .ob th, .tt .tpane .ob td { border-color:var(--line); }
+  .tt .tpane .ob { color:var(--text); font:14px/1.5 -apple-system, BlinkMacSystemFont, "Segoe UI", Inter, sans-serif; }
+  .tt .tpane .ob table { border-collapse:collapse; width:fit-content; max-width:100%; }
+  .tt .tpane .ob th, .tt .tpane .ob td { border:1px solid var(--line); padding:4px 10px; text-align:left;
+    vertical-align:top; }
+  .tt .tpane .ob th { font-weight:600; }
   .tt .tpane .mark { color:var(--c); font-weight:700; white-space:nowrap; }
   .tt .tpane pre { white-space:pre-wrap; font:13px/1.5 ui-monospace, Menlo, monospace; margin:0 0 18px; }
 
@@ -85,7 +87,8 @@
   .tt .tpane .og-sum { display:flex; flex-wrap:wrap; gap:4px 14px; margin:0 0 4px; font-size:13px; font-weight:700; }
   .tt .tpane .og-sum span { color:var(--c); }
   .tt .tpane h2.fold { margin:12px 0 6px; }
-  .tt .tpane h2.fold .ob-path { text-transform:none; letter-spacing:0; }
+  .tt .tpane h2.fold .ob-path { font:12px/1.4 ui-monospace, SFMono-Regular, Menlo, monospace; font-weight:400;
+    text-transform:none; letter-spacing:0; }
   .tt .tpane .og { cursor:pointer; }
   .tt .tpane .og:hover { background:var(--hover); }
   .tt .tpane .og-st { width:1%; }

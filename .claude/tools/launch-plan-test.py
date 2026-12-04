@@ -153,7 +153,7 @@ class PillTest(unittest.TestCase):
     def setUp(self):
         self.folder = tempfile.mkdtemp()
         self.file = os.path.join(self.folder, "launch.json")
-        self.turns = iter(["1", "2", "3"] * 10)
+        self.turns = iter(["1", "2", "3", "4"] * 10)
         self.taken = []
         def take():
             self.taken.append(next(self.turns))

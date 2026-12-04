@@ -63,7 +63,7 @@ class AgainTest(unittest.TestCase):
         def follow(nn, row, pane, by, made):
             launch.mark(nn, row["uid"], None)
 
-        config = {a: f"CLAUDE_CONFIG_DIR=/acct{a} " for a in ("1", "2", "3")}
+        config = {a: f"CLAUDE_CONFIG_DIR=/acct{a} " for a in ("1", "2", "3", "4")}
         for p in (patch.object(registry, "ROOT", self.root.name), patch.object(registry, "WORK", work),
                   patch.object(registry, "entries", lambda: dict(self.held)),
                   patch.object(registry, "claude_records", lambda fresh=False: {}),
