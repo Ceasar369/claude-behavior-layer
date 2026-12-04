@@ -82,7 +82,7 @@ Twenty-two documents, one step each, in order. Each ends with a check you run wi
 | `18-your-own-skill.md` | A skill of your own, proven in a fresh session |
 | `19-the-doctor.md` | What you changed, checked against my rules |
 | `20-make-it-yours.md` | Your own facts, settings and pieces, then my updates |
-| `21-walks.md` | Your app walked by a walker, judged by one analyzer, then your marks |
+| `21-walks.md` | One part of your app, walked and judged by one session |
 
 Every step is an offer. Take what serves you, in your own time. Skip the rest.
 

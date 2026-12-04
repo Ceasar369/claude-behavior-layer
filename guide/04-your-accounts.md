@@ -95,7 +95,7 @@ From Claude Code 2.1.283, nothing to set: 02.
 
 ## Chrome, with several accounts
 
-One account drives your Chrome: the list's `chrome`, else account 1. To move it, add `"chrome": "2"` beside `"accounts"`. Then sign the Claude in Chrome extension, in each profile, into that account's login. Document 15 uses it.
+Nothing to set. A session on any account drives your Chrome, through the Playwright Extension: 15.
 
 ## Retiring an account
 

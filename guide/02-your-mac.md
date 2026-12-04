@@ -25,11 +25,11 @@ Optional, each for one comfort:
 
 | What | For |
 |---|---|
-| Google Chrome, with the Claude in Chrome extension | `/drive-chrome`: a session driving your own Chrome, with your logins. Document 15 |
+| Google Chrome, with Microsoft's Playwright Extension | `/drive-chrome`: a session driving your own Chrome, with your logins. Document 15 |
 | pnpm | The prototypes app my walk built. Document 16 |
 | Tailscale, and librsvg | 1100 on your phone, with its icon |
 
-The Chrome extension signs into one of your Claude accounts: the one that drives your Chrome. That is account 1, unless document 04 names another.
+The Playwright Extension signs into no Claude account. A session on any account drives your Chrome.
 
 Install what is missing, your own way.
 
