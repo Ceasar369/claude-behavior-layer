@@ -3,7 +3,7 @@
 
 Every plan runs by need. A mission carries `needs`, a list. Each entry
 names one mission of the same plan, `on`, and exactly one of three keys
-beside it: `file`, the path both write; `result`, what of that mission's
+beside it: `file`, the path both rewrite; `result`, what of that mission's
 work this one uses; or `word`, an order of mine naming no need, held until
 I lift it in chat and the lead runs lift().
 
@@ -34,7 +34,19 @@ rule above, cap and ids.
 Checks that wait alike fold by threes, folds(): missions with check in
 their name, naming the same missions and waited on by the same ones, run
 as one session, three at most. A builder never folds, nor does work whose
-needs differ: the later would hold the earlier.
+needs differ: the later would hold the earlier. Two small missions in line
+merge the same way, lines(): the second waits on the first alone, nothing
+else waits on the first, and both run on medium effort.
+
+A plan holding seams, its top key `seams`, reads a `file` need another
+way: it carries `both`, the function both missions rewrite, and one
+naming a file alone is refused. Two missions writing their own lines of
+one file wait on nothing: a seam holds their split, `file`, `missions`
+and `split`. A mission's `migration` is its number alone. A plan with no
+`seams` key keeps the rules it was written under.
+
+A plan is judged by its longest chain, in minutes, chain(): the missions
+left that run one after another, each counted by its effort, MINUTES.
 
 So a letter groups missions, and never orders them. A mission is ready
 once it has no session, each mission it names stopped and was checked by
@@ -67,6 +79,8 @@ WORDS = 5
 JOINING = ("a", "an", "and", "as", "at", "by", "for", "from", "in", "of", "on", "or", "the", "to", "with")
 # Checks folded into one session, at most.
 FOLD = 3
+# A mission's forecast, in minutes, by its effort: team 40's averages, 3 December.
+MINUTES = {"high": 25, "medium": 15}
 
 
 def of(m: dict) -> list:
@@ -251,6 +265,83 @@ def _folded(m: dict) -> list:
     return [no for no in got if isinstance(no, int) and not isinstance(no, bool)] if isinstance(got, list) else []
 
 
+def _check(m: dict) -> bool:
+    """Whether mission m is a check, by its name."""
+    return "check" in str(m.get("name", "")).lower().split()
+
+
+def minutes(m: dict) -> int:
+    """Mission m's forecast, by its effort. An effort MINUTES does not hold counts as medium."""
+    return MINUTES.get(m.get("effort"), MINUTES["medium"])
+
+
+def chain(p: dict, stopped=frozenset()) -> tuple:
+    """Plan P's longest chain among the missions not stopped: its minutes,
+    then its ids, first to last. (0, []) for a plan holding a loop."""
+    where = _where(p)
+    if _loops(p):
+        return 0, []
+    best: dict = {}
+
+    def go(k):
+        if k not in best:
+            ons = [on for on in _on(where[k][1], where) if on not in stopped]
+            was = max((go(on) for on in ons), key=lambda b: b[0], default=(0, []))
+            best[k] = (was[0] + minutes(where[k][1]), was[1] + [k])
+        return best[k]
+
+    return max((go(k) for k in where if k not in stopped), key=lambda b: b[0], default=(0, []))
+
+
+def lines(p: dict) -> list:
+    """Each pair of plan P that merges in line, first then second: the
+    second waits on the first alone, nothing else waits on the first, and
+    both run on medium effort. A mission launched, one holding a fold, a
+    builder with its own check, or one already in a pair, is in none."""
+    where = _where(p)
+    waited = {k: [] for k in where}
+    for k, (_, m) in where.items():
+        for on in _on(m, where):
+            waited[on].append(k)
+    out, used = [], set()
+    for k, (_, m) in where.items():
+        ons = _on(m, where)
+        if len(ons) != 1 or any("word" in e for e in of(m)):
+            continue
+        a = ons[0]
+        first = where[a][1]
+        if waited[a] != [k] or a in used or k in used:
+            continue
+        if any(_launched(x) or _folded(x) or x.get("effort") != "medium" for x in (first, m)):
+            continue
+        if _check(m) and not _check(first):
+            continue
+        out.append([a, k])
+        used.update((a, k))
+    return out
+
+
+def _seamed(p: dict, where: dict) -> list:
+    """What refuses plan P's seams and migration numbers, in its order."""
+    out = []
+    for n, s in enumerate(p.get("seams") or [], 1):
+        s = s if isinstance(s, dict) else {}
+        ids = s.get("missions") if isinstance(s.get("missions"), list) else []
+        if not str(s.get("file") or "").strip() or not str(s.get("split") or "").strip():
+            out.append(f"Seam {n} names no file, or no split. A seam says the file, and whose lines are whose.")
+        if len(ids) < 2:
+            out.append(f"Seam {n} names fewer than two missions.")
+        out += [f"Seam {n} names {k}, and the plan holds no {k}." for k in ids if k not in where]
+    held: dict = {}
+    for k, (_, m) in where.items():
+        if "migration" in m:
+            if m["migration"] in held:
+                out.append(f"{k} and {held[m['migration']]} both hold migration {m['migration']}. "
+                           f"A migration number names one mission.")
+            held.setdefault(m["migration"], k)
+    return out
+
+
 def folds(p: dict) -> list:
     """Each fold of plan P, as its missions' ids, in the plan's order:
     checks naming the same missions and waited on by the same ones, FOLD
@@ -263,7 +354,7 @@ def folds(p: dict) -> list:
             waited[on].append(k)
     alike: dict = {}
     for k, (_, m) in where.items():
-        if "check" in str(m.get("name", "")).lower().split() and not _launched(m) and not _folded(m):
+        if _check(m) and not _launched(m) and not _folded(m):
             alike.setdefault((frozenset(_on(m, where)), frozenset(waited[k])), []).append(k)
     out = [ks[at:at + FOLD] for ks in alike.values() for at in range(0, len(ks), FOLD)]
     return sorted((ks for ks in out if len(ks) > 1), key=lambda ks: list(where).index(ks[0]))
@@ -279,6 +370,7 @@ def faults(p: dict, nn: str, stopped=frozenset()) -> list:
     if numbered(p):
         out += _named(p)
     where, places = _where(p), _places(p, stopped)
+    out += _seamed(p, where)
     loops = {walk[0]: (walk, part) for walk, part in _loops(p)
              if any(not _launched(where[k][1]) for k in part)}
     for k, (i, m) in where.items():
@@ -298,6 +390,9 @@ def faults(p: dict, nn: str, stopped=frozenset()) -> list:
                 out.append(f"{k}'s need on {on} names no file, result or word.")
             elif len(named) > 1:
                 out.append(f"{k}'s need on {on} names more than one of file, result and word.")
+            elif "seams" in p and "file" in e and not str(e.get("both") or "").strip():
+                out.append(f"{k}'s need on {on} names a file alone. Say the function both rewrite, as `both`, "
+                           f"or name the result {k} uses. Each writing its own lines waits on nothing: a seam.")
         if k in loops:
             walk, part = loops[k]
             out.append(f"{_listed(part)} need each other: {' → '.join(walk)}. "
@@ -312,7 +407,7 @@ def faults(p: dict, nn: str, stopped=frozenset()) -> list:
             continue
         if not ons:
             out.append(f"{k} sits in stage {_letter(i)} and names no need. Name the mission it waits on, with the "
-                       f"shared file or the result used. Or move it up: {PLACE.format(nn=nn, k=k)}")
+                       f"result used or the function both rewrite. Or move it up: {PLACE.format(nn=nn, k=k)}")
             continue
         last = max(ons, key=lambda on: places[on])
         if at < i:
@@ -427,6 +522,9 @@ def _moved(p: dict, k: str, stopped) -> dict:
             for e in of(x):
                 if e.get("on") in names:
                     e["on"] = names[e["on"]]
+    for seam in p.get("seams") or []:
+        if isinstance(seam, dict) and isinstance(seam.get("missions"), list):
+            seam["missions"] = [names.get(x, x) for x in seam["missions"]]
     while stages and not stages[-1].get("missions"):
         stages.pop()
     return names

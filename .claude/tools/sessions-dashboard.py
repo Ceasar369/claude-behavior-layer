@@ -8,12 +8,12 @@ serve its own copy on 11NN to try new code: session 08 tries 1100 on 1108.
 Home is the workstation: what waits on me, and the team it belongs to.
 workstation.py draws it. The pages it opens for a session are 1100's own:
 
-  /p/clarify/NN     a wave, clarify-page.py's
+  /p/clarify/NN     a wave, clarify-page.py's, and each wave saved as an
+                    explanation document, at /wave-N.html
   /p/plan/NN        a plan, plan-page.py's
   /p/launch/NN      a launch, launch-page.py's
   /p/handover/NN    a handover, handover-page.py's
   /p/jury/NN        a jury's plan, then its results, jury-page.py's
-  /p/walk/NN        a walk's checklist, walk-list-page.py's
   /p/shots/NN       a walk's screenshots, walk-shots-page.py's, and each one
   /p/transcript/NN  a session's whole transcript, transcript-page.py's,
                     and the parts it asks for as I read it; the advisor's
@@ -189,6 +189,8 @@ SHOTS = re.compile(serve.address("shots", r"(\d{2})") + r"(/pic/\d+)")
 # A session's explanation documents, each one as HTML, and all of them
 # saved: explanation-page.py's answer().
 EXPLANATION = re.compile(serve.address("explanation", r"(\d{2})") + r"/([a-z0-9-]+\.html|documents\.zip)")
+# A session's wave, saved as an explanation document: clarify-page.py's answer().
+WAVE = re.compile(serve.address("clarify", r"(\d{2})") + r"(/wave-\d+\.html)")
 # What an address nothing lives at answers, and a press there.
 NOT_FOUND = (b"Nothing lives at this address.\n", "text/plain; charset=utf-8", 404)
 # The type data goes as: show's order, the app home's wake line.
@@ -385,6 +387,9 @@ def route(path: str):
         return NOT_FOUND if got is None else got
     if m := EXPLANATION.fullmatch(bare):
         got = views.explanation.answer(m.group(1), "/" + m.group(2), query)
+        return NOT_FOUND if got is None else got
+    if m := WAVE.fullmatch(bare):
+        got = views.clarify.answer(m.group(1), m.group(2), query)
         return NOT_FOUND if got is None else got
     if m := re.fullmatch(r"/tree/(\d{2})/?(.*)", bare):
         return tree(m.group(1), urllib.parse.unquote(m.group(2)))

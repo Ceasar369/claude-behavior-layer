@@ -267,7 +267,7 @@ No invented company appears. A real platform keeps its name only as research's s
 
 Data in an example carries role labels too.
 
-- ❌ "Marie books her room in RoomQuotes."
+- ❌ "Marie books her room in RoomBook."
 - ✅ "The member books the room, in the app."
 
 ### Fewest words that answer

@@ -54,10 +54,10 @@ ROOT = registry.ROOT
 KINDS = ("browser", "gpt", "muse")
 
 # What I may say to Muse, the file it then reads, and what follows: CLAUDE.md's
-# front doors, then the reader rules for a brief Muse writes a session.
+# front doors, my walk's protocol, then the reader rules for a brief Muse writes a session.
 POINTERS = (("mention the project itself", "CLAUDE.md", ""),
             ("mention the vault", "knowledge/MOC.md", ""),
-            ("mention my walks", "walks/walks-standard.md", ""),
+            ("mention my walks", "knowledge/0010-playbook/0017-walking/walking-protocols/protocol-my-walk.md", ""),
             ("mention what a word means", "library/library-MOC.md", ""),
             ("ask for a session brief", ".claude/rules/talking.md",
              ', under "Writing for another reader". Write it in the chat itself. '

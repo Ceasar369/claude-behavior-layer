@@ -12,7 +12,7 @@ How the work is run, for me and my agents.
 - [[prototyping-MOC|Prototyping]] — how a session prototypes for me: what a prototype is, and how it moves.
 - [[coding-MOC|Coding]] — how a session codes: everything touching `code/`.
 - [[agenda-MOC|Agenda]] — how a session works my agenda with me: what goes on it, what waits on what, and what comes down.
-- [[walking-MOC|Walking]] — how I walk an area of my app, or any one thing, with one lead, its walker and my reader: find, write, launch, judge, read.
+- [[walking-MOC|Walking]] — how I walk one part of my app, with one session: find, read, walk, answer.
 - [[advising-MOC|Advising]] — how a session advises me, on any matter I bring: it reads any session, and recommends my next move.
 - [[targeted-MOC|Targeted]] — what a session reads when the work asks.
 

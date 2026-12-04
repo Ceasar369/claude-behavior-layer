@@ -8,6 +8,7 @@ A made-up server, run by node as the real one is, stands for it, with a made-up 
 
 import json
 import os
+import shlex
 import signal
 import subprocess
 import sys
@@ -151,14 +152,30 @@ class BrowserStart(unittest.TestCase):
         left = subprocess.run(["ps", "-axo", "command"], capture_output=True, text=True).stdout
         self.assertNotIn(self.pkg, left)
 
-    # Guards: the kept list is for the pin and the words .mcp.json names.
-    def test_the_kept_list_is_mcp_jsons(self):
+    # Guards: every server .mcp.json runs through the stand-in finds its kept list.
+    def test_every_server_finds_its_kept_list(self):
         with open(os.path.join(os.path.dirname(os.path.dirname(HERE)), ".mcp.json")) as f:
-            line = json.load(f)["mcpServers"]["playwright"]["args"][-1]
-        with open(os.path.join(HERE, "browser-tools.json")) as f:
-            kept = json.load(f)
-        self.assertIn(kept["pin"], line)
-        self.assertIn(" ".join(kept["words"]), line)
+            servers = json.load(f)["mcpServers"]
+        sys.path.insert(0, HERE)
+        start = __import__("browser-start")
+        for name, server in servers.items():
+            args = shlex.split(server["args"][-1])
+            at = next(i for i, w in enumerate(args) if w.startswith("@playwright/mcp@"))
+            self.assertTrue(start.saved(args[at], args[at + 1:]), name)
+
+    # Guards: profiles share one kept list, since a profile names no other tools.
+    def test_a_profile_names_no_other_tools(self):
+        p = self.open(["--extension", "--profile-dir-name", "Any Profile", "--caps", "vision,pdf"])
+        self.assertFalse(self.greet(p)["result"].get("real"))
+
+    # Guards: a server driving Chrome gets its profile's key as it starts, and none without one.
+    def test_only_a_chrome_server_reads_a_key(self):
+        sys.path.insert(0, HERE)
+        start = __import__("browser-start")
+        os.environ.pop("PLAYWRIGHT_MCP_EXTENSION_TOKEN", None)
+        self.assertNotIn("PLAYWRIGHT_MCP_EXTENSION_TOKEN", start.env(WORDS))
+        self.assertNotIn("PLAYWRIGHT_MCP_EXTENSION_TOKEN",
+                         start.env(["--extension", "--profile-dir-name", "No Such Profile"]))
 
 
 if __name__ == "__main__":

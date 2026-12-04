@@ -482,9 +482,11 @@ def main() -> None:
         if pct is None:
             print(f"Drive on {nn}: no context read.")
         elif not go:
-            split = runs and pct >= context.SPLIT and successor.mission(me, nn, registry.entries())
+            full = runs and pct >= context.FAULT and successor.mission(me, nn, registry.entries())
             print(f"Drive on {nn}: {pct}%, under {limit}%."
-                  + (f" Past {context.SPLIT}%: ask your thinker, once, to split it." if split else ""))
+                  + (f" Past {context.SPLIT}%: ask your thinker, once, to split it." if full and pct >= context.SPLIT
+                     else f" Past {context.FAULT}%: read it for a fault. Split its work or its tests, "
+                          f"or keep it and launch ready work beside it." if full else ""))
         elif runs or f["kind"] in ("blocked", "capped", "error", "gone", "stopped"):
             print(f"Wait for {nn}: {pct}%, past {limit}%, {'still working' if runs else finish.word(f)}.")
         else:

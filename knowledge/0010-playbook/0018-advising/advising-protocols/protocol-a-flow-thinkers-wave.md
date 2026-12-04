@@ -4,13 +4,13 @@ Up: [[advising-protocols-MOC|Protocols]]
 
 When a thinker on a group of my flows writes a wave.
 
-A group of flows works for Phase 1 alone.
+A group of flows works for the first release alone.
 
 ## The steps, in order
 
 1. **Read my standing rules first.** `.claude/state/agenda/README.md` holds them.
 2. **Read the wave's group.** `python3 .claude/tools/agenda.py show`, with its group.
-3. **Check each item against Phase 1 first.** [[protocol-a-group-of-flows|A Group Of Flows]] holds the check.
+3. **Check each item against the first release first.** [[protocol-a-group-of-flows|A Group Of Flows]] holds the check.
 4. **Check each quote an item rests on, in its file.**
 5. **Check each item against the rules already kept on other flows.**
 7. **Say which of my four answers fits.** [[protocol-a-group-of-flows|A Group Of Flows]] tables them.

@@ -27,7 +27,7 @@ Read `knowledge/0010-playbook/0011-teams/teams-protocols/teams-protocols-MOC.md`
 
 A line matching this work → read what it names, one MOC per tier, down to its protocol. Follow that protocol.
 
-Work holding a walk with me that I asked for → read `knowledge/0010-playbook/0017-walking/walking-protocols/protocol-my-walk.md`, under Walks stage by stage. Any walk order you propose follows it.
+Work holding a walk with me that I asked for → read `knowledge/0010-playbook/0017-walking/walking-protocols/protocol-my-walk.md`. Each mission holds one walk, as its axiom 1 rules.
 
 ## Step 3 — Read each session's need
 

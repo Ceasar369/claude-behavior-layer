@@ -36,7 +36,7 @@ This table holds every drive and every follow.
 | A stage session | Drives | The helper it started through `helper-session`. Swarmed ones once all finished |
 | A team lead | Drives | The sessions I hand it |
 | A driver, by `driver` | Drives | The team leads it launched, and its drive's extra work with no lead |
-| A session that launched one through `drive-chrome` | Drives | That session, on the account that drives my Chrome |
+| A session that launched one through `drive-chrome` | Drives | That helper, on any account |
 | Any session I ask | Drives partially, on one topic | The session I name |
 | My advisor, by `my-advisor` Step 2b | Drives | The say-back of a session it launched for me, a session and topic my words name, clear work in full while no driver runs, or a row of teams it owns: its thinker and its running lead |
 | Any session my words or my Follow press name, through `follow` | Follows | The session they name |
@@ -47,7 +47,7 @@ No row matches → nobody drives or follows. No skill step and no Wait starts a 
 
 ## Helpers launched together
 
-Two or more helper sessions launched for one session, whoever pressed Launch. One launched alone types its report. A walk, a drive and `drive-chrome` keep their own rows.
+Two or more helper sessions launched for one session, whoever pressed Launch. One launched alone types its report. A drive and `drive-chrome` keep their own rows.
 
 None types into that session's pane: no report, no question. Nobody takes a drive or a follow of them while they work.
 

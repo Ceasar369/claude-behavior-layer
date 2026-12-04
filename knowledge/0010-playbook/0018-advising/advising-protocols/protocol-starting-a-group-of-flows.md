@@ -4,14 +4,14 @@ Up: [[advising-protocols-MOC|Protocols]]
 
 When I say I want to start a flow, or the next one.
 
-A group of flows works for Phase 1 alone.
+A group of flows works for the first release alone.
 
 ## The steps, in order
 
 1. **Read my standing rules first, then my agenda.** `.claude/state/agenda/README.md` holds the rules. `python3 .claude/tools/agenda.py list` shows each flow, its group and its state.
 2. **Say which group comes next, and why.** Standing rule 28 names it: the first group, in my order, whose needs are all ruled. Rule 5 orders the groups: by what rests on what. I rule each group you name.
 3. **Check that the group can be thought.** `python3 .claude/tools/agenda.py groups` shows each group's mark. Each group it rests on reads ruled. A build never holds a thinker. One fails → say which, and ready nothing.
-4. **Say it needs one thinker, with its model, effort and first message.** Its model and effort are the row "Thinking with me" of [[the-models|The Models]]. Its first message runs `3-thinker` on that group, in my voice. It carries my goal, word for word: "My goal is Phase 1. Phase 1 runs in staging, with no real user. Bring me an item only when it changes what a person sees in Phase 1. A case that needs the live launch takes my "All Phase 2" answer, without a wave."
+4. **Say it needs one thinker, with its model, effort and first message.** Its model and effort are the row "Thinking with me" of [[the-models|The Models]]. Its first message runs `3-thinker` on that group, in my voice. It carries my goal, word for word: "My goal is the first release. The first release runs in staging, with no real user. Bring me an item only when it changes what a person sees in the first release. A case that needs the live launch takes my "All Phase 2" answer, without a wave."
 5. **On my yes, launch it at once.** It needs me: `my-advisor` Step 2b launches it, `--for me`, and confirms its say-back.
 6. **A clone's row is readied only when I ask.** A clone is a fork holding the thinker's conversation. One is worth forking once the thinker's first wave is out: by then it holds the whole group, read once. A second clone comes only when the first fills. A clone gives me its opinion on its thinker, and nothing else.
 7. **A second opinion's row is readied only when I name it.** Every second opinion weighs four views, as `.claude/skills/second-opinion/SKILL.md` Step 3b names them. Unsaid, one session weighs all four, its model and effort the row "A second opinion, through its four views" of [[the-models|The Models]]. I may split them: four sessions, each its one view. Account, model and effort are mine to name. Its row is readied once the thinker holds its seat. Its first message has it read `CLAUDE.md`, `knowledge/MOC.md` and `.claude/rules/` whole, then run `/second-opinion NN follow`, NN the thinker's number. Split, it adds its one view's name. It carries my goal too, word for word, as step 4 writes it.

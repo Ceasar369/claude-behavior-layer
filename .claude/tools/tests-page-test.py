@@ -223,6 +223,19 @@ class Drawn(unittest.TestCase):
         # Above its clock, a line says it too.
         self.assertSeen("[?] Measurement: no verdict: its process is gone", got)
 
+    # Guards: the incident of 3 December: a cut proof's pid, taken again by a shell, kept its row counting 521 minutes.
+    def test_a_proof_whose_pid_another_process_took_is_gone(self):
+        # Session 31's measurement of 3 December, cut at 14:33: a shell
+        # started at 22:46 took its pid, and its row read as still running.
+        began = epoch("2026-11-23 20:00:00")
+        folder = self.proof_of("2026-11-23-20-00-00", self.proof_steps(
+            began, whole={"state": "green", "seconds": 5}, band={"state": "running"}, real={"state": "waiting"}))
+        os.utime(os.path.join(folder, "standing.json"), (began + 120, began + 120))
+        self.process(os.getpid(), 1, "-zsh")
+        got = self.tool.drawn("05")
+        self.assertSeen("[x] Measurement · no verdict: its process is gone | This Mac | 20:00 | 2 min | unknown", got)
+        self.assertIn(os.path.join(folder, "standing.json"), self.tool.gone())
+
     # Guards: the incident of 26 November: another session's running proof showed no bars.
     def test_another_sessions_proof_draws_its_bars_while_it_runs(self):
         # Session 03's tab, 26 November at 13:50: session 07's proof sat in

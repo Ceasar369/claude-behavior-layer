@@ -13,7 +13,6 @@ found one way:
   a plan, stages.json       plan-page.py
   a jury's plan, jury/      jury-page.py
   a walk's screenshots      walk-shots-page.py
-  walk-list.md              walk-list-page.py
 
 The advisor wears its role's badge, by its name: advisor-page.py's
 seated(). Its panel sits on its Transcript tab, no tab of its own.
@@ -42,8 +41,8 @@ from prototypes import APP  # noqa: E402
 # every tab kind's, by page.TAB_KINDS, the team tab's, and the advisor's
 # panel's.
 tools = {kind: page.tool(name) for kind, (_, name) in page.TAB_KINDS.items()}
-clarify, gallery, launcher, handover, jury, shots, walk_list, explanation, teams, tests = (
-    tools[k] for k in ("clarify", "prototype", "launch", "handover", "jury", "shots", "walk", "explanation",
+clarify, gallery, launcher, handover, jury, shots, explanation, teams, tests = (
+    tools[k] for k in ("clarify", "prototype", "launch", "handover", "jury", "shots", "explanation",
                        "teams", "tests"))
 plan_page = page.tool("plan-page")
 advisor = page.tool("advisor-page")
@@ -83,7 +82,7 @@ def launch_line(nn: str) -> str:
 def heard() -> list:
     """Every file whose write can move home or a page 1100 draws: each
     session's own, its plan's answers and drive, what it took to drive and
-    to follow, the subject it holds, its jury runs, its walk, its
+    to follow, the subject it holds, its jury runs, its walk's screenshots, its
     explanation documents and its whole test runs. The numbers come from the folder's listing: a
     tick reads no record."""
     held = [n for n in registry.listing(registry.WORK) if re.fullmatch(r"\d{2}", n)]
@@ -96,4 +95,4 @@ def heard() -> list:
         out += [os.path.join(answers, n) for n in registry.listing(answers)]
         if subject := prototypes.subject_of(nn):
             out.append(os.path.join(APP, subject))
-    return out + jury.heard() + shots.heard() + walk_list.heard() + explanation.heard() + tests.heard()
+    return out + jury.heard() + shots.heard() + explanation.heard() + tests.heard()

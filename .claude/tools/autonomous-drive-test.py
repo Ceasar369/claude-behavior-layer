@@ -46,7 +46,7 @@ class AutonomousDriveTest(unittest.TestCase):
                            "seven_day": {"used_percentage": pct // 2, "resets_at": soon},
                            "seven_day_opus": {"used_percentage": 5, "resets_at": soon}}, f)
         for p in (patch.object(registry, "ROOT", self.root.name), patch.object(registry, "WORK", work),
-                  patch.object(finish, "STATE", state), patch.object(accounts, "KNOWN", ["1", "2", "3"]),
+                  patch.object(finish, "STATE", state), patch.object(accounts, "KNOWN", ["1", "2", "3", "4"]),
                   patch.object(accounts, "read", lambda: {"order": ["2", "1"], "next": 0}),
                   patch.object(accounts, "pinned", lambda a: "sonnet" if a == "3" else ""),
                   patch.object(accounts, "model", lambda: "haiku"),

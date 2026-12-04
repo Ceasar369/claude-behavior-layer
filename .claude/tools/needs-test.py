@@ -290,6 +290,54 @@ class APlanHoldingNumbers(World):
         del missions_of(p)["B4"]["no"]
         self.assertIn("the next free is 05.", engine().faults(p, NN)[0])
 
+    # Guards: a plan judged by its count of missions, where two long ones outlast three short
+    def test_the_longest_chain_is_counted_in_minutes(self):
+        p = numbered(plan([mission("A1", effort="high"), mission("A2", effort="medium")],
+                          [mission("B1", {"on": "A1", "result": "r"}, effort="high"),
+                           mission("B2", {"on": "A2", "result": "r"}, effort="medium")],
+                          [mission("C1", {"on": "B2", "result": "r"}, effort="medium")]))
+        self.assertEqual(engine().chain(p), (50, ["A1", "B1"]))
+        self.assertEqual(engine().chain(p, {"A1", "B1"}), (45, ["A2", "B2", "C1"]))
+        self.stand(p)
+        code, out = run("chain", NN)
+        self.assertEqual(code, 0)
+        self.assertEqual(out.splitlines(), ["Session 20's longest chain: 2 missions, about 50 minutes.",
+                                            "mission 01 · A1 · high · 25 minutes",
+                                            "mission 03 · B1 · high · 25 minutes",
+                                            "  needs mission 01, A1 · result: r"])
+
+    # Guards: two small missions in line, each paying its own launch, check and read-in
+    def test_two_small_missions_in_line_merge_and_no_other_pair(self):
+        med = {"effort": "medium"}
+        p = numbered(plan([mission("A1", **med), mission("A2", **med), mission("A3", effort="high"), mission("A4", **med)],
+                          [mission("B1", {"on": "A1", "result": "r"}, **med),
+                           mission("B2", {"on": "A2", "result": "r"}, **med),
+                           mission("B3", {"on": "A2", "result": "r"}, **med),
+                           mission("B4", {"on": "A3", "result": "r"}, **med),
+                           mission("B5", {"on": "A4", "result": "r"}, name="check delta", **med)]))
+        self.assertEqual(engine().lines(p), [["A1", "B1"]])
+        self.stand(p)
+        self.assertEqual(run("folds", NN), (0, "No checks wait alike: nothing folds.\n"
+                                               "mission 01 and mission 05 run in line, both small: "
+                                               "they merge into one session.\n"))
+
+    # Guards: a wait by a shared file alone, hiding what the later mission really uses
+    def test_a_plan_holding_seams_refuses_a_file_need_naming_a_file_alone(self):
+        p = plan([mission("A1")], [mission("B1", {"on": "A1", "file": "code/x.ts"})])
+        self.assertEqual(engine().faults(p, NN), [])
+        p["seams"] = []
+        self.assertTrue(engine().faults(p, NN)[0].startswith("B1's need on A1 names a file alone."))
+        missions_of(p)["B1"]["needs"][0]["both"] = "the function `end`"
+        self.assertEqual(engine().faults(p, NN), [])
+        p["seams"] = [{"file": "code/x.ts", "missions": ["A1", "Z9"], "split": "A1: its routes. Z9: its own."}]
+        self.assertEqual(engine().faults(p, NN), ["Seam 1 names Z9, and the plan holds no Z9."])
+        p["seams"] = [{"file": "code/x.ts", "missions": ["A1"], "split": ""}]
+        self.assertEqual(len(engine().faults(p, NN)), 2)
+        p["seams"] = []
+        missions_of(p)["A1"]["migration"] = missions_of(p)["B1"]["migration"] = 730
+        self.assertEqual(engine().faults(p, NN),
+                         ["B1 and A1 both hold migration 730. A migration number names one mission."])
+
 
 if __name__ == "__main__":
     unittest.main()

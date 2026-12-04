@@ -19,7 +19,10 @@ file. It edits nothing of plan-page.py.
                                  NN's launch page, to launch again on account
                                  acct, in the seat its session held
   needs.py folds NN [--from MM]  the checks that wait alike, three to a
-                                 session, and the sessions that spares
+                                 session, and the sessions that spares; then
+                                 each pair of small missions that merges in line
+  needs.py chain NN [--from MM]  the longest chain of missions left, in minutes,
+                                 each with its need on the one before
 
 A plan holding numbers, lib/needs.py's numbered(), names each mission by
 its number, mission 05, with its id beside it where a command takes one:
@@ -44,7 +47,7 @@ import page  # noqa: E402
 import plans  # noqa: E402
 import registry  # noqa: E402
 
-COMMANDS = ("check", "show", "ready", "lift", "place", "again", "folds")
+COMMANDS = ("check", "show", "ready", "lift", "place", "again", "folds", "chain")
 DONE = "Nothing was written."
 HOLDS = "# Holds"
 
@@ -85,7 +88,7 @@ def need(e: dict) -> str:
         return f"{head} · held by your word alone: {e['word']} · lifts on your word in chat"
     for key in ("file", "result"):
         if key in e:
-            return f"{head} · {key}: {e[key]}"
+            return f"{head} · {key}: {e[key]}" + (f" · both rewrite {e['both']}" if e.get("both") else "")
     return f"{head} · names no file, result or word"
 
 
@@ -128,6 +131,23 @@ def folds(p: dict) -> None:
     spared = sum(len(ks) - 1 for ks in found)
     print(f"{len(found)} fold{'' if len(found) == 1 else 's'} spare{'s' if len(found) == 1 else ''} "
           f"{spared} session{'' if spared == 1 else 's'}." if found else "No checks wait alike: nothing folds.")
+    for a, k in needs.lines(p):
+        print(f"{plans.tag(by[a])} and {plans.tag(by[k])} run in line, both small: they merge into one session.")
+
+
+def chain(nn: str, p: dict, stopped: set) -> None:
+    """Plan P's longest chain among the missions left: its count and minutes, then each mission, its need on the one before under it."""
+    by = {m["id"]: m for m in missions(p)}
+    total, ids = needs.chain(p, stopped)
+    if not ids:
+        print(f"Session {nn}'s plan holds no chain: no mission is left, or its needs loop.")
+        return
+    print(f"Session {nn}'s longest chain: {len(ids)} mission{'' if len(ids) == 1 else 's'}, about {total} minutes.")
+    for was, k in zip([None] + ids, ids):
+        print(f"{plans.tag(by[k])} · {k} · {by[k].get('effort')} · {needs.minutes(by[k])} minutes")
+        for e in needs.of(by[k]):
+            if e.get("on") == was:
+                print(need(e).replace(f"needs {was}", f"needs {plans.tag(by[was])}, {was}", 1))
 
 
 def main(argv=None) -> int:
@@ -144,12 +164,12 @@ def main(argv=None) -> int:
             sub.add_argument("on")
         if verb == "again":
             sub.add_argument("account")
-        if verb in ("check", "folds"):
+        if verb in ("check", "folds", "chain"):
             sub.add_argument("--from", dest="by", default="")
     args = ap.parse_args(argv)
     nn = f"{int(args.nn):02d}"
 
-    if args.verb in ("check", "folds") and args.by:
+    if args.verb in ("check", "folds", "chain") and args.by:
         folder = os.path.join(registry.folder(args.by), "autonomous-drive", nn)
         try:
             with open(os.path.join(folder, plans.PLAN)) as f:
@@ -175,6 +195,9 @@ def main(argv=None) -> int:
         return 0
     if args.verb == "folds":
         folds(p)
+        return 0
+    if args.verb == "chain":
+        chain(nn, p, stopped)
         return 0
 
     k = args.id

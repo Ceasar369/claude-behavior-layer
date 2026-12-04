@@ -2,7 +2,7 @@
 
 Up: [[playbook-MOC|Playbook]]
 
-How I walk an area of my app, or any one thing, with one lead, its walker and my reader: find, write, launch, judge, read.
+How I walk one part of my app, with one session: find, read, walk, answer.
 
 ## Children
 

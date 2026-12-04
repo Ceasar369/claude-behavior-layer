@@ -6,7 +6,7 @@ Every walking protocol, by the kind of walk it serves.
 
 ## Children
 
-- [[protocol-my-walk|My Walk]] — my walk of an area's section, a subject, or any one thing: who does what, then what happens to each finding.
+- [[protocol-my-walk|My Walk]] — my walk of one part: a screen, a docs page, or a flow across screens.
 
 ## Admission rule
 

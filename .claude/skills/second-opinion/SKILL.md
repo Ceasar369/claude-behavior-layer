@@ -32,7 +32,7 @@ It reads `waiting on you` → Step 3. Anything else → Step 4, but while you fo
 Points 1 and 2 weigh each item through Step 3b's four views, always.
 
 1. Read the wave whole, every item, and every file each item cites.
-2. On a group of my flows, check each item against Phase 1 first, as `knowledge/0010-playbook/0013-thinking/thinking-protocols/parts-protocols/protocol-a-group-of-flows.md` holds it.
+2. On a group of my flows, check each item against the first release first, as `knowledge/0010-playbook/0013-thinking/thinking-protocols/parts-protocols/protocol-a-group-of-flows.md` holds it.
 3. Place your verdict under each open item, and your build points in one side note, by `my-advisor` Step 4b.
    Each build point names its file and line.
    No build point → no note.
@@ -48,14 +48,14 @@ The four views:
 
 - Plain: no angle. "Weigh each item as it stands."
 - The happy path: "Walk the main path, as a customer uses it. Name what breaks or is missing on it."
-- The edge case: "Find where a person ends unruled. Only cases Phase 1 meets count."
+- The edge case: "Find where a person ends unruled. Only cases the first release meets count."
 - The cutter: "Argue each item should never reach me. Settle, merge, or mark it All Phase 2."
 
 Weigh every item through each of your views in turn. Holding all four, fold them, item by item, into one verdict:
 
 1. A point two views share counts once.
 2. Views that disagree → open the file. The one the file holds wins. Neither proven → the point is marked unproven.
-3. The cutter's case wins only where the other three add nothing a Phase 1 person sees.
+3. The cutter's case wins only where the other three add nothing a first-release person sees.
 
 Then points 3 and 4. Point 4 adds one line: which view moved each feedback. One view alone → your verdicts say which view they weigh. Never agree because another opinion agreed.
 

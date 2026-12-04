@@ -224,7 +224,7 @@ class Sets(Flows):
         self.assertIn(f"Why: {EMAIL} answered this part as all Phase 2, from {SET}.", part["note"])
 
 
-CHECKOUT = "M9 Checkout"
+CALENDAR = "M9 Calendar"
 SIDE = "S1 Operations"
 
 
@@ -233,7 +233,7 @@ class Groups(Flows):
 
     def setUp(self):
         super().setUp()
-        for g in (CHECKOUT, SIDE):
+        for g in (CALENDAR, SIDE):
             agenda.add_group(self.folder, g)
 
     # Guards: a group an order leaves out, silently dropped from topics.json.
@@ -244,7 +244,7 @@ class Groups(Flows):
                          "An order names every group once: S1 is named twice.")
         self.assertEqual(self.refused(agenda.order_groups, self.folder, ["S1", "M8", "Q4"]),
                          "An order names every group once: 'Q4' is none of the groups.")
-        self.assertEqual([n for n, _ in agenda.groups(self.folder)[0]], [GROUP, CHECKOUT, SIDE])
+        self.assertEqual([n for n, _ in agenda.groups(self.folder)[0]], [GROUP, CALENDAR, SIDE])
 
     # Guards: a mark set before its thinker started, standing until its last flow is ruled.
     def test_now_off_lifts_a_mark_and_refuses_an_unmarked_group(self):
@@ -259,15 +259,15 @@ class Groups(Flows):
         agenda.mark_now(self.folder, "M8")
         out = self.run_tool("retitle", "M8", "M8 A room is booked")
         self.assertEqual(out.returncode, 0, out.stdout + out.stderr)
-        self.assertEqual([n for n, _ in agenda.groups(self.folder)[0]], ["M8 A room is booked", CHECKOUT, SIDE])
+        self.assertEqual([n for n, _ in agenda.groups(self.folder)[0]], ["M8 A room is booked", CALENDAR, SIDE])
         self.assertEqual(self.item(EMAIL)["topics"], ["M8 A room is booked"])
         self.assertEqual(self.item(PHONE)["topics"], ["M8 A room is booked"])
         self.assertEqual(agenda.marks(self.folder), [{"group": "M8 A room is booked"}])
         self.assertEqual(agenda.problems(self.folder), [])
         self.assertEqual(self.refused(agenda.retitle_group, self.folder, "M8", "M9 Rooms"),
-                         "'M9 Rooms' would share M9 with M9 Checkout.")
+                         "'M9 Rooms' would share M9 with M9 Calendar.")
         self.assertEqual(self.refused(agenda.retitle_group, self.folder, "Q4", "Q4 Rooms"),
-                         f"'Q4' is none of the groups: M8 A room is booked, {CHECKOUT}, {SIDE}.")
+                         f"'Q4' is none of the groups: M8 A room is booked, {CALENDAR}, {SIDE}.")
 
 
 STANDING = """# My agenda

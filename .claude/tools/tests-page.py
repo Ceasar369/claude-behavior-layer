@@ -297,6 +297,21 @@ def alive(pid: str) -> bool:
         return False
 
 
+def proof_gone(s: dict) -> bool:
+    """A proof with no end whose process is gone, or whose pid a process started after it took."""
+    pid = str(s.get("pid", ""))
+    if s.get("end"):
+        return False
+    if not alive(pid):
+        return True
+    seen_ = processes().get(int(pid))
+    try:
+        return bool(seen_) and time.mktime(time.strptime(" ".join(seen_[1].split()), "%a %b %d %H:%M:%S %Y")) \
+            > int(s.get("began") or 0)
+    except ValueError:
+        return False
+
+
 def seats() -> dict:
     """Each held session's record pid, to its number."""
     return {int(r["pid"]): nn for nn, r in page.registry.entries().items() if str(r.get("pid", "")).isdigit()}
@@ -595,7 +610,7 @@ def proofs(seated: dict, found: list) -> tuple:
     for s in standings():
         owner = next((seated[p] for p in s.get("above", []) if p in seated), None)
         end = s.get("end")
-        gone = not end and not alive(str(s.get("pid", "")))
+        gone = proof_gone(s)
         steps = []
         for raw in s["steps"]:
             step = proof_step(raw, owner, usual)
@@ -2977,7 +2992,7 @@ def heard() -> list:
 def gone() -> tuple:
     """Each run and each proof with no end whose process is gone: no file says so."""
     return (tuple(f for f in runs() if not text(f, "exit").strip() and not alive(text(f, "pid").strip()))
-            + tuple(s["file"] for s in standings() if not s.get("end") and not alive(str(s.get("pid", "")))))
+            + tuple(s["file"] for s in standings() if proof_gone(s)))
 
 
 def running() -> tuple:

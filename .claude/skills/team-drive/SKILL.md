@@ -37,10 +37,12 @@ A session I hand you while you drive joins the same wait: take it. The running w
 
 `1-team` Step 8 routes it, by its state. Then go on here, at Step 5.
 
-A state reading `working, 57% of its context` is no finish. Its mission passed 55 percent, and it wakes you once. Read the one turn its block prints, against its objectives, and nothing else:
+A state reading `working, 52% of its context` is no finish. Its mission passed 50 percent, and it wakes you once. Read the one turn its block prints, against its objectives, and nothing else:
 
 - Building toward its objectives, or almost done → type nothing into it.
 - Drifting → type its own finish back: its objectives not marked yet, word for word, through `session-control` Step 2.
+
+Past 60 percent, it is a fault, never a size: a clear mission does not fill so. `successor.py due` says it, at your next moment. Read its last turn for the fault, then take one of three moves: split its work, split its tests, or keep it and launch ready work beside it.
 
 Past 70 percent, whichever it is → also ask your thinker to split it, once, by Step 4b. That wake shows it, or `successor.py due` at a later moment.
 

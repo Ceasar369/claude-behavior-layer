@@ -662,14 +662,26 @@ def stills(nn: str, only: str = "") -> list:
     if not found:
         return []
     top = numbered(nn)[0][0] if only else found[0][0]
-    drawn = {name: draw(read(text(path)), f"{nn}-{name}", at=place(nn, name), file=name)
-             for _, name, path, _ in found}
+    got = pressed({name: draw(read(text(path)), f"{nn}-{name}", at=place(nn, name), file=name)
+                   for _, name, path, _ in found})
+    return [(saved(n, name, top), got[name]) for n, name, _, _ in found if name in got]
+
+
+def pressed(drawn: dict) -> dict:
+    """Each page, {name: html} as draw() makes it, as its Export saves it,
+    {name: html}. One headless browser draws them all. {} when it cannot."""
     try:
         ran = headless(STILLS, json.dumps(drawn), capture=True)
-        got = json.loads(ran.stdout) if ran.returncode == 0 else {}
+        return json.loads(ran.stdout) if ran.returncode == 0 else {}
     except (OSError, ValueError, subprocess.TimeoutExpired):
-        got = {}
-    return [(saved(n, name, top), got[name]) for n, name, _, _ in found if name in got]
+        return {}
+
+
+def exported(src: str, name: str) -> str:
+    """A document's Markdown, `src`, drawn by another tool, as its Export
+    saves it, titled `name`: the clarify page's wave, for one. "" when it
+    cannot be drawn."""
+    return pressed({name: draw(read(src), name, file=name)}).get(name, "")
 
 
 def archive(nn: str):
@@ -774,7 +786,8 @@ def heard() -> list:
 def scripted() -> str:
     """The scripts of the list and of each document, on the contract: the
     states and the kinds a chart's box wears go beside them as data."""
-    return (page.TABS + page.COPY + page.ZOOM + f'<script type="application/json" id="states">{json.dumps(STATES)}'
+    return (page.TABS + page.COPY + page.ZOOM + page.SAVE
+            + f'<script type="application/json" id="states">{json.dumps(STATES)}'
             f'</script>\n<script type="application/json" id="kinds">{json.dumps(KINDS)}</script>\n'
             f'<script src="{live.src("charts.js")}"></script>\n'
             f'<script src="{live.src("explanation.js")}"></script>\n')

@@ -4,6 +4,13 @@
   chrome.py account                     the account that drives my Chrome
   chrome.py profiles                    every profile holding the extension
   chrome.py profile "Work"              one profile, by label or directory
+  chrome.py key "Work"                  whether one profile keeps its Playwright key; never prints it
+
+Any session, on any account, drives a profile through Microsoft's
+Playwright Extension instead: .mcp.json's chrome-* servers, one per
+profile. Each connects with its profile's key, which the extension keeps
+in its own local storage. browser-start.py reads it here, through key(),
+the first time a session drives that profile.
 
 Each line names a profile's directory, its label, its browser ID and the
 Claude account its extension is signed into. The browser ID is the
@@ -34,6 +41,9 @@ import accounts  # noqa: E402
 
 CHROME = os.path.expanduser("~/Library/Application Support/Google/Chrome")
 EXTENSION = "fcoeoabgfenejglbffodgkkbkcdhcgfn"
+PLAYWRIGHT = "mmlmfjhmonkocbjadbfplnigmagldckm"
+# Where the Playwright Extension keeps its key, in a profile's local storage.
+KEY = f"_chrome-extension://{PLAYWRIGHT}\x00\x01auth-token".encode()
 # A .log is written in blocks of this size.
 LOG_BLOCK = 32768
 # The last eight bytes of every finished .ldb.
@@ -145,19 +155,25 @@ def batch(b: bytes):
         yield key, first + k, kind, value
 
 
-def stored(store: str) -> dict:
-    """What the extension keeps in STORE: each key's newest value, as JSON."""
-    newest = {}
+def newest(store: str, wanted=None) -> dict:
+    """Each key's newest write in the LevelDB at STORE, (number, kind, value),
+    or WANTED's alone when it is named."""
+    out = {}
     for path in glob.glob(os.path.join(store, "*.ldb")) + glob.glob(os.path.join(store, "*.log")):
         try:
             writes = list((table if path.endswith(".ldb") else log)(path))
         except (OSError, ValueError, IndexError):  # gone since the glob, or damaged
             continue
         for key, number, kind, value in writes:
-            if number > newest.get(key, (-1,))[0]:
-                newest[key] = (number, kind, value)
+            if (wanted is None or key == wanted) and number > out.get(key, (-1,))[0]:
+                out[key] = (number, kind, value)
+    return out
+
+
+def stored(store: str) -> dict:
+    """What the extension keeps in STORE: each key's newest value, as JSON."""
     out = {}
-    for key, (_, kind, value) in newest.items():
+    for key, (_, kind, value) in newest(store).items():
         if kind != 1:  # a delete
             continue
         try:
@@ -165,6 +181,17 @@ def stored(store: str) -> dict:
         except ValueError:
             continue
     return out
+
+
+def key(directory: str) -> str:
+    """The Playwright Extension's key in profile DIRECTORY, empty when it
+    keeps none. Chrome stores a local storage value with one byte first:
+    1 for Latin-1, 0 for UTF-16."""
+    got = newest(os.path.join(CHROME, directory, "Local Storage", "leveldb"), KEY).get(KEY)
+    if not got or got[1] != 1 or not got[2]:
+        return ""
+    value = got[2]
+    return value[1:].decode("latin-1" if value[0] == 1 else "utf-16-le")
 
 
 def profiles() -> list:
@@ -197,6 +224,8 @@ def main() -> None:
     sub.add_parser("profiles")
     one = sub.add_parser("profile")
     one.add_argument("name")
+    has = sub.add_parser("key")
+    has.add_argument("name")
     args = parser.parse_args()
 
     if args.cmd == "account":
@@ -204,6 +233,16 @@ def main() -> None:
         return
 
     rows = profiles()
+    if args.cmd == "key":
+        wanted = args.name.strip().lower()
+        row = next((r for r in rows if wanted in (r["directory"].lower(), r["label"].lower())), None)
+        if not row:
+            sys.exit(f"Refused: no Chrome profile is named {args.name}.")
+        if not key(row["directory"]):
+            sys.exit(f"Refused: {row['label']} keeps no Playwright key. Add the Playwright Extension "
+                     f"there, then press its icon once.")
+        print(f"{row['label']} keeps its Playwright key.")
+        return
     if args.cmd == "profiles":
         for row in rows:
             if row["extension"]:

@@ -795,7 +795,9 @@ class TakeTest(unittest.TestCase):
         finish_found = tool.finish.found
         self.assertEqual(due(70, "working"),
                          "Drive on 31: 70%, under 92%. Past 70%: ask your thinker, once, to split it.")
-        self.assertEqual(due(69, "working"), "Drive on 31: 69%, under 92%.")
+        self.assertEqual(due(69, "working"), "Drive on 31: 69%, under 92%. Past 60%: read it for a fault. "
+                         "Split its work or its tests, or keep it and launch ready work beside it.")
+        self.assertEqual(due(59, "working"), "Drive on 31: 59%, under 92%.")
         self.assertEqual(due(70, "idle"), "Drive on 31: 70%, under 92%.")
 
     # Guards: a refused take still taking some of its sessions
