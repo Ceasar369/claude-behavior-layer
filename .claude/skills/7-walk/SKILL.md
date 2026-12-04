@@ -22,7 +22,7 @@ Its axioms hold for the whole walk.
 4. A docs page → its source, and the code behind each call it names.
 5. A flow → each of its screens, in the order a person meets them.
 6. My words fit two parts → ask me which, and stop.
-7. A part no screen offers, like an act no screen offers → say so first. Then walk what the console shows of it, and the call that does it.
+7. A part no screen offers, like a scheduled job → say so first. Then walk what the console shows of it, and the call that does it.
 
 ## Step 3 — Read what judges it
 
