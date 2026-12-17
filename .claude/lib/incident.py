@@ -1,20 +1,10 @@
 #!/usr/bin/env python3
-"""incident.py — the note the memory guard leaves a session whose program it stopped.
-
-tools/memory-guard.py opens one note per incident, in its folder's open/:
-what it stopped, where, on which ports, and for each session its line and
-when it was told. hooks/guard.py tells each session its line at its next
-command, once, then refuses a restart. Both take the note's shape, its
-lock, its read and its write from here, so the two never drift.
-
-The lock is the guard's whole folder's. The guard's loop, its act verb and
-the hook each take it, so two calls at once tell a session once.
-
-It stays on Python 3.9. memory-guard.py imports it, and launchd runs that
-on macOS's own /usr/bin/python3, 3.9, which never moves with Homebrew.
-
-Imported, never run.
-"""
+"""incident.py — the note the memory guard leaves a session whose program it stopped."""
+# tools/memory-guard.py opens one note per incident, in its folder's open/; hooks/guard.py tells each session
+# its line at its next command, once, then refuses a restart. Both take the note's shape, lock, read and write
+# from here, so the two never drift.
+# The lock is the guard's whole folder's; the loop, its act verb and the hook each take it, so two calls tell a session once.
+# Stays on Python 3.9: memory-guard.py imports it, and launchd runs that on macOS's own /usr/bin/python3.
 
 import contextlib
 import fcntl
@@ -25,8 +15,8 @@ import time
 
 def note(key: str, targets: list, command: str = "", cwd: str = "", ports: list = (),
          restart: bool = False) -> dict:
-    """Incident KEY's note: each target session's line, not told yet. `restart`
-    also refuses the same program in the same folder, or on the same port."""
+    """Incident KEY's note: each target session's line, not told yet."""
+    # `restart` also refuses the same program in the same folder, or on the same port.
     return {"incident": key, "at": round(time.time(), 2), "restart": restart, "command": command, "cwd": cwd,
             "ports": list(ports), "for": [dict(t, told=None) for t in targets]}
 

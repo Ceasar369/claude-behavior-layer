@@ -3,19 +3,29 @@
 Up: [[teams-protocols-MOC|Protocols]]
 
 When you place a plan's missions into stages, by what each needs.
+Run by: `team-stages`.
 
 ## The steps, in order
 
 Every step's skill is `team-stages`.
 
-1. **Put each mission needing nothing in stage A.** A later mission launches once each mission it needs has stopped, checked by its lead. A plan holding no number stops a stage at `.claude/lib/needs.py`'s cap: one past it takes the next letter with room, and still launches at once.
-2. **Hold back a mission calling a part still being built.** It needs the mission building that part, with the result it uses. It runs beside it only when it finishes without it, on fixtures. A mission whose last check needs that part's output needs it too. A mission passes on the test files it changed. A whole run never holds it back.
+1. **Put each mission needing nothing in stage 1.** A later mission launches as [[the-stages|The Stages]] rules under Every plan runs by need.
+2. **Settle each shared piece, then hold back only what needs running code.** A mission calling a part still being built runs beside it, on the piece the plan settled: `team-stages` Step 5. It needs the mission building that part only when it mends what that one breaks, or works on its output. What it passes on: `.claude/rules/talking.md`, "Writing for another reader".
 3. **Sort two missions writing one file.** Read the file, and both missions' rules. The later uses what the earlier writes → it needs it, with that use, a call or a test. Both rewrite one function → the one that waits needs the other, with the file and that function. Each writes its own lines → neither needs the other: write their seam, as `team-stages` Step 5 says.
-4. **Write my word as a need.** `team-stages` Step 7 rules it. My "hold" is no need: [[protocol-pause-and-resume|Pause And Resume]].
-5. **Place each later mission one stage past the latest mission it needs.** Only steps 2, 3 and 4 hold it back. `needs.py check` refuses a later mission naming none: it moves up. A mission joining mid-drive too: its lead places it, whoever adds it. In a plan holding no number, a full stage sends it to the next letter with room.
-6. **Fold checks that wait alike, by threes.** `python3 .claude/tools/needs.py folds NN` prints each fold: check missions naming the same missions, and waited on by the same ones. One mission takes each fold, a step per flow. A builder never folds with its own check. Work whose needs differ never folds. A flow whose check reads red leaves its fold, as a mission of its own. Two small missions in line merge too, as `team-stages` Step 6 says.
-7. **Read the longest chain, in minutes.** `python3 .claude/tools/needs.py chain NN` prints it. A cut that shortens it wins: cut again while one does.
+4. **Write my word as a need.** `team-stages` Step 7 rules it. My "hold" is no need: [[protocol-taking-the-drive|Taking The Drive]].
+5. **Place each later mission as [[the-stages|The Stages]] rules.** Only steps 2, 3 and 4 hold it back. `needs.py check` refuses a later mission naming none: it moves up. A mission joining mid-drive too: its lead places it, whoever adds it.
+6. **Fold checks that wait alike, and merge small missions in line, as `needs.py folds` prints them.** `python3 .claude/tools/needs.py folds NN` prints each fold: check missions naming the same missions, and waited on by the same ones. One mission takes each fold, a step per flow. A builder never folds with its own check: its fresh eyes would go. Work whose needs differ never folds: the later would hold the earlier. A flow whose check reads red leaves its fold, as a mission of its own. Two small missions in line merge into one session: the second waits on the first alone, and nothing else waits on the first. Missions that wait alike merge only when seats are short: merged, they run in turn.
+7. **Read the longest chain and each stage's width, as [[the-stages|The Stages]] rules under "A plan is cut by unlock".** `python3 .claude/tools/needs.py chain NN` prints both. Cut again while a cut shortens one or widens the other.
+8. **Size each mission by its files.** Search for every file it writes, its tests included, and count them as its `files`. Past 40 → cut it. Two rulings one mission carries, each buildable apart → two missions. A file both cuts write is split first, by a seam mission. `needs.py check` refuses a mission past 40.
 
 ## What reaches me
 
-The plan, one line per stage, in chat and on your page. Under it, one line per pair kept apart, as its need: the mission that waits, the mission it needs, and the result it uses, the function both rewrite, or my word. Then its longest chain, in minutes.
+The plan, one line per stage, in chat and on your page. Under it, one line per pair kept apart, as its need: the mission that waits, the mission it needs, and the result it uses, the function both rewrite, or my word. Then its longest chain, in minutes, and each stage's width.
+
+## A running plan, cut again
+
+When I ask a drive to go faster, or to condense its team.
+
+A plan is built fast in the first place, as above. My asking is the sign that one was not. Read what is launched first, and touch none of it: a launched mission keeps its words, its needs and its seat. Then cut by the steps above, and by its other red flags: too many tests and a wrong way of testing, by `team-mission` Step 3b; a ready mission not launched, which goes out; a mission too big, by `team-drive` Step 4.
+
+What never changes: a mission's id. A need whose result is used. A builder's own check. What a flow does for a person, or for its data. The finish list. The whole test run on the team's push.

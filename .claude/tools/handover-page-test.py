@@ -1,6 +1,5 @@
 #!/usr/bin/env python3
-"""Check the handover page's refusals: a press under way, or one whose pane
-is refused, starts nothing."""
+"""Checks the handover page's refusals: a press under way, or a refused pane, starts nothing."""
 
 import importlib.util
 import os
@@ -22,13 +21,11 @@ class Presses(unittest.TestCase):
         return said, typable.called, spawn.called
 
     # Guards: a second press starting a second handover, typing into the session mid-handover.
-    def test_a_press_under_way_is_refused(self):
+    # Guards: a handover typing into a pane that must not be typed into.
+    def test_a_press_under_way_or_a_refused_pane_starts_nothing(self):
         for step in tool.PRESSED:
             self.assertEqual(self.press(step, {}),
                              ("A handover of session 05 is already under way. Nothing was typed.", False, False))
-
-    # Guards: a handover typing into a pane that must not be typed into.
-    def test_a_refused_pane_starts_nothing(self):
         self.assertEqual(self.press("", {"act": ["handover"]}, tool.pressed), ("Session 05 has no pane.", True, False))
 
 

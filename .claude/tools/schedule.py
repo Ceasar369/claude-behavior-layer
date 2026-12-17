@@ -1,58 +1,5 @@
 #!/usr/bin/env python3
-"""schedule.py — a launch page the drive fires itself, with no press.
-
-A team's page holds a row for every mission not launched yet, from the
-moment its plan is written: plan puts them there, and each names its
-mission. One key more schedules the page: the drive fires it as its
-missions turn ready.
-
-  {"after": "needs", "rows": [{"mission": "C1", "name": "...", "message": "..."}]}
-
-The page is today's, drawn by launch-page.py. Scheduled, a press there
-launches nothing. I change any row until it fires.
-Planned pane moves require my Launch press. A fire unschedules that page
-and stops, so it can never move an existing session on its own.
-
-  schedule.py plan NN        the needs check, then a row on NN's page for each mission of NN's plan with none
-  schedule.py plan SS --from NN
-                             the same, for team SS's plan session NN holds before SS launches
-  schedule.py fire NN        launch NN's page's ready missions, as many as seats are free, scheduled or not
-
-Plan first runs lib/needs.py's faults(): a fault prints, one line each,
-then "Nothing was written.", and exits 1. Otherwise it keeps every row as
-it stands, and all I set on it: lib/launch.py's staged(). Run again after
-any change of the plan, it adds what is new.
-
-A fire takes the key out, then posts the page's rows to the page's own
-take, as my press of Launch does: its ready missions launch, queued by
-the team lead, as many as seats are free, with any row naming no mission. The launch then runs in this program,
-lib/launch.py's run(), holding the page's lock as a press's own program
-does. First each row gets what the page gives
-it as it draws, by the one rule in lib/launch.py, fill and settle: its
-number, and a place standing in iTerm's layout now. An account, model or
-effort it names is kept. One it leaves unnamed is System's at launch. A
-number taken by then, or an account past its limit or logged out, gives
-way, and its line says so. Rows of missions not ready stay, the page
-scheduled again: "after": "needs".
-
-The layout comes from iTerm's API, which answers from inside a session.
-
-A row that never claims its number launches again, once the pane it
-opened is closed, three tries in all, as .claude/rules/thinking.md gives
-a failing step. One whose session waits at a dialog never launches
-again: only my hand answers it, so its pane stays. A row failing three
-times, or left at its dialog, stays on the page, failed, as any failed
-row does.
-
-The fire waits for every row it launches, then prints one line per row,
-each give-way after it. Each mission it launched joins its team lead's
-drive, through lib/successor.py's take(), so the lead's one wait hears
-it. One another seat already drives is refused, and its line says so. A
-row that failed claimed no session, so nothing is taken for it.
-It exits lib/drive.py's LAUNCHED once every row
-launched, and 1 otherwise. A fire ended by a signal fails the rows still
-booting, as a fresh 1100 does, so the page is not left locked.
-"""
+"""schedule.py — a launch page the drive fires itself, with no press."""
 
 import argparse
 import json
@@ -82,6 +29,38 @@ TRIES = finish.TRIES
 NEEDS = "needs"
 # A refusal's last line.
 NOTHING = "Nothing was written."
+USAGE = """\
+  schedule.py plan NN        the needs check, then a row on NN's page for each mission of NN's plan with none
+  schedule.py plan SS --from NN
+                             the same, for team SS's plan session NN holds before SS launches
+  schedule.py fire NN        launch NN's page's ready missions, as many as seats are free, scheduled or not
+
+A team's launch page holds a row for every mission not launched yet, from the
+moment its plan is written. One key more schedules the page, and the drive
+fires it as its missions turn ready:
+
+  {"after": "needs", "rows": [{"mission": "AC", "name": "...", "message": "..."}]}
+
+Scheduled, a press on the page launches nothing; I change any row until it
+fires. Planned pane moves require my Launch press: a fire unschedules that
+page and stops, so it never moves an existing session on its own.
+
+plan first runs lib/needs.py's faults(): a fault prints, one line each, then
+"Nothing was written.", and exits 1. Otherwise it keeps every row as it
+stands, lib/launch.py's staged(); run again after a plan change, it adds
+what is new.
+
+fire takes the key out and posts the page's rows to its own take, as my press
+of Launch does, holding the page's lock. Each row gets its number and a
+place in iTerm's layout now; an account, model or effort it leaves unnamed
+is System's at launch. A number taken, or an account past its limit or
+logged out, gives way, and its line says so. Rows not ready stay, the page
+scheduled again. A row that never claims its number launches again, three
+tries in all; one waiting at a dialog never does, since only my hand
+answers it. Each mission launched joins its team lead's drive, through
+lib/successor.py's take(). It exits lib/drive.py's LAUNCHED once every row
+launched, else 1. A fire ended by a signal fails the rows still booting, so
+the page is not left locked."""
 
 
 def unschedule(lp, nn: str) -> None:
@@ -100,8 +79,8 @@ def unschedule(lp, nn: str) -> None:
 # ---- the fire --------------------------------------------------------------------
 
 def waits(n: str) -> bool:
-    """Whether the session booted to claim number N, which never did, waits
-    at a dialog. Its boot line asks for N, so its process names it."""
+    """Whether the session booted to claim number N, which never did, waits at a dialog."""
+    # Its boot line asks for N, so its process names it.
     live = {int(d["pid"]): d for d in registry.claude_records().values()}
     if not live:
         return False
@@ -109,16 +88,14 @@ def waits(n: str) -> bool:
                          capture_output=True, text=True).stdout
     for line in out.splitlines():
         pid, _, args = line.strip().partition(" ")
-        if re.search(rf"/0-session-start {n}\b", args) and live.get(int(pid), {}).get("status") == "waiting":
+        if re.search(rf"/0-session {n}\b", args) and live.get(int(pid), {}).get("status") == "waiting":
             return True
     return False
 
 
 def press(lp, nn: str, rows: list, seen: list) -> str:
-    """Post `rows` to the page's own take, as my press of Launch does, then
-    wait until each has claimed its number or failed. The page's banner,
-    when nothing launched. A row in the file and in `seen`, never posted,
-    leaves the file, as a row I delete on the page does."""
+    """Post `rows` to the page's take, as my Launch press does, and wait for each; the banner when nothing launched."""
+    # A row in the file and in `seen`, never posted, leaves the file, as a row I delete on the page does.
     rec = registry.entries().get(nn) or {}
     tree = iterm.tree()
     if not tree:
@@ -144,9 +121,8 @@ def tag(r: dict) -> str:
 
 
 def sort(rows: list, left: dict, n: int, lines: dict, kept: list, opened: dict) -> list:
-    """Each row's line after try N, as the page left it: launched, kept on
-    the page, or failed. Returns the failed rows to launch again, each pane
-    they opened closed. After the last try, a failed row keeps its pane."""
+    """Each row's line after try N, and the failed rows to launch again, their panes closed."""
+    # After the last try, a failed row keeps its pane.
     again = []
     for r in rows:
         got = left.get(r["uid"])
@@ -171,8 +147,8 @@ def sort(rows: list, left: dict, n: int, lines: dict, kept: list, opened: dict) 
 
 
 def takes(nn: str, missions: list) -> list:
-    """Team lead NN takes the session each of its launched MISSIONS became,
-    one by one, so a refusal holds back no other. A line for each refused."""
+    """Team lead NN takes each launched mission's session, one by one; a line for each refused."""
+    # One by one, so a refusal holds back no other.
     became = {k: n for n, (lead, k) in plans.owners(registry.entries()).items() if lead == nn}
     out = []
     for k in missions:
@@ -185,8 +161,7 @@ def takes(nn: str, missions: list) -> list:
 
 
 def fire(nn: str, lp=None) -> tuple:
-    """Launch session NN's launch page, as my press of Launch does. Each
-    row's line, in launch order, and whether every row launched."""
+    """Launch session NN's launch page, as my Launch press does: each row's line, and whether all launched."""
     lp = lp or page.tool("launch-page")
     unschedule(lp, nn)
     # A planned move is applied only by the user's own Launch press.
@@ -254,11 +229,9 @@ def fire(nn: str, lp=None) -> tuple:
 
 
 def plan(nn: str, by: str = "") -> str:
-    """Put a row on NN's launch page for each mission of NN's plan with
-    none, as lib/launch.py's staged() gives them. By BY → team NN's plan
-    and page as session BY holds them, before NN launches: in BY's
-    autonomous-drive/NN/, which the team's take moves into its own folder."""
-    folder = (os.path.join(registry.folder(by), "autonomous-drive", nn) if by else registry.folder(nn))
+    """Put a row on NN's launch page for each mission of NN's plan with none; BY, as session BY holds them."""
+    # Before NN launches, its plan sits in BY's drive folder under NN/, which the team's take moves.
+    folder = os.path.join(drive.home(by), nn) if by else registry.folder(nn)
     try:
         with open(os.path.join(folder, plans.PLAN)) as f:
             held = json.load(f)
@@ -292,7 +265,8 @@ def plan(nn: str, by: str = "") -> str:
 
 
 def main() -> None:
-    ap = argparse.ArgumentParser()
+    ap = argparse.ArgumentParser(description=__doc__, epilog=USAGE,
+                                 formatter_class=argparse.RawDescriptionHelpFormatter)
     sub = ap.add_subparsers(dest="verb", required=True)
     sub.add_parser("fire").add_argument("nn")
     planned = sub.add_parser("plan")

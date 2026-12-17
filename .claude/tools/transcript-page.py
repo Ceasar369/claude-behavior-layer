@@ -1,132 +1,8 @@
 #!/usr/bin/env python3
-"""transcript-page.py — one session's whole transcript, as its Transcript tab draws it.
+"""transcript-page.py — one session's whole transcript, as its Transcript tab draws it; imported, never run."""
 
-1100 draws it at /p/transcript/NN, a tab in every place, on my Mac and
-my phone. lib/transcripts.py reads it from disk, and numbers every turn
-as transcript.py's copy numbers it, so I can point at one. An ended
-session's still draws, found by its title.
-
-My turns are edged white. One of Claude Code's own commands I typed, as
-/context, reads as a turn of mine, uncounted, with what it answered grey
-beneath it, its colours stripped. So does a line I typed after !, as
-! kill 75163, with what the shell printed. The session's newest turn, while nothing
-follows it, is edged by its state, the colours 1100's rail wears: green
-while it works, red once it stops. Its older turns are edged grey.
-
-Inside a session's turn, what it said and what it did keep their order:
-its notes draw as its reply does, without the card, and each skill it ran
-and each file it wrote is a line of its own. Each command and each agent
-is a line of its own too, its kind named, with what came back beneath it,
-as my terminal shows it: a command's first lines, an agent's running or
-how it ended. An agent's line ends with the model and effort it ran on,
-and so does the line its report wakes. Every other tool call folds, a run of them into one line,
-and unfolds to each call. Any call unfolds to what went in and what came
-back, read from disk only then; an agent sent to the background, to what
-went in alone. Its last words are its reply, drawn as a card, its move
-marked, and its Copy at the top right takes them whole. A table in it,
-or in an agent's report, draws as a grid, scrolling sideways when wider
-than the card. A list keeps the numbers the pane
-shows, across the blank lines between its items. A line opening on a
-number alone, as "1100. It restarts by itself.", reads as its sentence.
-A mermaid fence draws as its chart, charts.js's, as the clarify page
-draws one; a chart that cannot draw shows its source. A clarify item it names
-by its title alone wears Case beneath it, folded shut: a tap opens its
-question, picture, Why and Wrong if, from its wave, under that title alone.
-Its thinking and the harness's notices never show.
-
-A copy block wears Copy. A hand-off, in one of talking.md's shapes, wears
-one group: Copy, Type, then Send, naming its receiver unless it is this
-session. A copy block under "Send to session 12." types its words into
-12's pane; "Type `/9-session-stop`." types the command here, and "... in
-session 20." into 20's. Each press reads the words again from the
-transcript. "Send my verdicts on session 02's page." wears Send answers to
-02 alone, greyed while an item there has neither an answer nor a
-proposal. "Paste `path` into ChatGPT." or "into Muse." wears Copy file. A Send into a
-session steering others, a team lead or the advisor, is gold.
-
-A turn can wake without me: an agent's report, or a command it left
-running ending, a drive's wait. Each wake draws a line across the turn,
-its time and what woke it, then what happened: an agent's report unfolds
-from there. What follows reads as a stretch of its own, its last words
-its own card. The turn keeps its one number, as the copy numbers it. An
-agent's report read while the session worked draws the same line where it
-arrived, and splits nothing.
-
-While anything it sent to the background runs, the foot counts and names
-each one. Once nothing runs, or the session is gone, the count goes.
-
-It opens at its newest turn, and moves as the session writes, never on a
-clock: only the pieces that moved are put in place, so what I unfolded,
-highlighted, where I scrolled and what I typed all stay. A call I
-unfolded while it ran shows what came back once it ends.
-
-The advisor's alone wears the Advise tab at its top left, opening every
-session to advise on or follow: advisor-page.py's panel, its
-presses taken there.
-
-On my Mac and my phone alike, the box I type into sits pinned beneath
-it: the text and Send. On my phone, the text takes the whole width, two
-lines tall, its hint short, and Send sits on a line beneath it, at its
-end. On my Mac, a letter or a paste
-anywhere on the page, or on 1100's home around it, lands in the box.
-On my Mac, the box holds the cursor, so a dictation tool always finds
-it: it takes it when the page shows, and back after a click on the page
-or on home around it, unless text stays highlighted, or another field
-or page beside it holds the cursor. After a click on the page, it waits
-half a second, so a double or triple click highlights first. Send types the line into the session's
-pane, as panes.say types, then presses Return, so a press and my typing
-do the same. A file from the paperclip is kept in the session's own
-folder, under sent/, and its path follows my words on the line. A line
-typed while the session works waits, queued, at the transcript's foot,
-until it reads it. A pane gone, or Claude gone, refuses in one sentence,
-and nothing is typed. On my Mac, Return sends too, and
-Shift+Return adds a line. My phone sends only
-from Send. Dictation is the keyboard's own
-mic key: a home-screen web app cannot start it from a page's button.
-
-A / opening the box lists every skill above it, each with its first
-sentence, then Claude Code's own commands that need no picker, and
-narrows them as I type. A tap, Tab or Return fills one in. On my Mac, the
-up arrow in an empty box brings back my last line, again the one before,
-and the down arrow returns. A picture pasted there, on my Mac or my
-phone, is held as the paperclip holds it.
-
-While the session works, an empty box's Send reads Stop. A press is
-Escape in its pane, and the turn stops. Send and Stop are the largest
-controls on the line, after the text.
-
-The Info tab, at the top right, opens a panel down the right side, each
-device keeping whether it is open. It keeps everything else off the line,
-so the text has the room. It holds what the session's status line last
-printed, whole. Then the keep-warm line: when lib/warm.py types its next
-one, why none goes, or, red, why its last one failed. Then four arrows:
-the first message; my turns, up and down, landing each at the top; the
-last message. Up takes the nearest of my turns starting above the
-transcript's top edge; down, the nearest starting below it, and past my
-last, the transcript's foot. With none that way, an arrow greys. Then its
-mode, as its pane's foot names it: a tap is Shift+Tab there, the next
-mode. Then the paperclip.
-
-Once a turn ends, the reply Claude Code suggests, faint in its pane,
-shows above the box: a tap, or Tab on my Mac, fills the box with it,
-wherever on the page or on 1100's home around it the Tab lands. A
-dialog waiting in the pane shows above the box instead, its words and
-each choice a button: a tap types the choice's number, as my keyboard
-would. Its words scroll on their own, a file's preview among them, so its
-question and its choices always show. A panel with no choices, as /usage
-opens, shows Close, which is Escape there. Send, meanwhile, types my own
-words into the dialog's own field: its "Type something.", else the reason
-a No carries. 1100 reads all of it off the pane's screen, through iTerm,
-only when the session's state moves, and never while its tab is hidden:
-a hidden tab reads it once it shows.
-
-On the contract, lib/live.py's, 1100 draws the whole page, drawn(), each
-time a file files() names moves, and puts in place only what changed: its
-script is .claude/pages/scripts/transcript.js. My unsent words wait on my device,
-under the session's id, never its number.
-
-sessions-dashboard.py routes its addresses. Imported, never run.
-"""
+# Dictation is the keyboard's own mic key: a home-screen web app cannot start it from a page's button.
+# 1100 reads the pane's screen through iTerm only when the session's state moves, and never while its tab is hidden.
 
 import base64
 import glob
@@ -136,30 +12,34 @@ import os
 import re
 import sys
 import time
+from collections import Counter
+from itertools import groupby
 
-sys.path.insert(0, os.path.join(
-    os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "lib"))
+sys.path.insert(0, os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "lib"))
+import ais  # noqa: E402
 import iterm  # noqa: E402
 import live  # noqa: E402
 import models  # noqa: E402
+import outside_talk  # noqa: E402
 import page  # noqa: E402
 import panes  # noqa: E402
 import pictures  # noqa: E402
 import plans  # noqa: E402
 import registry  # noqa: E402
+import sent  # noqa: E402
 import serve  # noqa: E402
+import stall_alarm  # noqa: E402
 import transcripts  # noqa: E402
 import wake  # noqa: E402
 import warm  # noqa: E402
 
 esc = page.esc
 
-# 1100/skills reads every skill's head. The / menu lists the same.
+# The slash menu, wave answers, advisor panel and status clock use their owners' rules.
 skills_page = page.tool("skills-page")
-# A session's waves are read and sent the clarify page's own way.
 clarify = page.tool("clarify-page")
-# The advisor's panel: advisor-page.py's.
 advisor = page.tool("advisor-page")
+draw = page.tool("statusline-draw")
 
 # Each kind of tool call, said once and said many.
 WORDS = {"command": ("command", "commands"), "read": ("read", "reads"), "search": ("search", "searches"),
@@ -177,12 +57,10 @@ LATELY = 60
 
 
 def located(nn: str, look: bool = False) -> str:
-    """Session NN's transcript: its record's while it is registered, even
-    before its first word, else the newest one titled with its number, as
-    `look` last found it."""
+    """Session NN's transcript: its record's, an outside AI's as lib/outside_talk.py keeps it, else the newest one titled with its number."""
     rec = registry.entries().get(nn)
     if rec:
-        return rec.get("transcript", "")
+        return rec.get("transcript", "") or outside_talk.path(rec)
     at, path = ENDED.get(nn, (0.0, ""))
     if look and time.time() - at > LATELY:
         path = transcripts.find(nn)[0]
@@ -191,11 +69,10 @@ def located(nn: str, look: bool = False) -> str:
 
 
 def status(nn: str) -> str:
-    """Claude Code's word for session NN, read from its record alone:
-    busy, idle, shell or waiting, else nothing."""
+    """Claude Code's word for session NN, or an outside AI's own record's: busy, idle, shell or waiting."""
     sid = (registry.entries().get(nn) or {}).get("session_id")
-    for base in registry.LIVE if sid else ():
-        for f in glob.glob(os.path.expanduser(f"{base}/sessions/*.json")):
+    for folder in [*(f"{base}/sessions" for base in registry.LIVE), ais.RUNS] if sid else ():
+        for f in glob.glob(os.path.expanduser(f"{folder}/*.json")):
             try:
                 with open(f) as fh:
                     d = json.load(fh)
@@ -227,16 +104,18 @@ UNDER = re.compile(r"^ {0,3}(?:=+|-+) *$")
 INDENTED = re.compile(r"^ {4}")
 START, END = "▼▼▼ START COPY ▼▼▼", "▲▲▲ END COPY ▲▲▲"
 # A hand-off written inside a paragraph, in one of talking.md's shapes: a
-# command to type, here or in session 20; my verdicts on a session's page;
+# command to type, here or in another session; my verdicts on a session's page;
 # a file to paste elsewhere.
 TYPED = re.compile(r"\btype `([^`\n]+)`(?: here| in session (\d{2}))?(?=[.,;:]|[ \t]*(?:\n|$))", re.I)
+# A warning, never, not or don't, earlier in the same sentence: its command is no hand-off.
+WARNED = re.compile(r"\b(?:never|not|don['’]t)\b[^.!?\n]*$", re.I)
 VERDICTS = re.compile(r"\bsend my verdicts on session (\d{2})['’]s page\b", re.I)
 FILED = re.compile(r"\bpaste `([^`\n]+)` into\b", re.I)
 LABEL = re.compile(r"^\*\*([^*\n]+)\*\*$")
 # A label that is an item's title: its number, then its answer.
 ITEM = re.compile(r"\d+ · ")
 # Your move's type, opening its first paragraph.
-MOVE_TYPE = re.compile(r"(<div class=\"lab\">Your move</div><p>)(Ruling|Action|Answer|Wait):\s*")
+MOVE_TYPE = re.compile(r"(<div class=\"lab\">Your move</div><p>)(Ruling|Action|Answer|Wait)(?::| —)\s*")
 # A table's second line: dashes between pipes, as |---|---|.
 GRID = re.compile(r"^\s*\|?\s*:?-+:?\s*(\|\s*:?-+:?\s*)*\|?\s*$")
 # Inside a line, first a code span, or a backslash keeping a mark as itself.
@@ -295,17 +174,16 @@ def margin(line: str) -> int:
 
 
 def interrupts(line: str) -> bool:
-    """Whether a line ends the paragraph above it. Of lists, only a bullet
-    or a 1. does, so "Steps:" over "2. Ship" reads as one paragraph."""
+    """Whether a line ends the paragraph above it."""
+    # Of lists, only a bullet or a 1. does, so "Steps:" over "2. Ship" reads as one paragraph.
     m = LIST.match(line)
     return bool(FENCE.match(line) or HEAD.match(line) or HR.match(line) or QUOTE.match(line)
                 or line.strip() == START or m and line[m.end():].strip() and m.group(3) in (None, "1"))
 
 
 def item(lines: list, i: int) -> tuple:
-    """The list item opening at line i: its own lines, its indent taken off,
-    and the line after it. A line indented to its words, or one carrying on
-    its paragraph, is still the item's, even past a blank line."""
+    """The list item opening at line i: its own lines, its indent taken off, and the line after it."""
+    # A line indented to its words, or one carrying on its paragraph, is still the item's, even past a blank line.
     m = LIST.match(lines[i])
     words = lines[i][m.end():]
     at = len(m.group(1)) + len(m.group(2)) + (1 if not words.strip() or len(m.group(4)) > 4 else len(m.group(4)))
@@ -325,10 +203,9 @@ def item(lines: list, i: int) -> tuple:
 
 
 def sentence(lines: list, i: int, out: list) -> bool:
-    """Whether the numbered line at i is a sentence, as "1100. It restarts
-    by itself." is: its number is not 1, the line after it does not count
-    on from it, and no list above stops just short of it. Steps split by a
-    copy block, 1. then 2., still count."""
+    """Whether the numbered line at i is a sentence, as "1100. It restarts by itself." is."""
+    # Its number is not 1, the line after it does not count on from it, and no list above stops just short of it.
+    # Steps split by a copy block, 1. then 2., still count.
     m = LIST.match(lines[i])
     if m.group(3) is None or int(m.group(3)) == 1:
         return False
@@ -344,8 +221,8 @@ def sentence(lines: list, i: int, out: list) -> bool:
 
 
 def listed(lines: list, i: int) -> tuple:
-    """The list opening at line i: whether it counts, its first number, its
-    items, and the line after it. Blank lines between items keep it one list."""
+    """The list opening at line i: whether it counts, its first number, its items, and the line after it."""
+    # Blank lines between items keep it one list.
     first = LIST.match(lines[i])
     sort = lambda m: (m.group(3) is not None, m.group(2)[-1])
     items, start = [], int(first.group(3)) if first.group(3) else 0
@@ -362,11 +239,8 @@ def listed(lines: list, i: int) -> tuple:
 
 
 def blocks(src: str, top: bool = True) -> list:
-    """A reply's blocks, in order: (kind, text); a list's (kind, (start,
-    items)), each item its own blocks; a quote's (kind, blocks); a table's
-    (kind, rows), its head first; a paste's (kind, (session, words)); or,
-    after a paragraph, each hand-off it writes, (kind, (how, session,
-    words)). A label and the move are read at the top alone."""
+    """A reply's blocks, in order, each as (kind, content); a hand-off a paragraph writes follows it."""
+    # A label and the move are read at the top alone.
     lines = [re.sub(r"^[ \t]+", lambda m: m.group(0).expandtabs(4), s) for s in src.split("\n")]
     out, i = [], 0
     grid = lambda k: k + 1 < len(lines) and "|" in lines[k] and "|" in lines[k + 1] and GRID.match(lines[k + 1])
@@ -390,7 +264,7 @@ def blocks(src: str, top: bool = True) -> list:
                 chart = CHART.match(line[FENCE.match(line).end():])
                 out.append(("chart" if chart else "pre", "\n".join(body)))
                 continue
-            # A copy block under "Send to session 12." is for 12's pane.
+            # A copy block under a "Send to session NN." line is for that session's pane.
             last = next((b for b in reversed(out) if b[0] != "hand"), ("", ""))
             above = last[1].split("\n")[-1] if last[0] in ("p", "label") else ""
             to = page.SEND_TO.search(above)
@@ -457,18 +331,16 @@ def blocks(src: str, top: bool = True) -> list:
 
 
 def handed(text: str) -> list:
-    """Each hand-off a paragraph writes, in order, as (how, session, words):
-    a command to type, its session "" for this page's own; my verdicts on
-    a session's page; a file to paste elsewhere."""
-    found = ([(m.start(), ("type", m.group(2) or "", m.group(1))) for m in TYPED.finditer(text)]
+    """Each hand-off a paragraph writes, in order, as (how, session, words); a command's session "" is this page's own."""
+    found = ([(m.start(), ("type", m.group(2) or "", m.group(1))) for m in TYPED.finditer(text)
+                                   if not WARNED.search(text[:m.start()])]
              + [(m.start(), ("answers", m.group(1), "")) for m in VERDICTS.finditer(text)]
              + [(m.start(), ("file", "", m.group(1))) for m in FILED.finditer(text)])
     return [h for _, h in sorted(found)]
 
 
 def listing(kind: str, got, depth: int, own: str = "") -> str:
-    """A list, as the pane numbers it: from its own first number, then a,
-    b, c one list down, then i, ii, iii. `own` is block()'s."""
+    """A list, as the pane numbers it: its own first number, then a, b, c one list down, then i, ii, iii."""
     items = got[1] if kind == "ol" else got
     head = "<ul>"
     if kind == "ol":
@@ -481,8 +353,7 @@ def listing(kind: str, got, depth: int, own: str = "") -> str:
 
 
 def block(kind: str, got, depth: int = 0, own: str = "") -> str:
-    """One block, drawn. `own` is the number of the session whose page
-    draws it, so its own hand-off reads Send, as group() says."""
+    """One block, drawn; `own` is the number of the session whose page draws it, so its own hand-off reads Send."""
     if kind == "table":
         row = lambda r, tag: "<tr>" + "".join(f"<{tag}>{inline(c)}</{tag}>" for c in r) + "</tr>"
         return (f'<div class="fence"><div class="grid"><table class="{pictures.TABLE}"><thead>{row(got[0], "th")}</thead>'
@@ -524,10 +395,7 @@ def block(kind: str, got, depth: int = 0, own: str = "") -> str:
 
 
 def group(key: str, to: str, own: str = "") -> str:
-    """A hand-off's group, one width each (page rules 4 and 40): Copy, Type,
-    then Send, naming its receiver unless it is this page's own session,
-    `own`, and wearing its colour. The group names the hand-off by its key
-    alone."""
+    """A hand-off's group, one width each (page rules 4 and 40): Copy, Type, then Send, naming its receiver unless `own`."""
     send = (f'<button class="{page.into(to)}" data-send="yes">{page.icon("send", 11)}Send to {to}</button>'
             if to and to != own
             else f'<button class="btn go own" data-send="yes">{page.icon("send", 11)}Send</button>')
@@ -535,10 +403,9 @@ def group(key: str, to: str, own: str = "") -> str:
 
 
 def handoff(how: str, to: str, words: str, own: str = "") -> str:
-    """A hand-off written inside a paragraph, its buttons under it. A
-    command: group()'s three. My verdicts: Send answers to NN, greyed while
-    an item there has neither an answer nor a proposal. A file: Copy file,
-    holding its words as they read now."""
+    """A hand-off written inside a paragraph, its buttons under it."""
+    # A command: group()'s three. My verdicts: Send answers to NN, greyed while an item there has neither an answer
+    # nor a proposal. A file: Copy file, holding its words as they read now.
     key = sign(how, to, words)
     if how == "file":
         text = filed(words)
@@ -553,9 +420,8 @@ def handoff(how: str, to: str, words: str, own: str = "") -> str:
 
 
 def filed(path: str):
-    """The words of a file a hand-off names, while it sits inside the project
-    and reads as text. None otherwise, and for a .env file, since it holds
-    secrets: blurb.py refuses one alike."""
+    """The words of a file a hand-off names while it sits inside the project and reads as text, else None."""
+    # A .env file is never read, since it holds secrets: blurb.py refuses one alike.
     root = os.path.realpath(registry.ROOT)
     whole = os.path.realpath(os.path.join(root, path))
     if (not whole.startswith(root + os.sep) or not os.path.isfile(whole)
@@ -568,55 +434,45 @@ def filed(path: str):
         return None
 
 
-def wave_items(nn: str) -> list:
-    """Every item of session NN's waves, newest wave first."""
+def wave_cases(nn: str) -> dict:
+    # A say-back also numbers from 1. Match the title too, newest wave first.
     import waves
-    out = []
+    cases = {}
     for _, path in reversed(waves.waves(nn)):
         try:
             with open(path) as f:
-                out += waves.parse(f.read())[1]
+                for it in waves.parse(f.read())[1]:
+                    cases.setdefault(case_key(it["n"], it.get("title", "")), it)
         except OSError:
             continue
-    return out
+    return cases
 
 
-def wave_item(nn: str, n: str, title: str) -> dict:
-    """Item n of session NN's waves under the title chat wrote, newest wave
-    first, or {}. A number alone is not enough: a say-back's own items
-    number from 1 too."""
-    same = lambda s: " ".join(s.split()).casefold()
-    return next((it for it in wave_items(nn) if it["n"] == n and same(it.get("title", "")) == same(title)), {})
+def case_key(n: str, title: str) -> tuple:
+    return n, " ".join(title.split()).casefold()
 
 
 def unfolded(found: list, own: str, seed: str) -> list:
-    """Each item chat names by its title alone wears its case beneath it,
-    folded shut: its question, decision, picture, Why and Wrong if, from its
-    wave file. Chat writes the title once, as the pane shows it; a tap opens
-    the rest. `seed` is the reply's mark, so the fold keeps one id per reply."""
-    out = []
+    # Chat writes the title once. Load waves only for a title missing its
+    # case, and key the fold by reply so each keeps its own open state.
+    cases, out = None, []
     for i, (kind, got) in enumerate(found):
         out.append((kind, got))
-        m = kind == "label" and own and ITEM.match(got)
-        after = found[i + 1] if i + 1 < len(found) else ("", "")
-        if not m or after == ("label", "Question"):
+        if not own or kind != "label" or not ITEM.match(got) or found[i + 1:i + 2] == [("label", "Question")]:
             continue
-        n, title = (s.strip() for s in got.split("·", 1))
-        it = wave_item(own, n, title)
-        if not it:
-            continue
-        parts = [f"**Question**\n\n{it['question']}" if it.get("question") else "",
-                 it.get("decision", ""), it.get("show", ""),
-                 f"**Why**\n\n{it['why']}" if it.get("why") else "",
-                 f"**Wrong if**\n\n{it['wrong']}" if it.get("wrong") else ""]
-        out.append(("case", (f"{n}:{seed}", blocks("\n\n".join(p for p in parts if p)))))
+        if cases is None:
+            cases = wave_cases(own)
+        n, title = got.split("·", 1)
+        n = n.strip()
+        if it := cases.get(case_key(n, title)):
+            parts = [prefix + it[k] for k, prefix in (
+                ("question", "**Question**\n\n"), ("decision", ""), ("show", ""),
+                ("why", "**Why**\n\n"), ("wrong", "**Wrong if**\n\n")) if it.get(k)]
+            out.append(("case", (f"{n}:{seed}", blocks("\n\n".join(parts)))))
     return out
 
 
-def reply(text: str, own: str = "") -> str:
-    """Its last words, as a card. "Your move" and what follows is boxed.
-    Its Copy takes the words whole, as the session wrote them. `own` is
-    block()'s. An item named by its title alone folds its case from its wave."""
+def reply(text: str, own: str = "", head: str = '<div class="reply">') -> str:
     found = unfolded(blocks(text), own, mark(text))
     # A copy block repeating the command a hand-off just drew is drawn once.
     def last_hand(b) -> str:
@@ -627,79 +483,73 @@ def reply(text: str, own: str = "") -> str:
         return last_hand(items[-1][-1]) if items and items[-1] else ""
     found = [b for i, b in enumerate(found)
              if not (b[0] == "copy" and i and last_hand(found[i - 1]) == b[1].strip())]
-    at = next((i for i, (k, t) in enumerate(found) if (k, t) == ("label", "Your move")), -1)
-    body = "".join(block(*b, own=own) for b in (found if at < 0 else found[:at]))
-    move = "" if at < 0 else ('<div class="move"><div class="lab">Your move</div>'
-                              + "".join(block(*b, own=own) for b in found[at + 1:]) + "</div>")
+    render = lambda items: "".join(block(*b, own=own) for b in items)
+    at = next((i for i, b in enumerate(found) if b == ("label", "Your move")), len(found))
+    body = render(found[:at])
+    move = f'<div class="move">{render(found[at:])}</div>' if at < len(found) else ""
     # Its type, a chip: yellow when it asks for me, grey for a wait (page rule 48).
     # A hidden ": " follows it, so the text a voice reads or a copy takes is "Ruling: …".
     move = MOVE_TYPE.sub(lambda m: f'{m.group(1)}<span class="chip {m.group(2).lower()}">{m.group(2)}</span>'
                          '<span class="gap">: </span>', move, 1)
     whole = f'<div class="whole"><div class="txt" hidden>{esc(text)}</div>{page.CP}</div>'
-    return f'<div class="reply">{whole}{body}{move}</div>'
+    return f'{head}{whole}{body}{move}</div>'
+
+
+def versions(words: str, held: list, own: str = "") -> str:
+    # A held one says why. While the session writes its reply again, the newest held one shows.
+    names = (["Sent"] if words else []) + (["Held"] if len(held) == 1 else [f"Held {k + 1}" for k in range(len(held))])
+    cards = ([(words, [])] if words else []) + [(h["t"], h["why"]) for h in held]
+    on = 0 if words else len(cards) - 1
+    out = ""
+    for k, (text, why) in enumerate(cards):
+        bar = "".join(f'<button class="{"on" if j == k else ""}">{name}</button>' for j, name in enumerate(names))
+        head = (f'<div class="reply{"" if words and not k else " past"}"{"" if k == on else " hidden"}>'
+                f'<div class="pills">{bar}</div>' + "".join(f'<p class="why">{esc(w)}</p>' for w in why))
+        out += reply(text, own, head)
+    return f'<div class="versions">{out}</div>'
 
 
 def sign(how: str, to: str, words: str) -> str:
-    """A hand-off's key: the page names a hand-off by it, and the server finds it again."""
     return hashlib.sha1(f"{how}\n{to}\n{words}".encode()).hexdigest()[:12]
 
 
-def handoffs(found: list) -> list:
-    """Every hand-off among blocks, as (how, session, words), inside lists
-    and quotes too. A copy block under "Send to session 12." types, as a
-    command does."""
-    out = []
+def handoffs(found: list):
     for kind, got in found:
         if kind == "paste":
-            out.append(("type", *got))
+            yield ("type", *got)
         elif kind == "hand":
-            out.append(got)
+            yield got
         elif kind == "quote":
-            out += handoffs(got)
+            yield from handoffs(got)
         elif kind in ("ul", "ol"):
-            for b in got[1] if kind == "ol" else got:
-                out += handoffs(b)
-    return out
+            for item in got[1] if kind == "ol" else got:
+                yield from handoffs(item)
 
 
 def aimed(nn: str, key: str) -> tuple:
-    """A hand-off, found again by its key in session NN's transcript, newest
-    first, as (how, session, words). The words come from the transcript,
-    never from the click, so a click types only what the session wrote."""
+    # Newest first. Only the transcript supplies words, never the click.
     path = located(nn, look=True)
-    th = transcripts.thread(path) if path else None
-    for t in reversed(th.turns if th else []):
-        if t["who"] == "session":
-            said = "\n\n".join(s["t"] for s in t["steps"] if s["k"] == "text")
-            got = next((h for h in handoffs(blocks(said, False)) if sign(*h) == key), None)
-            if got:
-                return got
+    for turn in reversed(transcripts.thread(path).turns if path else []):
+        if turn["who"] != "session":
+            continue
+        said = "\n\n".join(s["t"] for s in turn["steps"] if s["k"] == "text")
+        for h in handoffs(blocks(said, False)):
+            if sign(*h) == key:
+                return h
     return "", "", ""
 
 
-def hand(nn: str, form: dict) -> str:
-    """A hand-off's button, pressed in session NN's transcript.
-
-    Type and Send work as the stage page's pair: Type leaves the words in
-    the pane of the session they are for, this one's when none is named,
-    no Return; Send types them and presses Return, or Return alone right
-    after its own Type. Working, that session reads them once it can. Send
-    answers is the clarify page's own take_all, on the named session's
-    wave. A pane gone, Claude gone or a dialog waiting there refuses, in one
-    sentence, and nothing is typed."""
+def hand(nn: str, form: dict):
     get = lambda k: (form.get(k) or [""])[0]
     how, to, words = aimed(nn, get("key"))
     if how == "answers":
         return clarify.take_all(to)
     if how != "type":
         return "That hand-off is no longer in the transcript. Reload the page."
-    to = to or nn
-    why, _, pane = page.typable(to, ("idle", "shell", "busy"))
-    if why:
-        return why
+    # Type leaves the words in the pane. Its following Send needs only Return.
     send = get("send") == "yes"
     text = "" if send and get("only") == "return" else words
-    return serve.Typing(lambda: "" if panes.say(pane, text, enter=send) else page.gone(to))
+    return press(to or nn, lambda pane: panes.say(pane, text, enter=send))
 
 
 # ---- the turns --------------------------------------------------------------------
@@ -709,7 +559,6 @@ COMMAND = re.compile(r"^(/[\w:-]+)(?=\s|$)\s*([\s\S]*)$")
 
 
 def tag_of(nn: str) -> str:
-    """The session as its turns name it: 81-C1, its number alone once it ended."""
     held = registry.entries()
     return plans.label(nn, plans.owners(held)) if nn in held else nn
 
@@ -723,7 +572,7 @@ def worked(seconds: float) -> str:
 
 
 def thumb(nn: str, at: int, k: int, w: int, h: int) -> str:
-    """A picture, its box held at its size before it loads. A tap opens it."""
+    # Reserve its size to keep the transcript still while the picture loads.
     src = f"{serve.address('transcript', nn)}/pic/{at}/{k}"
     size = f' width="{w}" height="{h}"' if w and h else ""
     return (f'<button class="b0 pic" data-src="{src}" aria-label="Picture {k + 1}">'
@@ -735,17 +584,18 @@ def number(n: int) -> str:
 
 
 def mark(html: str) -> str:
-    """A piece's mark: a hash of what it draws, worn as its data-h."""
     return hashlib.sha1(html.encode()).hexdigest()[:8]
 
 
 def yours(i: int, n: int, t: dict, nn: str) -> str:
     text = re.sub(r"\[Image #\d+\]\s*", "", t["text"]).strip()
     cmd = COMMAND.match(text)
-    said = (f'<div class="said"><code class="cmd">{esc(text)}</code></div>' if t.get("shell")
-            else f'<div class="said"><code class="cmd">{esc(cmd.group(1))}</code>'
-            f'{" " + esc(cmd.group(2)) if cmd.group(2) else ""}</div>' if cmd
-            else f'<div class="said">{esc(text)}</div>' if text else "")
+    content = esc(text)
+    if t.get("shell"):
+        content = f'<code class="cmd">{content}</code>'
+    elif cmd:
+        content = f'<code class="cmd">{esc(cmd[1])}</code>' + (f" {esc(cmd[2])}" if cmd[2] else "")
+    said = f'<div class="said">{content}</div>' if content else ""
     pics = "".join(thumb(nn, *p) for p in t["pics"])
     # What one of Claude Code's own commands answered, beneath it.
     out = f'<div class="out"><pre>{esc(cut(t["out"]))}</pre></div>' if t.get("out") else ""
@@ -757,26 +607,41 @@ def yours(i: int, n: int, t: dict, nn: str) -> str:
     return f'<section class="{cls}" data-i="{i}" data-h="{mark(cls + inner)}">{inner}</section>'
 
 
+ARROWS = page.icon("right", 15, "i shut") + page.icon("down", 15, "i open")
+DETAIL = '<div class="detail" hidden></div>'
+
+
+def expandable(cls: str, uid: str, body: str, detail: str = DETAIL, title: str | None = None) -> str:
+    tip = f' title="{esc(title)}"' if title is not None else ""
+    return f'<button class="b0 row {cls}" data-id="{esc(uid)}" aria-expanded="false"{tip}>{body}</button>{detail}'
+
+
 def row(s: dict) -> str:
-    """One step as one line, and the detail it unfolds to. A file's and a
-    call's detail is read from disk once opened; a skill's is its words."""
+    # A skill already has its words. Other details wait for a tap before reading disk.
+    uid = s["id"]
     bad = '<span class="bad">failed</span>' if s["err"] else ""
-    uid = esc(s["id"])
     if s["k"] == "skill":
-        rest = f'<span class="rest">{esc(s["args"])}</span>' if s["args"] else ""
-        detail = (f'<div class="detail" data-got="1" hidden><div class="k">Its words</div>'
-                  f'<pre>{esc(s["args"])}</pre></div>' if s["args"] else "")
-        return (f'<button class="b0 row did" data-id="{uid}" aria-expanded="false">{page.icon("command", 15)}'
-                f'<span class="what">Ran /{esc(s["name"])}</span>{rest}</button>{detail}')
+        args = esc(s["args"])
+        head = f'{page.icon("command", 15)}<span class="what">Ran /{esc(s["name"])}</span>'
+        if not s["args"]:
+            return expandable("did", uid, head, "")
+        detail = f'<div class="detail" data-got="1" hidden><div class="k">Its words</div><pre>{args}</pre></div>'
+        return expandable("did", uid, head + f'<span class="rest">{args}</span>', detail)
     if s["k"] == "file":
-        cut = s["path"].rfind("/")
-        tail = f'{s["add"]} lines' if s["verb"] == "wrote" else f'+{s["add"]} −{s["del"]}'
-        return (f'<button class="b0 row did" data-id="{uid}" aria-expanded="false" title="{esc(s["path"])}">'
-                f'{page.icon(s["verb"], 15)}<span class="what">{"Wrote" if s["verb"] == "wrote" else "Edited"} '
-                f'{esc(s["path"][cut + 1:])}</span><span class="rest">{esc(s["path"][:max(cut, 0)])}</span>'
-                f'<span class="tail">{tail}</span>{bad}</button><div class="detail" hidden></div>')
-    return (f'<button class="b0 row call" data-id="{uid}" aria-expanded="false">{page.icon(s["tool"], 15)}'
-            f'<span class="rest">{esc(s["say"])}</span>{bad}</button><div class="detail" hidden></div>')
+        folder, _, name = s["path"].rpartition("/")
+        wrote = s["verb"] == "wrote"
+        tail = f'{s["add"]} lines' if wrote else f'+{s["add"]} −{s["del"]}'
+        body = (f'{page.icon(s["verb"], 15)}<span class="what">{"Wrote" if wrote else "Edited"} {esc(name)}</span>'
+                f'<span class="rest">{esc(folder)}</span><span class="tail">{tail}</span>{bad}')
+        return expandable("did", uid, body, title=s["path"])
+    tool = s["tool"]
+    body = f'<span class="rest">{esc(s["say"])}</span>'
+    icon = page.icon(tool, 15)
+    if tool not in transcripts.LOUD:
+        return expandable("call", uid, icon + body + bad)
+    what = "Command" if tool == "command" else "Agent"
+    head = f'{icon}<span class="what">{what}</span>'
+    return expandable(f"call loud {tool}", uid, head + body + ran(s) + bad) + came_back(s)
 
 
 # How a call sent to the background ended, as its notice says it.
@@ -785,27 +650,29 @@ ENDS = {"completed": "Done", "failed": "Failed", "killed": "Stopped"}
 QUIET = "(Bash completed with no output)"
 
 
+def agent_work(s: dict, tool: str) -> str:
+    if tool == "agent" and s.get("used"):
+        return f'{page.count(s["used"], "step")} · {worked(s.get("took", 0))}'
+    return ""
+
+
 def came_back(s: dict) -> str:
-    """What a command or an agent gave back, under its line: running, how a
-    call sent to the background ended, else what came back's first lines."""
     if s["out"] < 0 or (s["bg"] and not s["done"]):
         return '<div class="peek run"><i></i>Running…</div>'
     if s["bg"]:
         end = ENDS.get(s["done"], s["done"].capitalize())
-        if s["tool"] == "agent" and s.get("used"):
-            end += f' · {s["used"]} step{"s" if s["used"] != 1 else ""} · {worked(s.get("took", 0))}'
+        if work := agent_work(s, s["tool"]):
+            end += " · " + work
         return f'<div class="peek{" bad" if s["done"] in ("failed", "killed") else ""}">{esc(end)}</div>'
     lines, more = s["peek"] or ([], 0)
     if not lines or lines == [QUIET]:
         return '<div class="peek">No output</div>'
-    rest = f'<span class="more">+{more} line{"s" if more != 1 else ""}</span>' if more else ""
+    rest = f'<span class="more">+{page.count(more, "line")}</span>' if more else ""
     return f'<div class="peek"><pre>{esc(chr(10).join(lines))}</pre>{rest}</div>'
 
 
 def ran(s: dict) -> str:
-    """The model and effort an agent ran on, at its row's end, as
-    lib/transcripts.py's ran_on() reads them: Sonnet 5.5 · medium. A model
-    its call names by family alone reads as that family: Sonnet."""
+    # A model its call names by family alone reads as that family: Sonnet.
     model, effort = (s or {}).get("ran") or ("", "")
     if not model:
         return ""
@@ -814,27 +681,14 @@ def ran(s: dict) -> str:
     return f'<span class="tail">{esc(" · ".join(x for x in (said, effort) if x))}</span>'
 
 
-def loud(s: dict) -> str:
-    """A command or an agent: a line of its own, its kind named, and what
-    came back beneath it. An agent's ends with its model and effort. A tap
-    unfolds the whole of what went in and out."""
-    bad = '<span class="bad">failed</span>' if s["err"] else ""
-    return (f'<button class="b0 row call loud {s["tool"]}" data-id="{esc(s["id"])}" aria-expanded="false">'
-            f'{page.icon(s["tool"], 15)}<span class="what">{"Command" if s["tool"] == "command" else "Agent"}</span>'
-            f'<span class="rest">{esc(s["say"])}</span>{ran(s)}{bad}</button><div class="detail" hidden></div>'
-            f'{came_back(s)}')
-
-
 def fold(run: list) -> str:
-    """A run of finished calls as one line: how many, and of what, in words (rule 8)."""
-    kinds: dict = {}
-    for s in run:
-        kinds[s["tool"]] = kinds.get(s["tool"], 0) + 1
-    words = " · ".join(f"{n} {WORDS[k][0 if n == 1 else 1]}" for k, n in kinds.items())
-    return (f'<button class="b0 row fold" data-id="f:{esc(run[0]["id"])}" aria-expanded="false">'
-            f'{page.icon("right", 15, "i shut")}{page.icon("down", 15, "i open")}<span class="what">{len(run)} steps</span>'
-            f'<span class="rest">{words}</span></button>'
-            f'<div class="sub" hidden>{"".join(row(s) for s in run)}</div>')
+    if len(run) == 1:
+        return row(run[0])
+    counts = Counter(s["tool"] for s in run)
+    words = " · ".join(page.count(n, *WORDS[k]) for k, n in counts.items())
+    head = f'{ARROWS}<span class="what">{len(run)} steps</span><span class="rest">{words}</span>'
+    sub = f'<div class="sub" hidden>{"".join(map(row, run))}</div>'
+    return expandable("fold", "f:" + run[0]["id"], head, sub)
 
 
 # What a wake from an agent says happened. Any other says how its call ended.
@@ -842,60 +696,46 @@ WOKE = {"report": "Report", "message": "Message", "waiting": "Still working"}
 
 
 def woke(s: dict) -> str:
-    """A wake: a line across the turn, its time and what woke it, then what
-    happened, an agent's ending with its model and effort. One that brought
-    words unfolds to them, read from disk only then."""
+    # One that brought words unfolds to them, read from disk only then.
     call = s["call"] or {}
     tool = call.get("tool") or ("agent" if s["how"] in WOKE else "other")
     word = WOKE.get(s["how"]) or ENDS.get(call.get("done", ""), "Ended")
-    used = call.get("used", 0)
-    tail = f'{used} step{"s" if used != 1 else ""} · {worked(call.get("took", 0))}' if tool == "agent" and used else ""
+    tail = agent_work(call, tool)
     line = f'<div class="wake"><b>{esc(s["at"])}</b><span>{esc(call.get("say") or s["name"] or "A task")}</span></div>'
     what = f'{page.icon(tool, 15)}<span class="what">{word}</span><span class="rest">{esc(tail)}</span>{ran(call)}'
     if not s["has"]:
         return line + f'<div class="row wk {tool}">{what}</div>'
-    return (line + f'<button class="b0 row wk {tool}" data-id="{esc(s["id"])}" aria-expanded="false">{what}'
-            f'{page.icon("right", 15, "i shut")}{page.icon("down", 15, "i open")}</button>'
-            '<div class="detail" hidden></div>')
+    return line + expandable(f"wk {tool}", s["id"], what + ARROWS)
 
 
-def stretch(steps: list, own: str = "") -> list:
-    """The session's work from a wake to the next, in order: its notes and
-    acts, then its reply, the words after its last act. `own` is the
-    session's number, block()'s."""
-    last = max((k for k, s in enumerate(steps) if s["k"] != "text"), default=-1)
-    out, run = [], []
-    for s in steps[:last + 1] + [None]:
-        if s is not None and s["k"] == "call" and s["tool"] not in transcripts.LOUD:
-            run.append(s)
+def stretch(steps: list, own: str = "", held: list = ()) -> list:
+    # Only the trailing text forms the reply. Earlier text is a running note.
+    end = len(steps)
+    while end and steps[end - 1]["k"] == "text":
+        end -= 1
+    out = []
+    quiet = lambda s: s["k"] == "call" and s["tool"] not in transcripts.LOUD
+    for grouped, run in groupby(steps[:end], quiet):
+        if grouped:
+            out.append(fold(list(run)))
             continue
-        if run:
-            out.append(row(run[0]) if len(run) == 1 else fold(run))
-            run = []
-        if s is None:
-            break
-        if s["k"] == "text":
-            out += [f'<div class="nt">{inline(t) if k == "p" else block(k, t, own=own)}</div>'
-                    for k, t in blocks(s["t"], False)]
-        elif s["k"] == "call":
-            out.append(loud(s))
-        elif s["k"] == "arrived":
-            out.append(woke(s))
-        else:
-            out.append(row(s))
-    words = [s["t"] for s in steps[last + 1:]]
-    if words:
-        out.append(reply("\n\n".join(words), own))
+        for s in run:
+            if s["k"] == "text":
+                out.extend(f'<div class="nt">{inline(t) if k == "p" else block(k, t, own=own)}</div>'
+                           for k, t in blocks(s["t"], False))
+            else:
+                out.append(woke(s) if s["k"] == "arrived" else row(s))
+    words = "\n\n".join(s["t"] for s in steps[end:])
+    if held or end < len(steps):
+        out.append(versions(words, held, own) if held else reply(words, own))
     return out
 
 
 def theirs(i: int, n: int, t: dict, tag: str, own: str = "") -> str:
-    """The session's turn, each piece of its thread wearing its mark. `own`
-    is the session's number, block()'s."""
     steps, out, cut = t["steps"], [], 0
     for k, s in enumerate(steps + [None]):
         if s is None or s["k"] == "wake":
-            out += stretch(steps[cut:k], own)
+            out += stretch(steps[cut:k], own, [h for h in t.get("held", []) if cut <= h["at"] <= k])
             out += [woke(s)] if s else []
             cut = k + 1
     took = (t["end"] - t["start"]).total_seconds() if t["start"] and t["end"] else 0
@@ -906,32 +746,27 @@ def theirs(i: int, n: int, t: dict, tag: str, own: str = "") -> str:
             + f'{number(n)}</header><div class="thread">{pieces}</div></section>')
 
 
-def turned(nn: str, th) -> str:
-    """Every turn, numbered as the copy numbers it. A prompt I took back is
-    skipped, as the pane no longer shows it."""
-    tag, idle = tag_of(nn), status(nn) == "idle"
+def turned(nn: str, th, claude: str) -> str:
+    # A prompt I took back is skipped, as the pane no longer shows it.
+    tag = tag_of(nn)
     return "".join(yours(i, n, t, nn) if t["who"] == "you" else theirs(i, n, t, tag, nn)
-                   for i, t, n in th.numbered(idle))
+                   for i, t, n in th.numbered(claude == "idle"))
 
 
 def queued(th) -> str:
-    """My lines typed while it worked, at the foot, until it reads them."""
     return '<div id="queued">' + "".join(
         f'<section class="turn you queued"><header><b class="by">You</b>'
         f'<span class="at">Queued · it reads this when its turn ends</span></header>'
-        f'<div class="said">{esc(s)}</div></section>' for s in th.waiting()) + "</div>"
+        f'<div class="said">{esc(s)}</div></section>' for s in (th.waiting() if th else ())) + "</div>"
 
 
 def running(th, nn: str, now: str) -> str:
-    """Everything still running, counted and named, at the transcript's
-    foot: each agent, command, browser script and wait it sent to the
-    background, whatever its state. A server never shows. An agent it
-    waits on inside its turn shows only while it works."""
-    mine = registry.entries().get(nn) or {}
+    # A server never shows. An agent it waits on inside its turn shows only while it works.
+    mine = registry.entries().get(nn)
     rec = registry.claude_records().get(mine.get("session_id")) if mine else None
     steps = th.running(wake.started(rec)) if th and rec else []
-    steps += [s for s in th.calls.values() if s["k"] == "call" and s["tool"] == "agent"
-              and s["out"] < 0] if th and now == "working" else []
+    if th and now == "working":
+        steps.extend(s for s in th.calls.values() if s["k"] == "call" and s["tool"] == "agent" and s["out"] < 0)
     if not steps:
         return '<div id="running"></div>'
     return (f'<div id="running"><div class="running"><div class="rh"><i></i>{len(steps)} running</div>'
@@ -941,9 +776,8 @@ def running(th, nn: str, now: str) -> str:
 
 
 def state(nn: str) -> str:
-    """The session's state, as the rail reads it: working, idle, waiting,
-    closed or gone. It colours the newest turn's edge, and shows nowhere
-    else: the rail and the tab already wear it."""
+    """The session's state, as the rail reads it: working, idle, waiting, closed or gone."""
+    # It colours the newest turn's edge, and shows nowhere else: the rail and the tab already wear it.
     mine = registry.entries().get(nn)
     rec = registry.claude_records().get(mine.get("session_id")) if mine else None
     return page.shown(nn, mine, rec)[1] if mine else "gone"
@@ -958,14 +792,25 @@ COMMANDS = [("clear", "Start a new conversation with empty context."),
             ("context", "Visualize current context usage as a colored grid.")]
 
 
+def outside_line(rec: dict) -> list:
+    # A number its AI never tells is left out.
+    got = outside_talk.running(rec)
+    if not got:
+        return []
+    name, effort, used, five = got
+    left, reset = ais.left().get(rec["ai"], (None, 0))
+    out = [f"ctx:{used:.0f}%"] if used is not None else []
+    out += [f"5h:{five[0]:.0f}%({draw.clock(five[1], '%I:%M%p')})"] if five else []
+    out += [f"7d:{100 - left}%({draw.clock(reset or None, '%a %I:%M%p')})"] if left is not None else []
+    return [f"[{rec['ai']}] {rec.get('title', '')} · {name} {effort}".strip(), "  ".join(out)]
+
+
 def meter(nn: str) -> str:
-    """What its status line last printed, atop the Info panel, whole. Nothing
-    kept yet, nothing shows."""
     try:
         with open(os.path.join(registry.folder(nn), registry.STATUSLINE)) as f:
             lines = [transcripts.ANSI.sub("", line).strip() for line in f.read().splitlines()]
     except OSError:
-        lines = []
+        lines = outside_line(registry.entries().get(nn) or {})
     return '<div class="meter" id="meter">' + "".join(f"<div>{esc(line)}</div>" for line in lines if line) + "</div>"
 
 
@@ -974,7 +819,6 @@ def cut(text: str) -> str:
 
 
 def detail(nn: str, uid: str) -> str:
-    """What one call was handed and what came back, or a file's change."""
     path = located(nn)
     step = transcripts.thread(path).calls.get(uid) if path else None
     if not step:
@@ -995,22 +839,19 @@ def detail(nn: str, uid: str) -> str:
             out = part("After", got.get("new_source", ""))
         return out + (part("What came back", back) if step["err"] and back else "")
     sent = transcripts.went_in(name, got)
-    # An agent sent to the background hands back only Claude Code's own note
-    # here. Its report arrives later, at its wake.
+    # A background agent reports later, at its wake.
     if step.get("tool") == "agent" and step.get("bg"):
         return part("What went in", sent)
     pics = [(step["out"], k, *transcripts.dimensions(s))
             for k, s in enumerate(transcripts.images(transcripts.record(path, step["out"])))] if step["pics"] else []
     said = back if back else "A picture." if pics else "Still running." if back is None else "Nothing."
-    # A call still running is never kept: data-live. transcript.js reads it
-    # again, while unfolded, each time 1100 draws the page.
+    # A running call needs a fresh result on every redraw while open.
     live = '<i data-live hidden></i>' if back is None and not pics else ""
     return ((part("What went in", sent) if sent else "") + part("What came back", said) + live
             + (f'<div class="pics small">{"".join(thumb(nn, *p) for p in pics)}</div>' if pics else ""))
 
 
 def picture(nn: str, at: str, k: str):
-    """One picture a record carries, as its bytes and their type."""
     path = located(nn)
     found = transcripts.images(transcripts.record(path, int(at))) if path and at.isdigit() else []
     if not k.isdigit() or int(k) >= len(found):
@@ -1069,9 +910,8 @@ def text_of(runs: list) -> str:
 
 
 def hint(lines: list) -> str:
-    """The reply Claude Code suggests: faint text alone on its prompt, the
-    lines between the rule above it and the one beneath. Words typed there,
-    in the pane, mean none."""
+    """The reply Claude Code suggests: faint text alone on its prompt, between the rules above and beneath it."""
+    # Words typed there, in the pane, mean none.
     texts = [text_of(runs) for runs in lines]
     at = next((i for i in range(len(texts) - 1, 0, -1)
                if texts[i].lstrip().startswith("❯") and RULE.match(texts[i - 1])), -1)
@@ -1085,9 +925,8 @@ def hint(lines: list) -> str:
 
 
 def ask(lines: list) -> tuple:
-    """A dialog waiting at the screen's foot: its words, line by line, its
-    choices as [number, label, note], and its foot. Nothing, unless its
-    foot says how to close it."""
+    """A dialog waiting at the screen's foot: its words, its choices as [number, label, note], and its foot."""
+    # Nothing, unless its foot says how to close it.
     texts = [text_of(runs) for runs in lines]
     first = next((i for i in range(len(texts) - 1, -1, -1)
                   if (m := CHOICE.match(texts[i])) and m.group(1) == "1"), -1)
@@ -1114,8 +953,8 @@ def ask(lines: list) -> tuple:
 
 
 def mode(lines: list) -> str:
-    """The session's mode, as its pane's foot names it, "mode" dropped:
-    auto, manual, plan, accept edits. Hidden under a dialog: nothing."""
+    """The session's mode, as its pane's foot names it, "mode" dropped: auto, manual, plan, accept edits."""
+    # Hidden under a dialog: nothing.
     found = [m.group(1) for runs in lines if (m := MODE.search(text_of(runs)))]
     return found[-1].removesuffix(" mode") if found else ""
 
@@ -1127,37 +966,35 @@ PANEL = ('<div class="ask"><div class="q">A panel waits in its pane.</div>'
 
 
 def offer(nn: str):
-    """What only the pane shows: its mode, in the Info panel, and above the box a
-    dialog waiting, else the reply Claude Code suggests once a turn ends.
-    The pane's screen is read off 1100's queue, serve.Typing's, so no page
-    waits on iTerm."""
+    # Read off the draw queue so no page waits on iTerm.
     now = status(nn)
     pane = pane_of(nn) if now in ("idle", "shell", "busy", "waiting") else ""
     return serve.Typing(lambda: offered(now, iterm.screen(pane) if pane else []))
 
 
 def offered(now: str, lines: list) -> str:
-    """offer()'s answer, from the session's status and its pane's screen."""
     words, choices, _ = ask(lines) if now == "waiting" else ([], [], "")
     tip = hint(lines) if now == "idle" and not choices else ""
     shown = [c for c in choices if c[1] != FREE]
-    # Its words above its question scroll on their own, a file's preview
-    # among them, so the question and its choices always show.
-    above = ('<div class="ask">' + (f'<div class="ctx">{esc(chr(10).join(words[:-1]))}</div>' if words[1:] else "")
-             + f'<div class="q">{esc(words[-1] if words else "")}</div>'
-             + "".join(f'<button class="b0 ch" data-n="{n}"><b>{n}</b><span>{esc(label)}'
-                       + (f"<small>{esc(note)}</small>" if note and note != label else "")
-                       + "</span></button>" for n, label, note in shown) + "</div>" if shown
-             else f'<button class="b0 hint" data-text="{esc(tip)}"><span>{esc(tip)}</span><kbd>Tab</kbd></button>'
-             if tip else PANEL if now == "waiting" else "")
+    # Scroll long previews separately so the choices stay visible.
+    above = PANEL if now == "waiting" else ""
+    if shown:
+        context = f'<div class="ctx">{esc(chr(10).join(words[:-1]))}</div>' if words[1:] else ""
+        question = esc(words[-1]) if words else ""
+        above = f'<div class="ask">{context}<div class="q">{question}</div>'
+        for n, label, note in shown:
+            extra = f"<small>{esc(note)}</small>" if note and note != label else ""
+            above += f'<button class="b0 ch" data-n="{n}"><b>{n}</b><span>{esc(label)}{extra}</span></button>'
+        above += "</div>"
+    elif tip:
+        above = f'<button class="b0 hint" data-text="{esc(tip)}"><span>{esc(tip)}</span><kbd>Tab</kbd></button>'
     at = mode(lines)
     return (f'<div id="offer">{above}</div>'
             + (f'<button class="b0 mode" id="mode" title="Shift+Tab: its next mode">{esc(at)}</button>' if at else ""))
 
 
 def amend(nn: str, pane: str, line: str) -> str:
-    """My own words into a waiting dialog's own field: its "Type something."
-    picked, else its last choice, No, with Tab, then the words and Return."""
+    """My own words into a waiting dialog's own field: its "Type something." picked, else its last choice, No."""
     _, choices, foot = ask(screen(nn))
     free = next((n for n, label, _ in choices if label == FREE), "")
     if free:
@@ -1171,45 +1008,54 @@ def amend(nn: str, pane: str, line: str) -> str:
 
 # ---- the box I type into ---------------------------------------------------------------
 
-def keep(nn: str, name: str, data: str) -> str:
-    """A file from the paperclip, kept in the session's own folder, under
-    sent/. A name already there takes a number. Its path, whole."""
-    folder = os.path.join(registry.folder(nn), "sent")
-    os.makedirs(folder, exist_ok=True)
-    safe = re.sub(r"[^A-Za-z0-9._-]+", "-", os.path.basename(name)).strip("-.") or "file"
-    stem, ext = os.path.splitext(safe)
-    path, i = os.path.join(folder, safe), 2
-    while os.path.exists(path):
-        path, i = os.path.join(folder, f"{stem}-{i}{ext}"), i + 1
-    with open(path, "wb") as f:
-        f.write(base64.b64decode(data))
-    return path
+# Check on the draw queue, then type off it so iTerm cannot hold up other pages.
+# Shift+Tab changes modes but would answer a waiting dialog.
+TYPABLE = ("idle", "shell", "busy")
 
 
-def take(nn: str, form: dict) -> str:
-    """Send, pressed: my words, then each file's path, typed into the
-    session's pane, then Return. Working, it reads the line once its turn
-    ends. Whatever would type into the wrong place is refused, in one
-    sentence, and nothing is typed. Stop, pressed, is Escape in the pane;
-    a choice, pressed, its number; the mode, pressed, Shift+Tab; Close, on
-    a panel, Escape; a hand-off's button, hand(); a press on the advisor's
-    panel, advisor-page.py's take(). Each types off 1100's draw queue,
-    serve.Typing's; the checks, and a file kept, come first, on it."""
+def press(nn: str, action, allowed: tuple = TYPABLE):
+    why, _, pane = page.typable(nn, allowed)
+    return why or serve.Typing(lambda: "" if action(pane) else page.gone(nn))
+
+
+def moved(nn: str):
+    return press(nn, lambda pane: panes.press(pane, "shift-tab"))
+
+
+def stop(nn: str):
+    if status(nn) != "busy":
+        return f"Session {nn} is not working. Nothing was stopped."
+    return press(nn, lambda pane: panes.press(pane, "escape"), ("busy",))
+
+
+def shut(nn: str):
+    if status(nn) != "waiting":
+        return f"Nothing waits in session {nn}. Nothing was pressed."
+    return press(nn, lambda pane: panes.press(pane, "escape"), ("waiting",))
+
+
+def answered(nn: str, n: str):
+    if not re.fullmatch(r"[1-9]", n):
+        return f"{n or 'A blank'} is not a choice from 1 to 9. Nothing was typed."
+    if status(nn) != "waiting":
+        return f"No dialog waits in session {nn}. Nothing was typed."
+    return press(nn, lambda pane: panes.say(pane, n, enter=False), ("waiting",))
+
+
+def take(nn: str, form: dict):
     get = lambda k: (form.get(k) or [""])[0]
-    if get("act") == "hand":
+    act = get("act")
+    if act == "hand":
         return hand(nn, form)
-    if get("act") == "advise":
+    if act == "advise":
         return advisor.take(nn, form)
-    if get("act") == "stop":
-        return stop(nn)
-    if get("act") == "answer":
+    if act == "answer":
         return answered(nn, get("n"))
-    if get("act") == "mode":
-        return moved(nn)
-    if get("act") == "close":
-        return shut(nn)
-    if get("act") != "send":
-        return f"This page takes no {get('act') or 'unnamed'} press. Nothing was typed."
+    key = {"mode": moved, "stop": stop, "close": shut}.get(act)
+    if key:
+        return key(nn)
+    if act != "send":
+        return f"This page takes no {act or 'unnamed'} press. Nothing was typed."
     text, files = get("text").strip(), list(zip(form.get("name", []), form.get("data", [])))
     if not text and not files:
         return "There were no words or files to send. Nothing was typed."
@@ -1218,60 +1064,17 @@ def take(nn: str, form: dict) -> str:
     asked = status(nn) == "waiting"
     if asked and get("plain") == "yes":
         return f"Session {nn} has a question open; answer it first."
-    why, _, pane = page.typable(nn, ("waiting",) if asked else ("idle", "shell", "busy"))
+    why, _, pane = page.typable(nn, ("waiting",) if asked else TYPABLE)
     if why:
         return why
     try:
-        paths = [keep(nn, name, data) for name, data in files]
+        paths = [sent.keep(nn, name, data) for name, data in files]
     except (OSError, ValueError):
         return "A file could not be kept. Nothing was typed."
     line = " ".join([text] + paths if text else paths)
     if asked:
         return serve.Typing(lambda: amend(nn, pane, line))
     return serve.Typing(lambda: "" if panes.say(pane, line) else page.gone(nn))
-
-
-def stop(nn: str) -> str:
-    """Escape, pressed in the pane of a session at work: its turn stops.
-    Its turn already over, nothing is pressed."""
-    if status(nn) != "busy":
-        return f"Session {nn} is not working. Nothing was stopped."
-    why, _, pane = page.typable(nn, ("busy",))
-    if why:
-        return why
-    return serve.Typing(lambda: "" if panes.press(pane, "escape") else page.gone(nn))
-
-
-def moved(nn: str) -> str:
-    """Shift+Tab, pressed in the pane: the session's next mode. Never while
-    a dialog waits, where Shift+Tab answers it."""
-    why, _, pane = page.typable(nn, ("idle", "shell", "busy"))
-    if why:
-        return why
-    return serve.Typing(lambda: "" if panes.press(pane, "shift-tab") else page.gone(nn))
-
-
-def shut(nn: str) -> str:
-    """Escape, pressed in the pane while a panel waits there: it closes."""
-    if status(nn) != "waiting":
-        return f"Nothing waits in session {nn}. Nothing was pressed."
-    why, _, pane = page.typable(nn, ("waiting",))
-    if why:
-        return why
-    return serve.Typing(lambda: "" if panes.press(pane, "escape") else page.gone(nn))
-
-
-def answered(nn: str, n: str) -> str:
-    """A dialog's choice, its number typed into the pane, as my keyboard
-    would. Its dialog already closed, nothing is typed."""
-    if not re.fullmatch(r"[1-9]", n):
-        return f"{n or 'A blank'} is not a choice from 1 to 9. Nothing was typed."
-    if status(nn) != "waiting":
-        return f"No dialog waits in session {nn}. Nothing was typed."
-    why, _, pane = page.typable(nn, ("waiting",))
-    if why:
-        return why
-    return serve.Typing(lambda: "" if panes.say(pane, n, enter=False) else page.gone(nn))
 
 
 BOX = """<div class="box" id="box"><div class="menu" id="menu" hidden></div><div id="offer"></div>
@@ -1281,9 +1084,9 @@ BOX = """<div class="box" id="box"><div class="menu" id="menu" hidden></div><div
 <input id="pick" type="file" multiple hidden></div>"""
 
 # The Info tab at the top right, and its panel: the status line, the
-# keep-warm line, four arrows, the mode and the paperclip.
+# keep-warm line, the stall alarm, four arrows, the mode and the paperclip.
 INFO = """<div class="inf" id="inf"><button class="b0 itab" id="itab" aria-label="Info" title="Info" aria-expanded="false">{info}</button>
-<div class="rows">{meter}<div id="warm">{warm}</div>
+<div class="rows">{meter}<div id="warm">{warm}</div><div id="alarm">{alarm}</div>
 <div class="moves"><button class="b0" id="first" aria-label="First message" title="First message" disabled>{first}</button>
 <button class="b0" id="prev" aria-label="Previous prompt" title="Previous prompt" disabled>{up}</button>
 <button class="b0" id="next" aria-label="Next prompt" title="Next prompt" disabled>{down}</button>
@@ -1292,20 +1095,38 @@ INFO = """<div class="inf" id="inf"><button class="b0 itab" id="itab" aria-label
 <button class="b0 item" id="clip">{clip}<span>Attach a photo or a file</span></button></div></div>"""
 
 
+def info_row(label: str, note: str = "", value: str = "", fail: bool = False) -> str:
+    small = f"<small>{esc(note)}</small>" if note else ""
+    bold = f"<b>{esc(value)}</b>" if value else ""
+    return f'<div class="warm{" fail" if fail else ""}"><span>{label}</span>{small}{bold}</div>'
+
+
+def clock(at: float) -> str:
+    return time.strftime("%H:%M", time.localtime(at))
+
+
 def warmth(nn: str) -> str:
-    """Session NN's keep-warm row: when its next line goes, why none goes,
-    or, red, why its last one failed."""
     rec = registry.entries().get(nn)
-    if not rec:
-        return '<div class="warm"><span>Keep-warm</span><small>no session</small></div>'
+    if not rec or ais.company(rec) != "claude":
+        return info_row("Keep-warm", "none: for Claude alone" if rec else "no session")
     at, why, fail = warm.next_line(nn, rec)
-    clock = lambda t: time.strftime("%H:%M", time.localtime(t))
     if fail:
-        return (f'<div class="warm fail"><span>Keep-warm</span><small>{clock(fail["at"])} · {esc(fail["why"])}</small>'
-                '<b>Failed</b></div>')
-    if at:
-        return f'<div class="warm"><span>Keep-warm</span><b>{clock(at)}</b></div>'
-    return f'<div class="warm"><span>Keep-warm</span><small>none: {esc(why)}</small></div>'
+        return info_row("Keep-warm", f'{clock(fail["at"])} · {fail["why"]}', "Failed", True)
+    return info_row("Keep-warm", value=clock(at)) if at else info_row("Keep-warm", f"none: {why}")
+
+
+def alarm(nn: str) -> str:
+    got = stall_alarm.next_for(nn)
+    if not got:
+        return info_row("Stall alarm", "none: you turned it off" if stall_alarm.off(nn) else "none planned")
+    to = "types here" if nn in got["to"] else f"types to session {got['to'][0]}"
+    about = "" if nn in got["about"] else f", about session {got['about'][0]}"
+    return info_row("Stall alarm", to + about, clock(max(got["at"], time.time())))
+
+
+def rings() -> str:
+    """What the stall alarm types next, which no file carries."""
+    return repr(stall_alarm.NEXT)
 
 
 # ---- the look: page.py's tokens, then the transcript's own -----------------------------
@@ -1316,67 +1137,54 @@ STYLE = "<style>\n" + page.shared("transcript.css") + "</style>\n"
 CHART_LOOK = page.whole(page.shared("shell.css"), r"#items \.(chart|legend|lg)\b").replace("#items", ".tx") + "\n"
 
 
-# ---- the page on the contract --------------------------------------------------
-#
-# 1100 draws the whole page each time a file it names moves, and lib/live.py
-# puts in place only what changed, so a turn growing lands piece by piece,
-# and what I unfolded, highlighted, scrolled to and typed stays. The page's
-# own script, .claude/pages/scripts/transcript.js, then only works the box, unfolds
-# a call, reads what only the pane shows, and sends each press. The
-# advisor's panel rides inside: .claude/pages/scripts/advisor.js.
+# 1100 redraws the whole page. live.js patches just the changed pieces so
+# folds, selection, scroll and drafts survive as the turn grows.
+ICONS = {name: page.icon(name, 16) for name in ("info", "clip", "play")}
+ICONS.update({name: page.icon(name, 20) for name in ("first", "up", "down", "last")})
+
 
 def drawn(nn: str) -> str:
-    """Session NN's Transcript tab, whole: its turns drawn by 1100, the
-    data its script reads in a JSON script."""
     path = located(nn, look=nn not in ENDED)
     th = transcripts.thread(path) if path else None
     empty = f"Session {nn} has no transcript." if not path else "Nothing said yet."
-    now = state(nn)
+    now, claude = state(nn), status(nn)
     menu = [(name, re.split(r"(?<=\.)\s", said, maxsplit=1)[0]) for name, said, _ in skills_page.heads()] + COMMANDS
     steers = " data-steers" if page.into(nn) == "btn ask" else ""
     adv = advisor.seat(nn)
     mine = (registry.entries().get(nn) or {}).get("session_id", "")
     data = json.dumps({"base": serve.address("transcript", nn), "skills": menu,
                        "icons": {"file": page.icon("read", 18), "x": page.icon("close", 16)}}).replace("</", "<\\/")
-    # Its scripts load before anything they draw on: the box never paints
-    # while one is still on the way, so it takes the cursor before it
-    # first paints.
-    body = (live.watch(mine)
-            + f'<script src="{live.src("transcript.js")}"></script>\n<script src="{live.src("advisor.js")}"></script>\n'
-            + page.ZOOM + f'<script src="{live.src("charts.js")}"></script>\n'
+    # Load the scripts before the box so it can take focus before first paint.
+    script = lambda name: f'<script src="{live.src(name)}"></script>\n'
+    info = INFO.format(**ICONS, meter=meter(nn), warm=warmth(nn), alarm=alarm(nn))
+    panel = f'<div class="tp">{live.part("The panel", advisor.drawn, nn)}' if adv else ""
+    turns = live.part("The turns", turned, nn, th, claude) if th else ""
+    body = (live.watch(mine) + script("transcript.js") + script("advisor.js") + page.ZOOM + script("charts.js")
             + STYLE + CHART_LOOK
-            + f'<div class="tx" id="tx" data-state="{esc(now)}" data-claude="{esc(status(nn))}"'
-            f' data-t="{esc(os.path.basename(path))}"{steers}>'
-            + '<div class="ip">'
-            + INFO.format(info=page.icon("info", 16), meter=meter(nn), warm=warmth(nn), first=page.icon("first", 20),
-                          up=page.icon("up", 20), down=page.icon("down", 20), last=page.icon("last", 20),
-                          clip=page.icon("clip", 16), play=page.icon("play", 16))
-            + (f'<div class="tp">{live.part("The panel", advisor.drawn, nn)}' if adv else "")
-            + '<div class="scroll" id="scroll">'
-            + f'<div id="turns">{live.part("The turns", turned, nn, th) if th else ""}</div>' + running(th, nn, now)
-            + (queued(th) if th else '<div id="queued"></div>') + f'{page.blank(empty)}</div>'
-            + ("</div>" if adv else "") + "</div>"
-            + BOX.format(nn=nn) + "</div>"
-            + f'<div class="viewer" id="viewer" hidden><img alt=""><button class="b0 shut" aria-label="Close">'
+            + f'<div class="tx" id="tx" data-state="{esc(now)}" data-claude="{esc(claude)}"'
+            f' data-t="{esc(os.path.basename(path))}"{steers}><div class="ip">{info}{panel}'
+            f'<div class="scroll" id="scroll"><div id="turns">{turns}</div>{running(th, nn, now)}{queued(th)}'
+            f'{page.blank(empty)}</div>{"</div>" if adv else ""}</div>{BOX.format(nn=nn)}</div>'
+            f'<div class="viewer" id="viewer" hidden><img alt=""><button class="b0 shut" aria-label="Close">'
             f'{page.icon("close", 20)}</button></div>' + page.ANYWHERE + page.COPY
             + f'<script type="application/json" id="tdata">{data}</script>\n')
     return page.render(f"{nn}-transcript", [("", body)], refresh=0)
 
 
 def files(nn: str) -> list:
-    """Every file whose write can move session NN's tab: its transcript,
-    its folder while it has none yet, every session's record, waves and
-    plan, Claude Code's records, its status line, the keep-warm folder,
-    where a failed line is kept, every skill's head, the advisor's
-    panel's own, and each agent's own while what it ran on is not known."""
+    """Every file whose write can move session NN's tab."""
+    # Watch the folder until the transcript exists. Agents can publish
+    # their models later, so keep watching unresolved calls too.
     held = registry.entries()
     path = located(nn)
     out = registry.watched(list(held))
-    if path:
-        out += [path] if os.path.exists(path) else [os.path.dirname(path)]
-        out += transcripts.awaited(path, transcripts.thread(path)) if os.path.exists(path) else []
-    out.append(os.path.join(registry.folder(nn), registry.STATUSLINE))
-    out.append(warm.STATE)
+    if talk := outside_talk.sources(held.get(nn)):
+        out += talk
+    elif path and os.path.exists(path):
+        out += [path, *transcripts.awaited(path, transcripts.thread(path))]
+    elif path:
+        out.append(os.path.dirname(path))
+    out += [os.path.join(registry.folder(nn), registry.STATUSLINE), warm.STATE, stall_alarm.STATE]
     out += [os.path.join(registry.folder(n), plans.PLAN) for n in held]
     out += [skills_page.SKILLS] + [os.path.join(skills_page.SKILLS, s, "SKILL.md")
                                    for s in registry.listing(skills_page.SKILLS)]
@@ -1384,11 +1192,10 @@ def files(nn: str) -> list:
 
 
 def panes_open():
-    """Every open pane, as 1100 last read iTerm: a pane closing moves the
-    newest turn's edge, and no file carries it."""
+    # A pane closing moves the newest turn's edge, and no file carries it.
     found = panes.LAST[1]
     return None if found is None else sorted(found)
 
 
 # The page's contract, lib/live.py's: its address, its draw, its files, its look, its take.
-LIVE = live.Page(serve.address("transcript", r"(\d{2})"), drawn, files=files, looks=[panes_open], take=take)
+LIVE = live.Page(serve.address("transcript", r"(\d{2})"), drawn, files=files, looks=[panes_open, rings], take=take)

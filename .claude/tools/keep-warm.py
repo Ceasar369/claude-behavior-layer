@@ -1,11 +1,5 @@
 #!/usr/bin/env python3
-"""keep-warm.py — the command line over lib/warm.py, the keep-warm timer.
-
-  keep-warm.py show             each open session: its next line, or why it gets none
-  keep-warm.py once             one pass now, as 1100's timer runs each minute
-
-1100 runs the timer itself. `once` is for a proof, or while 1100 is down.
-"""
+"""keep-warm.py — the command line over lib/warm.py, the keep-warm timer."""
 
 import argparse
 import os
@@ -34,7 +28,12 @@ def shown(now: float) -> list:
 
 
 def main() -> None:
-    ap = argparse.ArgumentParser()
+    ap = argparse.ArgumentParser(
+        description="The command line over lib/warm.py, the keep-warm timer.",
+        epilog="  keep-warm.py show             each open session: its next line, or why it gets none\n"
+               "  keep-warm.py once             one pass now, as 1100's timer runs each minute\n\n"
+               "1100 runs the timer itself. `once` is for a proof, or while 1100 is down.",
+        formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("verb", choices=["show", "once"])
     args = ap.parse_args()
     if args.verb == "show":

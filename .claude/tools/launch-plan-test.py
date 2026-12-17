@@ -1,6 +1,5 @@
 #!/usr/bin/env python3
-"""Check what a launch never moves, closes, types into or overwrites,
-without opening or moving real sessions."""
+"""Checks what a launch never moves, closes, types into or overwrites, on made-up sessions."""
 
 import importlib.util
 import json
@@ -37,8 +36,10 @@ OPENED = [{"window": "w", "tabs": [{"tab": "t", "root": {"split": "columns", "ch
 
 
 class PlanTest(unittest.TestCase):
-    # Guards: a fire the drive makes on its own moving my existing panes
-    def test_scheduled_fire_never_applies_planned_moves(self):
+    # Guards: a fire the drive makes on its own moving my existing panes; a save
+    # overwriting the rows of a launch that is booting; a launch with a fault,
+    # such as a seat already held, opening panes anyway.
+    def test_a_refused_fire_save_or_launch_touches_nothing(self):
         lp = SimpleNamespace(moves=lambda _nn: [MOVE])
         with patch.object(schedule, "unschedule"), patch.object(schedule, "press") as press:
             lines, success = schedule.fire("01", lp)
@@ -46,15 +47,11 @@ class PlanTest(unittest.TestCase):
             self.assertIn("your press of Launch", lines[0])
             press.assert_not_called()
 
-    # Guards: a save overwriting the rows of a launch that is booting
-    def test_a_press_that_saves_nothing_answers_its_refusal(self):
         with patch.object(page, "save") as save, patch.object(page, "load", return_value=ROWS):
             self.assertEqual(page.take_for("01", [""])({"act": ["save"], "rows": ["[]"]}),
                              "A launch is booting on this page, so nothing was saved.")
             save.assert_not_called()
 
-    # Guards: a launch with a fault, such as a seat already held, opening panes anyway
-    def test_a_refused_launch_answers_the_banner_words(self):
         banner = [""]
         with patch.object(page, "save"), patch.object(page, "load", return_value=[]), \
                 patch.object(page, "placed"), patch.object(page, "scheduled", return_value=""), \
@@ -64,6 +61,10 @@ class PlanTest(unittest.TestCase):
         self.assertEqual(said, "Nothing launched. Row 1 has no number.")
         self.assertEqual(banner[0], said)
         thread.assert_not_called()
+
+
+class PaneTest(unittest.TestCase):
+    """A launch acts only on panes it opened, or where nothing runs."""
 
     def run_plan(self, succeeds):
         events = []
@@ -90,8 +91,23 @@ class PlanTest(unittest.TestCase):
             page.go("00")
         return events
 
-    # Guards: a failed pane move closing a pane that was already running
-    def test_failed_move_closes_only_new_unstarted_panes(self):
+    def arrive(self, programs):
+        row = {"n": "99", "name": "t"}
+        with patch.object(page.launch.hear, "until", return_value=False), \
+                patch.object(page.launch.registry, "entries", return_value={}), \
+                patch.object(page.launch.registry, "watched", return_value=[]), \
+                patch.object(page.launch, "STARTED", 0), patch.object(page.launch.registry, "CLAIM", 0.2), \
+                patch.object(page.launch, "line", return_value="boot"), \
+                patch.object(page.launch.panes, "settle"), \
+                patch.object(page.launch.panes, "programs", side_effect=programs), \
+                patch.object(page.launch.panes, "say", return_value=True) as say:
+            got = page.launch.arrive(row, "p")
+        return got, row, say.call_count
+
+    # Guards: a failed pane move closing a pane that was already running; a boot
+    # line typed again into a pane where Claude already runs, read as my words;
+    # Launch again typing into a pane where another program runs.
+    def test_only_its_own_or_idle_panes_are_closed_typed_into_or_reused(self):
         events = self.run_plan(False)
         self.assertEqual(events[0], "open")
         self.assertEqual(events[1][0], "arrange")
@@ -99,11 +115,50 @@ class PlanTest(unittest.TestCase):
         self.assertNotIn("start", events)
         self.assertTrue(events[3][1].startswith("failed: arrangement"))
 
+        got, row, typed = self.arrive(lambda _pane: ["claude /0-session 99 t --model m"])
+        self.assertFalse(got)
+        self.assertEqual(typed, 0)
+        self.assertEqual(row["why"], "99 never claimed its number.")
+
+        with patch.object(page.launch.panes, "terminals", return_value={"p": "/dev/ttys1"}), \
+                patch.object(page.launch.panes, "programs", return_value=[]):
+            self.assertTrue(page.launch.reusable({"pane": "p"}))
+            self.assertFalse(page.launch.reusable({"pane": "gone"}))
+            self.assertFalse(page.launch.reusable({}))
+        with patch.object(page.launch.panes, "terminals", return_value={"p": "/dev/ttys1"}), \
+                patch.object(page.launch.panes, "programs", return_value=["vim"]):
+            self.assertFalse(page.launch.reusable({"pane": "p"}))
+
+    # Guards: a seat's launch line read as mine: a launch keeps its first message as its launcher's
+    def test_a_launchs_first_message_is_kept_as_its_launchers(self):
+        for by, kept in (("30", "30"), ("", "launch")):
+            with self.subTest(by), tempfile.TemporaryDirectory() as root:
+                work = os.path.join(root, "sessions")
+                os.makedirs(os.path.join(work, "99"))
+                rec = {"number": "99", "title": "99-t", "session_id": "sid-99"}
+                with open(os.path.join(work, "99", "record.json"), "w") as f:
+                    json.dump(rec, f)
+                with patch.object(page.launch.registry, "WORK", work), \
+                        patch.object(page.launch.registry, "ROOT", root), \
+                        patch.object(page.launch.registry, "entries", return_value={"99": rec}), \
+                        patch.object(page.launch.registry, "claude_records", return_value={}), \
+                        patch.object(page.launch.registry, "pid_of", return_value=1), \
+                        patch.object(page.launch.panes, "pane", return_value="p"), \
+                        patch.object(page.launch.hear, "until", return_value=True), \
+                        patch.object(page.launch.time, "sleep"), \
+                        patch.object(page.launch.panes, "write", return_value=True), \
+                        patch.object(page.launch.panes.sendnow, "after"), \
+                        patch.object(page.launch.panes, "say", wraps=page.launch.panes.say) as say:
+                    self.assertTrue(page.launch.arrive({"n": "99", "name": "t", "message": "Read your mission."}, "p", by))
+                    self.assertEqual(say.call_args.args, ("p", "Read your mission."))
+                    entries = page.launch.typist.into("99")
+                self.assertEqual([page.launch.typist.typer(entries, "Read your mission.", "2999")], [kept])
+
 
 class CloneTest(unittest.TestCase):
-    """Row 91 clones session 01, whose record says account 2, session id 34c5-abcd."""
+    """A row clones a session whose record says account 2, session id 34c5-abcd."""
 
-    ROW = {"uid": 1, "n": "91", "name": "Site walker", "message": "/clone-session", "account": "3",
+    ROW = {"uid": 1, "n": "91", "name": "Site walker", "message": "/session-clone", "account": "3",
            "model": "sonnet", "effort": "low"}
     PROJECT = "-Users-me-Projects-my-project"
 
@@ -129,14 +184,13 @@ class CloneTest(unittest.TestCase):
         self.known.stop()
         self.patch.stop()
 
-    # Guards: a clone resuming unforked, writing into the original session's conversation
-    def test_a_clone_row_resumes_its_target_forked(self):
+    # Guards: a clone resuming unforked, writing into the original session's conversation;
+    # a clone on another account moving or changing the original conversation file.
+    def test_a_clone_resumes_forked_and_keeps_the_original(self):
         line = page.launch.line({**self.ROW, "clone": "01"})
         self.assertTrue(line.endswith(" --resume 34c5-abcd --fork-session"), line)
-        self.assertIn('"/0-session-start 91 Site walker" --model', line)
+        self.assertIn('"/0-session 91 Site walker" --model', line)
 
-    # Guards: a clone on another account moving or changing the original conversation file
-    def test_another_accounts_clone_copies_its_transcript_and_keeps_the_original(self):
         target = page.launch.cloned("01")
         got = page.launch.carry(target, "3", self.folders)
         dest = os.path.join(self.folders["3"], "projects", self.PROJECT, "34c5-abcd.jsonl")
@@ -188,66 +242,6 @@ class PillTest(unittest.TestCase):
             self.assertIn("--effort low", page.launch.line(rows[6]))
 
 
-class LostLineTest(unittest.TestCase):
-    """A boot line is typed again only into a pane where no Claude runs."""
-
-    def arrive(self, programs):
-        row = {"n": "99", "name": "t"}
-        with patch.object(page.launch.hear, "until", return_value=False), \
-                patch.object(page.launch.registry, "entries", return_value={}), \
-                patch.object(page.launch.registry, "watched", return_value=[]), \
-                patch.object(page.launch, "STARTED", 0), patch.object(page.launch.registry, "CLAIM", 0.2), \
-                patch.object(page.launch, "line", return_value="boot"), \
-                patch.object(page.launch.panes, "settle"), \
-                patch.object(page.launch.panes, "programs", side_effect=programs), \
-                patch.object(page.launch.panes, "say", return_value=True) as say:
-            got = page.launch.arrive(row, "p")
-        return got, row, say.call_count
-
-    # Guards: a boot line typed again into a pane where Claude already runs, read as my words
-    def test_claude_running_is_left_to_claim(self):
-        got, row, typed = self.arrive(lambda _pane: ["claude /0-session-start 99 t --model m"])
-        self.assertFalse(got)
-        self.assertEqual(typed, 0)
-        self.assertEqual(row["why"], "99 never claimed its number.")
-
-    # Guards: 3 December, seat 33's launch line read as mine: a launch keeps its first message as its launcher's
-    def test_a_launchs_first_message_is_kept_as_its_launchers(self):
-        for by, kept in (("30", "30"), ("", "launch")):
-            with self.subTest(by), tempfile.TemporaryDirectory() as root:
-                work = os.path.join(root, "sessions")
-                os.makedirs(os.path.join(work, "99"))
-                rec = {"number": "99", "title": "99-t", "session_id": "sid-99"}
-                with open(os.path.join(work, "99", "record.json"), "w") as f:
-                    json.dump(rec, f)
-                with patch.object(page.launch.registry, "WORK", work), \
-                        patch.object(page.launch.registry, "ROOT", root), \
-                        patch.object(page.launch.registry, "entries", return_value={"99": rec}), \
-                        patch.object(page.launch.registry, "claude_records", return_value={}), \
-                        patch.object(page.launch.registry, "pid_of", return_value=1), \
-                        patch.object(page.launch.panes, "pane", return_value="p"), \
-                        patch.object(page.launch.hear, "until", return_value=True), \
-                        patch.object(page.launch.time, "sleep"), \
-                        patch.object(page.launch.panes, "say", return_value=True) as say:
-                    self.assertTrue(page.launch.arrive({"n": "99", "name": "t", "message": "Read your mission."}, "p", by))
-                    self.assertEqual(say.call_args.args, ("p", "Read your mission."))
-                    entries = page.launch.typist.into("99")
-                self.assertEqual([page.launch.typist.typer(entries, "Read your mission.", "2999")], [kept])
-
-
-class LaunchAgainTest(unittest.TestCase):
-    # Guards: Launch again typing into a pane where another program runs
-    def test_only_a_pane_with_nothing_running_is_reused(self):
-        with patch.object(page.launch.panes, "terminals", return_value={"p": "/dev/ttys1"}), \
-                patch.object(page.launch.panes, "programs", return_value=[]):
-            self.assertTrue(page.launch.reusable({"pane": "p"}))
-            self.assertFalse(page.launch.reusable({"pane": "gone"}))
-            self.assertFalse(page.launch.reusable({}))
-        with patch.object(page.launch.panes, "terminals", return_value={"p": "/dev/ttys1"}), \
-                patch.object(page.launch.panes, "programs", return_value=["vim"]):
-            self.assertFalse(page.launch.reusable({"pane": "p"}))
-
-
 # One process marking one row of a page's file, 150 times over. With the
 # lock of one process alone, two of them lost a mark in one run of three.
 MARKER = """
@@ -272,8 +266,9 @@ class FileTest(unittest.TestCase):
         p.start()
         self.addCleanup(p.stop)
 
-    # Guards: a page file that cannot be read being written over, its rows lost
-    def test_a_file_that_never_reads_shows_no_row_and_is_never_written_over(self):
+    # Guards: a page file that cannot be read being written over, its rows lost;
+    # two processes writing the page's file at once and losing one's change.
+    def test_the_pages_file_never_loses_a_row_or_a_mark(self):
         with open(self.file, "w") as f:
             f.write('{"rows": [')
         self.assertEqual(page.read("77"), [])
@@ -284,8 +279,7 @@ class FileTest(unittest.TestCase):
         with open(self.file) as f:
             self.assertEqual(f.read(), '{"rows": [')
 
-    # Guards: two processes writing the page's file at once and losing one's change
-    def test_four_processes_marking_rows_lose_none(self):
+        os.remove(self.file)
         page.save("77", [{"uid": uid, "name": f"row {uid}"} for uid in (1, 2, 3, 4)])
         four = [subprocess.Popen([sys.executable, "-B", "-c", MARKER, path, self.file, str(uid)]) for uid in (1, 2, 3, 4)]
         self.assertEqual([p.wait(timeout=120) for p in four], [0, 0, 0, 0])

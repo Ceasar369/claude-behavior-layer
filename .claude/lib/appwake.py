@@ -1,14 +1,8 @@
 #!/usr/bin/env python3
-"""appwake.py — the side panel beside my app chat, as 1100's app home posts it.
-
-Nothing here, or anywhere, types into the Claude app.
-
-  panel     PANEL, what 1100's app home posts: whether it holds my
-            cursor. Its line stays "": nothing waits to be typed. The
-            door's own folder holds it, beside its key and its log.
-
-Imported, never run.
-"""
+"""appwake.py — the side panel beside my app chat, as 1100's app home posts it."""
+# Nothing here, or anywhere, types into the Claude app.
+# PANEL is what 1100's app home posts: whether it holds my cursor. Its line stays "": nothing waits to be typed.
+# The door's own folder holds it, beside its key and its log.
 
 import json
 import os

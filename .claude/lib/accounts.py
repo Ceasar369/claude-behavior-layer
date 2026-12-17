@@ -1,71 +1,8 @@
 #!/usr/bin/env python3
-"""accounts.py — this Mac's Claude accounts, and the one a launched session runs under, when none is named.
+"""accounts.py — this Mac's Claude accounts, and the one a launched session runs under, when none is named."""
 
-An account is a folder. Claude Code keeps a login, its settings and its
-transcripts in one, and CLAUDE_CONFIG_DIR names it. Its own, ~/.claude,
-needs no naming.
-
-Every account on this Mac sits in one list, outside every project, so
-each project here reads the same ones: ~/.claude-accounts.json.
-
-  {"accounts": {"1": {"folder": "~/.claude", "plan": "20x", "name": "main"},
-                "2": {"folder": "~/.claude-work", "plan": "20x", "name": "second"}},
-   "chrome": "1"}
-
-An account's number is one digit. Its plan shows on 1100/system, and its
-name on its status line. Chrome names the account that drives my Chrome;
-naming none, the first account does. An account with no folder, or one
-another account already holds, is left out. With no list, or one that
-cannot be read, there is one account: 1, in ~/.claude. Every reader takes
-the accounts from here, and reads the list once, as it starts. One that
-outlives a change of it, like the app door, asks changed(), and restarts.
-
-I set an order on 1100/system, as 3 2 1 3 2. Each session launched with
-no account named takes the next one, and the order starts over at its end,
-so the order is also each account's share of the launches. A turn naming
-an account the list lacks is passed over, and keeps its place, so a list
-mended later finds the order whole. With no order, a launch takes the
-first account.
-
-A named account always wins, and takes no turn: a flag, a pill picked on
-the launch page, an account a handover names. A successor named none
-takes the next turn, like any launch.
-
-The order, and the turn the next launch takes, sit in
-.claude/state/accounts/order.json. The file is locked while a turn is
-taken, so two launches at once never take the same one.
-
-Beside the order sits the effort a launched session starts at, when none
-is named. It is the same whatever the account. With none set, it is max.
-It sits in .claude/state/accounts/effort.json.
-
-The model works the same way, in model.json, as a family: a launch
-starts on its newest model, lib/models.py's. With none set, it is opus.
-
-An account may also be pinned to a family, in pins.json, as {"2": "opus",
-"3": "sonnet"}. A session booted on a pinned account runs that family's
-newest model, whatever its launch named, so no launch puts a model on an
-account I ruled out for it. With no file, no account is pinned.
-
-Each account also keeps its own default: the model and effort a session
-I start myself on it takes, in any project. They sit in the account's own
-settings.json, where /model and /effort in any of its sessions write too.
-Claude Code keeps an effort per model, under modelSettings, and keeps max
-for one session only, so max is never saved there.
-
-A Mac may hold one shared usage reader, the program `usage` names in
-.claude/project.json, lib/project.py's USAGE, its
-format in its own top comment. When it does, own() and save_own() go
-through it, and so does System's usage, through shared(). When it does
-not, or it fails, they read and write as below.
-
-It stays on Python 3.9, and so do models.py and project.py, which it imports.
-memory-guard.py imports it, and launchd runs that on macOS's own
-/usr/bin/python3, 3.9, which never moves with Homebrew.
-
-Imported, never run.
-"""
-
+# Stays on Python 3.9, as do models.py and project.py: memory-guard.py imports it,
+# and launchd runs that on macOS's own /usr/bin/python3, which never moves with Homebrew.
 from __future__ import annotations
 
 import fcntl
@@ -80,6 +17,7 @@ import models
 import project
 
 ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+# One list for every project on this Mac: {"accounts": {"1": {"folder", "plan", "name"}}, "chrome": "1"}.
 LIST = os.path.expanduser("~/.claude-accounts.json")
 # Claude Code's own folder: a session runs under it when CLAUDE_CONFIG_DIR
 # names none.
@@ -92,16 +30,14 @@ EFFORT = os.path.join(ROOT, ".claude", "state", "accounts", "effort.json")
 EFFORT_FALLBACK = "max"
 MODEL = os.path.join(ROOT, ".claude", "state", "accounts", "model.json")
 MODEL_FALLBACK = "opus"
-PINS = os.path.join(ROOT, ".claude", "state", "accounts", "pins.json")
+BANS = os.path.join(ROOT, ".claude", "state", "accounts", "bans.json")
+RULE = os.path.join(ROOT, ".claude", "state", "accounts", "rule.json")
 # The efforts an account's settings.json can keep.
 SAVED = ("low", "medium", "high", "xhigh")
 
 
 def mac(path: str = LIST) -> dict:
-    """The list at PATH, kept to what it may hold: {"accounts": {"1":
-    {"folder": "/Users/me/.claude", "plan": "20x", "name": "main"}},
-    "chrome": "1"}, each folder absolute. With no account it can read,
-    one: 1, in ~/.claude."""
+    """The list at PATH, kept to what it may hold; one account, 1 in ~/.claude, when none reads."""
     try:
         with open(path) as f:
             got = json.load(f)
@@ -140,15 +76,14 @@ def changed() -> bool:
 
 
 def parse(text: str) -> list | None:
-    """An order as I type it: 3 2 1 3 2, or 3,2,1, or 32132. None when it
-    holds anything but accounts, spaces and commas."""
+    """An order as I type it, 3 2 1 3 2 or 32132; None when it holds more than accounts."""
     s = re.sub(r"[\s,]+", "", text or "")
     return list(s) if all(c in KNOWN for c in s) else None
 
 
 def shape(d) -> dict:
-    """What the file holds, kept to what it may: account numbers, and a turn
-    inside the order. An account the list lacks keeps its place."""
+    """What the file holds, kept to account numbers and a turn inside the order."""
+    # An account the list lacks keeps its place, so a list mended later finds the order whole.
     d = d if isinstance(d, dict) else {}
     raw = d.get("order") if isinstance(d.get("order"), list) else []
     order = [str(a) for a in raw if NUMBER.fullmatch(str(a))]
@@ -160,15 +95,13 @@ def shape(d) -> dict:
 
 
 def due(d: dict) -> int | None:
-    """Where the next launch's turn sits in a shaped order: the next turn,
-    or the first after it whose account is listed. None when none is."""
+    """Where the next launch's turn sits in a shaped order; None when no account is listed."""
     n = len(d["order"])
     return next((i % n for i in range(d["next"], d["next"] + n) if d["order"][i % n] in KNOWN), None)
 
 
 def read() -> dict:
-    """The order as launches take it, and the turn the next one takes. A
-    turn the list lacks is left out. An empty order when none is set."""
+    """The order as launches take it, and the turn the next one takes."""
     try:
         with open(FILE) as f:
             fcntl.flock(f, fcntl.LOCK_SH)
@@ -199,8 +132,8 @@ def save(order: list) -> None:
 
 
 def take() -> str:
-    """The next launch's account. Its turn is taken, so the one after moves
-    up. A turn the list lacks is passed over, never taken."""
+    """The next launch's account; its turn is taken."""
+    # The file is locked while a turn is taken, so two launches never take the same one.
     try:
         f = open(FILE, "r+")
     except OSError:
@@ -242,9 +175,7 @@ def save_effort(level: str) -> None:
 
 
 def model() -> str:
-    """The model a launched session starts at, when none is named: the
-    newest of the family set. A model saved before families were kept
-    stands for its own family."""
+    """The model a launched session starts at, when none is named: the newest of the family set."""
     try:
         with open(MODEL) as f:
             got = json.load(f).get("model")
@@ -255,8 +186,7 @@ def model() -> str:
 
 
 def save_model(name: str) -> None:
-    """Set the family every launch starts on. A model names its own family.
-    A name `--model` cannot take is ignored."""
+    """Set the family every launch starts on; a name `--model` cannot take is ignored."""
     if not re.fullmatch(r"[A-Za-z0-9.-]+", name or ""):
         return
     os.makedirs(os.path.dirname(MODEL), exist_ok=True)
@@ -266,23 +196,79 @@ def save_model(name: str) -> None:
     os.replace(MODEL + ".new", MODEL)
 
 
-def pinned(account: str) -> str:
-    """The model account ACCOUNT is pinned to: its family's newest. Empty
-    when it is pinned to none, or to a family models.py does not know."""
+def rule() -> dict:
+    """My account rule, as launches read it: {"opus": {"high": "2"}}."""
+    # An account the list lacks is left out, so its launches take the order's next.
     try:
-        with open(PINS) as f:
-            got = json.load(f).get(str(account))
-    except (OSError, ValueError, AttributeError):
-        got = None
-    return models.newest(got) if isinstance(got, str) and got in dict(models.families()) else ""
+        with open(RULE) as f:
+            got = json.load(f)
+    except (OSError, ValueError):
+        got = {}
+    return {str(family): {str(effort): str(a) for effort, a in per.items() if str(a) in KNOWN}
+            for family, per in (got.items() if isinstance(got, dict) else ()) if isinstance(per, dict)}
+
+
+def ruled(name: str, effort: str) -> str:
+    """The account my rule gives a launch on model NAME at EFFORT; empty when I set none."""
+    return rule().get(models.family(name) or name, {}).get(effort, "")
+
+
+def save_rule(family: str, effort: str, account: str) -> None:
+    """Set the account FAMILY takes at EFFORT; no account clears it."""
+    if account and account not in KNOWN:
+        return
+    os.makedirs(os.path.dirname(RULE), exist_ok=True)
+    with open(RULE, "a+") as f:
+        fcntl.flock(f, fcntl.LOCK_EX)
+        f.seek(0)
+        try:
+            got = json.load(f)
+        except ValueError:
+            got = {}
+        got = got if isinstance(got, dict) else {}
+        per = got.get(family) if isinstance(got.get(family), dict) else {}
+        per = {**{k: v for k, v in per.items() if k != effort}, **({effort: account} if account else {})}
+        write(f, {**{k: v for k, v in got.items() if k != family}, **({family: per} if per else {})})
+
+
+def bans() -> dict:
+    """Each model family's banned accounts, as launches read them: {"fable": ["2"]}."""
+    try:
+        with open(BANS) as f:
+            got = json.load(f)
+    except (OSError, ValueError):
+        got = {}
+    return {str(family): sorted({str(a) for a in on if str(a) in KNOWN})
+            for family, on in (got.items() if isinstance(got, dict) else ()) if isinstance(on, list)}
+
+
+def banned(name: str, account: str) -> bool:
+    """Whether model NAME, a family or any model of it, is banned on ACCOUNT."""
+    return str(account) in bans().get(models.family(name) or name, [])
+
+
+def save_ban(family: str, account: str, on: bool) -> None:
+    """Ban FAMILY on ACCOUNT, or lift it. An account the list lacks is ignored."""
+    if account not in KNOWN:
+        return
+    os.makedirs(os.path.dirname(BANS), exist_ok=True)
+    with open(BANS, "a+") as f:
+        fcntl.flock(f, fcntl.LOCK_EX)
+        f.seek(0)
+        try:
+            got = json.load(f)
+        except ValueError:
+            got = {}
+        got = got if isinstance(got, dict) else {}
+        old = got.get(family)
+        now = {str(a) for a in old} if isinstance(old, list) else set()
+        now = sorted(now | {account} if on else now - {account})
+        write(f, {**{k: v for k, v in got.items() if k != family}, **({family: now} if now else {})})
 
 
 def logins() -> dict:
-    """Each account's login, by the uuid Claude Code logged it in under:
-    {"<uuid>": ("2", "me@example.com")}. Claude Code keeps its own folder's
-    beside it, in ~/.claude.json, and every other folder's inside it. A
-    Chrome extension and the desktop app name a login only by its uuid:
-    tools/chrome.py and lib/registry.py read them here."""
+    """Each account's login, by uuid: {"<uuid>": ("2", "me@example.com")}."""
+    # A Chrome extension and the desktop app name a login only by its uuid.
     out = {}
     for n in KNOWN:
         who = login(n).get("oauthAccount") or {}
@@ -292,8 +278,7 @@ def logins() -> dict:
 
 
 def login_file(account: str) -> str:
-    """Account ACCOUNT's .claude.json: ~/.claude.json for Claude Code's own
-    folder, inside the folder for every other."""
+    """Account ACCOUNT's .claude.json: in ~ for Claude Code's own folder, else inside the folder."""
     folder = ACCOUNTS[account]["folder"]
     return os.path.expanduser("~/.claude.json") if folder == DEFAULT else os.path.join(folder, ".claude.json")
 
@@ -314,8 +299,7 @@ def settings_file(account: str) -> str:
 
 
 def settings(account: str) -> dict | None:
-    """What account ACCOUNT's settings.json holds: {} with no file, None
-    when it holds anything but a JSON object."""
+    """What account ACCOUNT's settings.json holds: {} with no file, None when not a JSON object."""
     try:
         with open(settings_file(account)) as f:
             got = json.load(f)
@@ -331,8 +315,8 @@ _SHARED = [0.0, None]
 
 
 def shared():
-    """What the shared usage reader prints now, or None when this Mac has
-    none or it fails. One run serves every read within a second."""
+    """What the shared usage reader prints now, or None when this Mac has none or it fails."""
+    # One run serves every read within a second.
     if not os.path.isfile(SHARED):
         return None
     if time.time() - _SHARED[0] < 1:
@@ -353,12 +337,8 @@ def shared_account(account: str):
 
 
 def own(account: str) -> dict:
-    """Account ACCOUNT's own default, as {"saved": "opus", "model":
-    "claude-opus-5-5", "effort": "xhigh"}. Saved is the model as its file
-    names it. Model is the one it starts on: a family's newest, or the model
-    saved. Effort is the one kept for that model. Each is empty when none
-    is: with no model saved, Claude Code picks its own. The shared reader
-    answers first, when this Mac has one."""
+    """Account ACCOUNT's own default, as {"saved": "opus", "model": "claude-opus-5-5", "effort": "xhigh"}."""
+    # The shared reader answers first, when this Mac has one.
     mine = (shared_account(account) or {}).get("by_hand")
     if isinstance(mine, dict):
         return {"saved": mine.get("family") or "", "model": mine.get("model") if mine.get("family") else "",
@@ -374,10 +354,8 @@ def own(account: str) -> dict:
 
 
 def save_own(account: str, family: str = "", effort: str = "") -> None:
-    """Set account ACCOUNT's own default model, as a family, so it moves
-    with each new one. Or set the effort kept for the model it starts on,
-    as /effort keeps it. A file that is not a JSON object is never written,
-    nor an effort before a model is saved."""
+    """Set account ACCOUNT's own default model, as a family, or the effort kept for its model."""
+    # A file that is not a JSON object is never written, nor an effort before a model is saved.
     if account not in KNOWN:
         return
     if shared_account(account) is not None:

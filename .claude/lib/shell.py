@@ -1,17 +1,7 @@
 #!/usr/bin/env python3
-"""shell.py — what a typed shell command runs, read without running it.
-
-hooks/guard.py judges a command before it runs, for every session. It
-reads it here, the one way.
-
-It reads what is typed, down into $(...), backticks, bash -c, eval and a
-heredoc a shell reads. Each simple command comes out flat, with its
-assignments and the folder it runs in, as far as the text says. A value
-held in a variable is unknown unless the text sets it, so a reader of
-the result treats an unknown folder as unknown, never as safe.
-
-Imported, never run.
-"""
+"""shell.py — what a typed shell command runs, read without running it."""
+# Reads what is typed, down into $(...), backticks, bash -c, eval and a heredoc; each simple command comes out flat.
+# A value held in a variable is unknown unless the text sets it, so a reader treats an unknown folder as unknown, never safe.
 
 import os
 import re
@@ -54,13 +44,9 @@ def closing(text: str, i: int) -> int:
 
 
 def scan(text: str) -> tuple:
-    """Words and operators, quotes taken off, in order.
-
-    Returns the tokens and the inner texts. A token is ("w", word),
-    ("op", op), ("redir", op) or ("in", n): inner text n starts there. An
-    inner text is a substitution, or a heredoc's body, kept with the words
-    of the command it feeds.
-    """
+    """Words and operators, quotes taken off: (tokens, inner texts)."""
+    # A token is ("w", word), ("op", op), ("redir", op) or ("in", n): inner text n starts there.
+    # An inner text is a substitution, or a heredoc's body, kept with the words of the command it feeds.
     tokens, inner, heredocs = [], [], []
     word, i, n = None, 0, len(text)
 
@@ -191,9 +177,8 @@ def current(tokens: list) -> list:
 
 
 def commands(tokens: list) -> list:
-    """Simple commands, in order, each ("cmd", words, inner ids), with a
-    subshell's edges as ("(",) and (")",). A redirection's target is no
-    word of its command."""
+    """Simple commands, each ("cmd", words, inner ids), with a subshell's edges as ("(",) and (")",)."""
+    # A redirection's target is no word of its command.
     out, words, ins, skip = [], [], [], False
     for kind, value in tokens:
         if kind == "redir":
@@ -218,9 +203,7 @@ def commands(tokens: list) -> list:
 
 
 def core(words: list) -> tuple:
-    """A command's own words, past its assignments and the words that only
-    launch it: sudo, env, nohup, timeout, xargs and the like. Returns the
-    words and the assignments."""
+    """A command's own words and assignments, past words that only launch it: sudo, env, nohup, timeout, xargs."""
     assigns, i = {}, 0
     while i < len(words):
         w = words[i]
@@ -250,8 +233,7 @@ def core(words: list) -> tuple:
 
 
 class Reader:
-    """Every simple command a typed text runs, flat, each with the folder
-    it runs in, as far as the text says."""
+    """Every simple command a typed text runs, flat, each with the folder it runs in."""
 
     def __init__(self):
         self.found = []
@@ -299,8 +281,8 @@ class Reader:
         return SUB.sub(lambda m: f"$({inner[int(m.group(1))][1]})", word)
 
     def value(self, word: str, inner: list) -> str | None:
-        """What an assignment holds, when the text says. A mktemp holds a
-        folder outside this project. Anything else computed is unknown."""
+        """What an assignment holds, when the text says; a mktemp is a folder outside this project."""
+        # Anything else computed is unknown.
         m = SUB.fullmatch(word)
         if m:
             body = inner[int(m.group(1))][1].strip()

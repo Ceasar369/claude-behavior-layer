@@ -1,17 +1,9 @@
 #!/usr/bin/env python3
-"""iterm.py — iTerm's real layout, and panes opened on any side.
-
-AppleScript is lib/panes.py's, and it still types into every pane. This is
-for what AppleScript cannot do. tools/iterm.py lists each verb.
-
-Each goes through iTerm's Python API. A pane opened with a url is a browser
-pane, showing that address, in place of a shell.
-
-The API needs the iterm2 package, which the system python does not carry,
-so a venv under .claude/state/iterm/ holds it. It is made on first use.
-
-Imported, never run.
-"""
+"""iterm.py — iTerm's real layout, and panes opened on any side."""
+# AppleScript is lib/panes.py's and still types into every pane; this is for what AppleScript cannot do.
+# A pane opened with a url is a browser pane. Each verb goes through iTerm's Python API.
+# The API needs the iterm2 package, which the system python does not carry,
+# so a venv under .claude/state/iterm/ holds it, made on first use.
 
 import json
 import os
@@ -91,9 +83,7 @@ def split(pane: str, side: str, url: str = "") -> tuple:
 
 
 def apply_layout(spec: dict) -> bool:
-    """Apply an arrangement of existing panes, without closing sessions.
-    False, nothing moved, on an iTerm2 older than its Python API 1.14:
-    why() says so, in one line."""
+    """Apply an arrangement of existing panes, closing no session; False on an iTerm2 older than API 1.14."""
     return bool(call("layout", "--spec", json.dumps(spec)))
 
 
@@ -110,12 +100,12 @@ def close(pane: str) -> bool:
     return bool(call("close", "--pane", pane))
 
 
-def name(pane: str, name: str, wait: bool = False) -> bool:
-    """Name one pane. A browser pane keeps it until its page sets a new title.
-
-    `wait` is for a pane just opened: its page's first title lands first.
-    """
-    return bool(call("name", "--pane", pane, "--as", name, *(["--wait"] if wait else [])))
+def name(pane: str, name: str, wait: bool = False, hold: bool = False, free: bool = False) -> bool:
+    """Name one pane; a browser pane keeps it until its page sets a new title."""
+    # `wait` is for a pane just opened: its page's first title lands first.
+    # `hold` keeps the name whatever its program titles itself, until `free`.
+    said = [f for f, on in (("--wait", wait), ("--hold", hold), ("--free", free)) if on]
+    return bool(call("name", "--pane", pane, "--as", name, *said))
 
 
 def find(url: str) -> str:
@@ -132,9 +122,7 @@ def browsers() -> list:
 
 
 def screen(pane: str) -> list:
-    """A pane's screen, top to bottom: each line as [text, colour, faint]
-    runs, its colour "r,g,b", or "" when the pane's own, and faint 1 when
-    dimmed. Empty when iTerm did not answer."""
+    """A pane's screen, top to bottom: each line as [text, colour "r,g,b" or "", faint] runs; empty when iTerm is silent."""
     try:
         return json.loads(call("screen", "--pane", pane) or "[]")
     except ValueError:

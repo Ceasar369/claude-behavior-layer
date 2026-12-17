@@ -1,30 +1,8 @@
 #!/usr/bin/env python3
-"""turn-reminder.py — each message I type reaches its session with the turn's shape, in one line.
+"""turn-reminder.py — each message I type reaches its session with the turn's shape, in one line."""
 
-A UserPromptSubmit hook, with no skill behind it. CLAUDE.md, under
-Communication, sets the turn's shape; hooks/turn-shape.py holds a turn that
-breaks it. This line names its limits before the turn is written:
-
-    Title: five words. Sentences: nine words. Body: eight sentences, covering all the answer needs, else clarify-items first. Your move: last.
-
-Before writing, the session decides: an answer eight sentences cover whole
-goes in chat; one they cannot goes into clarify-items first, one idea per
-item, on my page.
-
-A message opening with "tell me more", "explain more", "more detail" or
-"go deeper" also hands the session to the skill clarify-items: an
-explanation is items I read one by one, and chat keeps their titles.
-
-A session whose last turn was held also gets that hold's lesson, once,
-from lib/turn_lessons.py.
-
-The line ends on my clock's time, this Mac's, so a session never guesses
-the hour, nor writes one in UTC.
-
-A task's notice or an agent's report, which Claude Code queues as prompts,
-carries none: I typed neither. Nor does the keep-warm timer's line,
-lib/warm.py's: its answer is one word. A failure says nothing.
-"""
+# The line names the limits before the turn is written, so turn-shape.py rarely holds one.
+# It ends on my clock's time, this Mac's, so a session never guesses the hour, nor writes one in UTC.
 
 import json
 import os
@@ -33,17 +11,41 @@ import sys
 import time
 
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "lib"))
+import advising  # noqa: E402
+import registry  # noqa: E402
+import roads  # noqa: E402
 import turn_lessons  # noqa: E402
-import warm  # noqa: E402
+import typed  # noqa: E402
+from sentences import BODY_MAX, SENTENCE_MAX, TITLE_MAX, buttoned  # noqa: E402
 
-LINE = "Title: five words. Sentences: nine words. Body: eight sentences, covering all the answer needs, else clarify-items first. Your move: last."
+LINE = (f"Title: {TITLE_MAX} words. Sentences: {SENTENCE_MAX} words. Body: {BODY_MAX} sentences, "
+        "covering all the answer needs, else clarify-items first. Your move: last.")
 # My asking for more, at a message's start.
 MORE = re.compile(r"^\s*(?:tell me more|explain more|more details?|go deeper)\b", re.I)
 ROUTE = ("My words ask for more → invoke the skill clarify-items now, on the subject they name, "
          "else your last turn's, as items I read to understand. Chat keeps each item's title.")
+# My words correcting a break.
+CORRECTION = re.compile(r"\b(?:never|again|why did you|I told you)\b", re.I)
+ENFORCE = ("My words may correct a break → fix it first, then name the rule and the step you skipped. "
+           "Propose nothing more: no hook, no test.")
+# The hour past which the night run's word is due: tools/push-watch.py's NIGHT_HOUR.
+NIGHT_HOUR = 3
 
-# What a notice opens with. I typed none of them.
-NOTICE = ("<task-notification", "<agent-message", "Another Claude session sent a message")
+
+def morning(title: str, now=None) -> str:
+    """The advisor's first turn past NIGHT_HOUR, each day, opens on the night run's line."""
+    now = now or time.localtime()
+    if not advising.seated(title) or advising.second(title) or now[3] < NIGHT_HOUR:
+        return ""
+    mark, day = os.path.join(roads.STATE, "night-said"), time.strftime("%Y-%m-%d", now)
+    try:
+        with open(mark) as f:
+            if f.read().strip() == day:
+                return ""
+    except OSError:
+        pass
+    registry.write_whole(mark, day + "\n")
+    return f"Open this turn with the night run's line, first: {roads.night_line()}"
 
 
 def main() -> None:
@@ -52,13 +54,16 @@ def main() -> None:
         prompt = (event.get("prompt") or "").strip()
     except Exception:
         sys.exit(0)
-    if prompt and not prompt.startswith(NOTICE) and prompt != warm.LINE:
+    if typed.mine(prompt):
         held = turn_lessons.take(event.get("session_id") or "")
         more = ROUTE if MORE.match(prompt) else ""
+        fix = ENFORCE if CORRECTION.search(prompt) and not buttoned(prompt) else ""
         clock = time.strftime("My clock reads %H:%M, %A %-d %B. Every time you write is on it, never UTC.")
+        nn = registry.number_of(event.get("session_id") or "")
+        night = morning(registry.entries().get(nn or "", {}).get("title", "")) if nn else ""
         print(json.dumps({"hookSpecificOutput": {
             "hookEventName": "UserPromptSubmit",
-            "additionalContext": " ".join(x for x in (LINE, held, more, clock) if x)}}))
+            "additionalContext": " ".join(x for x in (night, LINE, held, more, fix, clock) if x)}}))
 
 
 if __name__ == "__main__":

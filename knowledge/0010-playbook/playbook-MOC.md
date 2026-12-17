@@ -7,7 +7,6 @@ How the work is run, for me and my agents.
 ## Children
 
 - [[teams-MOC|Teams]] — how a session leads a team for me, running other sessions, each once the missions it needs stopped.
-- [[clarifying-MOC|Clarifying]] — how a session clarifies with me.
 - [[thinking-MOC|Thinking]] — how a session thinks with me.
 - [[prototyping-MOC|Prototyping]] — how a session prototypes for me: what a prototype is, and how it moves.
 - [[coding-MOC|Coding]] — how a session codes: everything touching `code/`.

@@ -1,19 +1,7 @@
 #!/usr/bin/env python3
-"""memory-guard-test.py — proves the memory guard's fence, that a frozen row keeps its Thaw, and that an
-app of mine is never lowered.
-
-The fence tells Claude Code's own grep and find from a stray session. In a
-session's shell, grep runs Claude Code's own program file under the name
-ugrep, find under bfs. At 20:04, 20:13 and 20:15 on 25 November the fence
-took each for a stray session and ended them, five sessions' commands with
-them.
-
-Nothing here touches a program of mine: the fence reads a made-up process
-table, its signals kept, never sent, and the rest freeze, thaw and watch
-only sleeps this test starts.
-
-  python3 .claude/tools/tool-tests.py run .claude/tools/memory-guard-test.py
-"""
+"""memory-guard-test.py — proves the memory guard's fence, that a frozen row keeps its Thaw, and that no app of mine is lowered."""
+# Nothing here touches a program of mine: the fence reads a made-up process table, its signals
+# kept, never sent, and the rest freeze, thaw and watch only sleeps this test starts.
 
 import collections
 import importlib.util
@@ -41,9 +29,7 @@ def row(ppid: int, name: str, path: str, start: int) -> tuple:
 
 
 def table(argvs: list) -> tuple:
-    """One pane's session per command, 102, 202, 302 and on, each running
-    one Claude program under its Bash tool's shell, with the command line
-    given. Returns the table and each program's command line."""
+    """One pane's session per command, each running one Claude program under its Bash tool's shell; returns the table and command lines."""
     t = {1: row(0, "launchd", "/sbin/launchd", 1)}
     argv = {}
     for i, words in enumerate(argvs):
@@ -85,8 +71,10 @@ class TheFenceKnowsClaudeCodesOwnTools(Folder):
             mg.environment = real
         return sent
 
-    # Guards: the 25 November fence that ended five sessions' grep commands as stray sessions.
-    def test_four_sessions_piping_into_grep_lose_nothing(self):
+    # Guards: in a session's shell, grep runs Claude Code's own program file as ugrep, find as bfs;
+    # the fence took each for a stray session and ended it, with the sessions' commands;
+    # the fence no longer ending stray Claude sessions past its cap.
+    def test_grep_is_kept_and_stray_sessions_past_the_cap_are_ended(self):
         # grep, find and rg under a shell, by any path: none is a stray.
         t, argv = table([UGREP, ["bfs", "-S", "dfs", "."], ["rg", "x"], ["/usr/local/bin/ugrep", "y"]])
         self.assertEqual(mg.strays(t, lambda p: {}, lambda p: argv.get(p, [])), {})
@@ -94,8 +82,6 @@ class TheFenceKnowsClaudeCodesOwnTools(Folder):
         self.assertEqual(self.st.findings(), [], "no finding, no notice")
         print(f"kept: {mg.STRAYS + 1} sessions' grep, as at 20:04 on 25 November")
 
-    # Guards: the fence no longer ending stray Claude sessions past its cap.
-    def test_four_stray_sessions_are_still_ended(self):
         sent = self.fenced([["claude", "-p", "x"]] * (mg.STRAYS + 1))
         killed = {p for p, s in sent if s == signal.SIGKILL}
         self.assertEqual(killed, {100 * (i + 1) + 20 for i in range(mg.STRAYS + 1)})
@@ -108,8 +94,7 @@ FAKE = {SESSION: row(1, "2.1.332", VERSION, 1)}
 
 
 class ASleepOfMine(Folder):
-    """A guard watching sleeps this test starts. The first is a made-up session's program; each the guard sees
-    under the parent, name and file given, in a table of its own."""
+    """A guard watching sleeps this test starts; the first is a made-up session's program."""
 
     def setUp(self):
         super().setUp()
@@ -165,7 +150,7 @@ class ASlowRowStaysToBePressed(ASleepOfMine):
 
 
 class AFullMacLowersOnlyMyCodingWork(ASleepOfMine):
-    """The user's ruling, 25 November: limit it to Claude Code, iTerm2 and related coding work, not any app."""
+    """The user's ruling: limit it to Claude Code, iTerm2 and related coding work, not any app."""
 
     # Guards: an app of mine slowed to a crawl by the guard.
     def test_an_app_busiest_on_a_full_mac_is_left_alone(self):

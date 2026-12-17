@@ -1,6 +1,6 @@
 # Vault — MOC
 
-The vault front door. Extra knowledge, for me and my agents.
+The vault front door.
 
 Read [[standard|Standard]] before writing any document here.
 

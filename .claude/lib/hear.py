@@ -1,11 +1,5 @@
-"""hear.py — waiting for a change, heard, never polled.
-
-macOS tells a process when a file is written or another process exits,
-through kqueue, in the standard library. until() sleeps until one of those
-happens, then asks again. Its deadline is its only clock.
-
-Imported, never run.
-"""
+"""hear.py — waiting for a change, heard, never polled."""
+# macOS tells a process when a file is written or another exits, through kqueue. Its deadline is its only clock.
 
 import os
 import select
@@ -20,13 +14,10 @@ GONE = select.KQ_NOTE_DELETE | select.KQ_NOTE_RENAME
 
 
 def until(check, files=(), pids=(), seconds: float = 0) -> bool:
-    """Whether check() held before `seconds` ran out.
-
-    It is asked at once, again once the watch is set, then each time a file
-    is written or a pid exits. A file missing or a pid already gone is not
-    watched: check() already sees it. A file swapped whole for a new one,
-    as registry.write_whole swaps it, is followed to the new one.
-    """
+    """Whether check() held before `seconds` ran out."""
+    # Asked at once, again once the watch is set, then each time a file is written or a pid exits.
+    # A file missing or a pid already gone is not watched: check() already sees it.
+    # A file swapped whole, as registry.write_whole swaps it, is followed to the new one.
     if check():
         return True
     kq = select.kqueue()

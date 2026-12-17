@@ -1,101 +1,8 @@
 #!/usr/bin/env python3
-"""memory-guard.py — holds the program eating memory before the Mac runs out, and tells 1100.
-
-Twenty times a second it reads free memory: the kernel's own percent,
-`kern.memorystatus_level`, times the Mac's memory. Once a second, four
-times while memory is short, it measures every program: its size, its
-parent, its start, its CPU. One scan serves the guard and the watcher.
-
-It acts only on a program tree still rising when memory runs short, and
-only if the trees it picks explain at least half of the fall. A tree that
-grew and stopped, a fresh test run, a relaunched app, session 12's
-webpack server: none is picked. Short of memory with no one explaining
-it, it only says so.
-
-What it does to a runaway, in order:
-
-  1. Freezes it at once, SIGSTOP, parents first, then looks again for
-     anything it started meanwhile. A frozen program loses nothing.
-  2. Within a second: ends it, SIGKILL, only if under 1 GB is left, or the
-     tree is a flood of 30 programs or more at that moment.
-  3. Otherwise holds it frozen up to a minute. At the minute it thaws it
-     if free memory is back over 2 GB, and ends it if not.
-
-Never a Claude session, iTerm2, Postgres or Docker. Band 00, known by the
-text the project's file names under band and match, is frozen and asked:
-it is ended only when I press End, and with no answer at the minute it
-thaws. A project naming no band 00 has none here. In Chrome and my other apps,
-only the one program that grew. A session's Playwright browser is ended
-alone, never its MCP server. Every signal checks the program's start time
-first, so a pid handed to another program is never hit.
-
-One Claude program is ended, whatever the memory: a stray. It runs under
-another Claude program, started through a shell or a script, with no mark
-of lib/fence.py, the mark tools/jury.py, tools/test-chat.py and
-lib/finish.py give theirs. Each stray is a whole session with tools, and
-can start more. Past STRAYS of them, every one is frozen with all it
-started, then ended, and the session above told once. Claude Code's own
-grep, find and rg run its program under another name, and are no stray:
-on 25 November the fence ended them three times, piped tests with them.
-
-When my own sessions fill the memory, the finding lists the sessions by
-memory held, each with the minutes since it last worked. Under 0.8 GB
-free, the guard ends the Playwright browser unused longest, 10 minutes or
-more, then the next, and says which.
-
-The session that started a stopped program has its next command refused
-once, with a note, by hooks/guard.py: what was stopped and why. The same
-program in the same folder, or on the same port, stays refused for
-hooks/guard.py's REFUSED_FOR, or until `memory-guard.py clear NNNN`. The guard types nothing, anywhere.
-
-The watcher sits beside it, on the same scan: iTerm2's debug logging left
-on 10 minutes, a test run holding the cores, a program outside every
-session using half a core for two minutes. It acts on one thing alone:
-every core 90% full for 30 seconds, it lowers the coding tree using most
-cores, behind all other work, and tells its session. Coding is what a
-Claude Code session started, anything under iTerm2 or of iTerm's own, a
-program running a file of this project, and a simulated phone, which
-takes its own screen server along: never Chrome, the Claude app or
-another app of mine. An app busiest is left alone, and its row says so.
-Each tree once, the next 30 seconds later. A simulated phone is named by
-the name Xcode gives it.
-
-Everything shows on 1100/system, from one file, findings.json. A finding
-is written only when it opens, changes or closes, never on a clock. A
-stop, a burst, a hot or a lowered program closes once none of its programs
-runs, and a burst or a hot one after 30 seconds under 30% of a core. A row
-frozen by its button stays until thawed or ended. Each finding carries the
-buttons that act on its own program, each press one line in the log, through
-
-  memory-guard.py act ID VERB     tell freeze thaw end lower raise dismiss logging-off
-
-Never a sound, a spoken line, a notification or a window.
-
-  memory-guard.py watch [--below GB] [--dry] [--state DIR]   run forever, as launchd does
-  memory-guard.py now                  free memory and the biggest trees, once
-  memory-guard.py act ID VERB          one button's act, on its finding's own program
-  memory-guard.py incidents            the notes still open
-  memory-guard.py clear NAME           an incident fixed: lifts its refusal
-  memory-guard.py thaw                 thaws everything the guard holds frozen
-  memory-guard.py install [--dry]      hand it to launchd, and start it
-
---dry names what it would do and signals nothing. It writes no state unless
---state names a folder, so a dry guard never touches the live one's. A dry
-install prints the plist it would write, and hands launchd nothing.
-
-The plist names this file, so it is the guard of the project at hand. Its
-label is the same in every project: an install replaces the guard any
-project installed before it, so one guard watches the one project running.
-
-State is .claude/state/memory-guard/: findings.json, frozen.json, open/,
-incidents/, and blackbox.jsonl, the last ten minutes, one line a second.
-Its log is ~/Library/Logs/memory-guard.log. launchd runs it, outside iTerm2,
-so macOS never counts it in iTerm2's group, and starts it again when it
-dies or the Mac boots.
-
-It runs on macOS's own /usr/bin/python3, 3.9, so it never moves with
-Homebrew. Nothing here may need a newer Python.
-"""
+"""memory-guard.py — holds the program eating memory before the Mac runs out, and tells 1100."""
+# It runs on macOS's own /usr/bin/python3, 3.9, so it never moves with Homebrew: nothing here may need a newer Python.
+# Claude Code's own grep, find and rg run its program under another name, and are no stray.
+# launchd runs it outside iTerm2, so macOS never counts it in iTerm2's group.
 
 from __future__ import annotations
 
@@ -219,8 +126,7 @@ def free() -> int:
 
 
 def swap() -> int:
-    """Swap in use, in bytes: a second signal beside the free level, which steps by 1% of
-    the Mac's memory, and moved 0.16 GB while a replay took 2.3 GB."""
+    """Swap in use, in bytes: a second signal beside the free level, which steps by 1% of the Mac's memory."""
     buf, n = ctypes.create_string_buffer(32), ctypes.c_size_t(32)
     if libc.sysctlbyname(b"vm.swapusage", buf, ctypes.byref(n), None, 0) != 0:
         return 0
@@ -238,10 +144,9 @@ _paths: dict = {}
 
 
 def table() -> dict:
-    """Every program now: {pid: (ppid, uid, name, bytes, path, start, pgid, cpu)}.
-    Bytes is its footprint, as Activity Monitor's Memory column shows it, and 0 for
-    another user's. Path is its program file's. Start is in microseconds, and with
-    the pid it names the program. Cpu is the nanoseconds it has used."""
+    """Every program now: {pid: (ppid, uid, name, bytes, path, start, pgid, cpu)}."""
+    # Bytes is its footprint, as Activity Monitor's Memory column shows it, and 0 for another user's.
+    # Start is in microseconds, and with the pid it names the program. Cpu is the nanoseconds used.
     room = 8192
     while True:
         pids = (ctypes.c_int * room)()
@@ -281,8 +186,7 @@ def started(pid: int) -> int:
 
 
 def send(pid: int, sig: int, start: int) -> bool:
-    """Signals a program only while its start time is still the one given.
-    Every signal this guard sends goes through here."""
+    """Signals a program only while its start time is still the one given; every signal goes through here."""
     if not start or started(pid) != start:
         return False
     try:
@@ -293,8 +197,7 @@ def send(pid: int, sig: int, start: int) -> bool:
 
 
 def background(pid: int, start: int, on: bool) -> bool:
-    """Moves a program behind all other work, or back, as `taskpolicy -b` and `-B` do:
-    PRIO_DARWIN_BG on its whole process. Only while its start time is still the one given."""
+    """Moves a program behind all other work, or back, as `taskpolicy -b` and `-B` do, while its start time holds."""
     if not start or started(pid) != start:
         return False
     return libc.setpriority(4, pid, 0x1000 if on else 0) == 0
@@ -311,13 +214,10 @@ def cli(row: tuple) -> bool:
 
 
 def strays(t: dict, env=None, argv=None) -> dict:
-    """Every stray Claude program: {(pid, start): the pid of the topmost
-    Claude program above it}. A stray runs under another Claude program,
-    through a shell or a script, with no mark of the tool that started it:
-    lib/fence.py's. A Claude program's own direct child is no stray, nor
-    Claude Code's own grep, find or rg: its file run under the name TOOLS
-    gives it. Env and argv read a program's environment and command line;
-    tests hand stand-ins."""
+    """Every stray Claude program: {(pid, start): the pid of the topmost Claude program above it}."""
+    # A stray runs under another Claude program, through a shell or a script, with no mark of
+    # lib/fence.py. A Claude program's own direct child is no stray, nor Claude Code's own grep,
+    # find or rg: its file run under the name TOOLS gives it. Env and argv are stand-in hooks for tests.
     env = env or (lambda p: environment(p)[1])
     argv = argv or (lambda p: environment(p)[0])
     out = {}
@@ -336,8 +236,7 @@ def strays(t: dict, env=None, argv=None) -> dict:
 
 
 def kept(t: dict, own: int) -> set:
-    """Every program never ended, and every program above one. Own is the
-    guard's pid."""
+    """Every program never ended, and every program above one; own is the guard's pid."""
     me = os.getuid()
     seeds = [p for p, row in t.items()
              if p <= 1 or p == own or row[1] != me or row[4].startswith(SYSTEM) or claude(row)
@@ -352,9 +251,8 @@ def kept(t: dict, own: int) -> set:
 
 
 def trees(t: dict, own: int = 0) -> dict:
-    """Every program tree: {root: {"pids", "bytes", "kept", "owner"}}. A kept
-    program is a tree of its own. Owner is the Claude Code session above a
-    tree, 0 when none is. Own is the guard's pid, when the guard asks."""
+    """Every program tree: {root: {"pids", "bytes", "kept", "owner"}}; a kept program is a tree of its own."""
+    # Owner is the Claude Code session above a tree, 0 when none is. Own is the guard's pid.
     keep = kept(t, own)
     root = {}
 
@@ -437,9 +335,8 @@ def args(pid: int) -> str:
 
 
 def name(root: int, tr: dict, t: dict) -> str:
-    """What a tree runs, past a shell that only ran one program: npm run
-    dev, never the bash a session's Bash tool wrapped it in. A Bash tool's
-    shell running more than one names the command it was given."""
+    """What a tree runs, past a shell that only ran one program: npm run dev, never the bash wrapping it."""
+    # A Bash tool's shell running more than one names the command it was given.
     p = root
     while not tr["kept"] and t[p][2] in SHELLS:
         kids = [q for q in tr["pids"] if t[q][0] == p]
@@ -455,8 +352,7 @@ def name(root: int, tr: dict, t: dict) -> str:
 
 
 def reading(n: int = 8) -> dict:
-    """Free memory and the n biggest program trees now, as the guard sees
-    them, for `now`."""
+    """Free memory and the n biggest program trees now, for `now`."""
     t = table()
     all_ = trees(t)
     top = sorted(all_.items(), key=lambda kv: -kv[1]["bytes"])[:n]
@@ -493,8 +389,7 @@ ROLES = [(re.compile(r"playwright|chrome-headless|headless_shell|remote-debuggin
 
 
 def phone(what: str) -> str:
-    """A simulated phone's words, "simulated iPhone B3-95 iPhone", from the name Xcode keeps in
-    its folder, which launchd_sim's command line names. "" for any other program."""
+    """A simulated phone's words, from the name Xcode keeps in its folder, which launchd_sim's command line names; "" otherwise."""
     found = re.match(r"launchd_sim .*/Devices/([0-9A-F-]{36})", what)
     if not found:
         return ""
@@ -520,7 +415,7 @@ def role(what: str) -> str:
 
 
 def whose(number: str, what: str) -> tuple:
-    """("session 72's dev server", "72's dev server")."""
+    """A session's program in words, as a (long, short) pair."""
     r = role(what)
     if r == "band 00" or (phone(what) and not number):
         return r, r
@@ -625,14 +520,13 @@ class Memory(Store):
 
 def refusal(state: Store, key: str, targets: list, command: str = "", cwd: str = "", ports: list = (),
             restart: bool = False) -> None:
-    """Opens the one file hooks/guard.py reads for an incident: each target session's note, told once.
-    `restart` also refuses the same program in the same folder, or on the same port."""
+    """Opens the one file hooks/guard.py reads for an incident: each target session's note, told once."""
+    # `restart` also refuses the same program in the same folder, or on the same port.
     state.write(os.path.join("open", key + ".json"), incident.note(key, targets, command, cwd, ports, restart))
 
 
 def sessions_now(t: dict = None) -> dict:
-    """{claude pid: {"number", "id", "idle"}} for every session running now. Idle is the minutes
-    since it last worked, and 0 while Claude Code says it is busy."""
+    """{claude pid: {"number", "id", "idle"}} for every session running now; idle is minutes since it last worked, 0 while busy."""
     ids = {}
     for f in glob.glob(os.path.join(SESSIONS, "*", "record.json")):
         try:
@@ -725,8 +619,9 @@ class Guard:
         return self.median(xs[-3:]) if xs else 0.0
 
     def rise(self, tid, now: float, back: float) -> float:
-        """How much a tree grew over the last `back` seconds. A tree that was there before this guard first looked
-        has an unknown past, taken as its first reading: it never counts as risen from nothing."""
+        """How much a tree grew over the last `back` seconds."""
+        # A tree there before this guard first looked has an unknown past, taken as its first reading:
+        # it never counts as risen from nothing.
         ring = self.rings.get(tid)
         if not ring:
             return 0.0
@@ -868,8 +763,7 @@ class Guard:
 
     # ----- who and what --------------------------------------------------------------
     def classify(self, tid) -> dict:
-        """A tree's class: A a session's, B band 00, C an app of mine, N never touched, D kept.
-        Also what it runs, and its session's id when its environment says. Cached on the tree."""
+        """A tree's class: A a session's, B band 00, C an app of mine, N never touched, D kept; cached on the tree."""
         m = self.meta[tid]
         if m["cls"]:
             return m
@@ -992,9 +886,8 @@ class Guard:
 
     # ----- the fence ---------------------------------------------------------------------
     def fence(self, now: float) -> None:
-        """Past STRAYS stray Claude programs, whatever the memory: freezes
-        every one with all it started, then ends them. The session above
-        each is told at its next command, once."""
+        """Past STRAYS stray Claude programs, whatever the memory: freezes every one with all it started, then ends them."""
+        # The session above each is told at its next command, once.
         t = self.last["table"]
         found = strays(t)
         if len(found) <= STRAYS:
@@ -1012,7 +905,7 @@ class Guard:
         key = time.strftime("%Y%m%d-%H%M%S", time.localtime(first / 1e6)) + "-fence"
         note = (f"Memory guard ended {len(found)} Claude programs your shell started, at {clock(now)}. Each was a whole "
                 f"session with tools, able to start more. Never start claude from a script or the shell: only "
-                f"tools/jury.py, tools/test-chat.py and lib/finish.py do. Tell me in your next message, then go on.")
+                f"tools/test-chat.py and lib/finish.py do. Tell me in your next message, then go on.")
         tell = [{"id": who[p]["id"], "number": who[p]["number"], "text": note} for p in tops if p in who]
         self.put({"id": "fence-" + key, "kind": "stop", "level": "stop", "at": round(now, 2), "clock": clock(now),
                   "title": "Memory guard: ended stray Claude programs",
@@ -1024,8 +917,7 @@ class Guard:
 
     # ----- danger ----------------------------------------------------------------------
     def suspects(self, now: float, back: float, rise_min: float, rise_now: float, now_back: float, rise_last: float = 0.0) -> list:
-        """(rise, tree), biggest first: trees up `rise_min` over `back` seconds, `rise_now` over the last `now_back`,
-        and `rise_last` over the last second."""
+        """(rise, tree), biggest first: trees up `rise_min` over `back` seconds, `rise_now` over `now_back`, `rise_last` over one."""
         held = {tuple(h["tid"]) for h in self.holds if h["tid"]}
         out = []
         for tid in self.last["pids"]:
@@ -1484,8 +1376,8 @@ class Guard:
         self.iterm(now)
 
     def settle(self, now: float) -> None:
-        """Closes each slow row whose cause is gone, or stayed under 30% of a core CALM_SECS. A row a
-        button froze stays, its Thaw with it."""
+        """Closes each slow row whose cause is gone, or stayed under 30% of a core CALM_SECS."""
+        # A row a button froze stays, its Thaw with it.
         held = {h["id"] for h in self.holds}
         for fid, tid in list(self.cause.items()):      # a finding ends with its cause
             if fid in held:                            # frozen by a button: it stays, with its Thaw
@@ -1510,10 +1402,10 @@ class Guard:
         return len(xs) >= FULL_SECS - 5 and sum(xs) / len(xs) >= FULL_SHARE * NCPU * 100
 
     def lower_busiest(self, now: float) -> None:
-        """The coding tree using most cores, one core or more, lowered behind all other work: never a
-        kept one, band 00, a never-touched one or an app of mine. An app busier than it is left alone,
-        and the row says so; with no coding tree to lower, a row of its own says so, once per app. Its
-        session, when known, is told at its next command. Each tree once; the next can come FULL_SECS later."""
+        """The coding tree using most cores, one core or more, lowered behind all other work."""
+        # Never a kept one, band 00, a never-touched one or an app of mine. An app busier than it is
+        # left alone, and the row says so; with no coding tree to lower, a row says so, once per app.
+        # Each tree once; the next can come FULL_SECS later.
         self.lowered_at = now
         busy = sorted(((self.mean(tid, now, 10), tid) for tid in self.cpu
                        if tid in self.last["pids"] and not self.meta[tid]["kept"] and tid not in self.lowered),
@@ -1535,9 +1427,8 @@ class Guard:
             self.spare(app, now)
 
     def coding(self, tid, m: dict) -> bool:
-        """My coding work: a program a Claude Code session started, anything under iTerm2 or of iTerm's
-        own, one running a file of this project, as 1100 does under launchd, a simulated phone and
-        Xcode's programs for it. Never Chrome, the Claude app or another app of mine."""
+        """My coding work: a Claude Code session's program, anything under iTerm2, a file of this project, a simulated phone."""
+        # Never Chrome, the Claude app or another app of mine.
         t, ps = self.last["table"], self.last["pids"].get(tid, [])
         if m.get("session") or (m.get("claude") in t and cli(t[m["claude"]])):
             return True
@@ -1596,8 +1487,8 @@ class Guard:
         words, short = whose(number, m["what"] or "")
         cores = max(1, int(round(self.cpu_total[-1][1] / 100))) if self.cpu_total else NCPU
         note = (f"Memory guard lowered your `{(m['what'] or '')[:70]}` at {clock(now)}: all {cores} cores were full "
-                f"for {FULL_SECS} seconds. It goes on, behind other work. Run tests, builds and type checks under "
-                f"`taskpolicy -c utility`. Tell me in your next message, then go on with your own work.")
+                f"for {FULL_SECS} seconds. It goes on, behind other work. Run builds and type checks under "
+                f"`taskpolicy -c utility`; a test run never: the test door waits for the Mac. Tell me in your next message, then go on with your own work.")
         tell = [{"id": sid, "number": number, "text": note}] if sid else []
         fid = "lower-%s-%s" % (m["root"], m["rstart"])
         buttons = [button("raise", "Undo", f"Only {words}: its {n} programs run at full speed again.")]
@@ -1747,8 +1638,7 @@ def logging_state(click: bool = False):
 # ---------- acts ----------
 
 def act(state: Store, fid: str, verb: str) -> str:
-    """One button, on its finding's own program: the roots it recorded, each still holding its start time,
-    and what is under them."""
+    """One button, on its finding's own program: its recorded roots, each still holding its start time, and what is under them."""
     f = next((i for i in state.findings() if i["id"] == fid), None)
     if f is None:
         return f"no finding {fid}"
@@ -1853,8 +1743,7 @@ def act(state: Store, fid: str, verb: str) -> str:
 
 
 def press(state: Store, fid: str, verb: str) -> str:
-    """One button pressed: act(), then one line naming the button, the row and what it did. The line
-    goes to the guard's own log when launchd runs this file on this state, else beside the state."""
+    """One button pressed: act(), then one line naming the button, the row and what it did, in the guard's log."""
     row = next((i["line"] for i in state.findings() if i["id"] == fid), "no such row")
     said = act(state, fid, verb)
     try:
@@ -1929,8 +1818,53 @@ def install(dry: bool) -> None:
     print(r.stderr.strip() or f"{LABEL} handed to launchd. Its log: {LOG}")
 
 
+USAGE = """\
+Twenty times a second it reads free memory; once a second, four times while memory is short, it
+measures every program: its size, parent, start and CPU.
+
+It acts only on a program tree still rising when memory runs short, and only if the trees it picks
+explain at least half of the fall. What it does to a runaway, in order:
+
+  1. Freezes it at once, SIGSTOP, parents first. A frozen program loses nothing.
+  2. Within a second: ends it, SIGKILL, only if under 1 GB is left, or the tree is a flood of 30
+     programs or more.
+  3. Otherwise holds it frozen up to a minute, then thaws it if free memory is back over 2 GB, and
+     ends it if not.
+
+Never a Claude session, iTerm2, Postgres or Docker. Band 00 is frozen and asked: ended only when I
+press End; with no answer at the minute it thaws. In Chrome and my other apps, only the one program
+that grew. Every signal checks the program's start time first, so a pid handed to another program
+is never hit. One Claude program is ended whatever the memory: a stray, running under another
+Claude program with no mark of lib/fence.py. Past STRAYS of them, all are frozen, then ended.
+
+Under 0.8 GB free, it ends the Playwright browser unused longest, 10 minutes or more.
+The session that started a stopped program has its next command refused once, with a note, by
+hooks/guard.py, until `memory-guard.py clear NAME`. The guard types nothing, anywhere.
+
+The watcher, on the same scan: every core 90% full for 30 seconds, it lowers the coding tree using
+most cores, behind all other work, and tells its session. Never Chrome, the Claude app or another app.
+
+Everything shows on 1100/system, from findings.json. Never a sound, a notification or a window.
+
+  memory-guard.py watch [--below GB] [--dry] [--state DIR]   run forever, as launchd does
+  memory-guard.py now                  free memory and the biggest trees, once
+  memory-guard.py act ID VERB          one button's act (tell freeze thaw end lower raise dismiss logging-off)
+  memory-guard.py incidents            the notes still open
+  memory-guard.py clear NAME           an incident fixed: lifts its refusal
+  memory-guard.py thaw                 thaws everything the guard holds frozen
+  memory-guard.py install [--dry]      hand it to launchd, and start it
+
+--dry names what it would do and signals nothing. It writes no state unless --state names a folder.
+A dry install prints the plist it would write. The plist names this file, and its label is the same in
+every project, so one guard watches the one project running.
+
+State is .claude/state/memory-guard/. Its log is ~/Library/Logs/memory-guard.log.
+"""
+
+
 def main() -> None:
-    ap = argparse.ArgumentParser()
+    ap = argparse.ArgumentParser(description="Holds the program eating memory before the Mac runs out, and tells 1100.",
+                                 epilog=USAGE, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("verb", choices=["watch", "now", "act", "incidents", "clear", "thaw", "install"])
     ap.add_argument("what", nargs="*")
     ap.add_argument("--below", type=float, default=BELOW, help="GB free that starts a hold")

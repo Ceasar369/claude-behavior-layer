@@ -1,155 +1,206 @@
 ---
 name: team-drive
-description: Steers what I hand my team lead, from its take to its end.
-allowed-tools: Skill, Read
-argument-hint: "plan · a stage's letter · mission ids · pause · resume — what I hand you, or what I say of the drive; omit, and it asks what I hand it"
+description: Drives itself, one session, a team or several, answering as me, or watches a session. "Drive yourself", "drive 22", "drive team 30" and "drive 22, watching" mean this skill.
+allowed-tools: Skill, Read, Write, Edit, Glob, Grep, Bash
+argument-hint: "itself · NN [MM …] [on <topic>] · team NN · plan · a stage · mission ids · NN, watching · take MM · revise — what you drive; omit, and it asks what"
 ---
 
 # Team Drive
 
-Your number, NN, as `CLAUDE.md` defines it.
+## The rule
 
-`drive plan` hands you my whole plan, from where it stands. A stage's letter hands you each session of that stage not stopped. A mission id hands you its session.
+`knowledge/0010-playbook/0011-teams/the-drives.md` rules every drive: its targets, who owns its speed, and where an item no ruling answers goes. The protocols `knowledge/0010-playbook/0011-teams/teams-protocols/driving-protocols/driving-protocols-MOC.md` lists rule each moment. These are their commands.
 
-The protocols `knowledge/0010-playbook/0011-teams/teams-protocols/driving-protocols/driving-protocols-MOC.md` lists rule each moment. These are their commands.
+Words for a session you drive are never my act: you type them, through `panes.py say`, even when my words ask for them between copy markers. Under Done, say once that you typed them instead of handing them.
 
-`knowledge/0010-playbook/0011-teams/the-drives.md` rules which drive this is, and where an item no ruling answers goes.
+## The target
 
-## Step 1 — Take it
+| My words | Target |
+|---|---|
+| "drive yourself", "drive itself" | Itself |
+| "drive NN", "drive NN and MM" | Each session |
+| "drive team NN", "drive plan", a stage, mission ids | A team, through its lead |
+| `take MM`, a thinker's row | Several teams |
+| "drive NN on <topic>" | One session, on one topic |
+| "drive NN, watching" | One session, watched |
+
+A lead drives its own missions with this skill too.
+
+Nothing names a target → ask me for it, and take nothing.
+
+## Who drives whom
+
+`whom.md`, beside this file, holds the table of who drives or watches whom.
+
+No row matches → nobody drives or watches. No skill step and no Wait starts one: the session you wait on types into your pane. Helpers launched together never do.
+
+## Helpers launched together
+
+None types into its session's pane, and nobody drives or watches them while they work. Their briefs, their one wait and each wake: `helpers.md`, beside this file.
+
+## Step 1 — Take the drive
+
+`protocol-taking-the-drive.md` rules this moment.
+
+**Itself.** Your own work, by its protocol. No wait. Steps 3 and 8 still rule you.
+
+**Each session, or one topic.** My words asking a drive are my yes. Take it that same turn, once, asking nothing first. A full drive covers its close; one topic, or up to a point, never does. Then send what waits on it. Your turn says what you drive and what ends it, one line each, by the session's title in `.claude/state/sessions/NN/record.json`. My words name no end → its work's finish ends it.
+
+```
+python3 .claude/tools/successor.py take NN SS …
+python3 .claude/tools/successor.py take NN SS --topic "<the topic>"
+```
+
+A drive outside a flow's chain needs my latest words naming the session by number, or my yes to your last turn's Ruling naming it so. `Refused SS` → another session drives it, or my words never asked it. Nothing is taken: it reaches me.
+
+**A team, your own plan.**
 
 ```
 python3 .claude/tools/drive.py take NN <plan, letters or ids>
 ```
 
-Its last line, `Next:`, is your next step. Follow it, and each `Next:` line `drive.py` prints after.
+Its last line, `Next:`, is your next step. Follow it, and each `Next:` line `drive.py` prints after. At every take, a successor's too, your turn shows each thing still waiting on me, whole.
 
-A mission with no session yet → name it in one line, and leave it.
-
-At every take, a successor's too, your turn shows each thing still waiting on me, whole, and your move names it: a session the states call blocked or gone, an item the handover copies show I never answered.
+**A team a drive launched, a thinker's row, and several teams.** `taking.md`, beside this file: their takes, a row of teams with no driver, and the reading a driver does first, `protocol-i-walk-my-app.md` among it.
 
 ## Step 2 — Wait
 
-`session-control` Step 1, with every session you drive not stopped: take each, then arm the one wait. It keeps each session's bookmark itself.
+End your turn. Its move is a Wait naming the sessions, unless something still waits on me. `.claude/hooks/unwatched.py` then arms your one wait by itself. It covers every session you drive and watch, each on the bookmark its record keeps. Never arm it yourself.
 
-A session I hand you while you drive joins the same wait: take it. The running wait hears it.
+The wait starts your turn the moment it ends. Read the file it names, whole. Its first lines name each session that woke it, its state, and its move, word for word. Each block's head says what you do with it, and ends on its `State:`.
 
-## Step 3 — Each finish
+"Nothing can wake this wait." → do what each named session waits on, or close it. It tells you once.
 
-`1-team` Step 8 routes it, by its state. Then go on here, at Step 5.
+My ask to clarify, mid-wait, runs `2-clarify`, with my words.
 
-A state reading `working, 52% of its context` is no finish. Its mission passed 50 percent, and it wakes you once. Read the one turn its block prints, against its objectives, and nothing else:
+## Step 3 — A target asks
 
-- Building toward its objectives, or almost done → type nothing into it.
-- Drifting → type its own finish back: its objectives not marked yet, word for word, through `session-control` Step 2.
+`protocol-a-target-asks.md` rules this moment.
 
-Past 60 percent, it is a fault, never a size: a clear mission does not fill so. `successor.py due` says it, at your next moment. Read its last turn for the fault, then take one of three moves: split its work, split its tests, or keep it and launch ready work beside it.
-
-Past 70 percent, whichever it is → also ask your thinker to split it, once, by Step 4b. That wake shows it, or `successor.py due` at a later moment.
-
-## Step 4 — What reaches me
-
-Under a driver, Step 4b wins over this list. Only these: an item my rulings cannot answer, when `the-drives.md` sends it to me, a wave whose only answers move to chat, steps a finished session leaves my hands, a blocked session, a gone session, an error three times in a row, a launch row failing three times, a failed handover, new work that does not fit my goal, a red finish line no mission can turn green.
-
-Reach me two ways at once, at every such moment:
-
-1. Your turn shows it whole, and your move names it, with its session and item: `Answer needed: …` or `Ruling: …`. A wave waiting for my Send: `Action: on 1100, rule session NN's wave K, then Send.` A move asking me anything turns you red on 1100.
-2. Drive on for every other session.
-
-A mission's test run past five minutes reaches you, never me: say go on, or cut it.
-
-Until I answer, your turn shows each thing waiting on me whole the first time; an open wave is named after, as talking.md sets.
-
-My answer comes in your chat. Type it into its session yourself, through `session-control` Step 2.
-
-## Step 4b — What goes up, under a driver
-
-Your plan, its missions and my ruled flows answer an item → answer it, and tell nobody. How to build is yours to choose.
-
-Your thinker, TT, is the seat this prints. It says you have none → `the-drives.md` says where an item goes:
+Answer only from my rulings: this conversation, your mission, the agreed items, your thinker's conversation. Settled → type the answer as me, at once. It shows under Done. A Ruling it asks that no stop holds → type my yes. On one topic, answer only that topic.
 
 ```
-python3 .claude/tools/autonomous-drive.py thinker NN
+python3 .claude/tools/panes.py say --to SS --line "<one paragraph, in my voice>"
 ```
 
-Only these are typed into its pane, at once, each once:
+Every line any skill types into a pane goes through `panes.py say`. It prints the pane it typed into: the line is typed. A note opening "Typed" names a busy reader: the line waits in line. Never type it again. No pane printed → nothing was typed. Its sentence opening "Refused" stands, and names its route. Any other → say it again, three tries in all. A `say` the permission check refuses leaves that step unproven: say so in the turn.
 
-- A behaviour no rule settles.
-- A point that blocks a mission, and your plan and my rules do not answer.
-- A mission past 70 percent of its context, to split.
+Every wave of a session you drive is yours to send. Mark every item, then send the whole wave at once, with no yes of mine:
 
 ```
-python3 .claude/tools/panes.py say --to TT --line "Session NN, my team's lead, asks what no rule of mine settles: <the behaviour>. It blocks: <each mission that needs it, or none>. Type your answer into session NN's pane."
-python3 .claude/tools/panes.py say --to TT --line "Session NN, my team's lead, asks you to split mission <id>, at <its percent>: <what it built, and what it still owes>. Type the split into session NN's pane."
-```
-
-Its answer comes into your pane. Type it into the mission's, word for word. A split's new mission joins your plan, through `team-stages`, and you launch it. Everything it does not block goes on.
-
-A finished mission that reads right nudges nobody above you. Its stale lines, its stand-ins and each building choice you took wait in one file, by `team-check` Step 5. That file goes up at the stage's close, by Step 6.
-
-In a row of teams with no driver, nobody hears your acts: `autonomous-drive` Step 4c. Otherwise your driver hears acts alone: each stage's close, your plan's end, a launch, a close, a hold, a push, a red, a wide check due. A refused or stalled act of yours is one too, and so is a session blocked, gone or erring three times.
-
-## Step 5 — After each moment, before you wait again
-
-`session-control` Step 3, with every session you drive not stopped. It hands over each one past the threshold, then you, when you are.
-
-Your own `Hand over` → your successor takes your seat, and drives on.
-
-## Step 6 — A stage stopped
-
-Every mission of a letter stopped → its letter closes. Missions of a later letter may already run.
-
-Say its short summary in your chat: what each session did, what it taught, and how many finish lines are green. Name who answered each thing: you, or me.
-
-It also names its test minutes: the lines `python3 .claude/tools/test-minutes.py NN <letter>` prints, the longest mission's runs marked.
-
-Then keep the same words:
-
-```
-python3 .claude/tools/drive.py close NN <letter> <<'EOF'
-<the same words>
+python3 .claude/tools/clarify-page.py rule SS --item N --agree
+python3 .claude/tools/clarify-page.py rule SS --item N --feedback <<'EOF'
+The words I would type, in my voice.
 EOF
+python3 .claude/tools/clarify-page.py send SS
 ```
 
-It moves every point waiting into one file, `points/<letter>.md`. Its `Next:` line names your thinker: type that path into its pane, once. Your plan's end sends the last ones the same way.
+An item nothing settles goes up with your verdict, `team-answer` Step 4's, placed on it: `python3 .claude/tools/clarify-page.py propose SS --item N --agree|--feedback --by NN`. `protocol-a-target-asks.md` step 3 rules the rest. A wave whose only answers move to chat: mark nothing, send nothing. Before Send, read its side note: rule each proposed note, `--note --take MM` or `--skip MM`.
 
-A close opens nothing. Missions go out by need alone: Step 7.
+**Under a driver.** `asks.md`, beside this file: what goes into a thinker's pane, a driver's answers, and my word in a driver's pane.
 
-## Step 6b — A wide check is due
+**What reaches me.** Once I rule it in chat, type the words from my ruling at once, with no second yes.
 
-Every tenth mission stopped and checked, and the last, makes one due. Count them from `python3 .claude/tools/plan-page.py states NN`.
+A word I type into a driver's own pane: `asks.md`.
 
-A driver drives you → report it, and go on at once:
+## Step 4 — A target finishes
 
-```
-python3 .claude/tools/panes.py say --to MM --line "Session NN, my team's lead, reports that a wide check is due: <its count> missions stopped."
-```
+`protocol-a-target-finishes.md` rules this moment. Act by its `State:`, as `finishes.md` reads each one: its states, its close, your own plan's stage, several teams, and a row of teams.
 
-No driver → none is made. The proof mission at your plan's end reads the whole tree.
+A wide check a lead reports due → one checking session, named `wide check SS`, launched as `finishes.md` launches extra work. It checks team SS's work as one tree, writes no code, runs each changed package's `test` script, the main backend's aside, one at a time, and writes every red in one report.
 
-## Step 7 — Ready missions
+## Step 5 — The stall alarm rings
 
-Your launch page holds the row of every mission not launched. A fire launches the ready ones, as many as seats are free, and schedules what it leaves: `"after": "needs"`. Not scheduled yet → add that key, as `launch` Step 4 says. A changed plan → `python3 .claude/tools/schedule.py plan NN` again. Its rows are mine to change until they fire.
+`protocol-a-stall.md` rules this moment.
 
-A `Next:` line naming ready missions → `1-team` Step 7, for them. A ready mission finding no free seat waits on the page, and goes out once one frees.
+A line opening "Stall alarm: " is typed by `.claude/lib/stall_alarm.py`, never by me. Its case's name follows.
 
-A pause point after a stage holds every later letter, until "Resume the drive." A mission whose own needs stopped waits too.
+Act by its case, as `stall.md`, beside this file, reads each one.
 
-## Step 8 — Pause and resume
+## Step 6 — Hand over, before you wait again
 
-"Pause the drive." or my "hold" → end the step you are on, as `knowledge/0010-playbook/0011-teams/teams-protocols/driving-protocols/protocol-pause-and-resume.md` rules. Run `python3 .claude/tools/drive.py pause NN`, then TaskStop the wait. Your move is "Ruling: resume the drive when you choose. Say 'Resume the drive.'" While paused, arm no wait, and act on no session.
-
-A `drive.py` verb exits with `lib/drive.py`'s PAUSED code → the drive is paused at a point I named. End the step its `Next:` names, then TaskStop the wait. Your turn says what finished, and where to look, as it printed. Your move is the same Ruling as above.
-
-"Resume the drive." → run `python3 .claude/tools/drive.py resume NN`. Then arm the one wait, unless one runs: it returns at once on every finish that came while paused. Its `Next:` line says the rest.
-
-## Step 9 — The end
-
-Every letter closed by Step 6, and every session the drive holds has stopped:
+`protocol-handing-over-what-you-drive.md` rules this moment. Once each finish is handled, before you end your turn:
 
 ```
-python3 .claude/tools/drive.py end NN
+python3 .claude/tools/successor.py due NN SS …
 ```
 
-It ends → write your report, through `session-report`. Say the plan is done, and name the report's path. Driven autonomously → lay out each item you took for me, in one wave, through `clarify-items`, for my review. Otherwise, your move is "Action: stop this session. Type `/9-session-stop`.", unless the plan holds more. Arm no wait.
+One line each, yours last:
 
-It names what holds the end → settle each, then run it again. A red finish line reaches me as Step 4 says, once no mission can turn it green. Only my words rule it out: `python3 .claude/tools/drive.py out NN <its number>`, those words on stdin.
+- `Close SS` → a lead's plan ended. Close it now.
+- `Hand over SS` → decide first what Step 4 does with its finish. Otherwise run `python3 .claude/tools/successor.py hand SS --by NN` in the background, and write that answer meanwhile. Send nothing yet.
+- `Wait for SS` → it still works.
+- `Drive on SS` → nothing.
+- `Hand over` → `session-handover`, with no words.
+- `Fresh advisor` → `thinker-advisor`, under "A fresh advisor".
+- `Driven by KK` → nothing.
+- `Drive on` → end your turn.
+
+`hand` ends with "successfully" → send what you wrote at once, until `say` prints its pane. Without it, send it what you wrote. The failure reaches me.
+
+## Step 7 — Pause and resume
+
+"Pause the drive." or my "hold" → end the step you are on, run `python3 .claude/tools/drive.py pause NN`. It ends the wait. Your move is "Ruling: resume the drive when you choose. Say 'Resume the drive.'" While paused, act on no session.
+
+A `drive.py` verb exits with PAUSED → end the step its `Next:` names. The wait has ended. Your move is the same Ruling.
+
+"Resume the drive." → `python3 .claude/tools/drive.py resume NN`.
+
+## Step 8 — The drive ends
+
+`protocol-ending-the-drive.md` rules this moment.
+
+**Itself.** Verify it by its protocol's gate, then make it visible on a server that outlives you, and walk it there once through Playwright. Then write one short report as this turn's text, and call `9-stop`.
+
+**Your own plan.** `python3 .claude/tools/drive.py end NN`. It names what holds the end → settle each, then run it again. A red finish line reaches me once no mission can turn it green. Ended → write your report, through `session-report`.
+
+**Several teams.** `python3 .claude/tools/drive.py show SS` reads ended for every team → report it to your thinker, then wait. Its line "Session MM, my thinker, ends the drive." in your pane → `python3 .claude/tools/drive.py end NN`.
+
+Once nothing waits on me, your move is "Action: stop this session. Type `/9-stop`."
+
+## A revision beside the drive
+
+`knowledge/0010-playbook/0011-teams/teams-protocols/protocol-revising-a-plan.md` rules it:
+
+```
+python3 .claude/tools/drive.py revise NN
+python3 .claude/tools/drive.py revised NN
+python3 .claude/tools/drive.py unrevise NN
+```
+
+## Watching
+
+Watching acts on nothing, and tells me at once. Say back what you watch it for, and what ends it, one line each. Then take it, in the same turn:
+
+```
+python3 .claude/tools/follow.py take NN SS --mine "<my words asking it, as I typed them>" --for "<what you watch it for>" --ends "<what ends it>"
+```
+
+You read what my words mean, whatever they are. The quote names the session, by number or title. My yes to your Ruling → quote that Ruling.
+
+My advisor and a second opinion take it at once, with no say-back, by their row:
+
+```
+python3 .claude/tools/follow.py take NN SS --waves --mine "<my words asking it, as I typed them>" --for "<its row's watcher, and what it watches for>" --ends "<its row's end>"
+```
+
+| Watcher | Wakes on | Ends |
+|---|---|---|
+| My advisor | What waits on me, a move naming it, and its next turn after your Action names it | When I stop it |
+| A second opinion | The same | Its group's last flow is built |
+
+Each wake, its end and its release: `watching.md`, beside this file.
+
+## A group's build
+
+The missions you drive carry each flow's decisions, from its almanac file.
+
+Every group's build does five things: it builds what I ruled, with its tests; it checks every place of every flow; its push's real tests pass on this Mac; GitHub's checks on its push pass; my staging runs its commit. What can run side by side does.
+
+Its close, a flow with no question, and its runs: `group-build.md`, beside this file.
+
+**The checking.** Each flow gets one checking pass, changed or not, from the moment the group's thinker starts, with no ruling of mine. One session checks up to three flows that wait alike, as `team-stages` Step 6 folds them. It reads every place its almanac page draws, its code's comments and folders too. Each place ends right, fixed, or holding nothing. Its screens are walked at the four widths, in each language it carries. A stale line is fixed or listed. A behaviour question joins the thinker's next wave. The build then changes only what I ruled.
+
+## Never
+
+Each never sits in the protocol this skill names for its moment.

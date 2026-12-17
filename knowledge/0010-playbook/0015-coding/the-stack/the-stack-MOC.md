@@ -20,6 +20,4 @@ What every layer is built with.
 
 A document enters here when its choice binds every layer.
 
-A choice binding one layer alone lives in that layer's folder.
-
 Which company we picked for a capability does not enter here.

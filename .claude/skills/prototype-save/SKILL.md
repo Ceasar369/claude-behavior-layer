@@ -1,7 +1,7 @@
 ---
 name: prototype-save
 description: Lets go of this session's prototype, whole, for the library's Saved list. "Save it for later" means this skill.
-allowed-tools: Read
+allowed-tools: Read, Bash
 ---
 
 # Prototype Save

@@ -6,7 +6,10 @@ Which `code/` folder holds which layer, and where sessions meet.
 
 ## One repository, one work branch
 
-A file changing under you is normal, not a fault.
+A file changing under you is ruled in `CLAUDE.md`, under "Other sessions".
+
+Its owners share one GitHub account. What one opens on
+GitHub, the other opens too. No invitation or second username exists.
 
 ## One folder per layer
 
@@ -20,9 +23,9 @@ The folder name matches the layer's vault folder, without its number.
 
 The same lines of one file.
 
-Lines added beside another's never clash. Edit refuses a file changed since it was read.
+Lines added beside another's follow [[the-stages|The Stages]]. Edit refuses a file changed since it was read.
 
-One number both take, like a migration's.
+One number both take.
 
 One run both need. Every docs server reads one build.
 
@@ -32,4 +35,4 @@ Two writers meet at each gate run and walk, never between.
 
 Every session shares `knowledge/`.
 
-A shared part, folder or topic is where to look. It is no meeting.
+A shared part, folder or topic proves nothing alone, as `.claude/rules/thinking.md` rules under "A neighbour is not a block".

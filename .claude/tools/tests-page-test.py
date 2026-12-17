@@ -1,8 +1,5 @@
 #!/usr/bin/env python3
-"""Check the Tests tab against the faults it showed on 26 November, on lib/trial.py's made-up sessions folder.
-
-  tests-page-test.py
-"""
+"""Reason: faults the Tests tab once showed. Check it on lib/trial.py's made-up sessions folder."""
 
 import html
 import json
@@ -51,21 +48,21 @@ READING = "memory free 48% (needs 40 or more) · swap-outs 0/s (needs 100 or few
 PID = {"05": 40005, "10": 40010, "11": 40011}
 # ps's start, in UTC, for a made-up process.
 PS_START = "Tue Nov 24 21:11:32 2026"
+
+# A session's measurement, its standing.json as it stood at 17:43, its proof still running: kept word for word.
+RECORD_51 = '{"pid":78181,"above":[78153,78150,8193,7835,7832,1181,1163],"began":1796423352,"steps":[{"name":"the secrets scan","state":"green","began":1796423356,"seconds":1,"said":"No secret-like line is found."},{"name":"the take-away check","state":"green","began":1796423357,"seconds":1,"said":"A deploy of these files needs my word: deploy and take away."},{"name":"GitHub\'s Lint lines","state":"green","lines":[{"name":"names · Names lint","state":"green","began":1796423358,"seconds":1},{"name":"main-machine · Lint","state":"green","began":1796423359,"seconds":4},{"name":"main-machine-slices · Lint","state":"green","began":1796423363,"seconds":5},{"name":"main-machine-slices · API file lint","state":"green","began":1796423368,"seconds":3},{"name":"admin-console · Lint","state":"green","began":1796423371,"seconds":3},{"name":"shop-console · Lint","state":"green","began":1796423374,"seconds":4},{"name":"docs · Lint","state":"green","began":1796423378,"seconds":1},{"name":"tokens · Lint","state":"green","began":1796423379,"seconds":1},{"name":"host · Lint","state":"green","began":1796423380,"seconds":1},{"name":"library · Lint","state":"green","began":1796423381,"seconds":1}],"began":1796423358,"seconds":24},{"name":"the whole test run","state":"running","began":1796423382,"folder":"/tmp/whole-test-run/2026-12-04-17-29-42"},{"name":"the real tests and looks","state":"waiting"}]}'
 # Each mark, as seen() writes it.
 MARK = {"failed": "[x]", "running": "[run]", "passed": "[ok]", "waiting": "[wait]", "unknown": "[?]",
         "skipped": "[skip]", "notready": "[!]"}
 
 
 def epoch(stamp: str) -> int:
-    """A clock time on this Mac, as 2026-11-23 20:00:05, as its epoch."""
+    """A clock time on this Mac, as a date and a time of day, as its epoch."""
     return int(time.mktime(time.strptime(stamp, "%Y-%m-%d %H:%M:%S")))
 
 
 def seen(got: str) -> list:
-    """The tab as I read it on my Mac, one line a row: a table row's cells
-    joined by " | ", each mark as a word, each bar as =its kind, and a
-    time the page's script ticks as (ticks); a clock row as its name, then
-    its bars and the signs beside them."""
+    """The tab as I read it on my Mac, one line a row: cells joined by " | ", marks as words, bars as =its kind."""
     s = re.sub(r"<script.*?</script>|<style.*?</style>", "", got, flags=re.S)
     s = re.sub(r'<span class="?tp-at"?>([^<]*)</span>', r"\1", s)
     s = re.sub(r'<span class="tp-mark (\w+)"[^>]*>.*?</span>', lambda m: f" {MARK[m.group(1)]} ", s)
@@ -80,10 +77,7 @@ def seen(got: str) -> list:
 
 
 class Drawn(unittest.TestCase):
-    """A made-up Mac: its whole runs' place, its limit log, its tool test
-    log and turn, its process list and its pushes' reflog, inside
-    lib/trial.py's made-up sessions folder. Its runs are session 05's
-    unless named."""
+    """A made-up Mac inside lib/trial.py's made-up sessions folder, its runs stand-in 05's unless named."""
 
     def setUp(self):
         world = trial.world()
@@ -156,13 +150,30 @@ class Drawn(unittest.TestCase):
         """One row of the tab reads `line`, whole."""
         self.assertIn(line, seen(got), "\n".join(seen(got)))
 
+    def fresh(self) -> None:
+        """A new made-up Mac, as setUp builds it."""
+        self.doCleanups()
+        self.setUp()
+
+    def proof_steps(self, began: int, *, band: dict, real: dict, whole: dict) -> list:
+        """A proof's steps, as proof.ts names them, band 00 begun ten minutes in."""
+        return [{"name": "the take-away check", "state": "green", "began": began, "seconds": 1,
+                 "said": "Nothing is taken away."},
+                {"name": "GitHub's Lint lines", "state": "green", "began": began + 1, "seconds": 20,
+                 "lines": [{"name": "main-machine · Lint", "state": "green", "began": began + 1, "seconds": 2},
+                           {"name": "tokens · Lint", "state": "green", "began": began + 3, "seconds": 18}]},
+                {"name": "the whole test run", "began": began + 21, **whole},
+                {"name": "band 00", "began": began + 600, **band},
+                {"name": "the real tests and looks", **real}]
 
     # ---- the open run on one clock ----
 
-    # Guards: the incident of 26 November: a run's wait for its turn drawn as 12 empty minutes on its chart.
-    def test_a_wait_for_its_turn_is_never_drawn_on_the_clock(self):
-        # Session 03's run of 26 November: it waited its turn from 13:25 to
-        # 13:37, and its chart showed 12 empty minutes before its first bar.
+    # Guards: a run's wait for its turn drawn as 12 empty minutes on its chart; the tab drawing one of its own clocks,
+    # drawn()'s [:1]; another session's running proof showing no bars; a stopped proof's row reading 27 s for 11
+    # minutes, a cut proof's pid taken again by a shell keeping its row counting 521 minutes, and a running
+    # measurement reading as gone.
+    def test_each_run_going_draws_its_clock_and_reads_gone_only_once_its_process_is(self):
+        # A run waited its turn from 13:25 to 13:37, and its chart showed 12 empty minutes before its first bar.
         log = WAITING + LIVE.split("\n", 1)[1].replace("20:00:", "20:12:")
         self.run_of("2026-11-23-20-00-00", log, lanes=LANES)
         got = self.tool.drawn("05")
@@ -175,11 +186,8 @@ class Drawn(unittest.TestCase):
         self.assertFalse([row for row in seen(got) if "| 21:00 |" in row], seen(got))
         self.assertEqual(got.count('class="tp-time"'), 1)
         self.assertIn(f'data-began="{epoch("2026-11-23 20:12:05")}"', got)
-
-    # Guards: g3's section 19, 27 November: the tab drew one of its own clocks, drawn()'s [:1].
-    def test_each_own_run_going_draws_its_clock(self):
-        # Session 11's measurement ran on my word as its push's proof ran:
-        # the measurement's clock was missing.
+        # Each own run going draws its clock. A measurement ran on my word as its push's proof ran: its clock was missing.
+        self.fresh()
         began = epoch("2026-11-23 20:31:00")
         self.proof_of("2026-11-23-20-31-00", self.proof_steps(
             began, whole={"state": "running"}, band={"state": "waiting"}, real={"state": "waiting"}))
@@ -194,23 +202,8 @@ class Drawn(unittest.TestCase):
         self.assertSeen("Take-away check: =passed", got)
         self.assertSeen("Real tests and looks · Test copy: =running", got)
         self.assertSeen("Making a test copy: =running (ticks)", got)
-
-    def proof_steps(self, began: int, *, band: dict, real: dict, whole: dict) -> list:
-        """A proof's steps, as proof.ts names them: the take-away check a second,
-        two Lint lines twenty, the whole test run, band 00 begun ten minutes in."""
-        return [{"name": "the take-away check", "state": "green", "began": began, "seconds": 1,
-                 "said": "Nothing is taken away."},
-                {"name": "GitHub's Lint lines", "state": "green", "began": began + 1, "seconds": 20,
-                 "lines": [{"name": "main-machine · Lint", "state": "green", "began": began + 1, "seconds": 2},
-                           {"name": "tokens · Lint", "state": "green", "began": began + 3, "seconds": 18}]},
-                {"name": "the whole test run", "began": began + 21, **whole},
-                {"name": "band 00", "began": began + 600, **band},
-                {"name": "the real tests and looks", **real}]
-
-    # Guards: the incident of 26 November: a stopped proof's row read 27 s for 11 minutes.
-    def test_a_stopped_proof_ends_when_its_whole_run_last_wrote(self):
-        # Session 07's proof of 26 November, stopped at 13:55: its standing
-        # last moved at 13:45, and its row read 27 s for 11 minutes.
+        # A stopped proof ends when its whole run last wrote: its standing last moved at 13:45, stopped at 13:55, and its row read 27 s for 11 minutes.
+        self.fresh()
         began = epoch("2026-11-23 20:00:00")
         whole = self.run_of("2026-11-23-20-00-30", LIVE, lanes=LANES, pid=999999)
         folder = self.proof_of("2026-11-23-20-00-00", self.proof_steps(
@@ -222,11 +215,8 @@ class Drawn(unittest.TestCase):
         self.assertSeen("[x] Measurement · no verdict: its process is gone | This Mac | 20:00 | 11 min | unknown", got)
         # Above its clock, a line says it too.
         self.assertSeen("[?] Measurement: no verdict: its process is gone", got)
-
-    # Guards: the incident of 3 December: a cut proof's pid, taken again by a shell, kept its row counting 521 minutes.
-    def test_a_proof_whose_pid_another_process_took_is_gone(self):
-        # Session 31's measurement of 3 December, cut at 14:33: a shell
-        # started at 22:46 took its pid, and its row read as still running.
+        # A proof whose pid another process took is gone: a shell started later took a cut measurement's pid, and its row read as still running.
+        self.fresh()
         began = epoch("2026-11-23 20:00:00")
         folder = self.proof_of("2026-11-23-20-00-00", self.proof_steps(
             began, whole={"state": "green", "seconds": 5}, band={"state": "running"}, real={"state": "waiting"}))
@@ -235,11 +225,46 @@ class Drawn(unittest.TestCase):
         got = self.tool.drawn("05")
         self.assertSeen("[x] Measurement · no verdict: its process is gone | This Mac | 20:00 | 2 min | unknown", got)
         self.assertIn(os.path.join(folder, "standing.json"), self.tool.gone())
-
-    # Guards: the incident of 26 November: another session's running proof showed no bars.
-    def test_another_sessions_proof_draws_its_bars_while_it_runs(self):
-        # Session 03's tab, 26 November at 13:50: session 07's proof sat in
-        # its table, with no bars under it.
+        # A running proof whose process ps dates in UTC runs: started 17:29:11 on my clock, ps dates it 22:29:11 in UTC, which read on my clock is after it began.
+        self.fresh()
+        zone = os.environ.get("TZ")
+        os.environ["TZ"] = "America/Toronto"
+        time.tzset()
+        self.addCleanup(lambda: (os.environ.pop("TZ") if zone is None else os.environ.update(TZ=zone), time.tzset()))
+        folder = os.path.join(self.tool.PROOFS, "2026-12-04-17-29-12")
+        os.makedirs(folder)
+        with open(os.path.join(folder, "standing.json"), "w") as f:
+            f.write(RECORD_51)
+        said = json.loads(RECORD_51)
+        record = page.registry.entries()["05"]
+        page.registry.write({**record, "pid": 8193})
+        self.process(8193, 7835, "claude")
+        self.process(78150, 8193, "/bin/bash -c pnpm -s proof --measure")
+        self.process(78153, 78150, "node /x/bin/pnpm -s proof --measure")
+        self.procs[said["pid"]] = (78153, "Fri Dec 4 22:29:11 2026", "??", "node code/checks/proof.ts --measure")
+        # Its whole test run, which runs again inside the limit: the limit's
+        # start, with no end yet, read as a run gone, "Still red · Run in .".
+        whole = "node /x/code/checks/whole-test-run.ts --running-parts-end"
+        self.procs[80088] = (said["pid"], "Fri Dec 4 22:29:42 2026", "??", whole)
+        self.procs[80134] = (80088, "Fri Dec 4 22:29:42 2026", "??", f"node /x/code/checks/test-limit.ts whole {whole}")
+        self.procs[80205] = (80134, "Fri Dec 4 22:29:44 2026", "??", whole)
+        self.limit(f"2026-12-04 17:28:56 · starts · session 05, in code/a · {READING}",
+                   "2026-12-04 17:28:58 · ends · session 05, in code/a · exit 0 · claude 8193 · /repo/ · "
+                   "node --test code/a.test.ts",
+                   f"2026-12-04 17:29:44 · starts · session 05, in . · {READING}")
+        real = self.tool.alive
+        p = patch.object(self.tool, "alive", lambda pid: str(pid).isdigit() and int(pid) in self.procs or real(pid))
+        p.start()
+        self.addCleanup(p.stop)
+        self.assertFalse(self.tool.proof_gone(said))
+        got = self.tool.drawn("05")
+        self.assertSeen("[run] Measurement | This Mac | 17:29 | (ticks) | unknown", got)
+        self.assertSeen("Every code piece: =running (ticks)", got)
+        self.assertEqual("running", self.tool.tab("05")[0])
+        self.assertNotIn(os.path.join(folder, "standing.json"), self.tool.gone())
+        self.assertEqual([], [l for l in seen(got) if "Still red" in l or "gone" in l])
+        # Another session's proof draws its bars while it runs: one sat in a tab's table with no bars under it.
+        self.fresh()
         self.proof_of("2026-11-23-20-00-00", self.proof_steps(
             epoch("2026-11-23 20:00:00"), whole={"state": "green", "seconds": 60}, band={"state": "running"},
             real={"state": "waiting"}), nn="10")
@@ -258,8 +283,10 @@ class Drawn(unittest.TestCase):
     def pages(self) -> dict:
         return page.tool("workstation").model()["pages"]
 
-    # Guards: the incident of 26 November: earlier sessions' proofs showed on a session's tab as its own.
-    def test_a_seats_earlier_session_never_shows_as_its_new_one(self):
+    # Guards: earlier sessions' proofs showing on a session's tab as its own; 14 runs reading "no session's", their
+    # sessions ended; a test file, its session gone, reading "no session's"; a push through push-checked.ts named
+    # "you, in Terminal" on every tab.
+    def test_every_run_keeps_who_started_it_and_never_shows_as_anothers(self):
         # A number used again claims no run of the process before it.
         before = self.run_of("2026-11-23-19-00-00", LAST, lanes=LANES, exit="1", session="05 39999\n")
         self.limit(f"2026-11-24 16:00:00 · starts · session 05, in . · {READING}",
@@ -277,16 +304,87 @@ class Drawn(unittest.TestCase):
         self.tools("1793541540 · red · .claude/tools/drive-test.py · 2s · claude 40005 · pid 1")
         self.assertIsNone(self.tool.tab("05"))
         self.assertNotIn("tests:05", self.pages())
-        # Session 07, 26 November: earlier sessions' proofs showed on its tab, counted as its own.
+        # Earlier sessions' proofs showed on a session's tab, counted as its own.
         self.process(50001, PID["05"], "node --test code/checks/job-lines.test.ts")
         got = self.tool.drawn("05")
         self.assertNotIn("drive-test.py", got)
         self.assertNotIn("a.test.ts", got)
+        # Every run keeps who started it. A session pushed and ended, and its seat was claimed again: its runs read
+        # "no session's" on every tab, its owner guessed from the sessions running then.
+        self.fresh()
+        self.tool.holders()
+        self.red("15:36:42", "code/shop-console/frontend", "looks/read-looks.ts", nn="10")
+        self.limit(f"2026-11-24 15:40:00 · starts · a run under no session, pid 7, in code/a · {READING}",
+                   "2026-11-24 15:40:09 · ends · a run under no session, pid 7, in code/a · exit 0 · claude  · "
+                   f"{self.tool.ROOT}/ · node --test x.test.ts")
+        before = self.tool.drawn("10")
+        self.assertSeen("[x] Still red since 15:36 · Program tests, frontend", before)
+        # A session ends; a new session claims its seat.
+        record = page.registry.entries()["10"]
+        page.registry.write({**record, "session_id": "new-10", "pid": 40110, "claimed": "2026-11-24T18:00:00"})
+        seat = self.tool.drawn("10")
+        self.assertSeen("[x] Still red since 15:36 · Program tests, frontend · earlier session 10's", seat)
+        self.assertSeen("[x] Program tests, frontend, earlier session 10's · exit 1 | This Mac | 15:36 | 0 s | unknown",
+                        seat)
+        self.assertIsNone(self.tool.tab("10"))
+        # Another seat's tab names it ended; a run no session started is mine, in Terminal.
+        other = self.tool.drawn("05")
+        self.assertSeen("[x] Still red since 15:36 · Program tests, frontend · session 10's, ended", other)
+        self.assertSeen("Earlier today · 1 small run · 1 still red", other)
+        # Another's reds fold into one line, naming whose they are.
+        self.assertSeen("[x] 1 red still standing · session 10's, ended", other)
+        for got in (seat, other):
+            self.assertNotIn("no session's", got)
+        rows = [t for t in self.tool.every() if t["name"].endswith("x.test.ts")]
+        self.assertEqual(self.tool.tag(rows[0], "05"), "you, in Terminal")
+        # A run that outlived its session reads as that session's, stopped: its starter killed, its file spun on
+        # under process 1 for 30 minutes, and read "no session's".
+        self.fresh()
+        watched = os.path.join(os.path.dirname(self.tool.LIMIT_LOG), "watched")
+        os.makedirs(watched)
+        with open(os.path.join(watched, "999998.json"), "w") as f:
+            json.dump({"session": "session 22", "claude": 999997, "processes": [
+                {"pid": 50001, "start": self.tool.utc(PS_START)}]}, f)
+        self.process(50001, 1, "node --test-timeout=120000 code/shop-console/frontend/-join.test.ts")
+        got = self.tool.drawn("05")
+        rows = [row for row in seen(got) if "-join.test.ts" in row]
+        self.assertTrue(rows, seen(got))
+        self.assertIn("[run] Test file, -join.test.ts, session 22's, stopped | This Mac |", rows[0])
+        self.assertNotIn("no session's", got)
+        # A pid given to a new process since is no longer its run's.
+        self.procs[50001] = (1, "Tue Nov 24 22:00:00 2026", "ttys005", self.procs[50001][3])
+        self.assertNotIn("session 22's, stopped", self.tool.drawn("05"))
+        # A push names the session that sent it.
+        self.fresh()
+        sha = "213f0f7f" + "0" * 32
+        at = epoch("2026-11-24 17:53:32")
+        with open(self.tool.PUSHES, "w") as f:
+            f.write(f"{'0' * 40} {sha} Me <me@x> {at} -0500\tupdate by push\n")
+        self.github_checks(sha, True, False)
+        self.process(PID["05"], 1, "claude")
+        self.process(50400, PID["05"], "/bin/bash -c source /x/s.sh && eval 'node code/checks/push-checked.ts' < /dev/null")
+        self.procs[50401] = (50400, time.strftime("%a %b %d %H:%M:%S %Y", time.gmtime(at - 14)), "??",
+                             "node code/checks/push-checked.ts")
+        # Home's look, two seconds before its push lands.
+        with patch.object(self.tool.time, "time", lambda: at - 2):
+            self.tool.leaving()
+        self.procs.clear()
+        self.assertTrue([r for r in seen(self.tool.drawn("10"))
+                         if r.startswith("[run] Push checks, 213f0f7, session 05's | GitHub | ")])
+        self.assertTrue([r for r in seen(self.tool.drawn("05")) if r.startswith("[run] Push checks, 213f0f7 | GitHub | ")])
+        # A push no look saw leave names no one.
+        later = "c" * 40
+        with open(self.tool.PUSHES, "a") as f:
+            f.write(f"{sha} {later} Me <me@x> {at + 600} -0500\tupdate by push\n")
+        self.github_checks(later, False)
+        rows = seen(self.tool.drawn("10"))
+        self.assertTrue([r for r in rows if r.startswith("[run] Push checks, ccccccc, sender unknown | GitHub | ")], rows)
+        self.assertNotIn("you, in Terminal", "\n".join(rows))
 
-    # Guards: the incident of 27 November: a push's Usually read 16 s in its first seconds, then 10 min.
-    def test_a_pushs_usual_time_never_jumps(self):
-        # Push a7b8c9d0, 27 November at 17:05: before GitHub named its
-        # checks, it took the usual time of a push that changed no code.
+    # Guards: a push's Usually reading 16 s in its first seconds, then 10 min. My ruling: a usual time is the middle
+    # of its kind's last five greens, never its last green alone; a run past twice its usual time reads late.
+    def test_a_usual_time_is_the_middle_of_the_last_five_greens_never_jumps_and_marks_a_late_run(self):
+        # Before GitHub named its checks, a push took the usual time of a push that changed no code.
         def check(name: str, conclusion, started: str, ended: str = "") -> dict:
             return {"name": name, "status": "COMPLETED" if conclusion else "IN_PROGRESS", "conclusion": conclusion,
                     "startedAt": f"2026-11-24T{started}Z", "completedAt": f"2026-11-24T{ended}Z" if ended else None}
@@ -310,8 +408,8 @@ class Drawn(unittest.TestCase):
 
         def usually(checks: list, status: str = "IN_PROGRESS") -> str:
             self.github[sha] = [commit(sha, checks, status), no_code, code]
-            # No /8-ship line names it: I pushed it in Terminal.
-            row = next(r for r in seen(self.tool.drawn("05")) if "Push checks, aaaaaaa, you, in Terminal | GitHub" in r)
+            # No /8-ship line names it, and no look saw it leave: its sender is unknown.
+            row = next(r for r in seen(self.tool.drawn("05")) if "Push checks, aaaaaaa, sender unknown | GitHub" in r)
             return row.rsplit("|", 1)[1].strip()
 
         # Its first second, then its first checks, the ones every push runs: no usual time yet.
@@ -323,47 +421,39 @@ class Drawn(unittest.TestCase):
         # The same to its end.
         self.assertEqual(usually([*going, check("shop-console", "SUCCESS", "22:00:17", "22:09:00")], "COMPLETED"),
                          "10 min")
+        # Six greens of one test file, a stuck one among them, then a red.
+        self.fresh()
+        for i, seconds in enumerate((90, 40, 42, 200, 41, 44)):
+            start = f"2026-11-24 15:{i:02d}:00"
+            end = time.strftime("%Y-%m-%d %H:%M:%S", time.localtime(epoch(start) + seconds))
+            self.limit(f"{start} · starts · session 05, in code/a · {READING}",
+                       f"{end} · ends · session 05, in code/a · exit 0 · claude {PID['05']} · "
+                       f"{self.tool.ROOT}/ · node --test x.test.ts")
+        self.red("16:00:00", "code/a", "x.test.ts")
+        # Its last five: 40, 42, 200, 41 and 44 seconds. Their middle is 42.
+        self.assertEqual(self.tool.usual_now(["code/a/x.test.ts"])[-1], ("code/a/x.test.ts", "42 s"))
+        red = next(t for t in self.tool.every() if t["kind"] == "failed")
+        self.assertEqual(red["usual"], 42)
+        # An even count takes the two middle times' half.
+        self.assertEqual(self.tool.middle([40, 44]), 42)
+        self.assertIsNone(self.tool.middle([]))
+        # A proof whose last green took 5 minutes reads late 10 minutes in.
+        self.fresh()
+        self.proof_of("2026-11-23-20-00-00", [{"name": "the take-away check", "state": "green",
+                                               "began": epoch("2026-11-23 20:00:00"), "seconds": 300}],
+                      end="green", ended=epoch("2026-11-23 20:05:00"))
+        self.proof_of("2026-11-23-21-00-00", [{"name": "the take-away check", "state": "running",
+                                               "began": epoch("2026-11-23 21:00:00")}])
+        self.process(PID["05"], 1, "claude")
+        self.assertEqual(self.tool.late_runs(epoch("2026-11-23 21:09:59")), [])
+        self.assertEqual(self.tool.late_runs(epoch("2026-11-23 21:10:00")),
+                         [("05", "Proof", epoch("2026-11-23 21:00:00"), 300)])
 
     def red(self, clock: str, folder: str, words: str, *, nn: str = "05", exit: str = "exit 1") -> None:
-        """One limit run of session NN's in `folder`, started and ended at `clock` on 24 November."""
+        """One limit run of session NN's in `folder`, started and ended at `clock` on a made-up day."""
         self.limit(f"2026-11-24 {clock} · starts · session {nn}, in {folder} · {READING}",
                    f"2026-11-24 {clock} · ends · session {nn}, in {folder} · {exit} · claude {PID[nn]} · "
                    f"{self.tool.ROOT}/ · node --test {words}")
-
-    # Guards: g3's sections 7 and 14, 27 November: a refused push showed nowhere; kept parts drew a sliver.
-    def test_a_refused_push_says_why_and_each_kept_part_shows(self):
-        # Session 11's push at 20:11 was refused, lint red on help.ts, and
-        # its push's proof at 20:20 kept 3 of 6 parts green from 18:52.
-        with open(self.tool.place("SHIPS"), "w") as f:
-            f.write("2026-11-23 20:11:00 · starts · session 05 · pid 1\n"
-                    "2026-11-23 20:11:40 · refused · 40s · session 05 · pid 1 · lint red on help.ts\n")
-        began = epoch("2026-11-23 20:20:00")
-        self.proof_of("2026-11-23-20-20-00", [
-            {"name": "the take-away check", "state": "green", "began": began, "seconds": 1},
-            {"name": "the real tests and looks", "state": "green", "began": began + 1, "seconds": 0, "kept": True,
-             "said": "1 of 1 parts kept green", "keptParts": [
-                 {"name": "code/admin-console/frontend looks", "from": epoch("2026-11-23 18:52:00")}]}],
-            end="green", ended=began + 2)
-        got = self.tool.drawn("05")
-        self.assertSeen("[x] Push, scan and lint · refused: lint red on help.ts | This Mac | 20:11 | 40 s | unknown", got)
-        # No bar: its words alone, beside its name.
-        self.assertSeen("Admin console, screens, looks:kept green, from 18:52", got)
-        self.assertSeen("Real tests and looks · Test copy · 1 of 1 parts kept green", got)
-
-    # Guards: g3's section 31, 27 November: an older red left the dot unmarked, an unknown result read as a pass.
-    def test_the_tests_dot_marks_an_older_red_and_an_unknown_result(self):
-        # Its dot read its newest batch alone, and a result not kept wore no mark.
-        self.red("15:36:42", "code/shop-console/frontend", "looks/read-looks.ts")
-        self.red("17:00:00", "code/admin-console/backend", "src/x.test.ts", exit="exit 0")
-        self.assertEqual(self.tool.tab("05")[0], "1 failed")
-        self.assertTrue(self.pages()["tests:05"]["waits"])
-        # Session 10's test file, started with plain node --test, ends with no line kept.
-        self.process(PID["10"], 1, "claude")
-        self.process(50001, PID["10"], "node --test code/a.test.ts")
-        self.tool.drawn("10")
-        del self.procs[50001]
-        self.assertEqual(self.tool.tab("10")[0], "result not kept")
-        self.assertEqual(self.pages()["tests:10"]["going"], "unknown")
 
     def github_checks(self, sha: str, *ended: bool) -> None:
         """GitHub's answer for commit `sha`: one check each, ended green or still running."""
@@ -375,14 +465,16 @@ class Drawn(unittest.TestCase):
                 "completedAt": "2026-11-24T21:09:58Z" if done else None} for i, done in enumerate(ended)]}}]}}]
 
     def watch(self, sha: str) -> None:
-        """Session 05's watch on its push of `sha`, running now."""
+        """Stand-in 05's watch on its push of `sha`, running now."""
         self.process(PID["05"], 1, "claude")
         self.process(51000, 1, f"/x/Python /x/.claude/tools/push-watch.py {sha} 05 %1 code")
 
-    # Guards: 2 December: session 30, 35 runs of its own, read "passed" while GitHub checked its push f2a3b4c5.
-    def test_a_push_github_checks_reads_running_over_the_sessions_own_tests(self):
+    # Guards: a session with 35 runs of its own reading "passed" while GitHub checked its push; the push's blue
+    # covers a standing red, an unknown result and a test waiting its turn until it ends, and a push GitHub does
+    # not answer covers nothing. A session with no test of its own reads its push the same way.
+    def test_a_push_github_checks_reads_running_over_the_sessions_own_tests_until_it_ends(self):
         self.red("17:00:00", "code/admin-console/backend", "src/x.test.ts", exit="exit 0")
-        self.assertEqual(self.tool.tab("05")[0], "passed")
+        self.assertIsNone(self.tool.tab("05"))
         sha = "a" * 40
         self.watch(sha)
         # One check ended, one still running: the blue dot.
@@ -392,19 +484,17 @@ class Drawn(unittest.TestCase):
         # A push GitHub has started no check on yet runs too.
         self.github_checks(sha)
         self.assertEqual(self.tool.tab("05")[0], "running")
-        # Every check ended green, its watch not gone yet: its own tests' line again.
+        # Every check ended green, its watch not gone yet: nothing runs, so no tab.
         self.github_checks(sha, True, True)
-        self.assertEqual(self.tool.tab("05")[0], "passed")
-        self.assertEqual(self.pages()["tests:05"]["going"], "")
+        self.assertIsNone(self.tool.tab("05"))
+        self.assertNotIn("tests:05", self.pages())
         # Before GitHub's first answer, its watch alone says it runs.
         with patch.object(self.tool, "pushes", lambda: {}):
             self.assertEqual(self.tool.tab("05")[0], "running")
             del self.procs[51000]
-            self.assertEqual(self.tool.tab("05")[0], "passed")
-
-    # Guards: 2 December: the push's blue covers a standing red and an unknown result until it ends, and
-    # a push GitHub does not answer covers nothing.
-    def test_a_push_github_checks_covers_a_red_and_an_unknown_result_until_it_ends(self):
+            self.assertIsNone(self.tool.tab("05"))
+        # It covers a red and an unknown result until it ends.
+        self.fresh()
         sha = "a" * 40
         self.red("15:36:42", "code/shop-console/frontend", "looks/read-looks.ts")
         self.watch(sha)
@@ -413,26 +503,26 @@ class Drawn(unittest.TestCase):
         self.assertFalse(self.pages()["tests:05"]["waits"])
         # GitHub does not answer: the red shows.
         self.github.clear()
-        self.assertEqual(self.tool.tab("05")[0], "1 failed")
-        # Its push ended: the red is back, and waits on me.
+        self.assertIn("Still red", self.tool.drawn("05"))
+        # Its push ended: the red stands on its page, and shows no tab.
         self.github_checks(sha, True)
-        self.assertEqual(self.tool.tab("05")[0], "1 failed")
-        self.assertTrue(self.pages()["tests:05"]["waits"])
+        self.assertIn("Still red", self.tool.drawn("05"))
+        self.assertNotIn("tests:05", self.pages())
         # A later green clears the red. A run its process ended with no line kept is unknown.
         self.red("15:50:00", "code/shop-console/frontend", "looks/read-looks.ts", exit="exit 0")
         self.process(50001, PID["05"], "node --test code/a.test.ts")
         self.tool.drawn("05")
         del self.procs[50001]
-        self.assertEqual(self.tool.tab("05")[0], "result not kept")
+        self.assertIsNone(self.tool.tab("05"))
         self.github_checks(sha, False)
         self.assertEqual(self.tool.tab("05")[0], "running")
         self.github_checks(sha, True)
-        self.assertEqual(self.tool.tab("05")[0], "result not kept")
+        self.assertIsNone(self.tool.tab("05"))
         # GitHub not answering reads last, as today.
         self.github.clear()
-        self.assertEqual(self.tool.tab("05")[0], "result not kept")
-
-    def test_a_push_github_checks_covers_a_test_waiting_its_turn(self):
+        self.assertIsNone(self.tool.tab("05"))
+        # It covers a test waiting its turn.
+        self.fresh()
         sha = "a" * 40
         self.limit("2026-11-24 21:11:33 · waits on memory · session 05, in code/shop-console/backend · "
                    "memory free 38% (needs 40 or more) · swap-outs 0/s (needs 100 or fewer) · load 3.86 (needs 20 or less)")
@@ -446,9 +536,8 @@ class Drawn(unittest.TestCase):
         self.assertEqual(self.tool.tab("05")[0], "running")
         self.github_checks(sha, True)
         self.assertEqual(self.tool.tab("05")[0], "waits")
-
-    # A session with no test of its own reads its push the same way.
-    def test_a_push_alone_reads_running_until_its_checks_end(self):
+        # A push alone reads running until its checks end.
+        self.fresh()
         sha = "a" * 40
         self.assertIsNone(self.tool.tab("05"))
         self.watch(sha)
@@ -457,12 +546,18 @@ class Drawn(unittest.TestCase):
         self.github_checks(sha)
         self.assertEqual(self.tool.tab("05")[0], "running")
         self.github_checks(sha, True)
-        self.assertEqual(self.tool.tab("05")[0], "passed")
+        self.assertIsNone(self.tool.tab("05"))
 
-    # Guards: g3's sections 23, 26 and 27, 27 November: sessions 31's and 32's shells showed nowhere.
-    def test_a_sessions_shells_show_running_then_ended(self):
-        # Session 31, 27 November at 20:40: its two servers and its hidden
-        # browser ran, and its Tests tab showed none of them.
+    # Guards: sessions' shells showing nowhere; a tab reading two crossed shells, "crashed, exit None", of an earlier
+    # session on its seat: each failed no test.
+    def test_a_sessions_shells_show_running_then_ended_with_their_exit(self):
+        kept = {"calls": {"t1": ("cmd", "Re-run B1's objectives", 100)}, "tasks": {"b1": "t1"}, "out": [], "newest": 0}
+        self.tool.read_ended([json.dumps({"timestamp": "2026-12-02T16:42:24.769Z", "content":
+                              "<task-notification><task-id>b1</task-id><status>failed</status><summary>Background "
+                              "command \"Re-run B1's objectives\" failed with exit code 1</summary>"
+                              "</task-notification>"})], kept)
+        self.assertEqual([(s["how"], s["exit"]) for s in kept["out"]], [("crashed", 1)])
+        # A session's two servers and its hidden browser ran, and its Tests tab showed none of them.
         sid = page.registry.entries()["05"]["session_id"]
         self.process(PID["05"], 1, "claude")
         self.process(50020, PID["05"], "/bin/bash -c source /x/shell-snapshots/s.sh && eval 'cd "
@@ -472,7 +567,7 @@ class Drawn(unittest.TestCase):
         self.process(50022, PID["05"], "caffeinate -i -t 300")
         self.opened[50020] = (f"/private/tmp/claude-501/p/{sid}/tasks/b1.output",
                               f"{self.tool.ROOT}/code/admin-console/backend")
-        # The words session 05 gave its server as it started it in the background, and its task.
+        # The words stand-in 05 gave its server as it started it in the background, and its task.
         server = "cd code/admin-console/backend && node --env-file-if-exists=.env src/server.ts"
         transcript = page.registry.entries()["05"]["transcript"]
         with open(transcript, "a") as f:
@@ -484,21 +579,20 @@ class Drawn(unittest.TestCase):
                 "content": [{"type": "tool_result", "tool_use_id": "toolu_b1",
                              "content": "Command running in background with ID: b1."}]}}) + "\n")
         got = self.tool.drawn("05")
-        self.assertSeen("No test of its own runs now.", got)
-        # Its Playwright tool holds no browser: no row. On 28 November
-        # session 18's read "Hidden browser", 120 minutes, with none open.
-        self.assertSeen("Shells · 1 running · This Mac", got)
+        # Its Playwright tool holds no browser: no row. One once read "Hidden browser", 120 minutes, with none open.
+        self.assertSeen("Shells · 1 running", got)
         self.assertNotIn("Hidden browser", got)
         self.assertEqual(self.tool.tab("05")[0], "1 shell running")
         # A browser opens under it: its row shows, timed from the browser's start.
+        # Claude Code counts it no shell, so the count stays.
         opened = "Tue Nov 24 21:30:00 2026"
         self.procs[50023] = (50021, opened, "ttys005", "/Users/me/Library/Caches/ms-playwright/chromium_headless_shell"
                                                        "-1208/chrome-headless-shell --headless")
         got = self.tool.drawn("05")
-        self.assertSeen("Shells · 2 running · This Mac", got)
-        # Shells sit folded shut, under everything else.
-        self.assertIn('<details class="tp-earlier tp-shfold"><summary>', got)
-        self.assertTrue(seen(got)[-4].startswith("Shells · 2 running"), seen(got))
+        self.assertSeen("Shells · 1 running", got)
+        # Shells are the top table's last rows, open.
+        self.assertEqual(got.count('<table class="tp-where'), 1)
+        self.assertNotIn("<details", got)
         rows = [r for r in seen(got) if r.startswith("[run] ")]
         self.assertTrue(any(r.startswith(f"[run] Start the admin console's backend{server} | ") for r in rows), rows)
         self.assertTrue(any(r.startswith("[run] Hidden browser, Playwright") and
@@ -508,11 +602,11 @@ class Drawn(unittest.TestCase):
                          "Server, admin console backend")
         self.assertNotIn("caffeinate", got)
         # A session with shells and no test has its Tests tab.
-        self.assertEqual(self.tool.tab("05")[0], "2 shells running")
+        self.assertEqual(self.tool.tab("05")[0], "1 shell running")
         # Its server crashes: its session's transcript says how.
         with open(transcript, "a") as f:
             # Claude Code's own copy of the call, written later with no time.
-            # On 28 November it reset session 18's ended shells to "Started 19:00".
+            # It once reset a session's ended shells to "Started 19:00".
             f.write(json.dumps({"type": "api-request-blob", "message": {"role": "assistant", "content": [
                 {"type": "tool_use", "id": "toolu_b1", "name": "Bash", "input": {
                     "command": server, "description": "Start the admin console's backend"}}]}}) + "\n")
@@ -524,147 +618,168 @@ class Drawn(unittest.TestCase):
         self.tool.SHELLS_SEEN.clear()
         self.tool.ENDED_SHELLS.clear()
         got = self.tool.drawn("05")
-        ended = self.tool.stamped('"timestamp":"2026-11-23T20:51:00')
-        crashed = f"[x] Start the admin console's backend: crashed, exit 1, at {self.tool.clock(ended)}"
-        self.assertSeen(crashed, got)
+        # Its crash sits under Earlier today alone, never as a red up top.
         began = self.tool.clock(self.tool.stamped('"timestamp":"2026-11-23T20:30:00'))
-        self.assertTrue([r for r in seen(got) if r.startswith(
-            f"[x] Start the admin console's backend · crashed, exit 1 | This Mac | {began} | ")], seen(got))
-        self.assertSeen("Shells · 1 running · This Mac", got)
         rows = seen(got)
         earlier = next(i for i, r in enumerate(rows) if r.startswith("Earlier today"))
-        self.assertGreater(rows.index("Shells · 1 running · This Mac"), earlier, rows)
+        crash = [i for i, r in enumerate(rows) if "crashed" in r]
+        self.assertEqual(crash, [i for i, r in enumerate(rows) if r.startswith(
+            f"[x] Start the admin console's backend · crashed, exit 1 | This Mac | {began} | ")], rows)
+        self.assertGreater(crash[0], earlier, rows)
+        # Its hidden browser alone still runs: Claude Code counts no shell.
+        self.assertLess(rows.index("Shells · none running"), earlier, rows)
+        self.assertEqual(self.tool.tab("05")[0], "hidden browser open")
 
-    # Guards: g3's sections 11, 23 and 25, 27 November: 14 runs read "no session's", their sessions ended.
-    def test_every_run_keeps_who_started_it(self):
-        # Session 02 pushed at 19:19 and ended at 19:30, and seat 02 was
-        # claimed again at 19:45: its runs read "no session's" on every tab,
-        # its owner guessed from the sessions running then.
-        self.tool.holders()
-        self.red("15:36:42", "code/shop-console/frontend", "looks/read-looks.ts", nn="10")
-        self.limit(f"2026-11-24 15:40:00 · starts · a run under no session, pid 7, in code/a · {READING}",
-                   "2026-11-24 15:40:09 · ends · a run under no session, pid 7, in code/a · exit 0 · claude  · "
-                   f"{self.tool.ROOT}/ · node --test x.test.ts")
-        before = self.tool.drawn("10")
-        self.assertSeen("[x] Still red since 15:36 · Program tests, frontend", before)
-        # Session 10 ends; a new session claims seat 10.
-        record = page.registry.entries()["10"]
-        page.registry.write({**record, "session_id": "new-10", "pid": 40110, "claimed": "2026-11-24T18:00:00"})
-        seat = self.tool.drawn("10")
-        self.assertSeen("[x] Still red since 15:36 · Program tests, frontend · earlier session 10's", seat)
-        self.assertSeen("[x] Program tests, frontend, earlier session 10's · exit 1 | This Mac | 15:36 | 0 s | unknown",
-                        seat)
-        self.assertIsNone(self.tool.tab("10"))
-        # Another seat's tab names it ended; a run no session started is mine, in Terminal.
-        other = self.tool.drawn("05")
-        self.assertSeen("[x] Still red since 15:36 · Program tests, frontend · session 10's, ended", other)
-        self.assertSeen("Earlier today · 1 small run", other)
-        # Another's reds fold into one line, naming whose they are.
-        self.assertSeen("[x] 1 red still standing · session 10's, ended", other)
-        for got in (seat, other):
-            self.assertNotIn("no session's", got)
-        rows = [t for t in self.tool.every() if t["name"].endswith("x.test.ts")]
-        self.assertEqual(self.tool.tag(rows[0], "05"), "you, in Terminal")
+    # Guards: a helper left a `cat` waiting on typed input, and its session's tab read "Nothing runs now.": the
+    # shell's task sat in the helper's transcript alone.
+    def test_a_helpers_background_shell_shows_on_its_sessions_tab(self):
+        r = page.registry.entries()["05"]
+        sid, helpers = r["session_id"], os.path.join(r["transcript"][:-len(".jsonl")], "subagents")
+        os.makedirs(helpers)
+        self.process(PID["05"], 1, "claude")
+        left = "cd ~/.claude/projects; cat > /tmp/x_unused 2>/dev/null; python3 - <<EOF"
+        self.process(50030, PID["05"], f"/bin/bash -c source /x/shell-snapshots/s.sh && eval '{left}' "
+                                       "&& pwd -P >| /tmp/claude-1-cwd")
+        self.opened[50030] = (f"/private/tmp/claude-501/p/{sid}/tasks/bh1.output", self.tool.ROOT)
+        with open(os.path.join(helpers, "agent-a1.meta.json"), "w") as f:
+            json.dump({"agentType": "Explore", "description": "Prototype usage history"}, f)
+        with open(os.path.join(helpers, "agent-a1.jsonl"), "w") as f:
+            f.write(json.dumps({"type": "assistant", "timestamp": "2026-12-09T23:09:17.000Z", "message": {
+                "content": [{"type": "tool_use", "id": "toolu_h1", "name": "Bash", "input": {"command": left}}]}},
+                separators=(",", ":")) + "\n")
+            f.write(json.dumps({"type": "user", "timestamp": "2026-12-09T23:10:17.000Z", "message": {
+                "content": [{"type": "tool_result", "tool_use_id": "toolu_h1", "content":
+                             "Command did not complete within its 60s timeout and was moved to the background "
+                             "(ID: bh1)."}]}}) + "\n")
+        got = self.tool.drawn("05")
+        self.assertSeen("Shells · 1 running", got)
+        named = "Command, cat · Explore helper, Prototype usage history"
+        self.assertTrue(any(row.startswith(f"[run] {named}{left} | ") for row in seen(got)), seen(got))
+        # Its helper stops it: no notice follows, and its TaskStop's answer alone says so. A helper once stopped its
+        # shell, and the tab listed it nowhere.
+        with open(os.path.join(helpers, "agent-a1.jsonl"), "a") as f:
+            f.write(json.dumps({"type": "user", "timestamp": "2026-12-09T23:16:00.000Z", "message": {
+                "content": [{"type": "tool_result", "tool_use_id": "toolu_h2", "content": json.dumps({
+                    "message": "Successfully stopped task: bh1 (cat)", "task_id": "bh1"})}]}}) + "\n")
+        # Its session reads that transcript, and its command's result quotes both lines: no shell of its own.
+        # At 21:37 the tab listed that reading command as a shell, stopped by its session.
+        with open(r["transcript"], "a") as f:
+            f.write(json.dumps({"type": "assistant", "timestamp": "2026-12-09T23:17:00.000Z", "message": {
+                "content": [{"type": "tool_use", "id": "toolu_q1", "name": "Bash", "input": {
+                    "command": "cat agent-a1.jsonl", "description": "Read the helper's transcript"}}]}},
+                separators=(",", ":")) + "\n")
+            f.write(json.dumps({"type": "user", "timestamp": "2026-12-09T23:17:01.000Z", "message": {
+                "content": [{"type": "tool_result", "tool_use_id": "toolu_q1", "content":
+                             "RES moved to the background (ID: bh1)."}]}}) + "\n")
+            f.write(json.dumps({"type": "user", "timestamp": "2026-12-09T23:17:02.000Z", "message": {
+                "content": "Its helper reports: \"Successfully stopped task: bh1 (cat)\"."}}) + "\n")
+        del self.procs[50030]
+        rows = seen(self.tool.drawn("05"))
+        self.assertTrue(any(f"{named} · stopped by its session | This Mac | " in row for row in rows), rows)
+        self.assertFalse(any("Read the helper's transcript" in row for row in rows), rows)
 
-    # Guards: the incident of 27 November: a stale red lit an idle session's dot, as mine to act on.
-    def test_a_red_a_later_green_covered_lights_no_dot(self):
-        # Session 16, 27 November at 16:55: its screen tests' red of 15:36
-        # still lit its dot, though GitHub and a proof had passed them since.
+    # Guards: a stale red lighting an idle session's dot, as mine to act on; an older red leaving the dot unmarked,
+    # an unknown result read as a pass; a tab showing seven reds of ended sessions, six of them passed whole since,
+    # under other lists of files, and "8 red" of its small runs each passed since, and 102 of its shells only waiting.
+    def test_a_red_stands_until_a_later_green_of_each_file_covers_it(self):
+        # A run that ended shows no tab, red or with no result kept: a tab once stayed on every session.
         self.red("15:36:42", "code/shop-console/frontend", "looks/read-looks.ts")
-        self.assertEqual(self.tool.tab("05")[0], "1 failed")
-        self.assertTrue(self.pages()["tests:05"]["waits"])
+        self.red("17:00:00", "code/admin-console/backend", "src/x.test.ts", exit="exit 0")
+        self.assertIn("Still red", self.tool.drawn("05"))
+        self.assertNotIn("tests:05", self.pages())
+        # A test file started with plain node --test ends with no line kept.
+        self.process(PID["10"], 1, "claude")
+        self.process(50001, PID["10"], "node --test code/a.test.ts")
+        self.tool.drawn("10")
+        del self.procs[50001]
+        self.assertIsNone(self.tool.tab("10"))
+        # A red a later green covered stands no longer: a screen tests' red once still lit a dot, though GitHub and a
+        # proof had passed them since.
+        self.fresh()
+        self.red("15:36:42", "code/shop-console/frontend", "looks/read-looks.ts")
+        self.assertIn("Still red", self.tool.drawn("05"))
+        self.assertNotIn("tests:05", self.pages())
         still = "[x] Still red since 15:36 · Program tests, frontend"
         self.assertSeen(still, self.tool.drawn("05"))
         # A red no later green covers stays, whatever else passes: another program's green is none of its.
         self.red("15:40:00", "code/admin-console/frontend", "looks/read-looks.ts", nn="10", exit="exit 0")
-        self.assertEqual(self.tool.tab("05")[0], "1 failed")
+        self.assertIn("Still red", self.tool.drawn("05"))
         self.assertSeen(still, self.tool.drawn("05"))
-        # GitHub's check of its layer, passed after it on a later push, clears it and its dot.
+        # GitHub's check of its layer, passed after it on a later push, clears it.
         with open(self.tool.PUSHES, "w") as f:
             f.write(f"{'0' * 40} {'a' * 40} Me <me@x> 1795815000 -0500\tupdate by push\n")
         self.github["a" * 40] = [{"oid": "a" * 40, "checkSuites": {"nodes": [{
             "status": "COMPLETED", "app": {"slug": "github-actions"}, "checkRuns": {"nodes": [{
                 "name": "shop-console", "status": "COMPLETED", "conclusion": "SUCCESS",
                 "startedAt": "2026-11-24T21:06:56Z", "completedAt": "2026-11-24T21:09:58Z"}]}}]}}]
-        self.assertEqual(self.tool.tab("05")[0], "passed")
-        self.assertFalse(self.pages()["tests:05"]["waits"])
+        self.assertIsNone(self.tool.tab("05"))
         self.assertNotIn("Still red", self.tool.drawn("05"))
         # With no word from GitHub, another session's later green of the same program clears it too.
         self.github.clear()
         self.tool.ENDED_PUSHES.clear()
-        self.assertEqual(self.tool.tab("05")[0], "1 failed")
+        self.assertIn("Still red", self.tool.drawn("05"))
         self.red("15:50:00", "code/shop-console/frontend", "looks/read-looks.ts", nn="10", exit="exit 0")
-        self.assertEqual(self.tool.tab("05")[0], "passed")
-        self.assertFalse(self.pages()["tests:05"]["waits"])
+        self.assertIsNone(self.tool.tab("05"))
         self.assertNotIn("Still red", self.tool.drawn("05"))
-
-    # Guards: 2 December: session 30's tab showed seven reds of ended
-    # sessions, six of them passed whole since, under other lists of files.
-    def test_a_red_goes_once_each_file_it_ran_passed_later(self):
-        # Session 32's red of 15:01 read "5 test files": its wildcards ran 120.
+        # A red goes once each file it ran passed later: a red once read "5 test files" when its wildcards ran 120.
+        self.fresh()
         root = os.path.join(self.dir, "project")
         for f in ("a.test.ts", "b.test.ts", "search.test.ts"):
             os.makedirs(os.path.join(root, "code/x/src"), exist_ok=True)
             open(os.path.join(root, "code/x/src", f), "w").close()
         with patch.object(self.tool, "ROOT", root):
             self.red("15:00:00", "code/x", "src/*.test.ts src/a.test.ts")
-            self.assertEqual(self.tool.tab("05")[0], "1 failed")
+            self.assertIn("Still red", self.tool.drawn("05"))
             # One file alone, or one narrowed to a test of it, clears nothing.
             self.red("15:10:00", "code/x", "src/a.test.ts", exit="exit 0")
             self.red("15:11:00", "code/x", "--test-name-pattern=one src/b.test.ts src/search.test.ts", exit="exit 0")
-            self.assertEqual(self.tool.tab("05")[0], "1 failed")
+            self.assertIn("Still red", self.tool.drawn("05"))
             # Wildcards leaving one file out leave the red standing.
             self.red("15:20:00", "code/x", "src/!(search).test.ts", exit="exit 0")
-            self.assertEqual(self.tool.tab("05")[0], "1 failed")
+            self.assertIn("Still red", self.tool.drawn("05"))
             self.red("15:30:00", "code/x", "src/search.test.ts", nn="10", exit="exit 0")
-            self.assertEqual(self.tool.tab("05")[0], "passed")
+            self.assertIsNone(self.tool.tab("05"))
             self.assertNotIn("Still red", self.tool.drawn("05"))
             # A pass before the red says nothing of it.
             self.red("15:40:00", "code/x", "src/a.test.ts src/b.test.ts")
-            self.assertEqual(self.tool.tab("05")[0], "1 failed")
-
-    # Guards: 2 December: "8 red" of session 30's small runs each passed since, and 102 of its shells only waited.
-    def test_earlier_today_counts_only_what_still_fails(self):
+            self.assertIn("Still red", self.tool.drawn("05"))
+        # Earlier today counts only what still fails.
+        self.fresh()
         self.red("15:00:00", "code/a", "x.test.ts")
         self.red("15:10:00", "code/a", "x.test.ts", exit="exit 0")
         self.assertSeen("Earlier today · 2 small runs", self.tool.drawn("05"))
         self.red("15:20:00", "code/a", "y.test.ts")
-        self.assertSeen("Earlier today · 3 small runs, 1 red", self.tool.drawn("05"))
+        self.assertSeen("Earlier today · 3 small runs · 1 still red", self.tool.drawn("05"))
         waits = {"what": "Wait on every driven session", "cmd": "python3 .claude/tools/transcript.py wait --awake",
                  "kind": "passed", "how": "ended", "exit": 0, "at": epoch("2026-11-24 15:21:00"),
                  "end": epoch("2026-11-24 15:22:00"), "owner": "05", "by": {"nn": "05"}}
         ran = {**waits, "what": "Read a log", "cmd": "cat x"}
         with patch.object(self.tool, "shells_of", lambda nn: {"live": [], "ended": [waits, ran]}):
-            self.assertSeen("Earlier today · 1 shell · 3 small runs, 1 red", self.tool.drawn("05"))
+            self.assertSeen("Earlier today · 1 shell · 3 small runs · 1 still red", self.tool.drawn("05"))
 
-    # Guards: 2 December: the restart line sat under the reds, read as one more warning.
-    def test_the_restart_line_sits_last_inside_earlier_today(self):
-        self.red("15:00:00", "code/a", "x.test.ts")
-        with patch.object(self.tool, "STARTED", epoch("2026-11-24 15:30:00")):
-            rows = seen(self.tool.drawn("05"))
-        said = next(i for i, r in enumerate(rows) if "1100 restarted at 15:30:" in r)
-        head = next(i for i, r in enumerate(rows) if r.startswith("Earlier today"))
-        self.assertGreater(said, head, rows)
-        self.assertEqual(said, len(rows) - 1, rows)
+    def background(self, pid: int, task: str, command: str, words: str, *, at: str = "2026-11-24T21:00:00") -> None:
+        """One of stand-in 05's shells, run in the background as Claude Code runs one."""
+        # Its process, its task's output, its call and its task's id in its transcript.
+        sid = page.registry.entries()["05"]["session_id"]
+        self.process(pid, PID["05"], f"/bin/bash -c source /x/s.sh && eval '{command}' < /dev/null")
+        self.opened[pid] = (f"/private/tmp/claude-501/p/{sid}/tasks/{task}.output", self.tool.ROOT)
+        with open(page.registry.entries()["05"]["transcript"], "a") as f:
+            f.write(json.dumps({"type": "assistant", "timestamp": f"{at}.000Z", "message": {"content": [
+                {"type": "tool_use", "id": f"toolu_{task}", "name": "Bash", "input": {
+                    "command": command, "description": words, "run_in_background": True}}]}}) + "\n")
+            f.write(json.dumps({"type": "user", "timestamp": f"{at}.500Z", "message": {"content": [
+                {"type": "tool_result", "tool_use_id": f"toolu_{task}",
+                 "content": f"Command running in background with ID: {task}."}]}}) + "\n")
 
-    # Guards: 2 December: session 30's tab read two crossed shells, "crashed,
-    # exit None", of the earlier session 30: each failed no test.
-    def test_an_earlier_sessions_crash_leaves_the_top_and_keeps_its_exit(self):
-        kept = {"calls": {"t1": ("cmd", "Re-run B1's objectives", 100)}, "tasks": {"b1": "t1"}, "out": [], "newest": 0}
-        self.tool.read_ended([json.dumps({"timestamp": "2026-12-02T16:42:24.769Z", "content":
-                              "<task-notification><task-id>b1</task-id><status>failed</status><summary>Background "
-                              "command \"Re-run B1's objectives\" failed with exit code 1</summary>"
-                              "</task-notification>"})], kept)
-        self.assertEqual([(s["how"], s["exit"]) for s in kept["out"]], [("crashed", 1)])
-        row = {"what": "Re-run B1's objectives", "how": "crashed", "exit": 1, "end": 100, "at": 90, "owner": "05"}
-        self.assertIn("crashed, exit 1", self.tool.crashed([row], [], "05"))
-        self.assertEqual(self.tool.crashed([{**row, "owner": None}], [], "05"), "")
-
-    # Guards: the incident of 27 November: a test file ran 30 minutes, its usual 1 s, never ended.
-    def test_a_run_cut_at_its_limit_reads_cut_off(self):
-        # Session 22's -join.test.ts of 27 November: started at 17:00, it
-        # spun until session 03 ended it at 17:32.
-        root = f"{self.tool.ROOT}/"
+    # Guards: a test file running 30 minutes, its usual 1 s, never ending; the almanac's static check, a type check
+    # and a lint never showing on the tab; a backend test waiting on memory reading running; three runs each wearing
+    # one newest line, and one test file drawing its row, then its bar again; one run of 59 files going on near half
+    # an hour, and no line saying so; a refused push showing nowhere, and kept parts drawing a sliver; a second
+    # deploy try waiting at its door while its tab read no test, under its first try's red, its deploy never
+    # naming its failed check; a deploy waiting at its door under a white ring, its tab counting 1 shell of 2.
+    def test_each_run_or_deploy_reads_what_holds_it_cut_waiting_slow_refused_or_failed(self):
+        # A test file started at 17:00 spun until its session ended it at 17:32.
+        root =f"{self.tool.ROOT}/"
         self.limit(f"2026-11-24 16:00:00 · starts · session 05, in code/a · {READING}",
                    "2026-11-24 16:02:11 · cuts · session 05, in code/a · pid 7 · its runner, no file left under it, "
                    "x.test.ts past its 120-second limit and 10-second margin, at 131s",
@@ -683,30 +798,36 @@ class Drawn(unittest.TestCase):
         # Once ended, still red under the table, it says so too.
         self.assertSeen("[x] Still red since 16:08 · Test file, y.test.ts · cut off at its time limit",
                         self.tool.drawn("05"))
-
-    # Guards: the incident of 27 November: session 22's test file, its session gone, read "no session's".
-    def test_a_run_that_outlived_its_session_reads_as_that_sessions_stopped(self):
-        # Session 22's -join.test.ts of 27 November: its starter killed, its
-        # file spun on under process 1 for 30 minutes, read "no session's".
-        watched = os.path.join(os.path.dirname(self.tool.LIMIT_LOG), "watched")
-        os.makedirs(watched)
-        with open(os.path.join(watched, "999998.json"), "w") as f:
-            json.dump({"session": "session 22", "claude": 999997, "processes": [
-                {"pid": 50001, "start": self.tool.utc(PS_START)}]}, f)
-        self.process(50001, 1, "node --test-timeout=120000 code/shop-console/frontend/-join.test.ts")
-        got = self.tool.drawn("05")
-        rows = [row for row in seen(got) if "-join.test.ts" in row]
-        self.assertTrue(rows, seen(got))
-        self.assertIn("[run] Test file, -join.test.ts, session 22's, stopped | This Mac |", rows[0])
-        self.assertNotIn("no session's", got)
-        # A pid given to a new process since is no longer its run's.
-        self.procs[50001] = (1, "Tue Nov 24 22:00:00 2026", "ttys005", self.procs[50001][3])
-        self.assertNotIn("session 22's, stopped", self.tool.drawn("05"))
-
-    # Guards: the incident of 27 November: a backend test waiting on memory read running.
-    def test_a_backend_test_waiting_on_memory_reads_waiting(self):
-        # Session 30's our-secrets.test.ts of 27 November: under the limit,
-        # it waited on memory from 20:07 to 20:10, and its row read running.
+        # Each check shows running, then takes its own row once ended.
+        self.fresh()
+        root = f"{self.tool.ROOT}/"
+        self.limit("2026-11-24 16:11:32 · check starts · session 05, in code/almanac · static · pid 50021")
+        self.process(PID["05"], 1, "claude")
+        self.process(50021, PID["05"], "node ../host/test-limit.ts check static node tools/static-check.ts")
+        self.process(50022, 50021, "node tools/static-check.ts")
+        rows = seen(self.tool.drawn("05"))
+        self.assertTrue([r for r in rows if r.startswith("[run] Static check, code/almanac | This Mac |")],
+                        "\n".join(rows))
+        self.procs.clear()
+        self.limit(f"2026-11-24 16:11:52 · check · session 05, in code/almanac · static · exit 0 · 20s · "
+                   f"claude {PID['05']} · pid 50021 · {root} · run node tools/static-check.ts",
+                   "2026-11-24 16:12:30 · check starts · session 05, in code/tokens · typecheck · pid 50031",
+                   f"2026-11-24 16:12:39 · check · session 05, in code/tokens · typecheck · exit 0 · 9s · "
+                   f"claude {PID['05']} · pid 50031 · {root} · run tsc --noEmit",
+                   "2026-11-24 16:13:00 · check starts · session 05, in code/tokens · lint · pid 50041",
+                   f"2026-11-24 16:13:04 · check · session 05, in code/tokens · lint · exit 1 · 4s · "
+                   f"claude {PID['05']} · pid 50041 · {root} · run sh -c biome check .")
+        rows = seen(self.tool.drawn("05"))
+        said = "\n".join(rows)
+        # Each check ended takes its own row, a green one too: none folds into the count of small runs.
+        for name in ("[ok] Static check, code/almanac | This Mac |", "[ok] Type check, code/tokens | This Mac |",
+                     "[x] Lint, code/tokens · exit 1 | This Mac |"):
+            self.assertTrue([r for r in rows if r.startswith(name)], f"{name}\n{said}")
+        self.assertNotIn("small run", said)
+        self.assertNotIn("result not kept", said)
+        # A backend test waiting on memory reads waiting: under the limit it waited on memory from 20:07 to 20:10,
+        # and its row read running.
+        self.fresh()
         self.limit("2026-11-24 21:11:33 · waits on memory · session 05, in code/shop-console/backend · "
                    "memory free 38% (needs 40 or more) · swap-outs 0/s (needs 100 or fewer) · load 3.86 (needs 20 or less)")
         self.process(PID["05"], 1, "claude")
@@ -718,11 +839,10 @@ class Drawn(unittest.TestCase):
         self.assertIn("[wait]", rows[0])
         # Its reading short of its need, in plain words.
         self.assertIn("waits for free memory · 38% free, needs 40% | This Mac |", rows[0])
-
-    # Guards: 2 December: three of session 35's runs each wore its newest
-    # line: "waits waits for its session's other run to end".
-    def test_waiting_runs_fold_into_one_line(self):
-        line = "waits · session 05, in code/a waits for its session's other run to end."
+        # Waiting runs fold into one line, each wearing its own words: never "waits waits for its session's
+        # other run to end".
+        self.fresh()
+        line ="waits · session 05, in code/a waits for its session's other run to end."
         self.assertEqual(self.tool.waited(line, "session 05"), "waits for its session's other run to end")
         self.assertEqual(self.tool.waited("takes hidden-browser slot 2 · session 05, in code/a", "session 05"),
                          "holds hidden-browser slot 2, not started yet")
@@ -735,9 +855,8 @@ class Drawn(unittest.TestCase):
         # Pressed, each run shows alone: neither wears the other's words.
         for name in ("x", "y"):
             self.assertTrue([r for r in rows if r.startswith(f"[wait] Test file, {name}.test.ts | This Mac | ")], rows)
-
-    # Guards: 2 December: one test file drew its row, then its bar again, under "Running now".
-    def test_a_test_file_shows_once_with_its_late_sign_in_its_row(self):
+        # A test file shows once, with its late sign in its row.
+        self.fresh()
         self.limit(f"2026-11-24 21:11:33 · starts · session 05, in code/a · {READING}")
         self.process(PID["05"], 1, "claude")
         self.process(50010, PID["05"], "node ../../host/test-limit.ts node --test src/x.test.ts")
@@ -748,11 +867,69 @@ class Drawn(unittest.TestCase):
         self.assertTrue(rows[0].startswith("[run] Test file, x.test.ts | This Mac | "), rows)
         self.assertNotIn("Running now", got)
         self.assertIn("data-late=", got)
-
-    # Guards: 28 November: session 18's second deploy try waited at its door
-    # from 13:13, and its tab read no test, under its first try's red.
-    def test_a_deploys_second_try_waiting_at_its_door_shows_over_its_first(self):
-        folder = os.path.join(self.tool.DEPLOYS, "2026-11-28-1309")
+        # A test run past its limit reads slow, and one waiting never.
+        self.fresh()
+        self.limit(f"2026-11-24 21:11:33 · starts · session 05, in code/a · {READING}")
+        self.process(PID["05"], 1, "claude")
+        self.process(50010, PID["05"], "node ../../host/test-limit.ts node --test src/x.test.ts")
+        self.process(50011, 50010, "node --test src/x.test.ts")
+        [(nn, what, since, _)] = self.tool.slow_runs(epoch("2026-11-25 00:00:00"), 300)
+        self.assertEqual((nn, what), ("05", "Test file, x.test.ts"))
+        self.assertEqual(self.tool.slow_runs(since + 299, 300), [])
+        self.assertEqual(self.tool.slow_runs(since + 300, 300), [(nn, what, since, 300)])
+        del self.procs[50011]
+        self.assertEqual(self.tool.slow_runs(epoch("2026-11-25 00:00:00"), 300), [], "it waits for room")
+        # A program's tests run through the limit with no test file still ring at the limit, as the tests at the root.
+        self.fresh()
+        self.limit(f"2026-11-24 21:11:33 · starts · session 05, in . · {READING}")
+        self.process(PID["05"], 1, "claude")
+        self.process(50010, PID["05"], "node ../../host/test-limit.ts node --test")
+        self.process(50011, 50010, "node --test")
+        [(_, what, since, _)] = self.tool.slow_runs(epoch("2026-11-25 00:00:00"), 300)
+        self.assertEqual(what, "Tests at the root")
+        self.assertEqual(self.tool.slow_runs(since + 300, 300), [("05", what, since, 300)])
+        # A walk is no test: it reads as a walk, rings only past its own usual time, and past 30 minutes with none kept.
+        self.fresh()
+        self.limit(f"2026-11-24 20:00:00 · starts · session 05, in . · {READING}",
+                   f"2026-11-24 20:15:00 · ends · session 05, in . · exit 0 · claude 8193 · {self.tool.ROOT}/ · "
+                   "node .claude/state/sessions/05/walk-ab/walk.mjs ce computer",
+                   f"2026-11-24 21:11:33 · starts · session 05, in . · {READING}")
+        self.process(PID["05"], 1, "claude")
+        self.process(50010, PID["05"], "node ../../host/test-limit.ts browser node .claude/state/sessions/05/walk-ab/walk.mjs ce")
+        self.process(50011, 50010, "node .claude/state/sessions/05/walk-ab/walk.mjs ce")
+        [(nn, what, since, own)] = self.tool.slow_runs(epoch("2026-11-25 00:00:00"), 300)
+        self.assertEqual((nn, what, own), ("05", "Walk · session 05", 15 * 60))
+        self.assertEqual(self.tool.slow_runs(since + 15 * 60, 300), [], "its usual time is 15 minutes")
+        self.assertEqual(len(self.tool.slow_runs(since + 15 * 60 + 1, 300)), 1)
+        self.fresh()
+        self.limit(f"2026-11-24 21:11:33 · starts · session 05, in . · {READING}")
+        self.process(PID["05"], 1, "claude")
+        self.process(50010, PID["05"], "node ../../host/test-limit.ts browser node .claude/state/sessions/05/walk-ab/walk.mjs ce")
+        self.process(50011, 50010, "node .claude/state/sessions/05/walk-ab/walk.mjs ce")
+        [(_, what, since, _)] = self.tool.slow_runs(epoch("2026-11-25 00:00:00"), 300)
+        self.assertEqual(what, "Walk · session 05")
+        self.assertEqual(self.tool.slow_runs(since + 29 * 60, 300), [], "no usual time kept: it waits 30 minutes")
+        # A refused push says why, and each kept part shows: a push at 20:11 was refused, lint red on help.ts, and
+        # its proof at 20:20 kept 3 of 6 parts green from 18:52.
+        self.fresh()
+        with open(self.tool.place("SHIPS"), "w") as f:
+            f.write("2026-11-23 20:11:00 · starts · session 05 · pid 1\n"
+                    "2026-11-23 20:11:40 · refused · 40s · session 05 · pid 1 · lint red on help.ts\n")
+        began = epoch("2026-11-23 20:20:00")
+        self.proof_of("2026-11-23-20-20-00", [
+            {"name": "the take-away check", "state": "green", "began": began, "seconds": 1},
+            {"name": "the real tests and looks", "state": "green", "began": began + 1, "seconds": 0, "kept": True,
+             "said": "1 of 1 parts kept green", "keptParts": [
+                 {"name": "code/admin-console/frontend looks", "from": epoch("2026-11-23 18:52:00")}]}],
+            end="green", ended=began + 2)
+        got = self.tool.drawn("05")
+        self.assertSeen("[x] Push, scan and lint · refused: lint red on help.ts | This Mac | 20:11 | 40 s | unknown", got)
+        # No bar: its words alone, beside its name.
+        self.assertSeen("Admin console, screens, looks:kept green, from 18:52", got)
+        self.assertSeen("Real tests and looks · Test copy · 1 of 1 parts kept green", got)
+        # A deploy's second try waiting at its door shows over its first.
+        self.fresh()
+        folder =os.path.join(self.tool.DEPLOYS, "2026-11-28-1309")
         os.makedirs(folder)
         for name, said in (("session", f"05 {PID['05']}\n"),
                            ("door.log", "The deploy may go: the proof and GitHub's checks are green for b8c9d0e1.\n"),
@@ -765,34 +942,59 @@ class Drawn(unittest.TestCase):
             # Each file made after the last, as a deploy's tries are.
             time.sleep(0.02)
         self.process(PID["05"], 1, "claude")
-        # The background shell session 18 ran its door in: the deploy's own command.
+        # The background shell a session ran its door in: the deploy's own command.
         self.process(50199, PID["05"], "/bin/bash -c source /x/shell-snapshots/s.sh && eval 'pnpm -s proof "
                                        "--deploy c9d0e1f2 > door-2.log' < /dev/null && pwd -P >| /tmp/claude-1-cwd")
         self.process(50200, 50199, "node code/checks/proof.ts --deploy c9d0e1f2")
         rows = seen(self.tool.drawn("05"))
         said = "\n".join(rows)
-        # A shell that is a run's own command draws no row: the run says it.
-        self.assertFalse([r for r in rows if r.startswith("Shells ·")], said)
-        # The wait takes the table, in place of "No test of its own runs now."
+        # Its door works the whole wait: it reads running, and takes the table.
         self.assertTrue([r for r in rows if r.startswith(
-            "[wait] Deploy, try 2 · waits at its door for GitHub's checks | My server | ")], said)
-        self.assertNotIn("No test of its own runs now.", rows, said)
+            "[run] Deploy, try 2 · waits at its door for GitHub's checks | My server | ")], said)
+        self.assertNotIn("Nothing runs now.", rows, said)
         # Its bar grows on the clock.
         self.assertIn("Deploy, try 2My server · (ticks) =running", rows, said)
         # The first try's red words leave the top; its row sits under Earlier today.
         self.assertFalse([r for r in rows if r.startswith("[x] Deploy, My server:")], said)
         self.assertTrue([r for r in rows if r.startswith("[x] Deploy, try 1 · secrets failed | My server | ")], said)
-        # No usual time is kept for a door's wait: it reads late ten minutes
-        # in, as session 18's did from 13:23, and its bar's ▲ shows then.
+        # No usual time is kept for a door's wait: it reads late ten minutes in, and its bar's ▲ shows then.
         began = self.tool.born(os.path.join(folder, "door-2.log"))
         self.assertEqual(self.tool.late_runs(began + 599), [])
         self.assertEqual(self.tool.late_runs(began + 600), [("05", "Deploy, try 2", began, None)])
         self.assertIn(f'data-late="{began + 600}"', self.tool.drawn("05"))
-
-    # Guards: 28 November: session 18's deploy read "1 check passed", then
-    # "deploy exit 1", its failed secrets check never named.
-    def test_a_deploy_lists_each_check_and_names_the_one_that_failed(self):
-        folder = os.path.join(self.tool.DEPLOYS, "2026-11-28-1309")
+        # A deploy at its door runs, and every shell Claude Code counts shows.
+        self.fresh()
+        folder =os.path.join(self.tool.DEPLOYS, "2026-12-04-1753")
+        os.makedirs(folder)
+        with open(os.path.join(folder, "door.log"), "w") as f:
+            f.write("GitHub's checks still run on 213f0f7f: the deploy waits.\n")
+        self.process(PID["05"], 1, "claude")
+        self.background(50199, "bd", "pnpm -s proof --deploy 213f0f7f", "Deploy 213f0f7f through its door")
+        self.process(50200, 50199, "node code/checks/proof.ts --deploy 213f0f7f")
+        self.background(50201, "bw", "python3 .claude/tools/transcript.py wait --awake", "Wait for session 51 to speak")
+        # A command of its turn: Claude Code counts no such shell.
+        self.process(50203, PID["05"], "/bin/bash -c source /x/s.sh && eval 'cat x' < /dev/null")
+        self.opened[50203] = ("/private/tmp/claude-501/p/x/tasks/bf.output", self.tool.ROOT)
+        got = self.tool.drawn("05")
+        rows = seen(got)
+        said = "\n".join(rows)
+        # Its process works all along: running, its words still saying what it waits on.
+        deploy = next(i for i, r in enumerate(rows) if r.startswith(
+            "[run] Deploy · waits at its door for GitHub's checks | My server | "))
+        # One table: the run, then the session's shells, counted as Claude Code counts them.
+        self.assertEqual(got.count('<table class="tp-where'), 1, said)
+        self.assertNotIn("<details", got)
+        head = rows.index("Shells · 2 running")
+        self.assertGreater(head, deploy, said)
+        self.assertTrue(rows[head + 1].startswith("[run] Deploy 213f0f7f through its door"), said)
+        self.assertTrue(rows[head + 2].startswith("[run] Wait for session 51 to speak"), said)
+        self.assertNotIn("cat x", got)
+        # Its dot on home: the deploy runs.
+        self.assertEqual(self.tool.tab("05")[0], "running")
+        # A deploy lists each check, and names the one that failed: one once read "1 check passed", then "deploy
+        # exit 1", its failed secrets check never named.
+        self.fresh()
+        folder =os.path.join(self.tool.DEPLOYS, "2026-11-28-1309")
         os.makedirs(folder)
         log = os.path.join(folder, "run-1.log")
         with open(os.path.join(folder, "session"), "w") as f:
@@ -811,30 +1013,55 @@ class Drawn(unittest.TestCase):
         self.assertSeen("[x] Deploy, My server: secrets failed", got)
         self.assertSeen("[ok] login answers [ok] no other deploy [x] secrets · gitleaks failed.", got)
 
-    # A proof whose last green took 5 minutes reads late 10 minutes in.
-    def test_a_run_past_twice_its_usual_time_reads_late(self):
-        self.proof_of("2026-11-23-20-00-00", [{"name": "the take-away check", "state": "green",
-                                               "began": epoch("2026-11-23 20:00:00"), "seconds": 300}],
-                      end="green", ended=epoch("2026-11-23 20:05:00"))
-        self.proof_of("2026-11-23-21-00-00", [{"name": "the take-away check", "state": "running",
-                                               "began": epoch("2026-11-23 21:00:00")}])
-        self.process(PID["05"], 1, "claude")
-        self.assertEqual(self.tool.late_runs(epoch("2026-11-23 21:09:59")), [])
-        self.assertEqual(self.tool.late_runs(epoch("2026-11-23 21:10:00")),
-                         [("05", "Proof", epoch("2026-11-23 21:00:00"), 300)])
 
-    # Guards: 3 December: one run of 59 files went on near half an hour, and no line said so.
-    def test_a_test_run_past_its_limit_reads_slow_and_one_waiting_never(self):
-        self.limit(f"2026-11-24 21:11:33 · starts · session 05, in code/a · {READING}")
-        self.process(PID["05"], 1, "claude")
-        self.process(50010, PID["05"], "node ../../host/test-limit.ts node --test src/x.test.ts")
-        self.process(50011, 50010, "node --test src/x.test.ts")
-        [(nn, what, since)] = self.tool.slow_runs(epoch("2026-11-25 00:00:00"), 300)
-        self.assertEqual((nn, what), ("05", "Test file, x.test.ts"))
-        self.assertEqual(self.tool.slow_runs(since + 299, 300), [])
-        self.assertEqual(self.tool.slow_runs(since + 300, 300), [(nn, what, since)])
-        del self.procs[50011]
-        self.assertEqual(self.tool.slow_runs(epoch("2026-11-25 00:00:00"), 300), [], "it waits for room")
+class Kept(unittest.TestCase):
+    """What a draw asks again and again, read once until it moves: a package's scripts, a folder's real path."""
+
+    def setUp(self):
+        self.tool = page.tool("tests-page")
+        self.dir = tempfile.mkdtemp()
+        self.addCleanup(shutil.rmtree, self.dir)
+
+    # Guards: a fifth of 1100's draw time reading the same package.json for each red and each green, and each
+    # run's row reading its folder's real path again, several times a draw
+    def test_a_package_and_a_folders_real_path_are_read_once_until_they_move(self):
+        folder = os.path.join(self.dir, "code", "x")
+        os.makedirs(folder)
+        package = os.path.join(folder, "package.json")
+        with open(package, "w") as f:
+            json.dump({"scripts": {"test": 'node --test "src/*.test.ts"'}}, f)
+        real_open = open
+        with patch.object(self.tool, "ROOT", self.dir), \
+                patch("builtins.open", side_effect=real_open) as opened:
+            for _ in range(5):
+                self.assertEqual(self.tool.globs("code/x test"), ["code/x/src/*.test.ts"])
+            self.assertEqual(sum(1 for c in opened.call_args_list if c.args[0] == package), 1)
+            with real_open(package, "w") as f:
+                json.dump({"scripts": {"test": 'node --test "real/*.test.ts"'}}, f)
+            os.utime(package, ns=(time.time_ns() + 10**9, time.time_ns() + 10**9))
+            self.assertEqual(self.tool.globs("code/x test"), ["code/x/real/*.test.ts"])
+        with patch.object(os.path, "realpath", wraps=os.path.realpath) as resolved:
+            for _ in range(5):
+                self.assertTrue(self.tool.elsewhere(self.dir))
+            self.assertLessEqual(resolved.call_count, 2)
+
+
+class PushSaid(unittest.TestCase):
+    # Guards: a push's cost seen nowhere: item 42's minutes, time and reds caught.
+    def test_an_ended_push_says_its_github_minutes_its_time_from_the_push_word_and_the_reds_caught_here(self):
+        tool = page.tool("tests-page")
+        ships = ("2026-12-10 10:00:00 · starts · session 02 · pid 1\n"
+                 "2026-12-10 10:05:00 · refused · 300s · session 01 · pid 2 · this Mac read red on bbbbbbbb\n"
+                 "2026-12-10 10:10:00 · refused · 600s · session 02 · pid 1 · this Mac read red on aaaaaaaa\n"
+                 "2026-12-10 10:20:00 · starts · session 02 · pid 3\n"
+                 "2026-12-10 10:30:00 · pushed 1a2b3c4d · 600s · session 02 · pid 3\n")
+        began = time.mktime(time.strptime("2026-12-10 10:31:00", "%Y-%m-%d %H:%M:%S"))
+        push = {"sha": "1a2b3c4d" + "0" * 32, "checks": [
+            {"kind": "passed", "began": began, "seconds": 61},
+            {"kind": "passed", "began": began, "seconds": 30},
+            {"kind": "skipped", "began": None, "seconds": None}]}
+        self.assertEqual(tool.push_said(push, ships),
+                         "3 GitHub minutes · 32 minutes from the push word · 1 red caught on this Mac")
 
 
 if __name__ == "__main__":

@@ -1,10 +1,36 @@
 #!/usr/bin/env python3
-"""chrome.py — which Chrome profile a session on Chrome's account can drive, and how.
+"""chrome.py — which Chrome profile a session on Chrome's account can drive, and how."""
 
+import argparse
+import glob
+import json
+import os
+import sqlite3
+import subprocess
+import sys
+import time
+from urllib.parse import quote, urlsplit
+
+sys.path.insert(0, os.path.join(
+    os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "lib"))
+import accounts  # noqa: E402
+import chrome_sites  # noqa: E402
+import sessions_window  # noqa: E402
+
+USAGE = """  chrome.py for slate.com               the profile holding a site, its server, and the tools to load
+  chrome.py for me+tag@example.com      the same, for the inbox receiving an address
+  chrome.py address                     a new test address, and its inbox
   chrome.py account                     the account that drives my Chrome
   chrome.py profiles                    every profile holding the extension
   chrome.py profile "Work"              one profile, by label or directory
   chrome.py key "Work"                  whether one profile keeps its Playwright key; never prints it
+  chrome.py logins "Work" slate.com     each account a profile saved for a site; never reads a password
+  chrome.py show "Work" https://a.com/b the sessions' tab on that address, brought in front of me
+  chrome.py turn "Work" https://a.com/b the same tab, shown in its window wherever I put it
+  chrome.py check "Work"                why a session cannot reach a profile: each step of
+                                        its connection in order, the first failing named,
+                                        and what the session does next. It opens one blank
+                                        tab in the window for sessions, then closes it
 
 Any session, on any account, drives a profile through Microsoft's
 Playwright Extension instead: .mcp.json's chrome-* servers, one per
@@ -16,38 +42,45 @@ Each line names a profile's directory, its label, its browser ID and the
 Claude account its extension is signed into. The browser ID is the
 deviceId that list_connected_browsers shows and select_browser takes.
 
-A session reaches a profile only through an extension signed into its own
-Claude account, and only one account drives my Chrome: the one this Mac's
-list names, lib/accounts.py's. So `profile` refuses any profile that
-account cannot reach, and says why. Otherwise it adds the line that opens
-that profile's window, which connects its extension.
+`profile` refuses any profile the account driving my Chrome cannot reach,
+and says why. Otherwise it adds the line that opens that profile's window,
+which connects its extension. Everything is read from Chrome's own files,
+and nothing is written."""
 
-Everything is read from Chrome's own files, and nothing is written. Each
-profile's extension store is LevelDB, read here as LevelDB reads it: the
-.log record by record, each .ldb block by block. A block is Snappy
-compressed, and keeps each key as only what differs from the key before
-it, so bridgeDeviceId can sit on disk as viceId. A key's newest write wins.
-"""
-
-import argparse
-import glob
-import json
-import os
-import sys
-
-sys.path.insert(0, os.path.join(
-    os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "lib"))
-import accounts  # noqa: E402
-
+# Each profile's extension store is LevelDB, read here as LevelDB reads it: the
+# .log record by record, each .ldb block by block. A block is Snappy compressed,
+# and keeps each key as only what differs from the key before it, so
+# bridgeDeviceId can sit on disk as viceId. A key's newest write wins.
 CHROME = os.path.expanduser("~/Library/Application Support/Google/Chrome")
 EXTENSION = "fcoeoabgfenejglbffodgkkbkcdhcgfn"
-PLAYWRIGHT = "mmlmfjhmonkocbjadbfplnigmagldckm"
+PLAYWRIGHT = sessions_window.EXTENSION
 # Where the Playwright Extension keeps its key, in a profile's local storage.
 KEY = f"_chrome-extension://{PLAYWRIGHT}\x00\x01auth-token".encode()
 # A .log is written in blocks of this size.
 LOG_BLOCK = 32768
 # The last eight bytes of every finished .ldb.
 TABLE_END = (0xdb4775248b80fb57).to_bytes(8, "little")
+# Every new test address is this one with a plus tag: its mail lands in this one's inbox.
+TEST_ADDRESS = "me@example.com"
+# What opens a session's tab in my Chrome, as each chrome-* server of .mcp.json starts it.
+DOOR = os.path.join(os.path.dirname(os.path.abspath(__file__)), "chrome-new-window")
+# The tab `check` opens, then closes. It carries background=true, so the door adds nothing.
+CHECK_PAGE = "about:blank#chrome-check&background=true"
+CLOSE = """
+function run([pid, page]) {
+  for (const w of Application(Number(pid)).windows()) {
+    w.tabs().filter(t => t.url() === page).reverse().forEach(t => t.close());
+  }
+}
+"""
+# What a session does next, by the kind of fault `check` finds.
+NEXT = {"": "Next: connect again.",
+        "passing": "It passes. Next: connect again, once.",
+        "tools": "Our tools' fault. Next: tell my behaviour lead, with the error above.",
+        "hands": "Only my hands mend it. Next: ask me, naming the fault above.",
+        "allow": "Next: ask me to press Allow there. Only now is that button on my screen."}
+# What most work in a profile calls. A server's whole list costs a session over three times this.
+TOOLS = ("tabs", "find", "click", "type", "run_code_unsafe", "take_screenshot", "close")
 
 
 def varint(b: bytes, i: int) -> tuple:
@@ -107,11 +140,10 @@ def entries(b: bytes):
 
 
 def table(path: str):
-    """Each write an .ldb holds: its key, number, kind and value. A table
-    Chrome is still writing holds none yet."""
+    """Each write an .ldb holds: its key, number, kind and value."""
     with open(path, "rb") as f:
         data = f.read()
-    if data[-8:] != TABLE_END:
+    if data[-8:] != TABLE_END:  # Chrome still writes it
         return
     footer = data[-48:]
     index = block(data, footer[varint(footer, varint(footer, 0)[1])[1]:])
@@ -122,8 +154,7 @@ def table(path: str):
 
 
 def log(path: str):
-    """Each write a .log holds, as table() yields them. A record Chrome is
-    still writing ends it."""
+    """Each write a .log holds, as table() yields them."""
     with open(path, "rb") as f:
         data = f.read()
     i, record = 0, b""
@@ -134,7 +165,7 @@ def log(path: str):
             i += room
             continue
         piece, i = data[i + 7:i + 7 + size], i + 7 + size
-        if len(piece) < size:
+        if len(piece) < size:  # a record Chrome still writes
             return
         record = piece if kind in (1, 2) else record + piece
         if kind in (1, 4):
@@ -156,8 +187,7 @@ def batch(b: bytes):
 
 
 def newest(store: str, wanted=None) -> dict:
-    """Each key's newest write in the LevelDB at STORE, (number, kind, value),
-    or WANTED's alone when it is named."""
+    """Each key's newest write at STORE, (number, kind, value), or WANTED's alone."""
     out = {}
     for path in glob.glob(os.path.join(store, "*.ldb")) + glob.glob(os.path.join(store, "*.log")):
         try:
@@ -184,14 +214,33 @@ def stored(store: str) -> dict:
 
 
 def key(directory: str) -> str:
-    """The Playwright Extension's key in profile DIRECTORY, empty when it
-    keeps none. Chrome stores a local storage value with one byte first:
-    1 for Latin-1, 0 for UTF-16."""
+    """The Playwright Extension's key in profile DIRECTORY, empty when it keeps none."""
     got = newest(os.path.join(CHROME, directory, "Local Storage", "leveldb"), KEY).get(KEY)
     if not got or got[1] != 1 or not got[2]:
         return ""
     value = got[2]
+    # Chrome stores a local storage value with one byte first: 1 for Latin-1, 0 for UTF-16.
     return value[1:].decode("latin-1" if value[0] == 1 else "utf-16-le")
+
+
+def logins(directory: str, site: str) -> list:
+    """Each account profile DIRECTORY saved for SITE and its subdomains, never a password."""
+    found = set()
+    for name in ("Login Data", "Login Data For Account"):
+        path = os.path.join(CHROME, directory, name)
+        if not os.path.exists(path):
+            continue
+        # Chrome holds its list locked, so it is opened as a file nothing changes.
+        db = sqlite3.connect(f"file:{quote(path)}?mode=ro&immutable=1", uri=True)
+        try:
+            rows = db.execute("SELECT origin_url, username_value FROM logins WHERE blacklisted_by_user = 0").fetchall()
+        finally:
+            db.close()
+        for address, account in rows:
+            host = (urlsplit(address).hostname or "").lower()
+            if host == site or host.endswith("." + site):
+                found.add(account or "(no name saved)")
+    return sorted(found)
 
 
 def profiles() -> list:
@@ -212,32 +261,124 @@ def profiles() -> list:
     return sorted(rows, key=lambda r: (r["directory"] != "Default", r["directory"]))
 
 
+def found(what: str) -> str:
+    """Each map row holding WHAT, a site or an email address, with what a session does next."""
+    rows = chrome_sites.holding(what)
+    if not rows:
+        sys.exit(f"Refused: no row of {chrome_sites.LIST} holds {what}. "
+                 "Ask me which Chrome profile holds it, then add its row.")
+    said = []
+    for row in rows:
+        server = "chrome-" + row["directory"].lower().replace(" ", "-")
+        inbox = f", {', '.join(row['receives'])}, at https://{row['hosts'][0]}" if row["receives"] else ""
+        said.append(f"{row['name']}{inbox}: profile {row['directory']}, {row['label']}. Server {server}.\n"
+                    f"Load: select:{','.join(f'mcp__{server}__browser_{t}' for t in TOOLS)}")
+    return "\n".join(said)
+
+
+def enabled(directory: str) -> bool:
+    """Whether profile DIRECTORY holds the Playwright Extension, switched on."""
+    if not os.path.isdir(os.path.join(CHROME, directory, "Extensions", PLAYWRIGHT)):
+        return False
+    for name in ("Secure Preferences", "Preferences"):
+        try:
+            with open(os.path.join(CHROME, directory, name), encoding="utf-8") as f:
+                kept = json.load(f).get("extensions", {}).get("settings", {}).get(PLAYWRIGHT)
+        except (OSError, ValueError):
+            continue
+        if kept:
+            return not kept.get("disable_reasons") and kept.get("state") != 0
+    return False
+
+
+def checked(row: dict) -> tuple:
+    """Each step a connection to ROW's profile takes, in order, until one fails: (lines, (its fault's kind, why))."""
+    label, directory = row["label"], row["directory"]
+    if not sessions_window.running():
+        return ["1. Chrome open: no."],("passing", "Chrome is closed. Connecting again opens it.")
+    lines = ["1. Chrome open: yes."]
+    if sessions_window.ask(directory, "find") != "done":
+        return lines + [f"2. {label}'s window for sessions: none."], (
+            "passing", f"{label} has no window for sessions. Connecting again makes it.")
+    lines.append(f"2. {label}'s window for sessions: there.")
+    try:
+        done = subprocess.run([DOOR, f"--profile-directory={directory}", CHECK_PAGE], capture_output=True, text=True,
+                              timeout=30)
+        said = (done.stderr.strip().splitlines() or [f"it ended with code {done.returncode}, saying nothing"])[-1]
+    except (OSError, subprocess.TimeoutExpired) as e:
+        done, said = None, str(e)
+    if not done or done.returncode:
+        return lines + ["3. A tab opened there: no."], (
+            "tools", f"{os.path.basename(DOOR)}, our own program opening the tab, failed: {said}")
+    subprocess.run(["osascript", "-l", "JavaScript", "-e", CLOSE, str(sessions_window.running()), CHECK_PAGE],
+                   capture_output=True, check=False)
+    lines.append("3. A tab opened there: yes, and closed again.")
+    if not enabled(directory):
+        return lines + ["4. The extension answers: no."], (
+            "hands", f"{label} has no Playwright Extension switched on. Your hands add it, or switch it on.")
+    if not key(directory):
+        return lines + ["4. The extension answers: only once Allow is pressed."], (
+            "allow", f"{label}'s extension keeps no key, so its page in the window for sessions shows Allow.")
+    return lines + ["4. The extension answers: switched on, holding its key."], ("", "All is well. Connect again.")
+
+
 def line(row: dict) -> str:
     account = f"account {row['account']}" if row["account"] else "no account"
     return f"{row['directory']:<11} {row['label']:<17} {row['browser'] or '-':<37} {account}"
 
 
 def main() -> None:
-    parser = argparse.ArgumentParser(description=__doc__.split("\n")[0])
+    parser = argparse.ArgumentParser(description=__doc__.split("\n")[0], epilog=USAGE,
+                                     formatter_class=argparse.RawDescriptionHelpFormatter)
     sub = parser.add_subparsers(dest="cmd", required=True)
+    sub.add_parser("for").add_argument("what")
+    sub.add_parser("address")
     sub.add_parser("account")
     sub.add_parser("profiles")
     one = sub.add_parser("profile")
     one.add_argument("name")
     has = sub.add_parser("key")
     has.add_argument("name")
+    saved = sub.add_parser("logins")
+    saved.add_argument("name")
+    saved.add_argument("site")
+    for name in ("show", "turn"):
+        tab = sub.add_parser(name)
+        tab.add_argument("name")
+        tab.add_argument("address")
+    sub.add_parser("check").add_argument("name")
     args = parser.parse_args()
 
     if args.cmd == "account":
         print(accounts.CHROME)
         return
+    if args.cmd == "for":
+        print(found(args.what))
+        return
+    if args.cmd == "address":
+        # The clock makes each tag new, so no address waits on a list of those used.
+        print(f"{TEST_ADDRESS.replace('@', time.strftime('+%m%d-%H%M%S@'))}\nIts inbox:\n{found(TEST_ADDRESS)}")
+        return
 
     rows = profiles()
-    if args.cmd == "key":
+    if args.cmd in ("key", "logins", "show", "turn", "check"):
         wanted = args.name.strip().lower()
         row = next((r for r in rows if wanted in (r["directory"].lower(), r["label"].lower())), None)
         if not row:
             sys.exit(f"Refused: no Chrome profile is named {args.name}.")
+        if args.cmd == "check":
+            lines, (kind, why) = checked(row)
+            print("\n".join([*lines, why, NEXT[kind]]))
+            sys.exit(1 if kind else 0)
+        if args.cmd in ("show", "turn"):
+            got = sessions_window.ask(row["directory"], args.cmd, args.address)
+            if got != "done":
+                sys.exit(f"Refused: {got} on {args.address} for sessions in {row['label']}.")
+            print(f"{row['label']}'s window for sessions shows {args.address}.")
+            return
+        if args.cmd == "logins":
+            print("\n".join(logins(row["directory"], args.site.lower())) or f"{row['label']} saved none for {args.site}.")
+            return
         if not key(row["directory"]):
             sys.exit(f"Refused: {row['label']} keeps no Playwright key. Add the Playwright Extension "
                      f"there, then press its icon once.")
@@ -255,6 +396,8 @@ def main() -> None:
         sys.exit(f"Refused: no Chrome profile is named {args.name}.")
     if not row["extension"]:
         sys.exit(f"Refused: {row['label']} has no Claude extension. Install it there first.")
+    # A session reaches a profile only through an extension signed into its own Claude
+    # account, and only lib/accounts.py's one account drives my Chrome.
     if row["account"] != accounts.CHROME:
         email = next((e for n, e in accounts.logins().values() if n == accounts.CHROME), f"account {accounts.CHROME}")
         held = f"account {row['account']}" if row["account"] else "no Claude account"

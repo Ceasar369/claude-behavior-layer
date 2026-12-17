@@ -6,7 +6,6 @@ How a session works my agenda with me: what goes on it, what waits on what, and 
 
 ## Children
 
-- [[the-agenda-axioms|The Agenda Axioms]] — what a session always respects when it works my agenda.
 - [[agenda-protocols-MOC|Protocols]] — every protocol whose subject is my agenda.
 
 ## Admission rule

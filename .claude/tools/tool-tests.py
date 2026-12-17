@@ -1,35 +1,7 @@
 #!/usr/bin/env python3
-"""Picks a changed file's own test file, and runs only that.
+"""Picks a changed file's own test file, and runs only that."""
 
-A changed file under .claude/tools, .claude/hooks or .claude/lib runs the
-one test file carrying its name, then -test.py: tools/clarify-page.py runs
-tools/clarify-page-test.py. A file inside a tool's folder takes the
-folder's name. A changed test file runs itself. Nothing else runs.
-
-It never follows what loads a file. It once did, through every file in
-turn: lib/page.py loads most pages, so one changed tool picked 70 of 76
-test files, near 40 minutes, on every session that changed one. A session
-runs the tests of what it changed, and never waits on tests of files it
-never changed. A tool another file breaks unseen is the price, and the
-day one does, a full run comes back as its own ruling, never as a wider
-pick here.
-
-  tool-tests.py pick <file>…   each changed file's own test file, one a line, sorted
-  tool-tests.py run <file>…    runs them, each verdict, then the whole one
-
-One test file runs on this Mac at a time, whichever session started it.
-Each takes the turn, one lock file, before it starts, and gives it back
-as it ends, or as its run dies. A run finding the turn taken prints one
-line, "waits · behind …", and goes on the moment it is free. Two runs at
-once went red together: on 24 November one session's clarify page test
-failed 13 tests while another session ran the same file, and passed
-alone. So a session runs a test file through here, never by itself.
-
-A file outside .claude/ picks nothing. A changed file with no test of its
-own prints under "no test:". With no file named, it refuses: it never
-runs all of them.
-"""
-
+import argparse
 import fcntl
 import os
 import subprocess
@@ -48,6 +20,29 @@ LIMIT = 900
 TURN = os.environ.get("TOOL_TESTS_TURN", "/tmp/tool-tests.turn")
 REFUSAL = ("tool-tests: name each changed file: tool-tests.py pick|run <file>…\n"
            "It runs each one's own test file, never all of them.")
+HELP = """
+A changed file under .claude/tools, .claude/hooks or .claude/lib runs the one test file carrying its name, then
+-test.py: tools/clarify-page.py runs tools/clarify-page-test.py. A module's underscores read as hyphens there:
+lib/stall_alarm.py runs tools/stall-alarm-test.py. A file inside a tool's folder takes the folder's name. A changed
+test file runs itself. Nothing else runs.
+
+It never follows what loads a file: lib/page.py loads most pages, so following loads picked 70 of 76 test files,
+near 40 minutes, on every session that changed one. A session runs the tests of what it changed, and never waits on
+tests of files it never changed. A tool another file breaks unseen is the price, and the day one does, a full run
+comes back as its own ruling, never as a wider pick here.
+
+  tool-tests.py pick <file>...   each changed file's own test file, one a line, sorted
+  tool-tests.py run <file>...    runs them, each verdict, then the whole one
+
+One test file runs on this Mac at a time, whichever session started it. Each takes the turn, one lock file, before
+it starts, and gives it back as it ends, or as its run dies. A run finding the turn taken prints one line,
+"waits · behind ...", and goes on the moment it is free. Two runs at once went red together: one session's clarify
+page test failed 13 tests while another session ran the same file, and passed alone. So a session runs a test file
+through here, never by itself.
+
+A file outside .claude/ picks nothing. A changed file with no test of its own prints under "no test:". With no file
+named, it refuses: it never runs all of them.
+"""
 
 
 def relative(path: str) -> str:
@@ -63,10 +58,10 @@ def is_test(rel: str) -> bool:
 
 
 def own_tests(rel: str) -> list:
-    """A changed file's own test file, by its name, in either folder tests
-    live in. One file's name per pick: a second one would be a wider rule."""
+    """A changed file's own test file, by its name, in either folder tests live in."""
+    # One file's name per pick: a second one would be a wider rule.
     parts = rel.split("/")
-    stem = parts[2][:-3] if len(parts) == 3 and parts[2].endswith(".py") else parts[2]
+    stem = (parts[2][:-3] if len(parts) == 3 and parts[2].endswith(".py") else parts[2]).replace("_", "-")
     return [f".claude/{d}/{stem}-test.py" for d in TESTS
             if os.path.isfile(os.path.join(CLAUDE, d, f"{stem}-test.py"))]
 
@@ -90,9 +85,8 @@ def said(picked: list, alone: list) -> str:
 
 
 def turn(test: str):
-    """The turn, taken for TEST: the open lock file, to close once it ends.
-    Taken already, it says once what holds it, then waits. A run that dies
-    gives the turn back by itself: the lock goes with its process."""
+    """The turn, taken for TEST: the open lock file, to close once it ends."""
+    # Taken already, it says once what holds it, then waits. A run that dies gives the turn back: the lock goes with its process.
     held = os.open(TURN, os.O_RDWR | os.O_CREAT, 0o666)
     try:
         fcntl.flock(held, fcntl.LOCK_EX | fcntl.LOCK_NB)
@@ -140,6 +134,9 @@ def run(picked: list) -> bool:
 
 
 def main(argv: list) -> int:
+    if {"-h", "--help"} & set(argv):
+        argparse.ArgumentParser(prog="tool-tests.py", description=__doc__, epilog=HELP,
+                                formatter_class=argparse.RawDescriptionHelpFormatter).parse_args(["-h"])
     if len(argv) < 2 or argv[0] not in ("pick", "run"):
         print(REFUSAL, file=sys.stderr)
         return 2

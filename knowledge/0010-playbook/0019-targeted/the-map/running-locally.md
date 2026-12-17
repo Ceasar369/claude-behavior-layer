@@ -10,14 +10,13 @@ Every port is four digits, before the shift. Three things make it.
 
 ```
 <folder><role><session>
-    6      2      05    →  6205
 ```
 
 Nothing is registered. No two sessions collide.
 
 ## The shift
 
-While `.claude/state/ports/shift.json` holds a shift, these ports add it: `1100`, `1400`, each session's derived ports, and every port band 00's command names. 20000 moves `1100` to `21100`, and session 05's derived `6205` to `26205`.
+While `.claude/state/ports/shift.json` holds a shift, these ports add it: `1100`, `1400`, each session's derived ports, and every port band 00's command names.
 
 It keeps this project clear of another project's ports on the same Mac.
 
@@ -52,7 +51,7 @@ Digit `0` is never a role. Nothing binds it.
 
 A session is two digits, `01` through `99`.
 
-`/0-session-start` gives a session its digits. Without it, a session holds no ports.
+`/0-session` gives a session its digits. Without it, a session holds no ports.
 
 `.claude/lib/launch.py` decides which seat a launch takes: my advisor's `01`, a team lead's ten, a mission's, or a side number.
 
@@ -80,7 +79,7 @@ The code never changes. Only the environment does.
 
 ## The behaviour band
 
-First digit `1` is the behaviour's, never a layer. It holds band `00`, and each session's copy of a band-00 server: session 08 tries `1100` on `1108`.
+Digit `1` holds band `00`, the almanac on `1500` included, and each session's copy of a band-00 server.
 
 `1100` is the one page server, `00-sessions-dashboard`'s. It draws every session's pages itself.
 

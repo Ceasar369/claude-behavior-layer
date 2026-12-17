@@ -1,0 +1,575 @@
+/* studio.css — the look of the tweaking, studio.js's: the pointed parts,
+     the edit panel with its choice lists and its eye, in the page's panel
+     on a Mac, docked on the feedback bar on a phone. */
+
+.pp-none {
+  margin: 0;
+  color: var(--dim);
+  font-size: 12px;
+}
+
+/* The pointed parts: a card each in the studio, a chip each on a phone. */
+.pp-list {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+.pp-card {
+  padding: 7px 9px;
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  background: var(--bg);
+  cursor: pointer;
+  font-size: 12px;
+}
+.pp-card.on {
+  border-color: var(--blue);
+}
+.pp-card-h {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+.pp-card-h b {
+  color: var(--blue);
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.pp-card-h button {
+  margin-left: auto;
+  flex: none;
+  width: 20px;
+  height: 20px;
+  padding: 0;
+  font: inherit;
+  cursor: pointer;
+  background: none;
+  color: var(--dim);
+  border: 0;
+}
+.pp-card .dim {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.pp-said {
+  margin-top: 4px;
+  padding-top: 4px;
+  border-top: 1px solid var(--line);
+}
+.pp-parts {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+.pp-parts:empty {
+  display: none;
+}
+.pp-part {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  max-width: 100%;
+  padding: 3px 4px 3px 9px;
+  cursor: pointer;
+  border: 1px solid color-mix(in srgb, var(--blue) 50%, var(--line));
+  border-radius: 5px;
+  background: var(--bg);
+  font-size: 12px;
+}
+.pp-part.on {
+  border-color: var(--blue);
+}
+.pp-part b {
+  color: var(--blue);
+  white-space: nowrap;
+}
+.pp-part .dim {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  min-width: 0;
+}
+.pp-part button {
+  flex: none;
+  width: 20px;
+  height: 20px;
+  padding: 0;
+  font: inherit;
+  cursor: pointer;
+  background: none;
+  color: var(--dim);
+  border: 0;
+}
+
+/* The edit panel, in the terms every design tool uses: Spacing, Colour,
+     Typography, Shape, Layout. Each row is one line: its eye, its name, its
+     control. Nothing wraps or runs past the panel. */
+.pp-panel {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+/* The part's name wraps whole, its code on the line under it. */
+.pp-ph {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  column-gap: 8px;
+  row-gap: 2px;
+  min-width: 0;
+}
+.pp-ph b {
+  flex: 1 1 0;
+  min-width: 0;
+  font-size: 13px;
+  overflow-wrap: anywhere;
+}
+.pp-ph .dim {
+  order: 3;
+  flex-basis: 100%;
+  font-size: 11px;
+  overflow-wrap: anywhere;
+}
+.pp-x {
+  margin-left: auto;
+  flex: none;
+  width: 22px;
+  height: 22px;
+  padding: 0;
+  font: inherit;
+  font-size: 15px;
+  cursor: pointer;
+  background: none;
+  color: var(--dim);
+  border: 1px solid var(--line);
+  border-radius: 4px;
+}
+.pp-sec {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding-top: 8px;
+  border-top: 1px solid var(--line);
+}
+.pp-sec h3 {
+  margin: 0 0 2px;
+  font-size: 10px;
+  letter-spacing: 0.09em;
+  text-transform: uppercase;
+  color: var(--dim);
+  font-weight: 700;
+}
+.pp-r {
+  display: grid;
+  grid-template-columns: 22px 96px minmax(0, 1fr);
+  align-items: center;
+  column-gap: 6px;
+  min-height: 26px;
+}
+.pp-r .pp-k {
+  color: var(--text);
+  font-size: 12px;
+  white-space: nowrap;
+}
+.pp-r.nil .pp-k {
+  color: var(--dim);
+}
+.pp-r .pp-c {
+  min-width: 0;
+  display: flex;
+}
+.pp-r .pp-c > .pp-choice {
+  flex: 1;
+}
+.pp-r .pp-why {
+  grid-column: 3;
+  color: var(--dim);
+  font-size: 11px;
+}
+/* A row of many choices wraps, never squeezes a word: Border sides holds six. */
+.pp-r .pills {
+  display: flex;
+  flex-wrap: wrap;
+  width: 100%;
+  gap: 3px;
+}
+.pp-r .pills button {
+  flex: 1 0 auto;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
+  white-space: nowrap;
+  padding: 0 6px;
+}
+.pp-stp {
+  display: grid;
+  grid-template-columns: 24px minmax(0, 1fr) 24px;
+  gap: 3px;
+  width: 100%;
+}
+.pp-stp > button {
+  height: 24px;
+  padding: 0;
+  font: inherit;
+  font-size: 13px;
+  font-weight: 700;
+  cursor: pointer;
+  background: var(--bg);
+  color: var(--blue);
+  border: 1px solid var(--blue);
+  border-radius: 4px;
+}
+.pp-stp > button:hover {
+  background: var(--blue);
+  color: var(--bg);
+}
+.pp-stp .pp-cb {
+  justify-content: center;
+}
+.pp-pf {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 24px;
+  padding-top: 6px;
+  border-top: 1px solid var(--line);
+  font-size: 11px;
+  white-space: nowrap;
+}
+.pp-undo {
+  margin-left: auto;
+  font: inherit;
+  font-size: 11px;
+  padding: 2px 8px;
+  cursor: pointer;
+  background: var(--bg);
+  color: var(--text);
+  border: 1px solid var(--line);
+  border-radius: 4px;
+}
+.pp-undo:disabled {
+  opacity: 0.4;
+  cursor: default;
+}
+/* Hold: before, pressed and held; Bigger and Smaller under the part's name. */
+.pp-before {
+  margin-left: auto;
+  font: inherit;
+  font-size: 11px;
+  padding: 2px 8px;
+  cursor: pointer;
+  background: var(--bg);
+  color: var(--text);
+  border: 1px solid var(--line);
+  border-radius: 4px;
+  user-select: none;
+  -webkit-user-select: none;
+  -webkit-touch-callout: none;
+  touch-action: none;
+}
+.pp-before.on {
+  background: var(--blue);
+  color: var(--bg);
+  border-color: var(--blue);
+}
+.pp-before:disabled {
+  opacity: 0.4;
+  cursor: default;
+}
+.pp-before + .pp-undo {
+  margin-left: 0;
+}
+.pp-climbs {
+  display: flex;
+  gap: 4px;
+}
+.pp-climb {
+  flex: 1;
+  font: inherit;
+  font-size: 11px;
+  height: 24px;
+  cursor: pointer;
+  background: var(--bg);
+  color: var(--text);
+  border: 1px solid var(--line);
+  border-radius: 4px;
+}
+.pp-climb:disabled {
+  opacity: 0.4;
+  cursor: default;
+}
+
+/* Box and Arrow, in the head: the marks a drag draws, amber while on,
+     apart from Point's blue. */
+header.top.prototype :is(button#box, button#arrow).on {
+  background: #f59e0b;
+  color: #0f1115;
+  border-color: #f59e0b;
+}
+.pp-mk.pp-card .pp-card-h b,
+.pp-mk.pp-part b {
+  color: #f59e0b;
+}
+.pp-mk.pp-part {
+  border-color: color-mix(in srgb, #f59e0b 50%, var(--line));
+}
+
+/* A choice list: the value in a press, its options opened under it, each
+     with a preview of what it sets: a colour its swatch, a size its
+     letters, a space its length. */
+.pp-choice {
+  position: relative;
+  flex: 1;
+  min-width: 0;
+}
+.pp-cb {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  width: 100%;
+  height: 24px;
+  padding: 0 6px;
+  font: inherit;
+  font-size: 12px;
+  cursor: pointer;
+  background: var(--bg);
+  color: var(--text);
+  border: 1px solid var(--line);
+  border-radius: 4px;
+  text-align: left;
+}
+.pp-cb.ch {
+  color: var(--blue);
+}
+.pp-cb.off {
+  color: var(--gold);
+}
+.pp-cl {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.pp-car {
+  margin-left: auto;
+  color: var(--dim);
+  font-size: 10px;
+}
+.pp-stp .pp-choice {
+  flex: none;
+}
+.pp-stp .pp-cb {
+  width: auto;
+  min-width: 46px;
+}
+.pp-list2 {
+  position: absolute;
+  z-index: 20;
+  top: calc(100% + 4px);
+  left: 0;
+  min-width: 100%;
+  width: max-content;
+  max-width: 260px;
+  max-height: 300px;
+  overflow-y: auto;
+  padding: 4px;
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+  background: var(--panel);
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  box-shadow: 0 10px 30px rgba(0, 0, 0, 0.5);
+}
+.pp-stp .pp-list2 {
+  left: 50%;
+  transform: translateX(-50%);
+}
+.pp-list2 button {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 26px;
+  padding: 3px 8px;
+  font: inherit;
+  font-size: 12px;
+  cursor: pointer;
+  text-align: left;
+  background: none;
+  color: var(--text);
+  border: 0;
+  border-radius: 4px;
+}
+.pp-list2 button:hover,
+.pp-list2 button:focus {
+  background: var(--hover);
+  outline: none;
+}
+.pp-list2 button.on {
+  box-shadow: inset 2px 0 0 var(--blue);
+}
+.pp-list2 em {
+  margin-left: auto;
+  padding-left: 12px;
+  font-style: normal;
+  color: var(--dim);
+  font-size: 11px;
+  white-space: nowrap;
+}
+.pp-swatch {
+  flex: none;
+  width: 16px;
+  height: 16px;
+  border-radius: 4px;
+  box-shadow:
+    inset 0 0 0 1px rgba(255, 255, 255, 0.25),
+    0 0 0 1px rgba(0, 0, 0, 0.4);
+  background-image: linear-gradient(
+    45deg,
+    #444 25%,
+    transparent 25%,
+    transparent 75%,
+    #444 75%
+  );
+  background-size: 8px 8px;
+}
+.pp-aa {
+  flex: none;
+  font-family: system-ui, sans-serif;
+  font-weight: 600;
+  line-height: 1;
+}
+.pp-list2 .pp-aa {
+  width: 44px;
+  color: var(--text);
+}
+.pp-cb .pp-aa {
+  font-size: 12px !important;
+}
+.pp-len {
+  flex: none;
+  display: block;
+  height: 8px;
+  max-width: 64px;
+  background: var(--blue);
+  border-radius: 2px;
+}
+.pp-list2 .pp-len {
+  min-width: 1px;
+}
+.pp-cb .pp-len {
+  display: none;
+}
+.pp-corner {
+  flex: none;
+  width: 16px;
+  height: 16px;
+  border: 2px solid var(--text);
+  border-right: 0;
+  border-bottom: 0;
+}
+.pp-lift {
+  flex: none;
+  width: 16px;
+  height: 12px;
+  background: #e6e8ee;
+  border-radius: 3px;
+}
+
+/* The eye lights what its value changes, in a purple fade, on the frame
+     it edits: its light is studio.js's, inside the frame. */
+.pp-eye {
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 22px;
+  height: 22px;
+  padding: 0;
+  cursor: pointer;
+  background: none;
+  color: var(--dim);
+  border: 1px solid transparent;
+  border-radius: 4px;
+}
+.pp-eye svg {
+  width: 15px;
+  height: 12px;
+}
+.pp-eye:hover,
+.pp-eye:focus,
+.pp-eye.on {
+  color: #c084fc;
+  border-color: #a855f7;
+  background: rgba(168, 85, 247, 0.16);
+  outline: none;
+}
+
+/* On a phone the edit panel is a sheet docked at the top of the feedback
+     bar. While it shows, the bar's own line, parts and label give way. */
+.pp-sheet {
+  max-height: 36vh;
+  overflow-y: auto;
+  margin: -8px -24px 2px;
+  padding: 0 24px 8px;
+  border-bottom: 2px solid var(--blue);
+}
+.pp-sheet:empty {
+  display: none;
+}
+.bar:has(.pp-sheet:not(:empty)) :is(.pp-parts, .lab) {
+  display: none;
+}
+
+/* A touch screen: every control takes a fingertip, 44 by 44, and a field's
+     text is 16px. */
+@media (hover: none) and (pointer: coarse) {
+  #pbar textarea {
+    font-size: 16px;
+  }
+  .pp-x,
+  .pp-undo,
+  .pp-before,
+  .pp-climb,
+  .pp-part button,
+  .pp-card-h button {
+    min-width: 44px;
+    height: 44px;
+  }
+  .pp-part {
+    min-height: 44px;
+  }
+  .pp-card {
+    min-height: 44px;
+  }
+  .pp-stp {
+    grid-template-columns: 44px minmax(0, 1fr) 44px;
+  }
+  .pp-stp > button {
+    height: 44px;
+  }
+  .pp-stp .pp-cb {
+    min-width: 56px;
+  }
+  .pp-cb,
+  .pp-list2 button {
+    min-height: 44px;
+    font-size: 14px;
+  }
+  .pp-eye {
+    width: 44px;
+    height: 44px;
+  }
+  .pp-r {
+    grid-template-columns: 44px 72px minmax(0, 1fr);
+    min-height: 44px;
+  }
+  .pp-r .pills button {
+    height: 44px;
+    min-width: 44px;
+  }
+}

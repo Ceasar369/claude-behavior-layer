@@ -1,25 +1,5 @@
 #!/usr/bin/env python3
-"""ports.py — the command line over lib/ports.py.
-
-  ports.py stop PORT [PORT ...]    stop this session's own servers
-  ports.py free                    the lowest shift no project on this Mac holds
-
-free reads every project two folders under my home, ~/*/*/.claude/, its
-project.json's fixed shift, else its state file's, and prints the lowest
-of 0, 10000 … 50000 none holds. A new project writes it into its own
-project.json, so no two projects share ports.
-
-A port of this session's band stops with everything serving it:
-lib/ports.py's serving().
-
-A port that is not the session's own, as lib/ports.py's own() reads it, is
-refused, and nothing stops. The number is the registry's, by
-CLAUDE_CODE_SESSION_ID.
-Another session's Claude Code, and this one's, are never stopped.
-
-hooks/guard.py points a refused kill here. lib/ports.py does the work,
-and /9-session-stop sweeps a whole band with it.
-"""
+"""ports.py — the command line over lib/ports.py: stop this session's servers, or find a free shift."""
 
 import argparse
 import glob
@@ -60,12 +40,12 @@ def stop(asked: list) -> int:
     if not number:
         print("This session holds no number, so no port is its own. Nothing stopped.")
         return 1
-    theirs = [p for p in asked if not ports.own(p, number)]
-    if theirs:
-        print(f"Refused: {', '.join(map(str, theirs))} is outside band {number}. "
-              "Nothing stopped.")
-        return 1
     table = ports.processes()
+    mine = ports.mine(number, table, ports.listeners())
+    if theirs := [p for p in asked if not ports.own(p, number) and p not in mine]:
+        print(f"Refused: {', '.join(map(str, theirs))} is outside band {number}, and no program you started "
+              "holds it. Nothing stopped.")
+        return 1
     keep = ports.spared(table)
     failed = False
     for port in asked:
@@ -84,11 +64,17 @@ def stop(asked: list) -> int:
 
 
 def main() -> None:
-    ap = argparse.ArgumentParser()
+    ap = argparse.ArgumentParser(description=__doc__, epilog=(
+        "hooks/guard.py points a refused kill here; /9-stop sweeps a whole band with lib/ports.py."))
     sub = ap.add_subparsers(dest="verb", required=True)
-    p = sub.add_parser("stop")
+    p = sub.add_parser("stop", help="stop this session's own servers", description=(
+        "Each port stops with everything serving it. A port is this session's in its band, or where a "
+        "program it or its agents started holds it. Any other is refused, and nothing stops. No Claude Code is ever stopped."))
     p.add_argument("ports", nargs="+", type=int)
-    sub.add_parser("free")
+    sub.add_parser("free", help="the lowest shift no project on this Mac holds", description=(
+        "Reads every project at ~/*/*/.claude/, its project.json's fixed shift, else its state file's, and "
+        "prints the lowest of 0, 10000 … 50000 none holds. A new project writes it into its own project.json, "
+        "so no two projects share ports."))
     args = ap.parse_args()
     sys.exit(free() if args.verb == "free" else stop(args.ports))
 

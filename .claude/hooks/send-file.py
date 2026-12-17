@@ -1,12 +1,7 @@
 #!/usr/bin/env python3
-"""send-file.py — refuses SendUserFile, in every session.
+"""send-file.py — refuses SendUserFile, in every session."""
 
-A PreToolUse hook, matcher SendUserFile. A file it sends never reaches
-1100, so I never see it. A picture I ask for goes on the session's
-Screenshots tab, as .claude/rules/talking.md says. The session reads the
-refusal as the call's answer. Any other event, a broken one too, passes
-in silence.
-"""
+# A file it sends never reaches 1100, so I never see it: a picture goes on the Screenshots tab.
 
 import json
 import os

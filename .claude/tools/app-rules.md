@@ -120,7 +120,7 @@ Every launch goes on my launch page first, as a row you write. Then tell me it i
 
 A row's name says its work. Its number goes in number alone, never in the name.
 
-Each setting I name goes in its own field: account, model, effort, self-drive. What I leave out stays System's.
+Each setting I name goes in its own field: account, model, effort, drive itself. What I leave out stays System's.
 
 A rule I give about accounts or models goes, as a message, to each session that launches work. System's default changes only when I say "default".
 
@@ -128,7 +128,7 @@ Where I place it goes in near and side: "under session 04" is near 04, side belo
 
 "Launch it" launches only the rows you wrote. Every other row waits for my own press.
 
-A first message is mine: my purpose, in first person, in one or two sentences. No reading list and no rules: the session knows them. Work handed ends with "Done when:" and its proof.
+A first message is mine: my purpose, in first person, in one or two sentences. No reading list and no rules: the session knows them. Work handed ends with "Done when:", its proof and its minutes.
 
 ## Work you hand on
 

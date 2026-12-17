@@ -1,32 +1,8 @@
 #!/usr/bin/env python3
-"""wave-written.py — a session that wrote a clarify wave since my last message is refused every call but the wave's own.
+"""wave-written.py — a session that wrote a clarify wave since my last message is refused every call but the wave's own."""
 
-A PreToolUse hook, on every tool, with no skill behind it. A wave ends
-the turn that writes it: the session then waits until I answer. On 25
-November session 94 wrote its wave, ran 5-coder six seconds later, and
-built for twenty minutes beside it. My message on something else keeps
-the wave open, and its work runs: that message starts a new turn.
-
-    session 04 writes wave 3, then calls Read · refused, told to end its turn
-    I type "land it, keep the wave" · its calls run again, the wave still open
-
-Three calls still run after a wave: clarify-page.py, which fixes or
-closes it; transcript.py wait, the one wait a seat arms on what it
-drives, hooks/unwatched.py's; and a read of what that wait told. A wake's
-words sit in a file its seat's own wakes.log names, after "output in".
-One cat, head, tail or grep of such files alone, or Read on one, passes.
-Its call is what lib/wake.py's opened() finds, so the next wait never
-tells that wake again. On 30 November seat 20's wakes were told three
-times over, each read refused. Anything joined to the read, another
-file, or another seat's wake is refused. A helper's own call passes: a
-wave waits until the session's helpers end, as clarify-items rules.
-
-The turn is read from the transcript's tail, lib/transcripts.py's: from
-its end back to my last message, a task's notice never one. A wave
-written and refused calls write little, so the wave's own call stays in
-reach. With no wave open the hook reads no transcript, and no wakes.log.
-Any other event, a broken one too, passes in silence.
-"""
+# A wave ends the turn that writes it: the session then waits until I answer, never building beside it.
+# A read of a wake's file passes, so lib/wake.py's opened() finds it and the next wait never tells it again.
 
 import json
 import os
@@ -94,8 +70,7 @@ def told(number: str) -> set:
 
 
 def reads(event: dict, files: set) -> bool:
-    """Whether one call only reads files out of `files`: Read on one, or one
-    cat, head, tail or grep naming nothing else, joined to nothing."""
+    """Whether one call only reads files out of `files`: Read, or a lone cat, head, tail or grep."""
     said = event.get("tool_input") if isinstance(event.get("tool_input"), dict) else {}
     if event["tool_name"] == "Read":
         path = said.get("file_path")
@@ -127,6 +102,18 @@ def reads(event: dict, files: set) -> bool:
     return named > 0
 
 
+def answers(event: dict, number: str) -> bool:
+    """Whether one call only types one line into a session this seat drives: panes.py say --to NN --line …"""
+    # Outside single quotes, the shell would run what a line only quotes.
+    if event["tool_name"] != "Bash" or JOINS.search(re.sub(r"'[^']*'", "", command(event)).replace("\\", "")):
+        return False
+    import successor
+    words = successor.shell_words(command(event)) or []
+    words = words[1:] if words[:1] == ["python3"] else words
+    return (len(words) == 6 and words[0].endswith(".claude/tools/panes.py") and words[1:3] == ["say", "--to"]
+            and words[4] == "--line" and words[3] in successor.taken(number))
+
+
 def main() -> None:
     try:
         event = json.load(sys.stdin)
@@ -142,13 +129,14 @@ def main() -> None:
     wave, head, _ = waves.open_wave(number)
     if not wave or head.get("sent") or not written(str(event.get("transcript_path") or "")):
         return
-    if reads(event, told(number)):
+    if reads(event, told(number)) or answers(event, number):
         return
     hook.answering = "PreToolUse"
     hook.done(f"Refused: wave {wave} is on my page, written this turn. A wave ends the turn that "
               f"writes it. End your turn now, its items in chat, and wait for my answer. Only "
-              f"clarify-page.py still runs, transcript.py wait on what you drive, and a read of "
-              f"the file its wake names. My next message starts a new turn.")
+              f"clarify-page.py still runs, transcript.py wait on what you drive, a read of the file its "
+              f"wake names, and one line typed alone into a session you drive, panes.py say --to NN --line. "
+              f"My next message starts a new turn.")
 
 
 if __name__ == "__main__":

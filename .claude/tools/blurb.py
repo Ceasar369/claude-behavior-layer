@@ -1,21 +1,15 @@
 #!/usr/bin/env python3
-"""blurb.py — one blurb, written to its session's folder, its path printed.
+"""blurb.py — one blurb, written to its session's folder, its path printed."""
 
-The blurb arrives on stdin. Its file holds the blurb alone, and is named
+USAGE = """The blurb arrives on stdin. Its file holds the blurb alone, and is named
 for the skill that wrote it and the minute it was written. A name already
 taken gains -2, -3.
 
-  blurb.py NN browser          < blurb    blurb-browser-YYYY-MM-DD-HHMM.md
-  blurb.py NN gpt [FILE ...]   < ask      blurb-gpt-YYYY-MM-DD-HHMM.md
+  blurb.py NN any [FILE ...]   < ask      blurb-any-YYYY-MM-DD-HHMM.md
+  blurb.py NN mac [FILE ...]   < ask      blurb-mac-YYYY-MM-DD-HHMM.md
   blurb.py NN muse [FILE ...]  < ask      blurb-muse-YYYY-MM-DD-HHMM.md
 
-A browser reader holds nothing of this repo. So its blurb opens on my
-rule files in full, as a GPT blurb carries them, bar the vault's front
-door, which sends it to files it cannot open. Of this repo's CLAUDE.md it
-carries the Communication section alone, read from the file each time:
-the turn's shape. The rest of it sends the reader to files too.
-
-A GPT reader holds nothing of this machine and opens no path. So its blurb
+Any reader may hold nothing of this machine and open no path. So its blurb
 carries every file in full, under its absolute path: what Claude Code
 loads every time, then the files the ask touches. It opens on a line
 naming AGENTS.md, then a check, and closes on a fresh code word, so a reply
@@ -29,11 +23,13 @@ reads, on project.py's branch, never main. A pointer whose file is gone
 refuses the blurb. The documents the talk needs follow in full, on GitHub
 or not, so Muse reads them and never fetches. It closes on no code word.
 
-A browser blurb's own words, read by a session, are refused holding a
-stopping word, as lib/ending.py reads them: only /9-session-stop and
-/reaper end a session, and holding off is "Stay idle." The rule files it
-carries are mine, and pass.
-"""
+A Mac reader is any coding agent working on this Mac, in this project's
+folder, Codex among them. It opens files itself. So its blurb carries
+paths, never copies: the AGENTS.md line, the ask, then each file it reads
+first, whole, by its absolute path. A path whose file is gone refuses the
+blurb.
+
+OLD holds the names `any` and `mac` wore, for a session that read them so."""
 
 import argparse
 import glob
@@ -45,19 +41,19 @@ import time
 sys.path.insert(0, os.path.join(
     os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "lib"))
 import accounts  # noqa: E402
-import ending  # noqa: E402
 import project  # noqa: E402
 import registry  # noqa: E402
 
 ROOT = registry.ROOT
 
-KINDS = ("browser", "gpt", "muse")
+KINDS = ("any", "mac", "muse")
+OLD = {"gpt": "any", "codex": "mac"}
 
 # What I may say to Muse, the file it then reads, and what follows: CLAUDE.md's
 # front doors, my walk's protocol, then the reader rules for a brief Muse writes a session.
 POINTERS = (("mention the project itself", "CLAUDE.md", ""),
             ("mention the vault", "knowledge/MOC.md", ""),
-            ("mention my walks", "knowledge/0010-playbook/0017-walking/walking-protocols/protocol-my-walk.md", ""),
+            ("mention my walks", "knowledge/0010-playbook/0017-walking/walking-protocols/protocol-i-walk-my-app.md", ""),
             ("mention what a word means", "library/library-MOC.md", ""),
             ("ask for a session brief", ".claude/rules/talking.md",
              ', under "Writing for another reader". Write it in the chat itself. '
@@ -65,10 +61,8 @@ POINTERS = (("mention the project itself", "CLAUDE.md", ""),
 
 MOC = os.path.join(ROOT, "knowledge", "MOC.md")
 OWN = os.path.join(ROOT, "CLAUDE.md")
-# The one section of OWN a browser blurb carries.
-COMMUNICATION = "Communication"
 
-AGENTS = "I keep an AGENTS.md, this project's CLAUDE.md for Codex. Respect it."
+AGENTS = "I keep an AGENTS.md, this project's CLAUDE.md for you. Respect it."
 
 CHECK = "Your reply's Title is this file's last line, word for word."
 
@@ -86,9 +80,7 @@ When you propose a change to a file, name its absolute path and give its full ne
 
 
 def loaded() -> list:
-    """The CLAUDE.md files Claude Code loads every time: the project's, the
-    running account's own and ~/.claude's, each when it exists. ~/.claude's
-    loads in every project under my home, on every account."""
+    """The CLAUDE.md files Claude Code loads every time: the project's, the account's and ~/.claude's."""
     own = os.path.join(os.path.expanduser(os.environ.get("CLAUDE_CONFIG_DIR") or accounts.DEFAULT), "CLAUDE.md")
     home = os.path.expanduser("~/.claude/CLAUDE.md")
     return [p for p in dict.fromkeys(map(os.path.abspath, (OWN, own, home)))
@@ -96,21 +88,12 @@ def loaded() -> list:
 
 
 def rules() -> list:
-    """What Claude Code loads every time: the CLAUDE.md files, then the
-    rules. The vault's front door closes the list."""
+    """What Claude Code loads every time: the CLAUDE.md files, the rules, then the vault's front door."""
     return [*loaded(), *sorted(glob.glob(os.path.join(ROOT, ".claude", "rules", "*.md"))), MOC]
 
 
-def browser() -> list:
-    """What a browser blurb carries above the blurb, in rules()'s order:
-    each file in full, bar the vault's front door, and of this repo's
-    CLAUDE.md its Communication section alone."""
-    return [part(OWN, COMMUNICATION) if p == OWN else section(p) for p in rules() if p != MOC]
-
-
 def pointed() -> str:
-    """What a Muse blurb says after the ask: where Muse looks, on my word alone.
-    Refuses a pointer whose file is gone."""
+    """What a Muse blurb says after the ask: where Muse looks, on my word alone."""
     for _, rel, _ in POINTERS:
         if not os.path.isfile(os.path.join(ROOT, rel)):
             sys.exit(f"Refused: the pointer's {rel} is not a file.")
@@ -142,37 +125,18 @@ def section(path: str) -> str:
     return f"=== FILE {path} ===\n\n{text}\n\n=== END FILE {path} ==="
 
 
-def part(path: str, heading: str) -> str:
-    """One `## ` section of a file, its heading to the next one's, framed
-    as section() frames a file. Refuses a file without it."""
-    with open(path, encoding="utf-8") as f:
-        lines = f.read().splitlines()
-    if f"## {heading}" not in lines:
-        sys.exit(f"Refused: {path} holds no {heading} section.")
-    start = lines.index(f"## {heading}")
-    end = next((i for i in range(start + 1, len(lines)) if lines[i].startswith("## ")), len(lines))
-    text = "\n".join(lines[start:end]).strip("\n")
-    return f"=== FILE {path}, its {heading} section alone ===\n\n{text}\n\n=== END FILE {path} ==="
-
-
 def main() -> None:
-    p = argparse.ArgumentParser()
+    p = argparse.ArgumentParser(description=__doc__, epilog=USAGE, formatter_class=argparse.RawDescriptionHelpFormatter)
     p.add_argument("number")
-    p.add_argument("kind", choices=KINDS)
+    p.add_argument("kind", choices=KINDS, type=lambda k: OLD.get(k, k))
     p.add_argument("files", nargs="*")
     a = p.parse_args()
-    if a.files and a.kind == "browser":
-        sys.exit("Refused: a browser blurb carries no files.")
     files = [os.path.join(ROOT, n) for n in a.files]
     body = sys.stdin.read().strip("\n")
     if not body.strip():
         sys.exit("Refused: no blurb on stdin.")
     word = ""
-    if a.kind == "browser" and (found := ending.refused(body)):
-        sys.exit(ending.refusal(found))
-    if a.kind == "browser":
-        body = "\n\n".join([RULES, *browser(), body])
-    if a.kind == "gpt":
+    if a.kind == "any":
         word = f"Code word: {secrets.token_hex(4)}"
         parts = [AGENTS, CHECK, body, ANSWER, *map(section, carried(rules() + files)), word]
         body = "\n\n".join(parts)
@@ -180,6 +144,9 @@ def main() -> None:
         held = carried(files)
         lead = ["The files below are here in full. Read them here, never fetch them."] if held else []
         body = "\n\n".join([body, pointed(), *lead, *map(section, held)])
+    if a.kind == "mac":
+        read = "\n".join(f"- {path}" for path in carried(files))
+        body = "\n\n".join([AGENTS, body, *(["Read each of these files first, whole, on this Mac:", read] if read else [])])
     folder = registry.folder(a.number)
     os.makedirs(folder, exist_ok=True)
     stem = os.path.join(folder, f"blurb-{a.kind}-{time.strftime('%Y-%m-%d-%H%M')}")

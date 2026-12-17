@@ -3,6 +3,7 @@
 Up: [[coding-protocols-MOC|Protocols]]
 
 Backend code, in any layer: a route, a subject, a migration, or their tests.
+Run by: `coder-backend`.
 
 ## The parts it touches
 
@@ -14,11 +15,10 @@ Its spec too, when it has one, which only `pnpm spec` writes.
 
 1. Place each change where The Layout puts it.
 2. A schema change is a new migration, as [[the-tools|The Tools]] rules. Band 00 reads the same database, as [[running-locally|Running Locally]] rules. So the change stays additive. A later migration drops the old shape, once every server has moved off it.
-3. Each new block gets its own test, beside it.
-4. Run it on your own port, from Running Locally.
-5. While building, run tests as [[protocol-testing|Testing]] step 9 rules.
-6. At the end, pass the backend's gate, as Testing step 9 names it.
-7. Prove each door with `curl` and a cookie jar, on your own port.
+3. A new block gets a test only for a reason [[protocol-testing|Testing]] lists, beside it.
+4. An email's words obey [[words|Words]], as a screen's do. A fresh agent reads them, and I rule them, as [[protocol-screen|Screen]] rules a screen's new sentences.
+5. Run its tests, then pass its gate, as [[protocol-testing|Testing]] rules.
+6. Prove each door with `curl` and a cookie jar, on the port [[the-coding-axioms|The Coding Axioms]] gives you in axiom 2.
 
 ## The lessons
 

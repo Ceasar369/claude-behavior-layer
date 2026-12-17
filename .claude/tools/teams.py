@@ -1,7 +1,21 @@
 #!/usr/bin/env python3
-"""teams.py — one session's plan of teams: which teams run, in what order,
-and what each waits on. Its thinker keeps it, then the driver that takes
-it: tools/autonomous-drive.py's drive. Session 04 below.
+"""teams.py — one session's plan of teams: which teams run, in what order, and what each waits on."""
+
+import argparse
+import json
+import os
+import re
+import sys
+
+sys.path.insert(0, os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "lib"))
+import registry  # noqa: E402
+
+PLAN = "teams.json"
+CHOICES = ("account", "model", "effort", "self")
+DRIVES = ("keep", "plan", "topic")
+# A mission's id in its team's plan: its stage letter, then its number.
+MISSION = re.compile(r"[A-Z]\d{1,2}")
+HELP = """Its thinker keeps the plan, then the driver that takes it: tools/drive.py's take. Session 04 below.
 
   teams.py show 04                       every team, its launch list, and each shared place
   teams.py team 04 50 "screens team"    a team joins the plan, at seat 50
@@ -35,21 +49,6 @@ A wait between missions sits in the plan's `needs`, each
 knowledge/0010-playbook/0011-teams/teams-protocols/protocol-planning-teams.md
 rules it.
 """
-
-import argparse
-import json
-import os
-import re
-import sys
-
-sys.path.insert(0, os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "lib"))
-import registry  # noqa: E402
-
-PLAN = "teams.json"
-CHOICES = ("account", "model", "effort", "self")
-DRIVES = ("keep", "plan", "topic")
-# A mission's id in its team's plan: its stage letter, then its number.
-MISSION = re.compile(r"[A-Z]\d{1,2}")
 
 
 def path(nn: str) -> str:
@@ -121,7 +120,8 @@ def shown(p: dict) -> list:
 
 
 def main() -> None:
-    ap = argparse.ArgumentParser(description="One session's plan of teams.")
+    ap = argparse.ArgumentParser(description="One session's plan of teams.", epilog=HELP,
+                                 formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("verb", choices=["show", "team", "wait", "green", "out", "share", "after", "set", "drive", "pause",
                                      "builds", "needs"])
     ap.add_argument("nn")

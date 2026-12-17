@@ -1,24 +1,7 @@
 #!/usr/bin/env python3
-"""database.py — every session starts knowing whether the database answers.
+"""database.py — every session starts knowing whether the database answers."""
 
-A SessionStart hook, matcher startup|resume, with no skill behind it.
-Every backend reads the one database .claude/project.json names. Down,
-every login and every screen with data fails, and nothing on screen says
-why. A project naming no database hears nothing.
-
-One cause is known, and healed here. Postgres writes its pid into
-postmaster.pid as it starts. The Mac restarts with Postgres still up, so
-the file stays. After the restart another program holds that pid, and
-Postgres reads the file as itself still running: it refuses to start,
-every 10 seconds, forever. With no postgres running, and another program
-holding the pid the file names, the file is a leftover. It goes, and
-launchd starts Postgres again. Only a Postgres Homebrew installed is
-healed: its data folder, its log and its service are read from the
-project's "pg_isready" path, <prefix>/opt/<formula>/bin/pg_isready.
-
-Up, it prints nothing. Healed, or down for another cause, it tells the
-session, which says so in its first reply.
-"""
+# Down, every login and every screen with data fails, and nothing on screen says why.
 
 import json
 import os
@@ -47,8 +30,7 @@ def running() -> bool:
 
 
 def held(path: str) -> bool:
-    """Whether a live process holds the pid on the file's first line. With
-    no postgres running, that process is another program."""
+    """Whether a live process holds the pid on the file's first line."""
     try:
         with open(path) as f:
             pid = int(f.readline().strip())
@@ -58,11 +40,9 @@ def held(path: str) -> bool:
 
 
 def heal() -> bool:
-    """Delete a leftover postmaster.pid, start Postgres, and wait for it.
-
-    Only in the one known case: no postgres runs, and another program holds
-    the pid the file names. A live one's file is never touched.
-    """
+    """Delete a leftover postmaster.pid, start Postgres, and wait for it."""
+    # A Mac restarted with Postgres up leaves the file; another program then holds its pid,
+    # and Postgres, reading itself as running, refuses to start forever. A live one's file is never touched.
     pid = os.path.join(DATA, "postmaster.pid")
     if not DATA or not os.path.exists(pid) or running() or not held(pid):
         return False

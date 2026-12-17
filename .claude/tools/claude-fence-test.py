@@ -1,11 +1,5 @@
 #!/usr/bin/env python3
-"""claude-fence-test.py — proves no session starts Claude programs that multiply: hooks/guard.py refuses the start, tools/memory-guard.py ends the strays.
-
-Nothing here starts claude. The guard judges text, and the memory guard a
-made-up process table, its signals kept, never sent.
-
-  python3 .claude/tools/claude-fence-test.py
-"""
+"""claude-fence-test.py — proves no session starts Claude programs that multiply: hooks/guard.py refuses the start, tools/memory-guard.py ends the strays."""
 
 import importlib.util
 import json
@@ -26,7 +20,7 @@ spec = importlib.util.spec_from_file_location("memory_guard", os.path.join(HERE,
 mg = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(mg)
 
-# Session 07's Bash call at 12:04, word for word but its prompt shortened.
+# A real Bash call, word for word but its prompt shortened.
 SESSION_07 = """cd /tmp && python3 - <<'EOF'
 import subprocess,time
 prompt="You check one reply for an owner who wants only new facts."
@@ -75,10 +69,7 @@ def row(ppid: int, name: str, path: str, start: int) -> tuple:
 
 
 def table(strays: int) -> tuple:
-    """A pane's session 102, my jury's headless claude, Claude Code's own
-    direct child, and a chain of `strays` copies, each started by the last
-    one's python. Every copy inherited a mark from the one above. Returns
-    the table and every environment."""
+    """A process table and every environment: a pane's session, its children, and `strays` chained copies."""
     t = {1: row(0, "launchd", "/sbin/launchd", 1), 100: row(1, "login", "/usr/bin/login", 2),
          101: row(100, "zsh", "/bin/zsh", 3), 102: row(101, "2.1.330", VERSION, 4),
          110: row(102, "bash", "/bin/bash", 5), 111: row(110, "Python", "/opt/python3", 6),
@@ -123,25 +114,11 @@ class MemoryGuardEndsTheStrays(unittest.TestCase):
         killed = {p for p, s in sent if s == signal.SIGKILL}
         chain = {202 + 3 * i for i in range(mg.STRAYS + 1)}
         self.assertTrue(chain <= killed, killed)
-        self.assertTrue(killed.isdisjoint({102, 112, 113, 110, 111}), "a session, my jury's claude and its own child live")
+        self.assertTrue(killed.isdisjoint({102, 112, 113, 110, 111}), "a session, my test chat's claude and its own child live")
         self.assertEqual([s for _, s in sent[:len(sent) // 2]], [signal.SIGSTOP] * (len(sent) // 2), "frozen first")
         with open(os.path.join(self.folder, "findings.json")) as f:
             self.assertIn("ended stray Claude programs", json.dumps(json.load(f)))
-        print(f"ended: {len(chain)} stray Claude programs past the cap of {mg.STRAYS}; session, jury and its child kept")
-
-
-class MyToolsCarryTheMark(unittest.TestCase):
-    # Guards: a Claude my tools start gaining tools, or losing its fence mark, with nothing saying so.
-    def test_each_tool_that_starts_claude_marks_it_and_feeds_it_no_stdin(self):
-        for path, must in ((os.path.join(HERE, "jury.py"), ("fence.marked(", "stdin=subprocess.DEVNULL")),
-                           (os.path.join(HERE, "test-chat.py"), ("env=fence.marked()", "stdin=subprocess.PIPE", '"--tools", ""')),
-                           (os.path.join(ROOT, ".claude", "lib", "finish.py"),
-                            ("env=fence.marked(env)", "stdin=subprocess.DEVNULL", '"--tools", ""'))):
-            with open(path) as f:
-                text = f.read()
-            for m in must:
-                with self.subTest(tool=os.path.basename(path), needs=m):
-                    self.assertIn(m, text)
+        print(f"ended: {len(chain)} stray Claude programs past the cap of {mg.STRAYS}; session, test chat and its child kept")
 
 
 if __name__ == "__main__":

@@ -1,44 +1,8 @@
 #!/usr/bin/env python3
-"""turn-shape.py — a turn with a long sentence or body, a title naming an item, a late Your move, a hand-off inside a copy block or an unchanged Running is held once.
+"""turn-shape.py — a turn with a long sentence, title or body, a title naming an item, a late Your move, a hand-off inside a copy block, an unchanged Running, a move's pronoun naming nothing or a filler word is held once."""
 
-A Stop hook, on every turn's end. CLAUDE.md, under Communication, sets the
-turn's shape: nine words at most in every sentence, and Your move always
-last. A title's length is never held.
-
-    held:   a body sentence of thirteen words or more
-    held:   a title opening on "Item 7", or ending on a verdict word
-    held:   "**Your move**", its line, then "**Done**" below it
-    held:   a Running section word for word the last turn's
-
-The title is the turn's one "#" heading; a "##" heading is never one.
-Every other prose line counts: the body, an item's lines, a list's lines, Done,
-Running and Your move. So does a copy block right under "Send to session
-NN.": I read those words before I send them. A table's rows, fences, every
-other copy block, quoted lines,
-quoted words, an item's title and code spans are skipped. An item's title
-is a line wholly bold, or one opening with its number, as "3 · Its title".
-A copy block right under Your move is its hand-off, never text after it.
-An advisor's command to type that names no session is held: it would
-type into the advisor's own pane, which only I type into.
-A body past fourteen sentences, eight asked, counted before Done, Running, Your move or a
-wave's first item, is held: an explanation moves into clarify-items, one idea per item,
-several rulings there too, a side subject and anything else is cut,
-never parked on my agenda.
-A hand-off line, as "Send to session 03.", written as a copy block's first
-or last line is held: the copy would take it, and the page draws no button.
-A Running section is compared with the last turn's, read from this
-session's transcript only on a turn holding one: talking.md shows Running
-only when it changed.
-The hold names each sentence it counted, and its count, so one retry is
-enough. It says why the shape matters, and that only the wording changes:
-the work is never redone. A turn held once ends the second time, so it
-never loops.
-Each hold is one line in .claude/state/turn-shape/holds.jsonl: its time,
-its session's number or id, and what it held. The hold rate is read there.
-Each hold also leaves its session one lesson line in lessons.json, keyed
-by session id. hooks/turn-reminder.py adds it to my next message, once.
-The counting is lib/sentences.py's, which tools/clarify-page.py shares.
-"""
+# A sentence holds only past SENTENCE_HOLD, so a slip of a word or two passes, and still asks nine.
+# The hold names each sentence it counted, so one retry is enough; held once, a turn ends the second time.
 
 import json
 import os
@@ -46,18 +10,15 @@ import re
 import sys
 import time
 
-SENTENCE_MAX, BODY_MAX = 9, 8
-# A body is held only past BODY_HELD sentences: room for a slip.
-BODY_HELD = 14
-# A sentence is held only past HELD words: room for a slip.
-HELD = 12
-
 CLAUDE = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, os.path.join(CLAUDE, "lib"))
+import hook  # noqa: E402
 import transcripts  # noqa: E402
 import turn_lessons  # noqa: E402
+import typist  # noqa: E402
 from items import HEADING  # noqa: E402
-from sentences import FENCE, LABEL, outside, prose, sentences  # noqa: E402
+from sentences import (BODY_MAX, FENCE, UNSEEN, LABEL, SEND_TO, SENTENCE_HOLD, SENTENCE_MAX, TITLE_MAX,  # noqa: E402
+                       fillers, outside, prose, sentences, title_words)
 from transcripts import MOVE  # noqa: E402
 
 WHY = ("Why: I read every turn at a glance, between sessions. "
@@ -75,9 +36,9 @@ TITLE = re.compile(r"^#\s+(.+?)\s*#*\s*$")
 ITEM_TITLE = re.compile(r"^items?\s+\d+|\b(?:agree|agreed|feedback|take)[.!]?$", re.I)
 # A copy block right under this line holds words another session reads.
 # I read them first, so its sentences count as the body's do.
-SEND = re.compile(r"^Send to session \d{2}\.$")
+SEND = re.compile(rf"^{SEND_TO}\.$")
 # A line in one of talking.md's five hand-off shapes, whole.
-HANDOFF = re.compile(r"^(?:Send to session \d{2}\.|Send my verdicts on session \d{2}['’]s page\.|"
+HANDOFF = re.compile(rf"^(?:{SEND_TO}\.|" r"Send my verdicts on session \d{2}['’]s page\.|"
                      r"Type `[^`\n]+`(?: here| in session \d{2})?\.|Paste `[^`\n]+` into [^\n]+\.)$")
 
 
@@ -88,14 +49,20 @@ LONG = ("Your body has {n} sentences. CLAUDE.md allows {max}. An explanation goe
         "A side subject is cut, never parked. Anything else, cut.")
 
 
+# A step of clarify-steps' list: its number, then its owner in bold.
+STEP = re.compile(r"^\s*\d+\.\s+\*\*(?:You|Me|Session \d{2}|New session)\*\*")
+
+
 def body(text: str) -> int:
-    """The body's sentences: every prose line after the title, before Done,
-    Running, Your move, or a wave's first item. A list's line is one or more."""
-    lines = []
+    """The body's sentences: every prose line after the title, before Done, Running, Your move or an item."""
+    # A step, with the indented lines under it, counts none: a list of steps keeps its full length.
+    lines, step = [], False
     for line in outside(text):
         if MOVE.match(line) or BODY_ENDS.match(line) or HEADING.match(line):
             break
-        lines.append(line)
+        step = bool(STEP.match(line)) or step and line[:1] in (" ", "\t", "")
+        if not step:
+            lines.append(line)
     return sum(len(sentences(line)) for line in prose("\n".join(lines)) if not TITLE.match(line))
 
 
@@ -123,9 +90,89 @@ ADVISOR = ("\"Type `{cmd}`.\" types into the advisor's own pane. "
 
 
 def advisor_typed(text: str) -> list:
-    """Each command an advisor's turn hands me to type with no session named.
-    Its own stop, /9-session-stop, is the one it may hand me for itself."""
-    return [m.group(1) for m in TYPED_HERE.finditer(text) if m.group(1).split()[0] != "/9-session-stop"]
+    """Each command but /9-stop an advisor's turn hands me to type with no session named."""
+    # It would type into the advisor's own pane, which only I type into.
+    return [m.group(1) for m in TYPED_HERE.finditer(text) if m.group(1).split()[0] not in OWN]
+
+
+# The command that ends a session: talking.md's "one command ends it".
+OWN = ("/9-stop",)
+
+
+# What names the step a Wait needs, beside a second sentence.
+NEED = re.compile(r"\b(?:then|needs?|waits? (?:on|for)|once|before|until)\b", re.I)
+UNNEEDED = ("Your Wait names session {nn}'s work, and no step you need from it. Name the step it waits "
+            "on, as \"Wait: session 05 speaks next. I answer its turn then.\" Nothing needed → the work "
+            "goes on: thinking.md's \"A neighbour is not a block\".")
+
+
+def moved(text: str) -> str:
+    """The Your move section on one line, or "" when the turn holds none."""
+    lines = outside(text)
+    at = next((i for i in range(len(lines) - 1, -1, -1) if MOVE.match(lines[i])), None)
+    if at is None:
+        return ""
+    said = [MOVE.match(lines[at]).group(1)] + lines[at + 1:]
+    return " ".join(x.strip() for x in said if x.strip())
+
+
+# A move's pronoun. One of BARE before a noun, as "both runs", is none: FREE says what follows it alone.
+PRONOUN = re.compile(r"\b(?:it|its|itself|they|them|their|theirs|themselves|both|these|those|this|that)\b", re.I)
+BARE = ("both", "these", "those", "this", "that")
+FREE = re.compile(r"\s*(?:$|[.,;?!)]|(?:now|then|next|today|tonight|first|at|in|into|on|to|and|as|with|before|after|once|"
+                  r"is|are|was|were|has|have|need|needs|end|ends|finish|finishes|pass|land|lands|go|goes|wait|waits)\b)",
+                  re.I)
+# Words naming nothing, so no pronoun repeats them. An unlisted word passes as a name, so a doubt holds no turn.
+EMPTY = set("""a an the i you we me my your our us and or but so then now once when while if as at in on to of for
+    from by with before after until till about into over under than not no yes is are was were be been am do does did
+    may can could should shall will would must have has had let please just also only again first last here there today
+    tonight together whole alone back out up down off all each every one two three four five six seven eight nine ten
+    next what which who how why where whether ruling action answer wait confirm agree""".split())
+# What comes right before a verb, so the word after it names nothing.
+SUBJECT = (":", ".", ";", ",", "", "i", "you", "we", "to", "then", "now", "also", "and", "may", "shall", "should", "can")
+# A lone session that acts on "it" or "them" is never what it acts on.
+ACTS_ON = re.compile(r"\bsession \d{2}\s+\w+s\s+(?:it|them|both|these|those|this|that)\b", re.I)
+PRONOUNS = ("Your move says \"{word}\", and nothing before it there names what \"{word}\" is. I rule from that line "
+            "alone: write the name in its place, as \"Ruling: Codex may write your library.\", never "
+            "\"Ruling: I build both now.\" Nine words too few → a second short sentence.")
+
+
+def named(before: str) -> bool:
+    """Whether the words before a pronoun hold a name it may repeat."""
+    last = ""
+    for word in re.findall(r"[\w'’]+|[.:;,]", before):
+        low = word.lower()
+        if low[0].isalnum() and low not in EMPTY and not low.endswith("ly") and (low.isdigit() or last not in SUBJECT):
+            return True
+        last = low
+    return False
+
+
+def unnamed(text: str) -> str:
+    """The first pronoun in the move repeating no name that line gave before it, or ""."""
+    # A quote and a code span are names, and their own pronouns none.
+    said = re.sub(r"\"[^\"]*\"|“[^”]*”|`[^`]*`", " 1 ", moved(text)).replace("*", "")
+    stuck = [m.end() for m in ACTS_ON.finditer(said) if not named(said[:m.start()])]
+    for m in PRONOUN.finditer(said):
+        if m.group(0).lower() in BARE and not FREE.match(said[m.end():]):
+            continue
+        if m.end() in stuck or not named(said[:m.start()]):
+            return m.group(0)
+    return ""
+
+
+def unneeded(text: str, session_id: str) -> list:
+    """Each other session a one-sentence Wait names with no step it needs from its work."""
+    said = moved(text)
+    if not re.match(r"\W*wait\b", said, re.I) or NEED.search(said) or len(sentences(said)) > 1:
+        return []
+    import follow
+    import registry
+    import successor
+    # A driven session waits on its driver's next words: no step of it is missing.
+    held = registry.entries()
+    me = registry.number_of(session_id, held) or ""
+    return [nn for nn in follow.sessions(follow.PAGED.sub("", said)) if nn not in (me, successor.driven(me, held))]
 
 
 def advisor(session_id: str) -> bool:
@@ -139,8 +186,8 @@ def advisor(session_id: str) -> bool:
 
 
 def inside(text: str) -> list:
-    """Each hand-off line written as a copy block's first or last line,
-    where the copy takes it and the page draws no button."""
+    """Each hand-off line written as a copy block's first or last line."""
+    # There the copy takes it, and the page draws no button.
     found, block, fenced = [], None, False
     for line in text.split("\n"):
         if FENCE.match(line):
@@ -159,8 +206,8 @@ def inside(text: str) -> list:
 
 
 def handed(text: str) -> list:
-    """Each line of a copy block right under "Send to session NN.". Every
-    other copy block, a command or a file to paste, is never counted."""
+    """Each line of a copy block right under "Send to session NN."."""
+    # I read those words before I send them, so they count; no other copy block does.
     out, block, inblock, fenced, last = [], None, False, False, ""
     for line in text.split("\n"):
         if FENCE.match(line):
@@ -208,26 +255,29 @@ def late(text: str) -> str:
 
 
 def faults(text: str) -> list:
-    """Each fault as (kind, count, what the hold says): kind is sentence, body, handoff or late."""
+    """Each fault as (kind, count, what the hold says); a title naming an item counts 0."""
     told, title_seen = [], False
     for line in prose(text):
         if (m := TITLE.match(line)) and not title_seen:
             title_seen = True
             if ITEM_TITLE.search(m.group(1)):
                 told.append(("title", 0, f"Your title \"{m.group(1)}\" names an item or a verdict. "
-                                         "Title the turn by its subject, five words or fewer."))
+                                         f"Title the turn by its subject, {TITLE_MAX} words or fewer."))
+            elif (count := title_words(m.group(1))) > TITLE_MAX:
+                told.append(("title", count, f"Your title \"{m.group(1)}\" has {count} words. "
+                                             f"Cut it to {TITLE_MAX} words or fewer."))
             continue
         for shown, count in sentences(line):
-            if count > HELD:
+            if count > SENTENCE_HOLD:
                 told.append(("sentence", count, f"This sentence has {count} words: \"{shown}\". "
                                                 f"Cut it to {SENTENCE_MAX} words or fewer. Never split it."))
     for line in handed(text):
         for shown, count in sentences(line):
-            if count > HELD:
+            if count > SENTENCE_HOLD:
                 told.append(("sentence", count, f"This sentence, handed to another session, has {count} words: "
                                                 f"\"{shown}\". Cut it to {SENTENCE_MAX} words or fewer. Never split it."))
     n = body(text)
-    if n > BODY_HELD:
+    if n > BODY_MAX:
         told.append(("body", n, LONG.format(n=n, max=BODY_MAX)))
     for line in inside(text):
         told.append(("handoff", 0, f"The hand-off \"{line}\" sits inside the copy markers. Move it to the line "
@@ -235,6 +285,10 @@ def faults(text: str) -> list:
     after = late(text)
     if after:
         told.append(("late", 0, f"Text follows Your move: \"{after}\". Move it above Your move, which comes last."))
+    if word := unnamed(text):
+        told.append(("pronoun", 0, PRONOUNS.format(word=word)))
+    for word in fillers(text):
+        told.append(("filler", 0, f"\"{word}\" is filler: it earns no place. Cut it."))
     return told
 
 
@@ -248,13 +302,20 @@ def lesson(found: list) -> str:
         parts.append(f"sentences of {listed} words")
     if any(kind == "late" for kind, _, _ in found):
         parts.append("text after Your move")
-    if any(kind == "title" for kind, _, _ in found):
+    if any(kind == "title" and not n for kind, n, _ in found):
         parts.append("a title naming an item, not its subject")
+    parts += [f"a title of {n} words" for kind, n, _ in found if kind == "title" and n]
     parts += [f"a body of {n} sentences" for kind, n, _ in found if kind == "body"]
     if any(kind == "handoff" for kind, _, _ in found):
         parts.append("a hand-off inside the copy markers")
     if any(kind == "running" for kind, _, _ in found):
         parts.append("a Running section unchanged")
+    if any(kind == "wait" for kind, _, _ in found):
+        parts.append("a Wait naming no step it needs")
+    if any(kind == "pronoun" for kind, _, _ in found):
+        parts.append("a pronoun in Your move naming nothing")
+    if any(kind == "filler" for kind, _, _ in found):
+        parts.append("a filler word")
     return (f"Your last turn was held for {'; '.join(parts)}. "
             f"Keep each sentence to {SENTENCE_MAX} words as you write.")
 
@@ -266,7 +327,7 @@ def main() -> None:
         sys.exit(0)
     if not isinstance(event, dict):
         sys.exit(0)
-    if event.get("stop_hook_active"):
+    if hook.again(event):
         sys.exit(0)
     said = event.get("last_assistant_message") or ""
     found = faults(said)
@@ -275,13 +336,16 @@ def main() -> None:
         found.append(("running", 0, SAME))
     if advisor(event.get("session_id") or ""):
         found += [("advisor", 0, ADVISOR.format(cmd=c)) for c in advisor_typed(said)]
+    if found and not typist.read(event.get("session_id") or ""):
+        found = []
+    # A Wait naming no step it needs stalls the work, read or not: no wording.
+    found += [("wait", 0, UNNEEDED.format(nn=nn)) for nn in unneeded(said, event.get("session_id") or "")]
     if found:
         told = [said for _, _, said in found]
         count(event.get("session_id") or "", told)
         turn_lessons.leave(event.get("session_id") or "", lesson(found))
         redo = MOVE_IT if any(kind == "body" for kind, _, _ in found) else REDO
-        print(json.dumps({"decision": "block", "reason": "\n".join(told + [WHY, redo]) +
-                          "\nWrite your whole answer again, each one fixed, then end your turn."}))
+        print(json.dumps({"decision": "block", "reason": "\n".join(told + [WHY, redo, UNSEEN])}))
 
 
 def count(session_id: str, told: list) -> None:

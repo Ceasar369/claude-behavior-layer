@@ -8,13 +8,15 @@ It is mine alone. It helps me see my work, and connect it.
 
 ## What it is not
 
-It is not truth. It is not a ruling, but a flow's card keeps my rulings, each as a rule I agreed. It is not work.
+It is not truth. It is not a ruling. It is not work.
 
-Nothing in it was decided. Nothing in it is pending, but a flow's blocking question, pending on its item.
+Nothing in it was decided. Nothing in it is pending.
+
+It holds only the items I put there. A project's flows live in its almanac, never here.
 
 ## Who opens it
 
-You open it only when I mention it. A thinker opens its group's flows, and my advisor reads any flow.
+You open it only when I mention it.
 
 Asked what to work on next, I did not mention it. You never open it then.
 
@@ -28,7 +30,7 @@ Handed an item, you look at its subject with me, like any other. The item only r
 
 Only my word puts an item on it: I dictate it, or agree to one a session proposes. No proposed item is written before my yes.
 
-You write it only on my word, through `6-agenda`.
+You write it only on my word, through `agenda`.
 
 How you organise it with me: `knowledge/0010-playbook/0016-agenda/agenda-protocols/protocol-agenda.md`.
 
@@ -37,6 +39,19 @@ Every write goes through `.claude/tools/agenda.py`, never by hand.
 New items follow the standard, its note's shape below, from the start.
 
 A quick idea never enters.
+
+A small item never enters my agenda. Small is one session, under an hour.
+
+| A small item | It goes |
+|---|---|
+| I dictate it | A session does it at once |
+| It serves a milestone, and cannot be done now | `note` folds it into that milestone |
+| It serves none | Dropped, and said |
+| Found in a triage | The same three |
+
+Unsaid, a session does it at once.
+
+`agenda.py add` refuses a small item.
 
 Nothing is invented to fill a line.
 
@@ -56,7 +71,7 @@ Read README.md first. This item is part of my agenda, and mine alone.
 Waits on: panes-closed-on-crash
 Topics: Behaviour
 
-What: Fix, small: keep a session's report when its pane crashes.
+What: Fix, medium: keep a session's report when its pane crashes.
 Why: until then, the handover's "Nothing you said is lost." is not true.
 Done when: a crashed pane's report reaches its successor, as the handover says.
 Sources: .claude/skills/session-report/SKILL.md
@@ -68,15 +83,9 @@ Sources: .claude/skills/session-report/SKILL.md
 
 "Phase", under it, names its phase, when the project names phases, as below.
 
-An item folded onto flows comes down. Its words go to its flows.
-
 An item never names a session.
 
-Dealt with, an item comes down, with its lines. What waited on it then waits on what it waited on. Partly dealt with, it stays up, its What trimmed to what is left. The trim reaches me first. A flow never comes down. Built, it stays, shown as built, so it can reopen.
-
-A flow's finished question ends, its ending kept under it, through `agenda.py end`. An open one names the step it waits on, through `agenda.py until`. Both work on a built flow. A flow is built only once each open question names its step.
-
-A reopening, through `agenda.py reopen`, names each other flow of its group, touched or untouched, and why. Each touched flow reopens with it. A fact line of a flow's card is corrected through `agenda.py fact`, in any state, with its source. So is the file a rule's Test line names. A rule's sentence changes only through a reopening, but for its old login words: `agenda.py login-words` swaps them for their twins, sign in for log in, in any state, with its source.
+Dealt with, an item comes down, with its lines. What waited on it then waits on what it waited on. Partly dealt with, it stays up, its What trimmed to what is left. The trim reaches me first.
 
 Folded into another item, it first hands that item its words, and every wait but that item itself. What waited on it then waits on that item instead. Then it comes down.
 
@@ -111,13 +120,13 @@ A project may split its agenda into phases, named in `topics.json` after its scr
 
 Each phase is then its own chart, with its own rectangles, the first on top.
 
-Every item names its phase. An item waits only on items of its own phase. `agenda.py` refuses a wait joining two, and its check names any.
+Every item names its phase. A phase's Open item is named Open and its phase's heading. `agenda.py add` refuses an item that Open item would never wait on. An item waits only on items of its own phase. `agenda.py` refuses a wait joining two, and its check names any.
 
 ## Its note
 
 A note says up to three things, in order. Only What is needed at first.
 
-- What: its action and its size, then what it applies to, as "Fix, small: …". The action is Look at, Verify, Fix, Do or Decide; a flow's is Build. The size is small, one session under an hour; medium, one session for a few hours; or large, a team of sessions. An item whose result shows on a screen names it after its size, one of the screens `topics.json` names, as "Fix, small, web app: …". None named, no item names a screen. Never a subject alone.
+- What: its action and its size, then what it applies to, as "Fix, medium: …". The action is Look at, Verify, Fix, Do or Decide. The size is medium, one session for a few hours, or large, a team of sessions. Small never enters, as said above. An item whose result shows on a screen names it after its size, one of the screens `topics.json` names, as "Fix, medium, web app: …". None named, no item names a screen. Never a subject alone.
 - Why: what it unblocks, or what breaks without it.
 - Done when: the fact that lets the item come down.
 
@@ -132,6 +141,8 @@ Mine: renewing the domain before it lapses.
 
 A note stating a fact names its file, page or reference, in one Sources line. An item holding no fact beyond its own words needs none.
 
-A note holds no research. Research lives in my references, and the Sources line names it. A note stays at 60 words at most. A flow keeps its note, then a card of any length.
+A note holds no research. Research lives in my references, and the Sources line names it. A note stays at 60 words at most. A phase's Verify item, named Verify and its phase's heading, keeps its note, then a card of any length. No other item keeps a card.
 
-Each line sits alone, once at most, in this order: What, Why, Done when, Mine, Sources. Only What is needed. `agenda.py` refuses a note breaking it.
+An item holding open points of the almanac names them in one Points line, each in a few plain words, with its flow. That line is never counted in the 60 words.
+
+Each line sits alone, once at most, in this order: What, Why, Done when, Mine, Sources, Points. Only What is needed. `agenda.py` refuses a note breaking it.

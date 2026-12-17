@@ -1,11 +1,7 @@
 #!/usr/bin/env python3
-"""mailbox.py — refuses SendMessage, in every session.
+"""mailbox.py — refuses SendMessage, in every session."""
 
-A PreToolUse hook, matcher SendMessage, with no skill behind it. A session
-reaches another by typing into its pane, through the skill its work names.
-A mailed line never arrives. The session reads the refusal as the call's
-answer.
-"""
+# A mailed line never arrives: a session reaches another by typing into its pane.
 
 import os
 import sys

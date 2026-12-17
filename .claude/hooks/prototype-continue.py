@@ -1,28 +1,17 @@
 #!/usr/bin/env python3
-"""prototype-continue.py — the hook behind /prototype-continue.
+"""prototype-continue.py — the hook behind /prototype-continue: this session takes a prototype."""
 
-    /prototype-continue                  names every saved prototype, to pick one
-    /prototype-continue member-pages     this session takes that prototype, wherever it is
+# Another session's subject moves only once its turn is over: a running turn may be writing
+# the next generation, and a take then splits it.
 
-It takes a subject's exact kebab name, or no word. A name matching no
-subject says so, and moves nothing.
-
-A saved subject moves at once. One another session holds moves only while
-that session's turn is over: a turn still running may be writing the next
-generation, and a take then splits it. Moved, it leaves the other
-session's hub for this one's, and its stamp names this session, through
-the hold in lib/prototypes.py. This session's own earlier subject, not
-locked in, is saved by the move.
-
-A winner never moves. It waits for its build.
-"""
-
+import argparse
 import os
 import sys
 
 sys.path.insert(0, os.path.join(
     os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "lib"))
 import hook  # noqa: E402
+import prototype_shown  # noqa: E402
 import prototypes  # noqa: E402
 import registry  # noqa: E402
 from prototypes import APP, SUBJECT, TAKEN  # noqa: E402
@@ -72,8 +61,16 @@ def main() -> None:
             + (f"from session {', '.join(others)}." if others else "from 1400's Saved list."))
     if mine and not prototypes.winner(mine):
         said += f" {mine} is saved."
+    if why := prototype_shown.before_shown(number, subject):
+        # It shows on this session's tab now, so this turn goes on, to check it. hooks/prototype-hold.py ends no turn before.
+        said += f" {why}. Its skill's own words ask nothing more."
+        if hook.answering == "UserPromptSubmit":
+            hook.answering = hook.ASIDE
     hook.done(said)
 
 
 if __name__ == "__main__":
+    argparse.ArgumentParser(description=(
+        "The hook behind /prototype-continue, its event on stdin. Bare: names every saved prototype, to pick "
+        "one. /prototype-continue member-pages: this session takes that prototype, wherever it is.")).parse_args()
     main()

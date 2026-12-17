@@ -8,6 +8,7 @@ How a session thinks with me.
 
 - [[the-thinking-axioms|The Thinking Axioms]] — what a thinking partner always respects.
 - [[the-parts|The Parts]] — which parts there are: what one change can touch.
+- [[the-hand-over|The Hand-Over]] — where a thinking's agreed work goes once it ends.
 - [[thinking-protocols-MOC|Protocols]] — every thinking protocol, by the kind of subject it serves.
 
 ## Admission rule

@@ -2,29 +2,29 @@
 
 Up: [[thinking-protocols-MOC|Protocols]]
 
-When the subject is a new thinking protocol to create, or a skill to fold into one.
+When the subject is a new protocol to create, in any area, or a skill to fold into one.
+Run by: `thinker-behaviour`.
 
 ## The parts it touches
 
-Behaviour. A protocol is one vault document under `knowledge/0010-playbook/0013-thinking/thinking-protocols/`.
+Behaviour. A protocol is one vault document, in the `…-protocols/` folder of its area.
 
 ## The questions, in order
 
-1. Which kind of subject does it serve? That becomes its purpose line, opening "When the subject is".
-2. Which thinking parts does that kind usually touch?
-3. Which questions does that kind answer, and in what order?
-4. What did the thinking that produced it teach? Those are its first lessons.
-5. Where does it sit? In the deepest folder whose line matches its kind.
-6. Does it fold a skill? Read the skill and its tool, then run its tool on real data, and measure. Each of its rules losing its home lands in a question, a lesson, or a file already saying it. Search its name across `.claude/` and `knowledge/`: each line naming it changes.
+1. Which kind of subject does it serve? That becomes its purpose line: it opens "When", then its kind of subject.
+2. Which skill runs it?
+3. Which thinking parts does that kind usually touch?
+4. Which questions does that kind answer, and in what order?
+5. Which failure taught it? Those are its first lessons. None: none.
+6. Where does it sit? In the deepest folder whose line matches its kind.
+7. Does it fold a skill? Read the skill and its tool, then run its tool on real data, and measure. Each of its rules losing its home lands in a question, a lesson, or a file already saying it. Map what names it, as `.claude/rules/thinking.md` rules under "A change that ripples is mapped first".
 
 ## The lessons
 
-- A protocol has three sections, and no others: the parts, the questions, the lessons.
-- A protocol points to a document, like `the-lenses.md`. It never copies it.
-- A purpose line opens with the kind of subject. The router matches on those first words.
+- A protocol's body is the ordered steps, for a thing done, or questions, for a thing thought. "The parts it touches" comes before them when it serves running parts. "The lessons" comes after when a failure taught any. Any other section is headed by what it holds.
+- A protocol points to a document, never copies it: `.claude/rules/thinking.md`, "The least that works".
 - A protocol is born when no protocol matched.
-- A lesson enters only when I agree to it.
-- A lesson is what a failure taught. A choice no failure taught is no lesson. Neither is a line already ruled.
+- A line already ruled is no lesson.
 - Read the raw record when the prose looks wrong.
 - Test against a copy of any state the tool writes.
 - A fact is no lesson. A tool fact goes to [[the-tools|The Tools]]. A map fact goes to [[the-map-MOC|The Map]].

@@ -11,7 +11,7 @@
       "command": "sh",
       "args": [
         "-c",
-        "exec /usr/bin/python3 -S \"$CLAUDE_PROJECT_DIR/.claude/tools/browser-start.py\" @playwright/mcp@0.0.82 --extension --profile-dir-name Default --caps vision,pdf --output-dir \"$CLAUDE_PROJECT_DIR/.claude/state/playwright-mcp/$CLAUDE_CODE_SESSION_ID\""
+        "PLAYWRIGHT_MCP_RESUME_SESSION=true PLAYWRIGHT_MCP_EXECUTABLE_PATH=\"$CLAUDE_PROJECT_DIR/.claude/tools/chrome-new-window\" exec /usr/bin/python3 -S \"$CLAUDE_PROJECT_DIR/.claude/tools/browser-start.py\" @playwright/mcp@0.0.87 --extension --profile-dir-name Default --caps vision,pdf --output-dir \"$CLAUDE_PROJECT_DIR/.claude/state/playwright-mcp/$CLAUDE_CODE_SESSION_ID\""
       ]
     }
   }

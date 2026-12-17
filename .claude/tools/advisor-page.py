@@ -1,57 +1,5 @@
 #!/usr/bin/env python3
-"""advisor-page.py — the advisor's session panel, atop its Transcript tab.
-
-Only the advisor shows it. A session is the advisor while its name ends in
--advisor: seated(). transcript-page.py draws it inside the advisor's
-Transcript tab, pinned over the turns' top left, and routes its presses
-here. With no advisor running, nothing shows.
-
-Closed, only a small Advise tab shows, the advisor's icon: the sessions
-already sit on 1100's rail. A tap opens it, and a tap closes it. Each
-device keeps it as I left it.
-
-An advisor's list names the sessions it advises on, LIST in its folder, so
-a handover of its seat keeps it. With no list, the advisor sees no
-session. A listed session stopped, or another on its number, drops out.
-
-During a drive, the drive's own code, tools/autonomous-drive.py, puts its
-thinker, its driver and each team's lead on one advisor's list, the
-advisor that readied its driver's row: join(). No other running advisor's
-list changes. Each entry it adds names the driver, so its end takes back
-only those: leave(). A session I named myself stays.
-
-Open, it lists the running sessions it sees, itself never among them, one
-under another, the newest turns showing under and beside it. Each row is stacked: its
-number in its colour, which says its state, and its name; under them,
-four presses, one width each. Rows past its height scroll inside it, and a
-bar of its own beside them shows where they sit, rule 1's exception. On a
-Mac, and on my phone held sideways, it is only as wide as its rows; on my
-phone held upright, it takes the whole width.
-
-Type and Send are the stage page's pair. Type types "Advise me on session
-NN. " into the advisor's pane, with no Return. Send types it and presses
-Return, or presses Return alone right after its own Type (rule 16). So
-Type on 05 and 12, then Send on 20, sends one line naming all three. Sent
-while the advisor works, the line waits in line, as any line typed then
-does. A row reads Advising in the pair's place once the advisor read a
-line naming it in the turn still running, and In line while that line
-still waits. Several rows can read Advising at once.
-
-Follow, blue, types one standard line, LINES', with no Return, as Type
-does: the follow skill, the advisor first saying back what it follows,
-and what ends it. While the advisor follows a session, lib/follow.py's
-following(), its press reads Following, outlined, and types the stop
-line. A row flips when the advisor takes or lets go of its session, never
-on the press. No row drives: my advisor only advises.
-
-The Transcript tab draws the panel through drawn(), its script
-.claude/pages/scripts/advisor.js, and names files() among its own.
-
-  advisor-page.py list NN 02 04 05   advisor NN's list, replaced whole
-  advisor-page.py list NN            advisor NN's list emptied: it sees no session
-
-Imported, or run.
-"""
+"""advisor-page.py — the advisor's session panel, atop its Transcript tab; imported, or run."""
 
 import argparse
 import os
@@ -62,14 +10,29 @@ sys.path.insert(0, os.path.join(
     os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "lib"))
 import follow  # noqa: E402
 import page  # noqa: E402
+# Who the advisor is, by name, and its list's file: clarify-page.py and
+# workstation.py read seated() and second() through this page.
+from advising import LIST, second, seated  # noqa: E402,F401
+import advising  # noqa: E402
 import panes  # noqa: E402
 import registry  # noqa: E402
 import serve  # noqa: E402
+import ties  # noqa: E402
 import transcripts  # noqa: E402
 
 esc = page.esc
 
-LIST = "advising.json"
+USAGE = """  advisor-page.py list NN 02 04 05   advisor NN's list, replaced whole
+  advisor-page.py list NN            advisor NN's list emptied: it sees no session
+
+An advisor's list names the sessions it advises on, LIST in its folder, so
+a handover of its seat keeps it. With no list, the advisor sees no
+session. A listed session stopped, or another on its number, drops out.
+
+During a drive, tools/drive.py puts its thinker, its driver and each
+team's lead on the list of the advisor that readied its driver's row. No
+other running advisor's list changes. Each entry it adds names the driver,
+so its end takes back only those. A session I named myself stays."""
 
 # The line Type and Send type, and each session a line names, read back
 # from the transcript: one line can name several.
@@ -79,20 +42,10 @@ ASKED = re.compile(r"Advise me on session (\d{2})\.")
 # Each line Follow types, by its press, with no Return. Follow ends on a
 # bullet, for my details.
 LINES = {
-    "follow": "Follow session {}, through the follow skill. Before you start, say back what you follow it for, "
-              "and what ends the follow. Here are the details:\n\n-",
+    "follow": "Follow session {}: run the skill `team-drive`, watching, by its Watching section, "
+              "with no say-back. Here are the details:\n\n-",
     "unfollow": "Stop following session {}.",
 }
-
-
-def seated(name: str) -> bool:
-    """Whether a session, by its whole name, as 01-advisor, is the advisor."""
-    return name.endswith("-advisor")
-
-
-def second(name: str) -> bool:
-    """Whether a session, by its whole name, as 14-s8-second-advisor, is a second advisor."""
-    return name.endswith("-second-advisor")
 
 
 def seat(nn: str) -> bool:
@@ -110,16 +63,14 @@ def listing(nn: str) -> dict:
 
 
 def listed(nn: str, held: dict) -> list:
-    """The sessions on advisor NN's list still holding their numbers, lowest
-    first: a session stopped, or another on its number, drops out."""
+    """The sessions on advisor NN's list still holding their numbers, lowest first."""
     kept = listing(nn)
     return [n for n in sorted(kept) if n in held and follow.same(kept[n], held[n], n)]
 
 
 def keep_list(nn: str, numbers: list) -> None:
-    """Advisor NN's list, replaced whole. Each session is kept by its
-    identity, so a reused number never passes for it."""
-    kept = {n: follow.identity(n) for n in numbers}
+    """Advisor NN's list, replaced whole."""
+    kept = {n: follow.identity(n) for n in numbers}  # by identity, so a reused number never passes for it
     follow.update(nn, os.path.join(registry.folder(nn), LIST), lambda d: (d.clear(), d.update(kept)))
 
 
@@ -129,12 +80,9 @@ def advisors() -> list:
 
 
 def join(numbers: list, by: str) -> list:
-    """Sessions `numbers` join one advisor's list: the advisor that readied
-    driver BY's row, as BY's record names it, `by`, while it runs. Each
-    entry names driver BY. One already there as itself stays as it is.
-    Returns the advisors whose list took them: that one, or none."""
+    """Sessions `numbers` join the list of the running advisor that launched driver BY; returns it, or none."""
     held = registry.entries()
-    a = (held.get(by) or {}).get("by", "")
+    a = ties.launcher(by, held)
     if a not in advisors():
         return []
 
@@ -148,8 +96,7 @@ def join(numbers: list, by: str) -> list:
 
 
 def leave(by: str) -> None:
-    """Every entry driver BY's drive added leaves each advisor's list,
-    running or not. An entry I named stays."""
+    """Every entry driver BY's drive added leaves each advisor's list, running or not."""
     for a in registry.entries():
         p = os.path.join(registry.folder(a), LIST)
         if os.path.isfile(p):
@@ -157,9 +104,7 @@ def leave(by: str) -> None:
 
 
 def seen(nn: str) -> list:
-    """The running sessions advisor NN sees, as [number, name, colour],
-    lowest first: its list's alone. Each colour is live_state's; a session
-    gone or closed runs no more."""
+    """The running sessions on advisor NN's list, as [number, name, colour], lowest first."""
     held, live, open_ids = registry.entries(), registry.claude_records(), panes.ids(panes.FRESH)
     rows = []
     for n in listed(nn, held):
@@ -181,9 +126,7 @@ def asked(turns: list) -> list:
 
 
 def marks(nn: str) -> tuple:
-    """The sessions advisor NN reads in the turn still running, and those
-    still in line. A turn starts at a line of mine it read at rest; one it
-    read mid-turn joins the turn running."""
+    """The sessions advisor NN reads in the turn still running, and those still in line."""
     transcript = page.tool("transcript-page")
     path = transcript.located(nn, look=True)
     th = transcripts.thread(path) if path else None
@@ -192,16 +135,16 @@ def marks(nn: str) -> tuple:
     turns = [t for _, t, _ in th.numbered(transcript.status(nn) == "idle")]
     reading = set()
     if transcript.state(nn) == "working":
+        # A turn starts at a line of mine read at rest; one read mid-turn joins the turn running.
         opens = [i for i, t in enumerate(turns) if t["who"] == "you" and t["counted"] and not t.get("mid")]
         reading = set(asked(turns[opens[-1]:])) if opens else set()
     return reading, {n for s in th.waiting() for n in ASKED.findall(s)}
 
 
 def row(n: str, name: str, colour: str, mark: str, on: set) -> str:
-    """One session, stacked: its number in its colour and its name, then
-    Type and Send, or what its line already became, then Follow.
-    Its colour is a longhand: live.js redraws a style property by property,
-    and a shorthand holding var() reads back empty, losing the colour."""
+    """One session's row: number in its colour, name, Type and Send or its line's mark, then Follow."""
+    # Its colour is a longhand: live.js redraws a style property by property,
+    # and a shorthand holding var() reads back empty, losing the colour.
     pair = (f'<button type="button" class="btn mark" disabled>{mark}</button>' if mark
             else '<span class="group pair"><button type="button" class="btn" data-act="type">Type</button>'
                  f'<button type="button" class="btn ask" data-act="send">{page.icon("send", 11)}Send</button></span>')
@@ -224,13 +167,7 @@ def rows(nn: str) -> str:
 
 
 def take(nn: str, form: dict) -> str:
-    """A press on session SS's row, into advisor NN's pane. Type leaves
-    "Advise me on session SS. " in its prompt, no Return. Send types the
-    line and presses Return, or presses Return alone right after its own
-    Type: the line already sits there, with any typed before it. Follow
-    and its stop type their line, no Return, as Type does.
-    Working, it reads a sent line once it can. Whatever would type into the
-    wrong place is refused, in one sentence, and nothing is typed."""
+    """A press on session SS's row, typed into advisor NN's pane, or refused in one sentence."""
     get = lambda k: (form.get(k) or [""])[0]
     how, ss = get("how"), get("nn")
     if how not in ("type", "send", *LINES):
@@ -245,7 +182,8 @@ def take(nn: str, form: dict) -> str:
     if why:
         return why
     enter = how == "send"
-    text = "" if enter and get("only") == "return" else LINES.get(how, LINE).format(ss) + ("" if enter else " ")
+    # Send right after its own Type presses Return alone: the line already sits there.
+    text ="" if enter and get("only") == "return" else LINES.get(how, LINE).format(ss) + ("" if enter else " ")
     return serve.Typing(lambda: "" if panes.say(pane, text, enter=enter) else page.gone(nn))
 
 
@@ -273,9 +211,7 @@ def drawn(nn: str) -> str:
 
 
 def files(nn: str) -> list:
-    """Every file whose write can move advisor NN's panel: its list, and
-    each session's record and follows, and Claude Code's records, where a
-    state moves."""
+    """Every file whose write can move advisor NN's panel: its list, records and follows."""
     held = registry.entries()
     return (registry.watched(list(held)) + [os.path.join(registry.folder(nn), LIST)]
             + [follow.path(n) for n in held])
@@ -286,7 +222,7 @@ LIVE: list = []
 
 
 def main() -> None:
-    ap = argparse.ArgumentParser()
+    ap = argparse.ArgumentParser(description=__doc__, epilog=USAGE, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("verb", choices=["list"])
     ap.add_argument("number")
     ap.add_argument("sessions", nargs="*")
@@ -296,6 +232,13 @@ def main() -> None:
     held = registry.entries()
     if bad := [s for s in them if s == nn or s not in held]:
         sys.exit(f"Refused {', '.join(bad)}: this advisor itself, or no session holds it. Nothing changed.")
+    # Two advisors on one session give it two voices.
+    # An entry an ended holder of the number left gives no voice: the number was handed out again.
+    other = {s: a for a, recs in advising.lists(held) if a != nn for s in recs
+             if s in held and follow.same(recs[s], held[s], s)}
+    if taken := [f"{s}, on advisor {other[s]}'s list" for s in them if s in other]:
+        sys.exit(f"Refused {'; '.join(taken)}: a session hears from one advisor alone. List that advisor instead. "
+                 "Nothing changed.")
     keep_list(nn, them)
     print(f"Advisor {nn} advises on: {', '.join(held[s].get('title', s) for s in them)}." if them
           else f"Advisor {nn} has no list. It sees no session.")

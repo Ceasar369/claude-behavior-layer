@@ -1,0 +1,3 @@
+#!/bin/sh
+# codex, typed in this project: opened inside the one lock, by outside-ai.py.
+exec python3 "$(dirname "$0")/../outside-ai.py" open codex "$@"

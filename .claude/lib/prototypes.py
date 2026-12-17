@@ -1,47 +1,4 @@
-"""prototypes.py — where the prototypes app lives, what may name a subject,
-which subject a session holds, where each subject shows, how a subject
-ends, and how a variation's looks split into groups.
-
-The app is code/prototypes/, one Vite app, and band 00 serves it on 1400
-for every session. A project without it says so in one line, NO_APP,
-until its first prototype mission builds one.
-
-A subject is one folder there, and its routes one
-folder under src/routes/. Its name is kebab-case, and never one of the
-app's own folders.
-
-A session's current subject is one line in its own folder, in the file
-`prototype`. One session holds a subject at a time. A claim, a renumber
-and a stop take the file with the folder, so none of them needs a word
-from here. Removing the subject takes every session's `prototype` and
-`building` file that names it.
-
-Each hold stamps the subject with its session's number and title, in
-`session.json` beside its generations, so both outlive the session's
-folder.
-
-The whole app sits under BASE, /proto/, and 1100 passes every address
-there through to 1400. So 1100 frames it from its own origin: the Claude
-app's browser panel refuses a frame from any other local port.
-
-While a session's process runs and its subject is not locked in, 1100
-frames the subject in its hub. Every other subject shows on 1400's
-library, at BASE: each winner under Locked, the rest under Saved.
-
-A lock-in marks the one generation it keeps. Its one variation is the
-winner. The session that builds it takes it down once its real version is
-live, and its stop takes down any it forgot, unless another session still
-builds it. The session that made it never does. A session coding a
-winner, whoever made it, marks it built: prototype.py build writes one
-line per winner in its own folder, the file `building`, which goes with
-the folder too. Only that line marks a builder. A mission naming the
-winner's file, to copy its look, builds nothing.
-
-The prototype tools, hooks and 1100's views need these. They live here,
-once.
-
-Imported, never run.
-"""
+"""prototypes.py — the prototypes app's subjects: who holds one, where it shows, how it ends."""
 
 import glob
 import json
@@ -49,6 +6,7 @@ import os
 import re
 import shutil
 
+import plans
 import project
 import registry
 
@@ -64,16 +22,28 @@ LOCK_IN = "I lock it in; this is my lock-in"
 # The one app, band 00's, with the shift in force: 21400 while it holds.
 PORT = 1400 + project.SHIFT
 # Where the app sits, on 1400 and on 1100 alike: vite.config.ts's base.
+# 1100 frames it from its own origin: the Claude app's browser panel refuses any other local port.
 BASE = "/proto/"
 
-# Folders of the app itself, which a subject's name can never take.
-TAKEN = {"src", "node_modules", "public"}
+# Folders of the app itself, which a subject's name can never take, and
+# my-look, the route showing each console's look.
+TAKEN = {"src", "node_modules", "public", "my-look"}
+# Where My look shows each console's look, and our hosted page's, under BASE.
+MY_LOOK = ("shop-console", "admin-console", "hosted-page")
 
 # The key a lock-in writes into the one generation it keeps.
 LOCKED = "locked"
 
 # The session that last held a subject, beside its generations.
 STAMP = "session.json"
+# The session building a winner, beside its generations: its number and session id, and its plan's lead.
+BUILDER = "builder.json"
+# How often each variation was checked, beside its generations: prototype_check.py counts it.
+CHECKS = "checks.json"
+# What a winner's file looks like inside a mission, or my words: its subject.
+WINNER_FILE = re.compile(r"code/prototypes/src/routes/([a-z0-9]+(?:-[a-z0-9]+)*)/")
+# What a winner's builder may save without landing it: the prototypes app itself.
+NOT_THE_BUILD = "code/prototypes/"
 
 GEN = re.compile(r"g(\d+)\.json")
 
@@ -117,8 +87,7 @@ def stamped(subject: str) -> tuple:
 
 
 def stamp(nn: str, subject: str) -> None:
-    """Stamp session NN's number and title on this subject. Written only
-    when it changes."""
+    """Stamp session NN's number and title on this subject, when it changes."""
     title = (registry.entries().get(nn) or {}).get("title", nn)
     if stamped(subject) == (nn, title) or not os.path.isdir(os.path.join(APP, subject)):
         return
@@ -128,9 +97,8 @@ def stamp(nn: str, subject: str) -> None:
 
 
 def hold(nn: str, subject: str) -> None:
-    """Session NN now holds this subject, and no other session does. The
-    hold is written only when it changes, so 1100 hears a new subject,
-    never a rewrite."""
+    """Session NN now holds this subject, and no other session does."""
+    # Written only when it changes, so 1100 hears a new subject, never a rewrite.
     if not os.path.isdir(registry.folder(nn)):
         return
     for other in holders(subject):
@@ -146,8 +114,7 @@ def hold(nn: str, subject: str) -> None:
 
 
 def release(nn: str) -> str:
-    """Session NN lets go of its subject, which stays whole. The subject,
-    or nothing."""
+    """Session NN lets go of its subject, which stays whole; returns it, or nothing."""
     subject = subject_of(nn)
     if subject:
         try:
@@ -157,31 +124,24 @@ def release(nn: str) -> str:
     return subject
 
 
-def on_hub(nn: str, rec) -> str:
-    """The subject session NN's hub frames, or nothing: one it holds, not
-    locked in, while its process runs. `rec` is Claude Code's record for
-    it, None once its process is gone."""
+def on_hub(nn: str) -> str:
+    """The subject session NN's hub frames: one it holds, not locked in; else nothing."""
     subject = subject_of(nn)
-    if not rec or not subject or not os.path.isdir(os.path.join(APP, subject)) or winner(subject):
+    if not subject or not os.path.isdir(os.path.join(APP, subject)) or winner(subject):
         return ""
     return subject
 
 
 def shelf() -> tuple:
-    """1400's library, as (locked, saved), each newest first.
-
-    Locked holds every winner. Saved holds every other subject no hub
-    frames. Each entry names its subject, its session's number and title,
-    its newest generation, that generation's count of variations, a
-    winner's pick, and the variation that stands for it, with its route:
-    the winner, else the newest generation's first. A subject names the
-    session its stamp names, else the one holding it, else none."""
+    """1400's library, as (locked, saved), each newest first."""
+    # Locked holds every winner; saved holds every other subject no hub frames.
+    # A subject carrying a builder is never under saved.
     held, live = registry.entries(), registry.claude_records()
     holding, framed = {}, set()
-    for nn, mine in held.items():
+    for nn in held:
         if subject := subject_of(nn):
             holding.setdefault(subject, nn)
-            if on_hub(nn, live.get(mine.get("session_id"))):
+            if on_hub(nn):
                 framed.add(subject)
     locked, saved = [], []
     for home in glob.glob(os.path.join(APP, "*", "")):
@@ -201,61 +161,179 @@ def shelf() -> tuple:
         pick = winner(subject)
         first = (newest.get("variations") or [{}])[0]
         g = newest.get("generation", gens[-1][0])
+        maker, title_of, running = builder(subject, held, live)
         entry = {"subject": subject, "number": number, "title": title, "generation": g,
                  "variations": len(newest.get("variations") or []), "pick": pick,
                  "shown": f"g{g}/{first.get('id', '')}",
                  "route": first.get("route", "") if first.get("real", True) else "",
-                 "at": os.path.getmtime(gens[-1][1])}
-        (locked if pick else saved).append(entry)
+                 "at": os.path.getmtime(gens[-1][1]),
+                 "builder": maker, "builder_title": title_of, "builder_runs": running}
+        (locked if pick or maker else saved).append(entry)
     newest_first = lambda xs: sorted(xs, key=lambda e: -e["at"])
     return newest_first(locked), newest_first(saved)
 
 
-def building(nn: str) -> list:
-    """Every subject whose winner session NN builds, one per line."""
+def winners() -> list:
+    """Every subject holding a winner."""
+    return sorted(s for home in glob.glob(os.path.join(APP, "*", ""))
+                  if (s := os.path.basename(os.path.dirname(home))) not in TAKEN and winner(s))
+
+
+def builder(subject: str, held: dict = None, live: dict = None) -> tuple:
+    """A winner's builder, as (number, title, whether its process runs), or three blanks."""
+    # Its session id finds its number today, a claim or renumber since included.
     try:
-        with open(os.path.join(registry.folder(nn), registry.BUILDING)) as f:
-            return [line.strip() for line in f if line.strip()]
-    except OSError:
-        return []
+        with open(os.path.join(APP, subject, BUILDER)) as f:
+            d = json.load(f)
+    except (OSError, ValueError):
+        return "", "", False
+    if not isinstance(d, dict):
+        return "", "", False
+    held = registry.entries() if held is None else held
+    live = registry.claude_records() if live is None else live
+    sid = d.get("session_id") or ""
+    nn = (registry.number_of(sid, held) if sid else None) or d.get("number") or ""
+    mine = held.get(nn) or {}
+    ours = bool(mine) and (not sid or mine.get("session_id") == sid)
+    runs = ours and bool(registry.pid_of(mine, live))
+    return nn, mine.get("title", "") if ours else "", runs
 
 
-def build(nn: str, subject: str) -> None:
-    """Session NN now builds this subject's winner too."""
-    if subject in building(nn) or not os.path.isdir(registry.folder(nn)):
-        return
-    with open(os.path.join(registry.folder(nn), registry.BUILDING), "a") as f:
-        f.write(subject + "\n")
+def mark(subject: str, nn: str = "", session_id: str = "") -> bool:
+    """This winner's builder is now session NN, or the session with this id; whether a winner was there."""
+    if not winner(subject) or not (nn or session_id):
+        return False
+    if nn and not session_id:
+        session_id = (registry.entries().get(nn) or {}).get("session_id") or ""
+    if session_id and not nn:
+        nn = registry.number_of(session_id) or ""
+    path = os.path.join(APP, subject, BUILDER)
+    lead = plans.team(nn)
+    new = {"number": nn, "session_id": session_id, **({"plan": lead} if lead else {})}
+    try:
+        with open(path) as f:
+            if json.load(f) == new:
+                return True
+    except (OSError, ValueError):
+        pass
+    with open(path, "w") as f:
+        json.dump(new, f, indent=2)
+        f.write("\n")
+    return True
+
+
+def shared(subject: str) -> str:
+    """The lead of the plan whose missions all build this winner, or ""."""
+    try:
+        with open(os.path.join(APP, subject, BUILDER)) as f:
+            d = json.load(f)
+    except (OSError, ValueError):
+        return ""
+    if not isinstance(d, dict):
+        return ""
+    nn, title, _ = builder(subject)
+    lead = d.get("plan") or (plans.team(nn) if title else "")
+    return lead if lead and plans.plan(lead).get("stages") else ""
+
+
+def keeper(subject: str, row: str, team: str = "") -> str:
+    """The session keeping this winner from session ROW, of lead TEAM's plan when it has one, or ""."""
+    # One plan's lead, writer and missions share a look; once its builder stops, the plan still holds it.
+    lead, (nn, _, runs) = shared(subject), builder(subject)
+    if lead and lead == team:
+        return ""
+    if runs and nn != row:
+        return nn
+    seat = registry.entries().get(lead) or {}
+    return lead if lead and lead != row and registry.pid_of(seat, registry.claude_records()) \
+        and plans.unfinished(lead) else ""
 
 
 def builds(nn: str, subject: str) -> bool:
-    """Whether session NN builds this subject's winner: its `building`
-    names the subject. A mission naming the winner's file is only a read."""
-    return bool(nn) and bool(winner(subject)) and subject in building(nn)
+    """Whether session NN is this winner's builder."""
+    return bool(nn) and builder(subject)[0] == nn
 
 
-def built(nn: str) -> list:
-    """Remove every winner session NN builds, as it stops, unless another
-    session still builds it. The subjects removed."""
-    gone = []
-    for home in glob.glob(os.path.join(APP, "*", "")):
-        subject = os.path.basename(os.path.dirname(home))
-        if subject in TAKEN or not builds(nn, subject):
+# My words naming a session as a winner's builder: "session NN builds <subject>".
+BUILDS = re.compile(r"\bsession\s+(\d{2})\b[^.!?\n]*?\bbuil(?:d|ds|t|ding)\b", re.I)
+
+
+def told(prompt: str, session_id: str) -> list:
+    """Move each builder a prompt of mine names, as (subject, number)."""
+    # A mission file the prompt names, holding a winner's file, makes this session its builder.
+    found = winners()
+    if not found:
+        return []
+    moved = []
+    for sentence in re.split(r"(?<=[.!?])\s+|\n", prompt):
+        m = BUILDS.search(sentence)
+        if not m or len(set(re.findall(r"\bsession\s+(\d{2})\b", sentence, re.I))) != 1:
             continue
-        if any(builds(other, subject) for other in registry.entries() if other != nn):
+        for subject in found:
+            if re.search(rf"(?<![\w-]){re.escape(subject)}(?![\w-])", sentence) and mark(subject, m.group(1)):
+                moved.append((subject, m.group(1)))
+    me = registry.number_of(session_id) or ""
+    for subject in sorted(missioned(prompt) & set(found)):
+        nn, _, runs = builder(subject)
+        if (not runs or nn == me) and not keeper(subject, me, plans.team(me)) and mark(subject, session_id=session_id):
+            moved.append((subject, builder(subject)[0]))
+    return moved
+
+
+def missioned(text: str) -> set:
+    """Each subject whose winner's file a mission file TEXT names holds."""
+    out = set()
+    for path in re.findall(r"\.claude/state/sessions/\d{2}/missions/[^\s`,'\"]+?\.md", text):
+        try:
+            with open(os.path.join(registry.ROOT, path)) as f:
+                out |= set(WINNER_FILE.findall(f.read()))
+        except OSError:
             continue
+    return out
+
+
+def held(message: str, row: str = "", team: str = "") -> list:
+    """Each winner a launch's message names while a session but ROW, or a plan but lead TEAM's, builds it."""
+    named = missioned(message) | set(WINNER_FILE.findall(message))
+    return [(subject, nn) for subject in sorted(named & set(winners())) if (nn := keeper(subject, row, team))]
+
+
+def held_refusal(subject: str, nn: str, row: str) -> str:
+    """Why a launch naming a winner session NN builds is refused, with my way through."""
+    return (f"its mission names {subject}'s winner, and session {nn} builds it while it runs. "
+            f"Only my words move it: \"Session {row} builds {subject}.\"")
+
+
+def ends(subject: str, nn: str) -> bool:
+    """Whether seat NN, as held today, builds this winner, and no other mission of its plan still does."""
+    # A number is handed out again: a fresh session on a gone builder's number would delete its look.
+    if not nn or builder(subject)[0] != nn:
+        return False
+    with open(os.path.join(APP, subject, BUILDER)) as f:
+        sid = json.load(f).get("session_id") or ""
+    if sid != (registry.entries().get(nn) or {}).get("session_id"):
+        import transcripts  # transcripts imports handover, which every prompt would pay for
+        if not any(os.path.basename(p) == f"{sid}.jsonl" for p in transcripts.copied_from(nn)):
+            return False
+    lead = shared(subject)
+    return not lead or not plans.unfinished(lead, {nn})
+
+
+def landed(numbers: set, paths: list) -> list:
+    """Delete each winner a plan shares, once its last mission saves its code; returns the subjects."""
+    # A lone builder saves part by part, so no save says its look is whole: it removes the look itself, by ends().
+    if not any(p.startswith("code/") and not p.startswith(NOT_THE_BUILD) for p in paths):
+        return []
+    teams = {plans.team(nn) for nn in numbers}
+    gone = [s for s in winners() if (lead := shared(s)) and lead in teams and not plans.unfinished(lead, numbers)]
+    for subject in gone:
         remove(subject)
-        gone.append(subject)
     return gone
 
 
 def winner(subject: str) -> str:
-    """The variation a lock-in kept, as g2/v3, or nothing.
-
-    Only the newest generation decides: a generation built on a winner, as
-    one restored from git to rework, reopens it, until a lock-in again. It
-    stays until the session building it removes it, or the last one
-    building it stops."""
+    """The variation a lock-in kept, as g2/v3, or nothing."""
+    # Only the newest generation decides: one built on a winner, to rework it, reopens it until a lock-in again.
     gens = generations(os.path.join(APP, subject))
     if not gens:
         return ""
@@ -271,10 +349,7 @@ def winner(subject: str) -> str:
 
 
 def looks(variation: dict) -> tuple:
-    """A variation's looks, as (groups, shown). Looks in one group compete, and
-    I pick one. A look with no group is only shown. Groups keep the order they
-    first appear in. A variation naming none has neither. An entry with no
-    number is no look, and nothing stops for it."""
+    """A variation's looks, as (groups, shown): looks in one group compete, one with no group is only shown."""
     groups, shown = {}, []
     for look in variation.get("looks") or []:
         if not isinstance(look, dict) or look.get("n") in (None, ""):
@@ -287,29 +362,15 @@ def looks(variation: dict) -> tuple:
 
 
 def remove(subject: str) -> str:
-    """Delete one subject whole: its generations and its routes, and every
-    session's hold and build line on it."""
+    """Delete one subject whole, with its builder, its routes and every session's hold on it."""
     gone = [d for d in (os.path.join(APP, subject), os.path.join(ROUTES, subject))
             if os.path.isdir(d)]
     for d in gone:
         shutil.rmtree(d)
     for nn in registry.listing(registry.WORK):
-        if not re.fullmatch(r"\d{2}", nn):
-            continue
-        if subject_of(nn) == subject:
+        if re.fullmatch(r"\d{2}", nn) and subject_of(nn) == subject:
             try:
                 os.remove(subject_file(nn))
-            except OSError:
-                pass
-        if subject in (left := building(nn)):
-            # The other winners it builds keep their lines.
-            path = os.path.join(registry.folder(nn), registry.BUILDING)
-            rest = [s for s in left if s != subject]
-            try:
-                if rest:
-                    registry.write_whole(path, "".join(s + "\n" for s in rest))
-                else:
-                    os.remove(path)
             except OSError:
                 pass
     return f"{subject} removed." if gone else f"{subject} holds nothing."

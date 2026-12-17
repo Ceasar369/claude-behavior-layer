@@ -1,7 +1,7 @@
 ---
 name: prototype-rules
 description: Proposes what my rounds on this prototype teach every screen like it, and writes what I agree into its subject's own rules.
-allowed-tools: Skill, Read, Glob, Grep, Edit, Write
+allowed-tools: Skill, Read, Glob, Grep, Edit, Write, Bash
 argument-hint: "omit — after a lock-in, or to fold my answers after Send"
 ---
 
@@ -35,8 +35,6 @@ The winner obeys it. A rule the winner breaks is no rule.
 
 A page or screen live today that breaks it → reword the rule until it holds there too. Never write the exception.
 
-What its rules already hold is no new rule.
-
 Each rule is one fact, in its rules' voice. A product screen's names its kind: a document in The Screen, or a new one. A rule holding for one side alone names its side's document instead, in its side's own area of the vault. A page's takes the next number.
 
 A rule clashing with one already there → one item naming both.
@@ -55,13 +53,13 @@ Its `from` quotes my words, with their turn in the transcript copy.
 
 Read `knowledge/standard.md`.
 
-These documents and `.claude/lib/page.py` are my layer: a live edit of one is refused. Write each rule in this session's copy, at the same path under it. Every path below is the copy's. No copy yet → `python3 .claude/tools/fix.py copy NN`, NN my number. Once every rule is written there, `python3 .claude/tools/fix.py check NN`. Nothing refuses it → show its lines, and `python3 .claude/tools/fix.py land NN` at once.
+Only `the-screen/` and `.claude/lib/page.py` go through the copy: they are my layer, and a live edit of one is refused. Write each of their rules in this session's copy, at the same path under it. A side's document is edited live. No copy yet → `python3 .claude/tools/fix.py copy NN`, NN my number. Once every rule is written there, `python3 .claude/tools/fix.py check NN`. Nothing refuses it → show its lines, and `python3 .claude/tools/fix.py land NN`. My agree in Step 5 is the ruling these standards wait for.
 
 Each agreed rule goes into its kind's document, in `knowledge/0010-playbook/0015-coding/the-stack/the-screen/`, with the Edit tool.
 
 A new kind takes its own document there, with the Write tool, and one line in `knowledge/0010-playbook/0015-coding/the-stack/the-screen/the-screen-MOC.md`.
 
-A one-side rule goes into its side's document, with the Edit tool.
+A one-side rule goes into its side's document, Step 4, with the Edit tool.
 
 A page's agreed rule joins the page rules, atop `.claude/lib/page.py`, under the next number, with the Edit tool. The line above the list keeps its count true.
 
@@ -69,9 +67,7 @@ Say each rule written, one line each.
 
 ## Never
 
-Never write a rule I did not agree.
-
-Never edit the vault outside `knowledge/0010-playbook/0015-coding/the-stack/the-screen/` and a side's document.
+Never edit the vault outside `knowledge/0010-playbook/0015-coding/the-stack/the-screen/` and its side's document, Step 4.
 
 Never edit `.claude/lib/page.py` outside the page rules.
 

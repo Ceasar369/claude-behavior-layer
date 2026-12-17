@@ -30,8 +30,8 @@ A status too long for its column wraps inside its tag, and the tag grows with it
 
 The dot's colour comes from one map.
 
-A table on a page leads with its status, as a list's row does: the tag, its
-dot and its words. A status never reads as coloured words alone.
+A table on a page leads with its status, as a list's row does.
+A status never reads as coloured words alone.
 
 A part that holds back the reader's act wears a status badge, Blocked: the
 tag's shape, solid red, its dot and its word in white.
@@ -44,12 +44,17 @@ A list splits into views, as tabs above it.
 Each view shows one page, then Show more.
 
 The tabs never show a scrollbar, at any width. Short of room, they slide
-sideways.
+sideways, and their edge fades while tabs hide past it.
 
 A view names itself in words alone. It carries no count.
 
-A list that pages carries a search. A visible label names it; it holds no
-placeholder. A lens sits inside it, at its left.
+A view named All sits first among its tabs.
+
+A list narrowing by more than its views stacks rows of tabs. Each further
+narrowing takes one row, under its views, and opens on All. Its period
+keeps its menu.
+
+A list that pages carries a search. A visible label names it. A lens sits inside it, at its left.
 
 It runs as the person types, within the open view.
 
@@ -58,8 +63,8 @@ room. Below `mid`, it sits above them, full width.
 
 A list that exports puts Export last in its bar, at its right end.
 
-A list's figures stand under its title's line, side by side while there is
-room, with no box. Each is a muted word over its sum, bold, in display
+A list's figures stand under its title's line, in equal columns while there
+is room, with no box. Each is a muted word over its sum, bold, in display
 type. One short muted line under
 each sum says what it sums.
 

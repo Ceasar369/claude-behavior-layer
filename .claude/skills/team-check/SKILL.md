@@ -11,9 +11,9 @@ argument-hint: "A1 or 21 — the mission, or its session; omit for the session m
 
 Your number, MM, as `CLAUDE.md` defines it.
 
-A mission id finds its session: `python3 .claude/tools/plan-page.py states MM`. A number is the session.
+Take the session as `team-answer` Step 1 does.
 
-Its mission is its entry in `.claude/state/sessions/MM/stages.json`.
+Its answer opens "# Holds: its own proofs pass" → it closed itself, every `Run:` line proven by `mission-close.py`. Read its report in `.claude/state/sessions/MM/reports/<id>/`, then Step 5. Step 3's runs are done. A fault → a small mission joins the plan, through `team-stages`.
 
 ## Step 2 — Read its report
 
@@ -25,7 +25,7 @@ python3 .claude/tools/transcript.py new NN --since T
 
 It prints every turn after T, then the next bookmark. Its last session turn is its report, or names the report file holding it. Read that file whole. No old answer → no `--since`.
 
-A turn marked `Session NN · report` is its helper's report, never my ruling.
+Another company's AI → it prints its last words alone. Its report is `.claude/state/sessions/NN/report.md`.
 
 Read its mission file.
 
@@ -37,7 +37,7 @@ Ask which test files its own runs prove: each its report or its Run lines name.
 python3 .claude/tools/proven.py files NN <each test file, from the project's root>
 ```
 
-A `proven` file is not run again: its session's green stands, and nothing it reads changed since, by anyone. A `run it` file is re-run, read-only. Never a whole folder, never a browser walk.
+A `proven` file is not run again: its session's green stands, and nothing it reads changed since, by anyone. A `run it` file is re-run, read-only. Never a whole folder, never a browser walk. A package's types and style: `python3 .claude/tools/proven.py checks <its folder>`, the same way.
 
 Run the guard files of what it changed: `python3 .claude/tools/proven.py guards <each path its report says it changed>` prints each command, run once. A guard's red on a file this mission wrote → not done. On another session's file → it holds, and your answer names the file and line.
 
@@ -45,13 +45,19 @@ Re-run in the background, never in the foreground. Go on with your other work un
 
 Every other claim its report makes is read on disk: its files, and the output it pastes.
 
-Its objectives file sits beside its mission, `missions/<id>-objectives.md`. A `Run:` line running test files alone, each one `proven`, holds on its `Shown:`. Run each other `Run:` line's command again, as the line writes it. It prints anything other than what the line says, or its `Shown:` quotes what it never printed → that line is not done. A command that writes is never run: that line is not done. A `Yours:` line holds once the wave its `Shown:` names reads my agree on that item, or my feedback asking a proof, and that proof holds on disk. One whose `Shown:` quotes my lock-in line holds once the session's transcript holds that line as my turn. Its mark is never proof. One line not holding → not done.
+Its objectives file sits beside its mission, `missions/<id>-objectives.md`. One line not holding → not done. Each kind:
+
+- A `Run:` line running test files, types or style alone, each `proven`, holds on its `Shown:`.
+- Any other `Run:` line: run its command again, as the line writes it. It prints anything other than what the line says, or its `Shown:` quotes what it never printed → that line is not done.
+- A `Run:` line whose command writes is never run: that line is not done.
+- A `Yours:` line holds once the wave its `Shown:` names reads my agree on that item, or my feedback asking a proof, and that proof holds on disk.
+- A lock-in line, its `Shown:` quoting my lock-in line, holds once the session's transcript holds that line as my turn.
 
 A session that ran a helper holds only once its helper's checks pass too, and the helper is stopped.
 
-A mission folding several checks is read flow by flow, each under its own heading in its objectives. One flow not done, the others holding → that flow leaves the fold: it joins the plan as a mission of its own, through `team-stages`, and the answer says so. The other flows' lines stay marked, and are not run again.
+A mission folding several checks is read flow by flow, each under its own heading in its objectives. One flow not done, the others holding → the answer says "flow X leaves the fold". Its lead joins that flow to the plan, as a mission of its own. The other flows' lines stay marked, and are not run again.
 
-In a plan holding numbers, your answer and your turns name the mission by its number, "mission 05": `python3 .claude/tools/needs.py show MM` prints it beside its id. Each file and command still takes the id.
+In a plan holding numbers, your answer and your turns name the mission by its number: `python3 .claude/tools/needs.py show MM` prints it beside its id. Each file and command still takes the id.
 
 A prototype mission holds once `code/prototypes/<subject>/` keeps one generation with one variation, and its route renders on the prototypes app, on the port `python3 .claude/tools/prototype.py status NN` prints.
 
@@ -72,7 +78,7 @@ Line one is the verdict, "Holds: I stop B1" or "Not done: " and what is missing,
 
 `## Your moves` comes first. It holds → it carries no stop: you type it, by Step 6. Its work leaves steps for my hands → those steps alone sit under Your moves. Not done → its move sends the exact fixes to its session, as `> ` lines.
 
-One bullet per check, with its proof. A check not run says "unproven".
+One bullet per check, with its proof.
 
 Not done → one `##` per fix after the checks, with its why.
 
@@ -90,7 +96,7 @@ python3 .claude/tools/drive.py batch MM <id> <<'EOF'
 EOF
 ```
 
-One that blocks a mission goes up at once, by `team-drive` Step 4b.
+One that blocks a mission goes up at once, by `team-drive` Step 3.
 
 It holds → read my plan's finish list: `python3 .claude/tools/drive.py show MM`. Your proof shows a line holding → turn it green, that proof on stdin:
 
@@ -104,13 +110,11 @@ Say how many are green.
 
 ## Step 6 — Say it
 
-Lay the answer out in chat: its verdict, each check with its proof, and its moves. The page carries the same.
+Lay the answer out in chat: its verdict, each check with its proof, and its moves.
 
-Who stops a checked mission: axiom 3 of `knowledge/0010-playbook/0011-teams/the-teams-axioms.md`. It holds, and its stop is yours → stop it through `close-session`, which keeps its work. Its stop shows under Done.
+Who stops a checked mission: axiom 3 of `knowledge/0010-playbook/0011-teams/the-teams-axioms.md`. It holds, and its stop is yours → stop it through `9-stop`. Its stop shows under Done.
 
-Steps left to my hands reach me first.
-
-In a drive, your verdict returns to `1-team` Step 8. It stops the session, or sends the fixes. Steps left to my hands reach me by `team-drive` Step 4. A session you drive gets its words typed, never handed, as `.claude/rules/talking.md` sets under Your move.
+In a drive, your verdict returns to `1-team` Step 8. It stops the session, or sends the fixes. Steps left to my hands reach me by `team-drive` Step 3. A session you drive gets its words typed, never handed, as `.claude/rules/talking.md` sets under Your move.
 
 Outside a drive, I asked for your help, never your hands, but for a held mission's stop. I send each other move myself, from 1100.
 
@@ -119,7 +123,5 @@ There, your move is "Action: on 1100, send session NN the fixes." when it does n
 It holds, and its work leaves steps for my hands → lay them out whole first, each with its clicks, its copy block inside it. Your move then reads "Action: do steps 1 to N above. Then tell me they are done." Your stop of session NN follows my word.
 
 ## Never
-
-Never clear a stop on its word alone.
 
 Never fix its work.

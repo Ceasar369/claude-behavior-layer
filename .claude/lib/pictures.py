@@ -1,21 +1,9 @@
-"""pictures.py — a folder tree and a table, drawn one way on every tab: Transcript, Clarify and Explanation.
-
-A tree marks each changed line after its name, two spaces past it:
-`└── warm.py   ~ no time limit`. Its whole line wears the change's colour,
-green added, gold changed, red removed, its note plain and grey. A line
-opening with its mark, as `+ a new line`, wears it the same way. A fence
-with no tree glyph, or no mark, is no tree, and stays plain text.
-
-A table takes TABLE, its class: the reading size, spanning its width.
-Both looks live in .claude/pages/styles/shell.css, which every page loads.
-A table is a heading line, then dashes between pipes, |---|---|, then
-its rows: tables() finds each in a field's lines, and table() draws one,
-its first row the heading, a `code span` kept as code. steps() says
-whether one lists steps in order, its first heading Step or Steps,
-which a chart shows instead.
-
-Imported, never run.
-"""
+"""pictures.py — a folder tree and a table, drawn one way on every tab: Transcript, Clarify and Explanation."""
+# A tree marks each changed line after its name, two spaces past it: `└── warm.py   ~ no time limit`.
+# The whole line wears the change's colour (green added, gold changed, red removed), its note plain and grey.
+# A fence with no tree glyph, or no mark, is no tree and stays plain text.
+# Both looks live in .claude/pages/styles/shell.css, which every page loads; a table takes TABLE, its class.
+# A table is a heading line, dashes between pipes, then rows.
 
 import html
 import re
@@ -65,9 +53,8 @@ def cells(line: str) -> list:
 
 
 def tables(lines: list) -> list:
-    """Each table in `lines`, in order, as (first, end, rows): its first
-    line's index, the index past its last, and its rows of cells, the
-    heading first. Its rows run until a line holding no pipe."""
+    """Each table in `lines`, as (first, end, rows): its first index, the index past its last, its cell rows."""
+    # Its rows run until a line holding no pipe.
     out, i = [], 0
     while i + 1 < len(lines):
         if "|" in lines[i] and "|" in lines[i + 1] and RULE.match(lines[i + 1]):
@@ -83,15 +70,19 @@ def tables(lines: list) -> list:
 
 
 def steps(rows: list) -> bool:
-    """Whether a table lists steps in order: its first heading reads Step
-    or Steps. A list numbered 1, 2, 3 under any other heading is no steps."""
+    """Whether a table lists steps in order: its first heading reads Step or Steps, which a chart shows instead."""
     return bool(rows and rows[0] and STEP.match(rows[0][0]))
 
 
+def compares(rows: list) -> bool:
+    """Whether a table lays what is proposed beside something else: a Proposed column, and two more at least."""
+    heads = [re.sub(r"\W", "", c).lower() for c in rows[0]] if rows else []
+    return len(heads) >= 3 and "proposed" in heads[1:]
+
+
 def table(rows: list, words=html.escape) -> str:
-    """One table, drawn: its first row the heading, a cell's text wrapping,
-    a `code span` kept as code. `words` draws the text around each span;
-    the page passes its own, which links what it names."""
+    """One table, drawn: its first row the heading, a `code span` kept as code."""
+    # `words` draws the text around each span; the page passes its own, which links what it names.
     def cell(text: str, tag: str) -> str:
         parts = CODE.split(text)
         inner = "".join(f"<code>{html.escape(p)}</code>" if k % 2 else words(p) for k, p in enumerate(parts))

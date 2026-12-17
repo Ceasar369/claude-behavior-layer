@@ -1,24 +1,7 @@
 #!/usr/bin/env python3
-"""band-start.py — starts every package's dev server at once, each writing band 00's log itself.
+"""band-start.py — starts every package's dev server at once, each writing band 00's log itself."""
 
-project.json's band command runs it, from 1100. It does what `pnpm -r
---parallel dev` did, with one thing left out: no line passes through it.
-On 3 December pnpm had kept each line its servers wrote, and held 1.2 GB
-after 95 minutes, growing 12 MB a minute. Here each server inherits this
-program's own output, 1100's log, opened to append.
-
-The packages are pnpm-workspace.yaml's, each with a `dev` script. A dev
-script runs as pnpm runs one: by sh, in its package's folder, its own
-node_modules/.bin first on PATH, then the workspace's.
-
-It ends as pnpm ended. A server ending on an error ends them all, and this
-exits 1. A server ending well is let go. TERM or INT ends them all: they
-share this program's process group, as they shared pnpm's.
-
-  band-start.py            start them, and wait
-  band-start.py --show     name each package and its dev script, and start nothing
-"""
-
+import argparse
 import glob
 import json
 import os
@@ -29,6 +12,20 @@ import threading
 
 ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 GRACE = 5    # seconds an ended server has before it is killed
+USAGE = """  band-start.py            start them, and wait
+  band-start.py --show     name each package and its dev script, and start nothing
+
+project.json's band command runs it, from 1100. It does what `pnpm -r
+--parallel dev` did, with one thing left out: no line passes through it.
+Each server inherits this program's own output, 1100's log, opened to append.
+
+The packages are pnpm-workspace.yaml's, each with a `dev` script. A dev
+script runs as pnpm runs one: by sh, in its package's folder, its own
+node_modules/.bin first on PATH, then the workspace's.
+
+It ends as pnpm ended. A server ending on an error ends them all, and this
+exits 1. A server ending well is let go. TERM or INT ends them all: they
+share this program's process group, as they shared pnpm's."""
 
 
 def patterns(root: str) -> list:
@@ -90,6 +87,7 @@ def run(root: str) -> int:
 
     signal.signal(signal.SIGTERM, stop)
     signal.signal(signal.SIGINT, stop)
+    # Each server inherits this output: pnpm kept each line its servers wrote, and grew past a gigabyte.
     for folder, name, script in servers(root):
         children.append(subprocess.Popen(["sh", "-c", script], cwd=folder, stdin=subprocess.DEVNULL,
                                          env=environment(root, folder, name)))
@@ -115,7 +113,10 @@ def run(root: str) -> int:
 
 
 def main(argv: list) -> int:
-    if argv == ["--show"]:
+    ap = argparse.ArgumentParser(description=__doc__, epilog=USAGE, formatter_class=argparse.RawDescriptionHelpFormatter)
+    ap.add_argument("--show", action="store_true", help="name each package and its dev script, and start nothing")
+    args, rest = ap.parse_known_args(argv)
+    if args.show and not rest:
         for folder, _, script in servers(ROOT):
             print(f"{os.path.relpath(folder, ROOT)}: {script[:60]}")
         return 0

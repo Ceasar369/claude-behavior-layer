@@ -1,62 +1,8 @@
 #!/usr/bin/env python3
-"""teams-page.py — the Driver tab: one chart of every team and session a
-driver drives, what each builds, how far along it is, and what waits on
-what across teams.
+"""teams-page.py — the Driver tab: one chart of every team and session a driver drives, and what waits on what."""
 
-The session holding a plan of teams wears it: the thinker preparing it,
-then the driver that took it. So does any session driving another. Each
-tab reads its own session's teams.json, which tools/teams.py keeps, each
-team's own plan, its stages.json, and lib/successor.py's driving.json.
-A team lead driving its own plan's sessions reads that plan as its own
-team, every stage and mission. A session it drives with no team, and
-no mission of its plan, reads as a team of one mission: the
-mission file it was launched on, lib/missions.py's launched(), or my
-first message there. A closed team reads its plan where its driver kept
-it, reports/<its lead's title>/, every stage done.
-
-The tab is the locked prototype teams-who-waits g6/v1, its stages and
-missions the locked prototype driver-tab-stages g1/v1, looks 3 and 5:
-
-  - one line above the chart for what its session holds for me: its open
-    wave, waiting on me, which a press opens in its Clarify tab;
-  - the clarify page's switch, ↕ Vertical or ↔ Horizontal: the teams one
-    under another, each the whole width, or a column per team, side by side.
-    One team flips its stages instead: one under another, or a column each;
-  - each team's card: its seat and name, what it builds, its stage, and
-    its finish lines green;
-  - each stage, a band under its team's card, its missions tiles that wrap.
-    A tile reads its badge and its state in words, working, ✓ done, ready
-    to launch while its row waits on a launch page, or not started; then
-    its name whole, on a line of its own; then its finish lines green;
-  - a mission waiting on another team's carries a tag naming that mission
-    whole, "waits on 50 · A2 · test corners", orange, or grey once met:
-    "met · 50 · A1 · checks changes". A press on the tag lights up the
-    mission it waits on. No line runs between missions;
-  - a press on a mission opens it over the right half, the whole tab on
-    my phone, as the locked prototype driver-side-panel g1/v1, look 1: a
-    line summing its objectives' states, then its objectives folded open,
-    then its mission folded shut, each under its heading: page rule 63.
-    An objective is a row, its mark and state word, then its end state; a
-    tap opens its command, what it expects and what it printed. The chart
-    keeps the whole width.
-
-The direction, what is lit and what is open, each fold and each
-objective too, are mine, not 1100's: the tab's script keeps them across
-a redraw. The tab takes no press of its own.
-
-A team whose plan holds numbers, lib/needs.py's numbered(), draws the
-locked prototype teams-needs-tree g7/v1 instead: a tile's mission by its
-number, mission 05, as lib/plans.py's tag() names it, and a launched one
-as its square, the mission large and its session small beneath; each
-stage named by its letter and what it comes after; its finished missions
-folded into one line. A team holding none draws as above.
-
-1100 imports this file for tab: the tab shows while a session holds
-teams.json or drives a session, last among its tabs, and never waits on me. A team
-lead driving only its own plan's missions wears none: its Plan page shows
-that plan, and one plan never shows on two pages. On the contract,
-lib/live.py's, it draws through drawn, files and LIVE.
-"""
+# The direction, what is lit and what is open, each fold and each objective, are mine, not 1100's: the tab's
+# script keeps them across a redraw, and the tab takes no press of its own.
 
 import json
 import os
@@ -67,7 +13,7 @@ sys.path.insert(0, os.path.join(
     os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "lib"))
 import launch  # noqa: E402
 import live  # noqa: E402
-import needs  # noqa: E402
+
 import page  # noqa: E402
 import plans  # noqa: E402
 import registry  # noqa: E402
@@ -93,14 +39,12 @@ GOAL = {"red": ("red", "✗", "not proven"), "yours": ("gold", "●", "waits on 
 
 
 def kept(nn: str) -> bool:
-    """Whether session NN holds a plan of teams, its thinker then its
-    driver, or drives any session."""
+    """Whether session NN holds a plan of teams, or drives any session."""
     return os.path.isfile(teams.path(nn)) or bool(successor.taken(nn))
 
 
 def mission_state(m: dict, held: dict, rows: list) -> str:
-    """running while its session holds its number; done once that session
-    left it; ready while its row waits on its team's launch page."""
+    """running, done, ready or not started."""
     n = m.get("session", "")
     if n:
         rec = held.get(n)
@@ -112,9 +56,8 @@ def mission_state(m: dict, held: dict, rows: list) -> str:
 
 
 def closed_plan(nn: str, seat: str) -> tuple:
-    """A closed team's plan, as its driver NN kept it, and the folder it
-    sits in: reports/<its lead's title>/stages.json, the newest when its
-    seat led twice. ({}, "") when none is kept."""
+    """A closed team's plan as driver NN kept it, and its folder, or ({}, "") when none is kept."""
+    # reports/<its lead's title>/stages.json, the newest when its seat led twice.
     kept = os.path.join(registry.folder(nn), "reports")
     try:
         ids = [d for d in os.listdir(kept) if d.startswith(f"{seat}-")
@@ -145,9 +88,8 @@ def finish_of(m: dict) -> list:
 
 
 def single(n: str, r: dict, held: dict, running) -> dict:
-    """A session NN drives with no team, read as a team of one mission:
-    its seat and title, what its mission builds, and its finish lines.
-    Launched on no mission file, its mission is my first message there."""
+    """A session NN drives with no team, read as a team of one mission."""
+    # Launched on no mission file, its mission is my first message there.
     file = launched(n, held)
     rel = os.path.relpath(file, registry.ROOT) if file else ""
     text = read(rel) if rel else first_ask(n, held)
@@ -167,17 +109,15 @@ def single(n: str, r: dict, held: dict, running) -> dict:
 
 
 def team(nn: str, t: dict, held: dict, running: set, waiting: set) -> dict:
-    """Team T as driver NN's chart draws it: its plan, each mission's state
-    and finish lines, its stage, and its own finish lines green."""
+    """Team T as driver NN's chart draws it."""
     live_now = t["seat"] in running
     p, ended = plans.plan(t["seat"]), ""
     if not p.get("stages") and not live_now:
         p, ended = closed_plan(nn, t["seat"])
     rows = launch.read(t["seat"])
-    # A plan holding numbers names a stage by its letter and what it comes after, never by a stored word.
-    numbers = needs.numbered(p)
-    said = lambda i: f"Stage {needs.letter(i)} · " + ("needs nothing" if not i else f"after stage {needs.letter(i - 1)}")
-    stages = [{"name": said(i) if numbers else s.get("name", ""), "missions": [
+    # A stage is named by its number, or its letter, and what it comes after, never by a stored word.
+    said = lambda i: f"Stage {plans.stage(p, i)} · " + ("needs nothing" if not i else f"after stage {plans.stage(p, i - 1)}")
+    stages = [{"name": said(i), "missions": [
         {**m, "file": moved(m.get("file", ""), t["seat"], ended),
          "state": "done" if ended else mission_state(m, held, rows)} for m in s.get("missions", [])]}
               for i, s in enumerate(p.get("stages", []))]
@@ -186,17 +126,15 @@ def team(nn: str, t: dict, held: dict, running: set, waiting: set) -> dict:
             m["lines"] = finish_of(m)
     left = [f for f in p.get("finish", []) if f.get("state") != "out"]
     at = next((s["name"] for s in stages if any(m["state"] != "done" for m in s["missions"])), "")
-    return {**t, "stages": stages, "running": live_now, "numbers": numbers,
+    return {**t, "stages": stages, "running": live_now,
             "ready": not live_now and (t["seat"] in waiting or teams.ready(t)),
             "stage": at, "done": bool(stages) and not at,
             "finish": (sum(f.get("state") == "green" for f in left), len(left)) if left else None}
 
 
 def world(nn: str) -> dict:
-    """Everything the tab draws, read once: each team, its plan and each
-    mission's state, the waits, and its session's open wave. A team lead
-    driving its own plan's sessions draws that plan as its own team, first,
-    and none of those sessions alone."""
+    """Everything the tab draws, read once."""
+    # A team lead driving its own plan's sessions draws that plan as its own team, first, and none of those sessions alone.
     plan = teams.load(nn) if kept(nn) else {"teams": [], "shared": [], "needs": []}
     held, running = registry.entries(), launch.live()
     waiting = {str(r.get("n", "")) for r in launch.read(nn)}
@@ -229,10 +167,8 @@ def team_card(t: dict) -> str:
 
 
 def mark(m: dict, colour: str) -> str:
-    """A mission's badge on its tile and its pane. In a plan holding
-    numbers, its number, mission 05, and once it runs its square: the
-    mission large, its session small beneath, so the two never mix. In any
-    other plan, chip_of()'s chip."""
+    """A mission's badge on its tile and its pane."""
+    # A plan holding numbers: its number, and once it runs its square, so mission and session never mix.
     e = page.esc
     if "no" not in m:
         return f'<span class="chip" style="--c:var(--{colour})">{e(chip_of(m))}</span>'
@@ -252,8 +188,7 @@ def wait_tag(on: str, names: dict, states: dict, tags: dict | None = None) -> st
 
 
 def mission_card(seat: str, m: dict, needs: dict, names: dict, states: dict, tags: dict | None = None) -> str:
-    """A mission's tile: its badge and its state in words, its name whole
-    on a line of its own, its finish count, then its wait: page rule 62."""
+    """A mission's tile: its badge, state, name, finish count, then its wait: page rule 62."""
     e = page.esc
     k = f"{seat}-{m['id']}"
     colour = COLOUR[m["state"]]
@@ -268,9 +203,7 @@ def mission_card(seat: str, m: dict, needs: dict, names: dict, states: dict, tag
 
 
 def numbered_bands(t: dict, card) -> str:
-    """A team whose plan holds numbers, under its card: its finished
-    missions folded into one line, then each stage with work left, its
-    letter in bold before what it comes after."""
+    """A numbered team's bands: its finished missions in one line, then each stage with work left."""
     done = [m for s in t["stages"] for m in s["missions"] if m["state"] == "done"]
     out = (f'<details class="tfin"><summary class="finl"><span class="ok">✓ {len(done)} finished</span></summary>'
            f'<div class="cards">{"".join(card(m) for m in done)}</div></details>') if done else ""
@@ -291,11 +224,7 @@ def chart(d: dict) -> str:
     tags = {f"{t['seat']}-{m['id']}": plans.tag(m) for t in d["teams"] for s in t["stages"] for m in s["missions"]}
     rows = ""
     for t in d["teams"]:
-        bands = "".join(
-            f'<div class="band"><span class="sname">{page.esc(s["name"])}</span><div class="cards">'
-            + "".join(mission_card(t["seat"], m, d["needs"], names, states, tags) for m in s["missions"]) + "</div></div>"
-            for s in t["stages"]) if not t.get("numbers") else numbered_bands(
-                t, lambda m: mission_card(t["seat"], m, d["needs"], names, states, tags))
+        bands = numbered_bands(t, lambda m: mission_card(t["seat"], m, d["needs"], names, states, tags))
         rows += f'<div class="trow">{team_card(t)}{bands}</div>'
     one = len(d["teams"]) == 1
     stages = f';--stages:{max(1, len(d["teams"][0]["stages"]))}' if one else ""
@@ -306,8 +235,7 @@ def chart(d: dict) -> str:
 # ---- one mission opened ----------------------------------------------------------------
 
 def finish_rows(text: str) -> list:
-    """A finish list's lines, as (state, line, proof): its checkbox, its
-    words, and the indented lines under it, one a line, as the file writes them."""
+    """A finish list's lines, as (state, line, proof): its checkbox, its words, and the indented lines under it."""
     out = []
     for line in text.splitlines():
         if got := ITEM.match(line):
@@ -329,9 +257,7 @@ def quoted(s: str) -> str:
 
 
 def proof_of(proof: str) -> str:
-    """What an objective opens on a tap: its command, what it expects and
-    what it printed, or what is mine and what I agreed. Any other line
-    keeps its words."""
+    """What an objective opens on a tap: its command, expectation and output, or what I agreed."""
     e = page.esc
     rows, run, yours, shown = [], None, None, None
     for line in proof.splitlines():
@@ -360,9 +286,7 @@ def proof_of(proof: str) -> str:
 
 
 def objectives(lines: list) -> tuple:
-    """The objectives, as (the line summing them, their table): a row each,
-    its mark and state word, then its end state. A tap on a row opens its
-    proof under it: page rule 32."""
+    """The objectives, as (the line summing them, their table); a tap on a row opens its proof: page rule 32."""
     e = page.esc
     states = [goal_state(st, proof) for st, _, proof in lines]
     count = {s: states.count(s) for s in GOAL}
@@ -383,8 +307,7 @@ def objectives(lines: list) -> tuple:
 
 
 def fold(key: str, title: str, path: str, body: str, open_: bool) -> str:
-    """A section of the pane, folded under its heading, as the Plan page
-    folds a mission's: a tap opens or shuts it."""
+    """A section of the pane, folded under its heading as the Plan page folds a mission's."""
     e = page.esc
     return (f'<h2 class="sec fold" data-f="{key}" role="button" tabindex="0" aria-expanded="{str(open_).lower()}">'
             f'<span class="car">{page.icon("right", 12)}</span>{e(title)}<span class="ob-path dim">{e(path)}</span></h2>'
@@ -392,8 +315,7 @@ def fold(key: str, title: str, path: str, body: str, open_: bool) -> str:
 
 
 def chip_of(m: dict) -> str:
-    """A mission's chip: its session and id, 06-X9, or its session alone
-    when it has no id."""
+    """A mission's chip: its session and id, 06-X9, or its session alone when it has no id."""
     return "-".join(p for p in (m.get("session", ""), m["id"]) if p)
 
 
@@ -444,19 +366,16 @@ def draw(d: dict, tail: str = "") -> str:
                 f'<button type="button" class="link wavego" data-nn="{page.esc(nn)}">Open wave {k}</button></div>')
     panes = "".join(opened(t, m) for t in d["teams"] for s in t["stages"] for m in s["missions"])
     body = f'<div class="tt" id="items">{wave}{chart(d)}{panes}</div>'
-    # A team whose plan holds numbers adds its own rules: no other tab carries them.
-    css = CSS + ("<style>\n" + page.shared("plan-numbers.css") + "</style>"
-                 if any(t.get("numbers") for t in d["teams"]) else "")
+    # Every team's plan adds its own rules: no other tab carries them.
+    css = CSS + ("<style>\n" + page.shared("plan-numbers.css") + "</style>" if d["teams"] else "")
     return page.render(f"{nn}-teams", [("", css + body + tail + f'<script src="{live.src("teams.js")}"></script>')],
                        refresh=0)
 
 
 def tab(nn: str):
-    """Session NN's tab, as (its line, its file), or None unless it holds
-    teams.json or drives a session: "1 team · 2 sessions". A team lead
-    holding no teams.json and driving only its own plan's missions wears
-    none: its Plan page shows that plan. One it drives outside its plan
-    brings the tab back, counted alone."""
+    """Session NN's tab, as (its line, its file), or None unless it holds teams.json or drives a session."""
+    # A team lead driving only its own plan's missions wears none: its Plan page shows that plan, and one plan
+    # never shows on two pages. One it drives outside its plan brings the tab back, counted alone.
     if not kept(nn):
         return None
     seats = [t["seat"] for t in teams.load(nn)["teams"]]
@@ -479,11 +398,9 @@ def drawn(nn: str) -> str:
 
 
 def files(nn: str) -> list:
-    """Every file and folder whose write can move session NN's tab: its
-    folder, where teams.json, launch.json and its waves come later, its own
-    plan and each team's, with its folder, launch page and missions, what it
-    drives and each driven session's mission folder, and every session's
-    record, which says a seat or a mission runs."""
+    """Every file and folder whose write can move session NN's tab."""
+    # Its folder, where teams.json, launch.json and its waves come later; its own plan and each team's; what it
+    # drives and each driven session's mission folder; and every session's record, which says a seat or mission runs.
     out = [registry.WORK, registry.folder(nn), teams.path(nn), os.path.join(registry.folder(nn), registry.WAVES),
            successor.path(nn), os.path.join(registry.folder(nn), "reports")]
     for n in successor.taken(nn):

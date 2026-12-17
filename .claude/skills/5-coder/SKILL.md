@@ -7,58 +7,44 @@ argument-hint: "[the code to write] — omit for the code in hand"
 
 # 5 — Coder
 
-A router. It reads what the code in hand needs, then codes by the protocol that matches.
+A router. It picks the coder for the code in hand, runs it, then has the code verified.
 
-## Step 1 — Read the general knowledge
+## Step 1 — Pick the coder
 
-Read `knowledge/0010-playbook/0015-coding/the-coding-axioms.md`, and `knowledge/0010-playbook/0015-coding/the-stack/the-stack-MOC.md` when it exists.
+Each folder the code touches picks one coder. `knowledge/0010-playbook/0019-targeted/the-map/the-repository.md` names each folder.
 
-The axioms hold for all the code in hand. Of the stack's documents, read each one the code touches.
+| Code | Coder |
+|---|---|
+| Under `.claude/`, or `CLAUDE.md` | `coder-behaviour` |
+| What a person sees: a frontend's route, or a docs page | `coder-screen` |
+| Any other: a route, a subject, a migration, a server | `coder-backend` |
 
-## Step 2 — Read its layer's knowledge
-
-`knowledge/0010-playbook/0019-targeted/the-map/the-repository.md`, when it exists, maps each code folder to its layer's vault folder.
-
-Read that layer's MOC, then each document the code touches. A backend reads its backend's, a frontend its screens'.
-
-Code under `.claude/` reads `knowledge/0010-playbook/0013-thinking/thinking-protocols/behaviour-protocols/the-behaviour-axioms.md`.
-
-Code outside every layer reads no layer folder.
+A change touching two kinds runs both coders, in turn.
 
 Before writing, run `python3 .claude/tools/rule-table.py <the path the code sits in>`, and read its rows: each is a rule something enforces there.
 
-The code changes a page I see, 1100's included, whose look I have not settled, and was asked in words → `4-prototype` first, by What A Person Sees. Code its winner, and mark it built. A look borrowed from another page is settled.
+The code changes a page I see, 1100's included, whose look I have not settled, and was asked in words → `4-prototype` first, by What A Person Sees. Code its winner. A look borrowed from another page is settled.
 
-Code building any prototype's winner marks it built, whoever made it: `python3 .claude/tools/prototype.py build NN <subject>`, NN my number. Once its real version is live, take it down through `prototype-remove`, with its name. The stop takes down any left.
+A winner's builder is marked by code: its lock-in, my words, or a mission naming its file. No commit deletes it: once all of it is live, its builder runs `prototype-remove` on it. A plan's shared winner goes with its last mission.
 
-## Step 3 — Match a protocol
+## Step 2 — Run each coder
 
-An edit under `.claude/rules/` or `CLAUDE.md` matches one protocol: read `knowledge/0010-playbook/0013-thinking/thinking-protocols/behaviour-protocols/layer-protocols/protocol-playbook-rule.md`, answer its questions, then edit. Go to Step 4.
+Call it through Skill. It loads its own protocols, then codes by them.
 
-Read `knowledge/0010-playbook/0015-coding/coding-protocols/coding-protocols-MOC.md`.
+On no plan, this build holds a standing grant: three agents at once on Sonnet, and two helpers through `session-helper`. A mission's or a brief's grant replaces it. Your turn prices what you launch, in one line, and never waits on me for it.
 
-Each line opens with the kind of code it serves.
+Before the first edit, split the ripple map's file list, as `.claude/rules/thinking.md` maps it. Never map each edit. Split only when it ends the job sooner: a short list never splits.
 
-A folder's line matches → read that folder's MOC. Go down one MOC per tier.
+- An agent takes a file list and one rule.
+- A piece sharing no file with yours goes to a helper.
+- The rest you write yourself.
 
-A protocol's line matches → read that protocol, and follow it.
+Your turn lists each piece, one line each.
 
-Nothing matches → say so in one line. Then `.claude/rules/thinking.md`'s questions, under "The least that works", and code with no protocol.
+## Step 3 — Verify it
 
-## Step 4 — Check it
-
-Tests run as `knowledge/0010-playbook/0015-coding/coding-protocols/protocol-testing.md` step 9 rules.
-
-The code changed a file under `.claude/tools`, `.claude/hooks` or `.claude/lib` → run `python3 .claude/tools/tool-tests.py run` with each file it changed, before `coder-check`.
-
-Never run one of their test files by itself.
+Call `6-verify`, through Skill. It runs the code's tests, then checks the vault and the docs against it.
 
 A red stops the work there.
 
-Once the code is done, run `coder-check`.
-
 The code changed anything 1100 draws → 1100 restarts itself within seconds, once the new code loads. `00-sessions-dashboard` with `status` says when it kept its old code instead. That is a failing step.
-
-## Never
-
-Never read a MOC or a protocol off the matching branch.

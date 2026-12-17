@@ -1,27 +1,9 @@
 #!/usr/bin/env python3
-"""library-review.py — whether I reviewed each word and graph of my library.
+"""library-review.py — whether I reviewed each word and graph of my library."""
+# A reviewed item keeps a copy of its file's text and of its home (the names of its chapter,
+# subchapter and section, never their numbers, which shift whenever a word is added).
 
-An item I mark reviewed keeps a copy of its file's text and of its home,
-the names of the chapter, subchapter and section it sits under, never
-their numbers, which shift whenever a word is added. Its state then reads
-from that copy:
-
-  new      never reviewed, or marked not reviewed since
-  ok       reviewed, and its text and home still match the copy
-  changed  reviewed, and its text or its home differs since
-
-An item is its file, from library/ without .md: `port`, or
-`graphs/how-a-url-is-read` for a graph. The record is one file in
-.claude/state/library-review/. The library page draws each state; 1100
-posts its button here, the app door calls marked() and so does this
-command:
-
-  library-review.py set <item> reviewed|not-reviewed
-
-<item> is a number as the rail prints it, like 1.2.5 or 1.2.A, a file as
-above, or a name, like Port.
-"""
-
+import argparse
 import fcntl
 import json
 import os
@@ -75,8 +57,7 @@ def state(kept, text, where: str) -> str:
 
 
 def states(rows: list, text) -> dict:
-    """Every word's and graph's state, by its item, with the time I
-    reviewed it: {item: (state, at)}. text(row) is its file now."""
+    """Every word's and graph's state, by its item: {item: (state, at)}; text(row) is its file now."""
     record, out = load(), {}
     for r in rows:
         if r["kind"] in ("word", "graph"):
@@ -98,8 +79,8 @@ def find(rows: list, said: str):
 
 
 def kept(change) -> None:
-    """Changes the record under a lock, then replaces it whole, so a
-    session, the page and the app door never write over each other."""
+    """Changes the record under a lock, then replaces it whole."""
+    # So a session, the page and the app door never write over each other.
     os.makedirs(FOLDER, exist_ok=True)
     with open(os.path.join(FOLDER, "lock"), "w") as lock:
         fcntl.flock(lock, fcntl.LOCK_EX)
@@ -140,6 +121,14 @@ def marked(said: str, to: str) -> tuple:
 
 
 def main() -> None:
+    argparse.ArgumentParser(
+        description="Whether I reviewed each word and graph of my library.",
+        epilog="  library-review.py set <item> reviewed|not-reviewed\n\n"
+               "An item is its file, from library/ without .md: `port`, or `graphs/how-a-url-is-read`\n"
+               "for a graph; or a number as the rail prints it, like 1.2.5 or 1.2.A; or a name, like Port.\n"
+               "States: new (never reviewed, or marked not reviewed since), ok (reviewed, text and home\n"
+               "still match the copy), changed (reviewed, its text or home differs since).",
+        formatter_class=argparse.RawDescriptionHelpFormatter).parse_known_args(sys.argv[1:])
     if len(sys.argv) != 4 or sys.argv[1] != "set":
         sys.exit("Use: library-review.py set <item> reviewed|not-reviewed")
     ok, said = marked(sys.argv[2], sys.argv[3])

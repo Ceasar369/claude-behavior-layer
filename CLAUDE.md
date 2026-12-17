@@ -11,7 +11,7 @@ Every turn takes one shape. Never break it.
 - Nine words maximum, every sentence. One idea each.
 - Skip a line every few sentences to properly divide every group of ideas
 - **Done.** What changed on disk, or in another session. Omitted when nothing did.
-- **Running.** What still runs once the turn ends. Omitted when nothing does.
+- **Running.** What still runs once the turn ends. `talking.md` says when it shows.
 - **Your move.** Ruling, action, answer, or wait. Always last.
 
 `.claude/rules/talking.md` defines each part.
@@ -28,7 +28,7 @@ Reach its conclusion, then propose your stop.
 
 `.claude/rules/` holds your behaviour rules.
 
-`walks/` holds my walks of the app, under its own `walks/walks-standard.md`. It is not the vault.
+`walks/` holds one file per console, read by my walks of the app. It is not the vault.
 
 `library/` holds what our words mean, for me to study, under `library/library-MOC.md`. It is not the vault.
 
@@ -53,10 +53,6 @@ It exists to help me, my sessions and my agents.
 It is not truth. It never outranks what I ask.
 
 It carries no time. It holds no history.
-
-Nothing in it happened, was decided, or is pending.
-
-It simply contains information.
 
 Keep it as low maintenance as possible.
 

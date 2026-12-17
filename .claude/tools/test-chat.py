@@ -1,28 +1,7 @@
 #!/usr/bin/env python3
-"""test-chat.py — one fresh app chat for a test, on stand-ins only.
+"""test-chat.py — one fresh app chat for a test, on stand-ins only."""
 
-A test never reaches a real session. This chat holds no tool of Claude
-Code's own, so it cannot message, list or type into any session on this
-Mac. Its only tools are the app door's, run as `app-door.py trial`: the
-made-up sessions of lib/trial.py, 05, 10, 11 and 12, with every press,
-draft and stop kept in a folder, never done. The app's own tools are
-stand-ins there too, each call kept: those my rules allow, and those
-they took away, so a call to one shows. It runs
-outside the project, under my app's own Instructions, like my app chat.
-
-  test-chat.py "<my words>" ["<my next words>" ...]
-                                each a turn of mine, in one chat; prints each reply,
-                                then each act it made and the draft it left
-  ... --sent NN "<my message>" ...
-                                between two turns, I send stand-in NN my message
-                                myself, unsaid, and it answers "On it."
-  TRIAL_TAP=Feedback ...        what my tap on AskUserQuestion answers, Agree by default
-  TRIAL_WAVE=items.json ...     stand-in 05's wave, as a JSON list of items, in place of the made-up one
-
-hooks/guard.py refuses any other headless `claude` a session starts.
-The chat carries lib/fence.py's mark, so the memory guard keeps it.
-"""
-
+import argparse
 import json
 import os
 import subprocess
@@ -55,8 +34,7 @@ def steps(args: list) -> list:
 
 
 def sent(record: str, nn: str, words: str) -> None:
-    """My message in stand-in NN's transcript, as if I had typed it in its
-    pane, and its answer after it."""
+    """My message in stand-in NN's transcript, as if I had typed it in its pane, and its answer after it."""
     with open(os.path.join(record, "world.json")) as f:
         heard = json.load(f)[nn]
     stamp = time.strftime("%Y-%m-%dT%H:%M:%S.000Z", time.gmtime())
@@ -69,7 +47,31 @@ def sent(record: str, nn: str, words: str) -> None:
                                 {"type": "text", "text": "On it."}]}}) + "\n")
 
 
+HELP = """
+A test never reaches a real session. This chat holds no tool of Claude Code's own, so it cannot message, list or
+type into any session on this Mac. Its only tools are the app door's, run as `app-door.py trial`: the made-up
+sessions of lib/trial.py, 05, 10, 11 and 12, with every press, draft and stop kept in a folder, never done. The
+app's own tools are stand-ins there too, each call kept: those my rules allow, and those they took away, so a call
+to one shows. It runs outside the project, under my app's own Instructions, like my app chat.
+
+  test-chat.py "<my words>" ["<my next words>" ...]
+                                each a turn of mine, in one chat; prints each reply,
+                                then each act it made and the draft it left
+  ... --sent NN "<my message>" ...
+                                between two turns, I send stand-in NN my message
+                                myself, unsaid, and it answers "On it."
+  TRIAL_TAP=Feedback ...        what my tap on AskUserQuestion answers, Agree by default
+  TRIAL_WAVE=items.json ...     stand-in 05's wave, as a JSON list of items, in place of the made-up one
+
+hooks/guard.py refuses any other headless `claude` a session starts.
+The chat carries lib/fence.py's mark, so the memory guard keeps it.
+"""
+
+
 def main() -> None:
+    if {"-h", "--help"} & set(sys.argv[1:]):
+        argparse.ArgumentParser(prog="test-chat.py", description=__doc__, epilog=HELP,
+                                formatter_class=argparse.RawDescriptionHelpFormatter).parse_args(["-h"])
     plan = steps(sys.argv[1:])
     if not any(s[0] == "say" and s[1].strip() for s in plan):
         sys.exit('Usage: test-chat.py "<my words>" [--sent NN "<my message>"] ["<my next words>"]')

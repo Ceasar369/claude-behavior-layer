@@ -1,18 +1,8 @@
 #!/usr/bin/env python3
-"""stray-wait.py — refuses a wait run in the foreground, or beside anything, in every session.
+"""stray-wait.py — refuses a wait run in the foreground, or beside anything, in every session."""
 
-A PreToolUse hook, matcher Bash, with no skill behind it. A seat hears the
-sessions it drives and follows through tools/transcript.py's wait, whose
-end starts its next turn: so it runs in the background, alone. A wait
-sharing its call, its words sent to /dev/null or cut by a pipe, wakes on a
-finish and moves its bookmark, while its seat never reads it: S37, on 30
-November, left sessions 20 and 23 waiting on each other. A wait in the
-foreground holds the turn until it ends.
-
-A wait is python running transcript.py with the verb wait. A command only
-naming it, as a grep, passes. A command the shell cannot read, holding one,
-is refused: nothing proves it runs alone.
-"""
+# A wait's end starts its seat's next turn. Sharing its call, it moves its bookmark unread, and two
+# sessions can wait on each other; in the foreground it holds the turn until it ends.
 
 import json
 import os
@@ -32,8 +22,7 @@ REFUSAL = ("Refused: the wait runs alone, in the background, so its wake reaches
 
 
 def words(command: str) -> list | None:
-    """COMMAND's words as the shell reads them, each `;`, `&&`, `|` or `>`
-    a word of its own, or None when it cannot be read."""
+    """COMMAND's words as the shell reads them, each `;`, `&&`, `|` or `>` its own, or None."""
     lex = shlex.shlex(command, posix=True, punctuation_chars=True)
     lex.whitespace_split = True
     try:

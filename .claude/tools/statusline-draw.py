@@ -1,27 +1,5 @@
 #!/usr/bin/env python3
-"""statusline-draw.py — the two lines every session's status line shows.
-
-Claude Code hands the status line a payload on stdin. tools/statusline.py
-keeps what it needs from it, then hands it here, and prints what this
-prints. Run alone, it is a status line of its own.
-
-  Line 1 — identity: who, which session, which model, what effort.
-  Line 2 — meters: context, quotas, spend.
-
-  [main] 91-accounts-and-paths · Opus 5.5 max
-  ctx:12%  5h:36%(9:30PM)  7d:10%(Mon 11:00PM)  $4.21
-
-Who is the session's account, by its name in this Mac's list,
-lib/accounts.py's: its number when the list gives it no name, and ? for
-an account the list lacks, or a list that cannot load. A reset is on this
-Mac's clock.
-
-Plain white throughout, no colour, no dim. Colour here would compete with
-the agent colours in the task list above, where a hue means one agent.
-The status line is chrome: it states, it never signals.
-
-A malformed or partial payload never raises: each value falls back.
-"""
+"""statusline-draw.py — the two lines every session's status line shows, for statusline.py and the transcript page."""
 
 import json
 import locale
@@ -57,8 +35,7 @@ def percent(v) -> str:
 
 
 def clock(v, form: str) -> str:
-    """A reset on this Mac's clock, its hour's leading zero dropped: 9:30PM,
-    or Mon 11:00PM. ? when the payload holds none."""
+    """A reset on this Mac's clock, its hour's leading zero dropped, or ? when the payload holds none."""
     n = number(v)
     if n is None:
         return "?"
@@ -66,9 +43,8 @@ def clock(v, form: str) -> str:
 
 
 def account() -> str:
-    """Who, as the list names the session's account. lib/accounts.py and
-    lib/registry.py are imported only here, so one another session is
-    mid-way through editing reads ?, never a blank line."""
+    """Who, as the list names the session's account, else its number, else ?."""
+    # Imported only here, so a library mid-edit by another session reads ?, never a blank line.
     try:
         import accounts
         import registry
@@ -80,6 +56,7 @@ def account() -> str:
 
 def draw(d: dict) -> str:
     """Payload D's two lines, each ending on a newline."""
+    # Plain white, no colour: colour would compete with the task list's agent colours.
     who = account()
     session, effort = str(at(d, "session_name", default="")), str(at(d, "effort", "level", default=""))
     used = number(at(d, "context_window", "used_percentage", default=0))
@@ -95,17 +72,14 @@ def draw(d: dict) -> str:
     return f"{line1}\n{line2}\n"
 
 
-def main() -> None:
+def lines(raw: str) -> str:
+    """The two lines of a payload as Claude Code sends it."""
     try:
         locale.setlocale(locale.LC_TIME, "")
     except locale.Error:
         pass
     try:
-        d = json.loads(sys.stdin.read())
+        d = json.loads(raw)
     except ValueError:
         d = {}
-    sys.stdout.write(draw(d if isinstance(d, dict) else {}))
-
-
-if __name__ == "__main__":
-    main()
+    return draw(d if isinstance(d, dict) else {})

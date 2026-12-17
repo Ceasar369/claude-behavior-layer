@@ -3,6 +3,7 @@
 Up: [[coding-protocols-MOC|Protocols]]
 
 Built code, checked whole against its record by the session alone, never with me: a plan's mission needing every other.
+Run by: `session-helper`, `team-mission`.
 
 ## The parts it touches
 
@@ -18,12 +19,10 @@ Every part the plan built, run on your own ports, from [[running-locally|Running
 
 1. Walk every line of the record. A screen is walked as [[protocol-screen|Screen]] rules, a door proved as [[protocol-backend|Backend]] rules. A line that holds is marked built.
 2. Sort each broken line. **Build**: a ruling or a vault line already answers it. **You**: it waits on my ruling.
-3. Propose your helper through `helper-session`. Its round holds one item for the helper, listing every build line, and one item for each you line, five a round. The rest wait for the next round.
+3. Its helper is the walk-and-close kind `session-helper` runs.
 4. A you line I rule becomes a build line. My agree on the helper covers every fix and re-walk.
-5. Start your helper, of the walk-and-close kind `helper-session` rules.
-6. Re-walk only the lines it reports fixed, on servers running the code on disk. A line still broken goes back to it, through `session-control`.
-7. A re-walk where no line newly holds ends the fixing. Each line still broken is carried.
-8. Stop your helper through `helper-session`. Then report.
+5. Re-walk only the lines it reports fixed, on servers running the code on disk. A line still broken goes back to it, through `team-drive`.
+6. A re-walk where no line newly holds ends the fixing. Each line still broken is carried. Then report.
 
 ## The lessons
 

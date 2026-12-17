@@ -1,158 +1,275 @@
-/* system.js — System's own script, on the contract.
-
-   1100 draws every part, tools/system-page.py's drawn(), and live.js puts
-   each change in place. Each instant comes as its epoch. This script says
-   it on this Mac's clock, ticks how far it is from now, and reads a
-   window 0 once its reset passed, as 1100 did before the contract. It
-   sends each press, and nothing reloads: a save lands, 1100 hears its
-   file, and the part it moves is put in place. It keeps the rail's size,
-   on this device.
-
-   It touches the screen only from live.ready and live.drawn, and hears
-   every click and key from the document, so a part 1100 draws later needs
-   no wiring. */
+/* system.js — System's own script, on the contract. */
 (() => {
-  'use strict';
-  const $ = id => document.getElementById(id);
-  const data = () => { try { return JSON.parse($('system').textContent); } catch (e) { return {known: '', zooms: [1]}; } };
-  const DAYS = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
-  const two = n => String(n).padStart(2, '0');
-
-  /* An instant on this Mac's clock: 14:20 today, Mon 18:00 on another day. */
-  function clock(epoch) {
-    const t = new Date(epoch * 1000), now = new Date();
-    const hm = two(t.getHours()) + ':' + two(t.getMinutes());
-    return t.toDateString() === now.toDateString() ? hm : DAYS[t.getDay()] + ' ' + hm;
-  }
-  const far = s => {
-    const m = Math.round(Math.abs(s) / 60), h = Math.round(m / 60), d = Math.round(h / 24);
-    return m < 60 ? `${m} minute${m === 1 ? '' : 's'}` : h < 48 ? `${h} hour${h === 1 ? '' : 's'}` : `${d} days`;
+  "use strict";
+  const $ = (id) => document.getElementById(id);
+  const data = () => {
+    try {
+      return JSON.parse($("system").textContent);
+    } catch {
+      return { zooms: [1] };
+    }
   };
-  /* Every instant said, and every window whose reset passed read 0. */
-  function tick() {
-    const now = Date.now() / 1000;
-    document.querySelectorAll('[data-at]').forEach(e => { e.textContent = (e.dataset.before || '') + clock(+e.dataset.at); });
-    document.querySelectorAll('[data-reset]').forEach(e => {
-      e.textContent = (+e.dataset.reset > now ? 'resets ' : 'reset ') + clock(+e.dataset.reset);
-    });
-    document.querySelectorAll('.use [data-t]').forEach(e => {
-      const s = +e.dataset.t - now;
-      e.textContent = Math.abs(s) < 60 ? (s > 0 ? ', in under a minute' : ', just now')
-                    : s > 0 ? `, in ${far(s)}` : `, ${far(s)} ago`;
-    });
-    /* A window reads as 1100 drew it until its reset passes, then 0. */
-    document.querySelectorAll('.win[data-window]').forEach(w => {
-      const was = live.drawnAs(w), passed = +w.dataset.window <= now;
-      if (!was) return;
-      const b = w.querySelector('.wl b'), bar = w.querySelector('.meter i');
-      const pb = was.querySelector('.wl b'), pbar = was.querySelector('.meter i');
-      // Only what differs is written: a node 1100 drew stays the one it puts its changes on.
-      const set = (now, want, put) => { if (now !== want) put(want); };
-      if (b && pb) set(b.textContent, passed ? '0%' : pb.textContent, v => { b.textContent = v; });
-      if (bar && pbar) set(bar.style.width, passed ? '0%' : pbar.style.width, v => { bar.style.width = v; });
-      set(w.title, passed ? was.title.replace(/\d+% used$/, '0% used') : was.title, v => { w.title = v; });
-    });
-  }
 
   /* Each port's link opens at the address System itself was opened at, as home's links do. */
   function linked() {
-    document.querySelectorAll('a[data-port]').forEach(a => {
+    document.querySelectorAll("a[data-port]").forEach((a) => {
       a.href = `${location.protocol}//${location.hostname}:${a.dataset.port}/`;
     });
   }
 
   /* The rail's own zoom, on this device, kept as rail-zoom, which home hears change. */
-  function zoom() { const z = +localStorage.getItem('rail-zoom'); return data().zooms.includes(z) ? z : 1; }
+  function zoom() {
+    const z = +localStorage.getItem("rail-zoom");
+    return data().zooms.includes(z) ? z : 1;
+  }
   function paint() {
-    const tools = $('rail');
+    const tools = $("rail");
     if (!tools) return;
-    const z = zoom(), zooms = data().zooms;
-    tools.querySelector('.pct').textContent = Math.round(z * 100) + '%';
+    const z = zoom(),
+      zooms = data().zooms;
+    tools.querySelector(".pct").textContent = Math.round(z * 100) + "%";
     tools.querySelector('[data-z="-1"]').disabled = z === zooms[0];
-    tools.querySelector('[data-z="1"]').disabled = z === zooms[zooms.length - 1];
+    tools.querySelector('[data-z="1"]').disabled =
+      z === zooms[zooms.length - 1];
   }
 
-  /* The app view this page sits in, when its home was opened as /?app: its
-     row among the app views is marked. Home's address names the view. */
-  function here() {
-    let view = '';
-    try {
-      const q = new URLSearchParams(parent.location.search);
-      if (parent !== window && q.has('app')) view = /^[1-9][0-9]?$/.test(q.get('app') || '') ? q.get('app') : '1';
-    } catch (e) {}
-    document.querySelectorAll('#views .op[data-view]').forEach(r => r.classList.toggle('here', r.dataset.view === view));
+  /* How long since each Healthchecks.io check's last ping, ticked here, so 1100 draws nothing that ticks. */
+  const ago = (t) => {
+    const d = Math.max(0, Math.floor(Date.now() / 1000 - t));
+    return d < 60
+      ? "just now"
+      : d < 3600
+        ? Math.floor(d / 60) + " min ago"
+        : Math.floor(d / 3600) + " h ago";
+  };
+  const tick = () =>
+    document.querySelectorAll("[data-since]").forEach((e) => {
+      e.textContent = ago(+e.dataset.since);
+    });
+
+  function drawn() {
+    linked();
+    paint();
+    tick();
+    repick();
   }
-  function drawn() { tick(); linked(); paint(); here(); }
 
   /* One setting saved: it posts to /, as before the contract. Refused, its
      sentence shows along the foot. Done, the page is brought in line at once. */
   async function save(body, box) {
-    const got = await live.post(body, '/');
-    if (got.ok) { if (box) live.sent(box); live.now(); }
-    else live.said(got.said);
+    const got = await live.post(body, "/");
+    if (got.ok) {
+      if (box) live.sent(box);
+      live.now();
+    } else live.said(got.said);
     return got;
   }
 
   /* A finding's button: End asks once more first, its buttons giving way
      to its question. The guard's answer shows under its line. */
-  const flip = row => row.querySelectorAll(':scope > .bs, :scope > .q').forEach(e => { e.hidden = !e.hidden; });
+  const flip = (row) =>
+    row.querySelectorAll(":scope > .bs, :scope > .q").forEach((e) => {
+      e.hidden = !e.hidden;
+    });
   async function guard(b, row) {
-    if (b.dataset.verb === 'end' && !('sure' in b.dataset)) return flip(row);
-    if ('back' in b.dataset) return flip(row);
-    const all = row.querySelectorAll('button'), sure = 'sure' in b.dataset;
-    row.querySelectorAll('.said').forEach(s => s.remove());
-    all.forEach(x => { x.disabled = true; });
-    const got = await live.post({act: b.dataset.verb, finding: row.dataset.id});
-    all.forEach(x => { x.disabled = false; });
+    if (b.dataset.verb === "end" && !("sure" in b.dataset)) return flip(row);
+    if ("back" in b.dataset) return flip(row);
+    const all = row.querySelectorAll("button"),
+      sure = "sure" in b.dataset;
+    for (const s of row.querySelectorAll(".said")) s.remove();
+    all.forEach((x) => {
+      x.disabled = true;
+    });
+    const got = await live.post({
+      act: b.dataset.verb,
+      finding: row.dataset.id,
+    });
+    all.forEach((x) => {
+      x.disabled = false;
+    });
     if (sure) flip(row);
     if (got.said) {
-      row.insertAdjacentHTML('beforeend', '<span class="said"></span>');
+      row.insertAdjacentHTML("beforeend", '<span class="said"></span>');
       row.lastChild.textContent = got.said;
     }
   }
 
-  const FORMS = {set: ['order', 'order'], limit: ['threshold', 'threshold'], wrapup: ['wrap', 'wrapup']};
-  const valid = (id, v) => id === 'order' ? new RegExp(`^[\\s,${data().known}]*$`).test(v)
-                                          : /^\d{1,2}$/.test(v.trim()) && +v > 0;
+  /* A chart value pressed: its model and effort pickers open under its line,
+     or close when open. Only one picker is open. */
+  function pick(b) {
+    const was = b.closest(".ln").querySelector(".pick");
+    shut();
+    if (was && was.dataset.part === b.dataset.part) return;
+    unfold(b);
+  }
+  function shut() {
+    for (const p of document.querySelectorAll("#chart .pick")) p.remove();
+    document.querySelectorAll("#chart .val.open").forEach((v) => {
+      v.classList.remove("open");
+      v.setAttribute("aria-expanded", "false");
+    });
+  }
+  /* The open picker, drawn again from its value as 1100 now draws it, so
+     each pill pairs with the value saved, never the one it opened on. */
+  function repick() {
+    const p = document.querySelector("#chart .pick");
+    if (!p) return;
+    const b = [...document.querySelectorAll("#chart .val")].find(
+      (v) =>
+        v.dataset.work === p.dataset.work && v.dataset.part === p.dataset.part,
+    );
+    shut();
+    if (b) unfold(b);
+  }
+  /* A value's picker, under its line. A backup's greys what would stand
+     above its row: the model first, then the effort. */
+  function unfold(b) {
+    const ln = b.closest(".ln");
+    const d = data(),
+      r = d.ranks,
+      [tm, te] = b.dataset.top.split(" ");
+    const rank = (m, e) =>
+      r.models.indexOf(m) * 10 + r.efforts.indexOf(e || "medium");
+    const backup = b.dataset.part === "backup",
+      m = b.dataset.model,
+      e = b.dataset.effort;
+    const above = (mm, ee) => backup && rank(mm, ee) > rank(tm, te);
+    const pills = (items) => {
+      const s = document.createElement("span");
+      s.className = "pills";
+      s.dataset.k = "chart-set";
+      s.append(...items);
+      return s;
+    };
+    const pill = (label, shade, on, off, set) => {
+      const x = document.createElement("button");
+      x.type = "button";
+      x.textContent = label;
+      x.style.setProperty("--g", shade);
+      if (on) x.classList.add("on");
+      x.disabled = off;
+      x.dataset.model = set[0];
+      x.dataset.effort = set[1];
+      return x;
+    };
+    const efforts = e ? d.efforts : [...d.efforts, ["", "#1f857a"]];
+    const box = document.createElement("div");
+    box.className = "pick";
+    box.dataset.work = b.dataset.work;
+    box.dataset.part = b.dataset.part;
+    box.append(
+      pills(
+        d.models.map(([f, , shade]) =>
+          pill(
+            f[0].toUpperCase() + f.slice(1),
+            shade,
+            f === m,
+            backup && r.models.indexOf(f) > r.models.indexOf(tm),
+            [f, above(f, e) ? te : e],
+          ),
+        ),
+      ),
+      pills(
+        efforts.map(([v, shade]) =>
+          pill(
+            v === "medium" ? "med" : v || "default",
+            shade,
+            v === e,
+            above(m, v),
+            [m, v],
+          ),
+        ),
+      ),
+    );
+    ln.appendChild(box);
+    b.classList.add("open");
+    b.setAttribute("aria-expanded", "true");
+  }
+
+  const FORMS = {
+    limit: ["threshold", "threshold"],
+  };
+  const valid = (id, v) => /^\d{1,2}$/.test(v.trim()) && +v > 0;
 
   live.ready(() => {
     drawn();
     live.drawn(drawn);
     setInterval(tick, 30000);
-    addEventListener('storage', e => { if (e.key === 'rail-zoom') paint(); });
-
-    document.addEventListener('input', e => {
-      const box = e.target;
-      if (box.matches && box.matches('#order, #threshold, #wrap')) box.classList.toggle('bad', !valid(box.id, box.value));
+    addEventListener("storage", (e) => {
+      if (e.key === "rail-zoom") paint();
     });
-    document.addEventListener('submit', e => {
-      const form = e.target, [id, name] = FORMS[form.id] || [];
+
+    document.addEventListener("input", (e) => {
+      const box = e.target;
+      if (box.matches && box.matches("#threshold"))
+        box.classList.toggle("bad", !valid(box.id, box.value));
+    });
+    document.addEventListener("submit", (e) => {
+      const form = e.target,
+        [id, name] = FORMS[form.id] || [];
       if (!id) return;
       e.preventDefault();
       const box = $(id);
       if (!valid(id, box.value)) return;
-      save({[name]: id === 'order' ? box.value : box.value.trim()}, box);
+      save({ [name]: box.value.trim() }, box);
     });
-    document.addEventListener('click', e => {
-      const b = e.target.closest('button');
+    document.addEventListener("click", (e) => {
+      const b = e.target.closest("button");
       if (!b || b.disabled) return;
-      const row = b.closest('#mem .row');
+      const row = b.closest("#mem .row");
       if (row) return guard(b, row);
-      if (b.matches('.mbar')) { const to = $(b.dataset.to); if (to) to.scrollIntoView(); return; }
-      if (b.matches('.use .sn')) {
-        if (parent !== window) parent.postMessage({ws: 1, open: 'session', nn: b.dataset.nn}, '*');
-        else location.href = '/#' + b.dataset.nn;
+      if (b.matches(".mbar")) {
+        const to = $(b.dataset.to);
+        if (to) to.scrollIntoView();
         return;
       }
-      if (b.matches('#rail [data-z]')) {
+      if (b.matches("#rail [data-z]")) {
         const zooms = data().zooms;
-        localStorage.setItem('rail-zoom', zooms[Math.max(0, Math.min(zooms.length - 1, zooms.indexOf(zoom()) + +b.dataset.z))]);
+        localStorage.setItem(
+          "rail-zoom",
+          zooms[
+            Math.max(
+              0,
+              Math.min(zooms.length - 1, zooms.indexOf(zoom()) + +b.dataset.z),
+            )
+          ],
+        );
         return paint();
       }
       const group = b.parentNode.dataset.k;
-      if (b.matches('#effort button, #model button')) return save({[group]: b.dataset.v});
-      const own = b.closest('.own');
-      if (own) return save({own: own.dataset.a, ['own_' + group]: b.dataset.v});
+      if (b.matches("#effort button, #model button"))
+        return save({ [group]: b.dataset.v });
+      /* My account rule: a press sets its model and effort's account, and one on the filled account clears it. */
+      if (group === "rule") {
+        const of = b.parentNode.dataset;
+        return save({
+          rule: of.family,
+          rule_effort: of.effort,
+          rule_account: b.classList.contains("on") ? "" : b.dataset.v,
+        });
+      }
+      /* A ban: a press bans its model on that account, or lifts the ban. */
+      if (group === "ban") {
+        return save({
+          ban: b.parentNode.dataset.family,
+          ban_account: b.dataset.v,
+          ban_on: b.classList.contains("on") ? "0" : "1",
+        });
+      }
+      if (group === "chart") return pick(b);
+      /* A picker's pill: the picker waits greyed until the page shows its save. */
+      if (group === "chart-set") {
+        const p = b.closest(".pick");
+        p.querySelectorAll("button").forEach((x) => {
+          x.disabled = true;
+        });
+        return save({
+          chart: p.dataset.work,
+          chart_part: p.dataset.part,
+          chart_model: b.dataset.model,
+          chart_effort: b.dataset.effort,
+        }).then(repick);
+      }
     });
   });
 })();

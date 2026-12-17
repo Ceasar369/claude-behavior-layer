@@ -1,22 +1,10 @@
 #!/usr/bin/env python3
-"""layer-writes.py — a turn that wrote a live layer file past the guard is held once.
+"""layer-writes.py — a turn that wrote a live layer file past the guard is held once."""
 
-A UserPromptSubmit and Stop hook, with no skill behind it. live-layer.py
-refuses an Edit or a Write of my layer. A shell command or a script names
-no path it can read, so it can still write one live. At each prompt this
-notes when the turn started, in the session's own folder. At the turn's
-end it lists each layer file changed since then whose content no landing
-and no copy's base holds. Such a file was written live, past the guard:
-its fix belongs in the session's copy, landed through tools/fix.py.
-
-A file a landing wrote, or an undo put back, matches a digest in a
-landing's record or a copy's base, and passes. A session with no number,
-or no start noted, passes. A turn held once ends the second time, so it
-never loops. Its time per turn is the stat of every layer file.
-"""
+# live-layer.py reads no path in a shell command or a script, so one can still write the layer live.
+# A turn held once ends the second time, so it never loops.
 
 import glob
-import hashlib
 import json
 import os
 import sys
@@ -27,17 +15,11 @@ sys.path.insert(0, os.path.join(
 import fix  # noqa: E402
 import hook  # noqa: E402
 import registry  # noqa: E402
+import transcripts  # noqa: E402
 
 # The turn's start, as seconds since the epoch, in the session's own folder.
 START = "turn-start"
-
-
-def digest(path: str) -> str:
-    """As tools/fix.py's digest(): its SHA-256, or a link's target's name."""
-    if os.path.islink(path):
-        return "link:" + os.readlink(path)
-    with open(path, "rb") as f:
-        return hashlib.sha256(f.read()).hexdigest()
+digest = fix.digest
 
 
 def known(root: str) -> dict:
@@ -52,6 +34,14 @@ def known(root: str) -> dict:
             continue
         for rel, d in landed.items():
             out.setdefault(rel, set()).add(d)
+    # Every landing, not each session's last alone: one turn may land twice.
+    try:
+        with open(os.path.join(root, transcripts.LANDED)) as f:
+            for line in f:
+                for rel, d in (json.loads(line).get("digests") or {}).items():
+                    out.setdefault(rel, set()).add(d)
+    except (OSError, ValueError, AttributeError):
+        pass
     for path in glob.glob(os.path.join(fix.home(root, "*"), fix.BASE)):
         try:
             with open(path) as f:
@@ -94,7 +84,7 @@ def main() -> None:
         with open(mark, "w") as f:
             f.write(f"{time.time()}\n")
         return
-    if event.get("hook_event_name") != "Stop" or event.get("stop_hook_active"):
+    if event.get("hook_event_name") != "Stop" or hook.again(event):
         return
     try:
         with open(mark) as f:

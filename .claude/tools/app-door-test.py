@@ -1,6 +1,5 @@
 #!/usr/bin/env python3
-"""Check app-door.py's refusals: the app chat types, ends, launches and
-reads only what its door allows."""
+"""Check app-door.py's refusals: the app chat types, ends, launches and reads only what its door allows."""
 
 import json
 import os
@@ -53,8 +52,9 @@ class Tools(unittest.TestCase):
     def call(self, tool_name, **args):
         return self.v.call(tool_name, args)
 
-    # Guards: a writing tool listed as read-only, so the Claude app runs it without my click.
-    def test_no_writing_tool_is_listed_as_read_only(self):
+    # Guards: a writing tool listed as read-only, so the Claude app runs it without my click;
+    # the app chat acting on rules I changed since it read them.
+    def test_a_writing_tool_waits_for_my_click_and_every_call_for_my_rules(self):
         served = self.v.answer({"jsonrpc": "2.0", "id": 1, "method": "tools/list"})["result"]["tools"]
         self.assertEqual([t["name"] for t in served], [
             "read_rules", "list_sessions", "read_session", "read_session_files", "read_file", "list_folder",
@@ -65,8 +65,6 @@ class Tools(unittest.TestCase):
         for n, t in enumerate(served, 1):
             self.assertIs(t["annotations"]["readOnlyHint"], n <= 19, t["name"])
 
-    # Guards: the app chat acting on rules I changed since it read them.
-    def test_a_rules_change_refuses_each_call_until_read_rules(self):
         self.stub(self.v.page, "colours", lambda: {})
         self.v.mark_read(rules="older")
         refused = ("My rules changed since you read them. Call read_rules, then make this call again.", True)
@@ -92,8 +90,9 @@ class Tools(unittest.TestCase):
         self.stub(self.v.show, "show", lambda target, place="", mark="", stay=False: self.shown.append((target, stay))
                   or f"1100 shows {target}.")
 
-    # Guards: the app chat overwriting or removing a launch row I wrote.
-    def test_write_launch_changes_or_removes_only_rows_the_app_chat_wrote(self):
+    # Guards: the app chat overwriting or removing a launch row I wrote, or launching a row
+    # of mine, which waits for my own press.
+    def test_the_app_chat_changes_removes_or_launches_only_rows_it_wrote(self):
         self.fake_mine([{"uid": 1, "name": "mine"},
                         {"uid": 2, "by": "app", "name": "cache", "message": "Go.", "model": "claude-opus-5-5"}])
         self.assertEqual(self.call("write_launch", row="1", account="2"),
@@ -110,8 +109,7 @@ class Tools(unittest.TestCase):
         self.assertEqual((json.loads(self.posts[-1][1]["rows"]), self.posts[-1][1]["seen"]),
                          ([{"uid": 1, "name": "mine"}], "[1, 2]"))
 
-    # Guards: the app chat launching a row of mine, which waits for my own press.
-    def test_launch_rows_on_my_page_launches_only_rows_the_app_chat_wrote(self):
+        self.posts.clear()
         rows = [{"uid": 1, "name": "mine", "n": "04"}, {"uid": 2, "by": "app", "name": "cache", "n": "05"}]
         self.fake_mine(rows)
         self.assertEqual(self.call("launch_rows", session="00"), (
@@ -126,12 +124,14 @@ class Tools(unittest.TestCase):
 
     # ---- typing, answering, ending ----
 
-    # Guards: a message typed into the wrong pane, or into a session at a dialog.
-    def test_send_message_types_into_each_session_named_or_none(self):
+    # Guards: a message typed into the wrong pane, or into a session at a dialog; a wave sent
+    # without my press, or my feedback overwritten by empty words.
+    def test_a_message_reaches_each_session_named_and_an_answer_never_sends(self):
         typed = []
         ok = {"02": "", "05": "", "08": "Session 08 sits at a dialog. Nothing was typed."}
         self.stub(self.v.page, "typable", lambda nn, statuses: (ok.get(nn, "none"), {}, f"pane-{nn}"))
-        self.stub(self.v.panes, "say", lambda pane, line: typed.append((pane, line)) or True)
+        # My send is mine: a line typed as anyone else's never lands.
+        self.stub(self.v.panes, "say", lambda pane, line, by=None: typed.append((pane, line)) or by == "")
         self.assertEqual(self.call("send_message", sessions="02, 5", text="Fix gap 1."),
                          ("Sent to sessions 02 and 05.", False))
         self.assertEqual(self.call("send_message", sessions="02", text="One."), ("Sent to session 02.", False))
@@ -142,8 +142,6 @@ class Tools(unittest.TestCase):
                          ("Name each session by its two digits. Nothing was sent.", True))
         self.assertEqual(typed, [("pane-02", "Fix gap 1."), ("pane-05", "Fix gap 1."), ("pane-02", "One.")])
 
-    # Guards: a wave sent without my press, or my feedback overwritten by empty words.
-    def test_answer_item_presses_agree_or_feedback_and_never_send(self):
         self.assertEqual(self.call("answer_item", session="02", item="1", answer="agree"),
                          ("Item 1: agree saved on session 02's Clarify tab. Send stays yours.", False))
         self.call("answer_item", session="02", item="2", answer="feedback", text="Drop the formal name.")
@@ -156,32 +154,37 @@ class Tools(unittest.TestCase):
                          ("Wave 1 has no item 9. Nothing was saved.", True))
         self.assertEqual(len(self.posts), 3)
 
-    # Guards: ending a session, or closing a pane, other than the one named.
-    def test_stop_session_ends_as_the_reaper_does(self):
+    # Guards: a session not running ended, its folder and work deleted; ending a session,
+    # or closing a pane, other than the one named.
+    def test_stop_session_ends_only_the_running_session_named(self):
+        self.v.reaper = lambda: self.fail("the reaper is never loaded")
+        with mock.patch.object(self.v.registry, "entries", lambda: {"05": {"session_id": "abc"}}), \
+                mock.patch.object(self.v.registry, "pid_of", lambda r: 0):
+            self.assertEqual(self.call("stop_session", session="05"),
+                             ("Session 05 is not running. Nothing was ended.", True))
+            self.assertEqual(self.call("stop_session", session="06"),
+                             ("Session 06 is not running. Nothing was ended.", True))
+
         ended, closed = [], []
         record = {"session_id": "abc"}
         self.stub(self.v.registry, "entries", lambda: {"05": record})
         self.stub(self.v.registry, "pid_of", lambda r: 4242)
         fake = type("R", (), {})()
         fake.panes = type("P", (), {"pane": staticmethod(lambda r: "pane-5")})()
-        fake.end = lambda n, r: (ended.append((n, r)), (4242, [], ""))[1]
+        fake.end = lambda n, r: (ended.append((n, r)), (4242, ""))[1]
         fake.close = lambda pids, shut: closed.append((pids, shut))
         self.v.reaper = lambda: fake
         self.stub(self.v.threading, "Thread", lambda target, args, daemon: type(
             "T", (), {"start": lambda s: target(*args)})())
+        # A hold on its files keeps it running.
+        fake.saved = lambda n: ("Nothing was saved.", True)
+        self.assertEqual(self.call("stop_session", session="5"),
+                         ("Session 05 still runs: its files are not all saved.\nNothing was saved.", True))
+        self.assertEqual((ended, closed), ([], []))
+        fake.saved = lambda n: ("", False)
         self.assertEqual(self.call("stop_session", session="5"),
                          ("Session 05 ended.", False))
         self.assertEqual((ended, closed), ([("05", record)], [([4242], ["pane-5"])]))
-
-    # Guards: a session not running ended, its folder and work deleted.
-    def test_stop_session_refuses_a_session_not_running(self):
-        self.v.reaper = lambda: self.fail("the reaper is never loaded")
-        self.stub(self.v.registry, "entries", lambda: {"05": {"session_id": "abc"}})
-        self.stub(self.v.registry, "pid_of", lambda r: 0)
-        self.assertEqual(self.call("stop_session", session="05"),
-                         ("Session 05 is not running. Nothing was ended.", True))
-        self.assertEqual(self.call("stop_session", session="06"),
-                         ("Session 06 is not running. Nothing was ended.", True))
 
     # ---- files ----
 

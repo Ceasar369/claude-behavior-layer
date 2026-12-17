@@ -14,7 +14,7 @@ TypeScript, strict. Every layer, frontend and backend.
 
 Node. It runs TypeScript with no flag: it strips the types, and refuses syntax that emits code.
 
-`tsc --noEmit` is the type gate. An enum fails it.
+`tsc --noEmit` is the type gate.
 
 Every import names its `.ts` extension. The type gate accepts it.
 
@@ -24,11 +24,11 @@ Fastify. One framework, every backend.
 
 A server reads its port from the environment, never from code.
 
-Its route schemas validate at the edge.
+Its route schemas are the door [[the-coding-axioms|The Coding Axioms]] names in axiom 8.
 
 ### Database
 
-Postgres. Homebrew installs it on a laptop.
+Postgres. Homebrew installs it on a laptop. No database runs in Docker.
 
 One server. One database per layer with a backend.
 
@@ -39,8 +39,6 @@ No cross-layer join is possible. Postgres cannot join two databases.
 One role per database. A layer's credentials open its own, and no other.
 
 One pool per process.
-
-There is no Docker.
 
 ### Driver
 
@@ -68,12 +66,12 @@ tests it. Another names what it tests: `recipes-edges.test.ts`.
 
 A test program `pnpm test` must not run takes another name.
 
-One test file runs alone, from its package's folder. A package with a runner runs it through its runner: `node --env-file-if-exists=.env src/run/test.ts <file>`. Any other runs it through the limit's `kept`, from a frontend's folder: `node ../../host/test-limit.ts kept node --env-file-if-exists=.env --test --test-force-exit --test-timeout=120000 <file>`. The two flags end the run once its tests finish, and fail a test past two minutes. Both ways keep the run's result for 1100's Tests tab, and wait on nothing.
+One test file runs alone, from its package's folder. `pnpm test <file>` runs it in its session's turn, through the limit. A package with a runner runs it through its runner: `node src/run/test.ts <file>`. Any other runs it through the limit's `kept`, its package's `.env.example` loaded first where one exists: `set -a && . ./.env.example && set +a && node ../../host/test-limit.ts kept node --test --test-force-exit --test-timeout=120000 <file>`. The two flags end the run once its tests finish, and fail a test past two minutes. Both ways keep the run's result for 1100's Tests tab, and wait on nothing.
 
 A test never leaves a row behind. It works in its own schema of its layer's
 staging database, dropped after, or makes its own rows, then drops them.
 
-`curl` and a cookie jar prove a door's backend alone. It answers on its own port. A browser walk proves the pair, through the frontend's port.
+A browser walk proves a door's pair, through the frontend's port. Its backend alone is proved as [[protocol-backend|Backend]] rules.
 
 ### Frontend
 
@@ -114,6 +112,8 @@ A frontend holds React and its router.
 
 A package answers `test` even with nothing to run.
 
+A package's gate, once at a build's end: `pnpm typecheck`, `pnpm lint`, then `pnpm spec --check` where it has a spec, and `pnpm build` and `pnpm looks` where a screen has them. A `.claude/` change's gate: one `python3 .claude/tools/tool-tests.py run` naming every changed file.
+
 A backend has no `build`.
 
 A frontend has `build`.
@@ -126,7 +126,7 @@ pnpm's own recursion does this, and the whole test run is the one runner script 
 - `pnpm -r lint` — every package.
 - `pnpm -r --parallel dev` — every server.
 - `pnpm --filter <package> dev` — one package.
-- The whole test run starts only under the proof, which a push starts: `/8-ship push`.
+- `pnpm -s proof --measure` — the full proof, the whole test run in it. No push waits on it. The whole test run starts only under a proof, or in a wide check's session.
 
 ### One release carries every backend
 
@@ -142,7 +142,7 @@ It holds it until its session ends. A walk ends with `browser_close`.
 
 ### A ref lives one snapshot
 
-A Playwright click names a ref from the newest snapshot. Once the page changes, an older ref fails: "Ref e21 not found in the current page snapshot".
+A Playwright click names a ref from the newest snapshot. Once the page changes, an older ref fails.
 
 ### The run-code tool lacks `URL` and `require`
 
@@ -150,4 +150,4 @@ A Playwright click names a ref from the newest snapshot. Once the page changes, 
 
 ### The upload tool takes files inside the repository
 
-A file outside it is refused: "outside allowed roots". A walk keeps its document beside its screenshots.
+A file outside it is refused. A walk keeps its document beside its screenshots.

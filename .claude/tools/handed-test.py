@@ -1,8 +1,11 @@
 #!/usr/bin/env python3
-"""Check hooks/handed.py reads no words handed from a fence, Done or Running, on a real turn."""
+"""Check hooks/handed.py reads no words handed from a fence, Done or Running, and holds words for my co-founder, on real turns."""
 
 import importlib.util
+import json
 import os
+import subprocess
+import sys
 import unittest
 
 HOOK = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "hooks", "handed.py")
@@ -10,9 +13,8 @@ spec = importlib.util.spec_from_file_location("handed", HOOK)
 handed = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(handed)
 
-# Session 07's turn at 11:49 on 23 November, word for word, held once. Its
-# block is my note on session 02's wave, which 07 does not drive. Sessions
-# 06 and 08, which it drives, sit in its fold table, under Done and under Running.
+# A real turn, word for word, held once. Its block is my note on another session's wave, which
+# the turn does not drive. The sessions it drives sit in its fold table, under Done and under Running.
 SEVEN = """# Note to add for session 02
 
 ```
@@ -53,9 +55,30 @@ Action: add the block to your wave 9 note, on session 02's page.
 
 
 class Handed(unittest.TestCase):
-    # Guards: the 23 November incident, session 07's turn held for sessions it only listed.
+    # Guards: a turn held for sessions it only listed.
     def test_sessions_named_only_in_a_fence_done_or_running_hand_nothing(self):
         self.assertEqual(handed.handed(SEVEN) & {"06", "08"}, set())
+
+    # Guards: points for my co-founder gathered in a message and sent by hand;
+    # they belong in the almanac's open points.
+    def test_words_for_my_co_founder_are_held_once_and_words_for_a_session_pass(self):
+        def held(said: str, active: bool = False) -> str:
+            got = subprocess.run([sys.executable, HOOK], capture_output=True, text=True, timeout=30, input=json.dumps(
+                {"session_id": "none", "last_assistant_message": said, "stop_hook_active": active}))
+            return json.loads(got.stdout)["reason"] if got.stdout.strip() else ""
+        block = "\n\n▼▼▼ START COPY ▼▼▼\n\nMust we confirm that email first?\n\n▲▲▲ END COPY ▲▲▲\n\n**Your move**\n\n"
+        for said in ("# Ready\n\n**Your move**\n\nAction: send the message above to your co-founder.",
+                     "# Ready\n\n**Your move**\n\nAction: send your co-founder the message from session 01's pane.",
+                     "# Ready\n\nFor your co-founder, by email or text:" + block + "Ruling: keep these words."):
+            self.assertIn("open point", held(said), said)
+            self.assertEqual(held(said, active=True), "")
+        for said in ("# Fix\n\nYour co-founder reads it there.\n\nSend to session 01." + block
+                     + "Action: send session 01 the words above.",
+                     "# Fix\n\n**Your move**\n\nAction: send session 01 the message to your co-founder.",
+                     "# Fix\n\n- ❌ \"Action: send the message above to your co-founder.\"\n\n**Your move**\n\n"
+                     "Action: press Launch on 1100.",
+                     "# Fold\n\n**Your move**\n\nAction: send your co-founder's answers' verdicts on session 02's page."):
+            self.assertEqual(held(said), "", said)
 
 
 if __name__ == "__main__":

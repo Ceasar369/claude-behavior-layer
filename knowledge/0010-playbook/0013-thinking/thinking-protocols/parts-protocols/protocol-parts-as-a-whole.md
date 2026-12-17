@@ -3,12 +3,13 @@
 Up: [[parts-protocols-MOC|Parts Protocols]]
 
 When the subject is running parts: a backend, a frontend, or both, thought through as a whole.
+Run by: `thinker-parts`.
 
 ## The parts it touches
 
 The running parts the subject names, and the vault folder each carries. [[the-parts|The Parts]] names them.
 
-A decision that belongs to another part is named once, in the turn it is found, and again in the report. It opens no item.
+A decision that belongs to another part is named as `.claude/rules/thinking.md` rules under "No session hunts work", and again in your report. It opens no item.
 
 ## The questions, in order
 
@@ -16,14 +17,14 @@ A decision that belongs to another part is named once, in the turn it is found, 
 2. What kind of product is it? Its kind is ruled with me, and question 6's concepts follow from it.
 3. What is the position on the whole? What each part does, and the path it beats. The first round tests it.
 4. How does one request travel? A backend: whom it speaks for, what it checks, what it returns. A frontend: which zone guards a screen, what it reads before drawing, what follows an act.
-5. Which loose ends did earlier slices leave in it? Each is a candidate.
-6. Which standard concepts does its kind respect? Each is one item: where the part stands, from the code and the walk, and what it holds. A captured reference grounds each.
+5. Which loose ends did earlier work leave in it? Each is a candidate.
+6. Which standard concepts does its kind respect? Each not already settled is one item: where the part stands, from the code and the walk, and what it holds. A captured reference grounds each.
 7. What does it keep, and what does it read from another layer? Nothing is kept against its folder's rule.
 
 ## The lessons
 
 - A concept a provider may bring is recorded as a concept. Its build is named open.
-- A rule every door shares changes in this part alone. The report names the other doors, with the line their shared document would take.
+- A rule every door shares changes in this part alone. Your report names the other doors, with the line their shared document would take.
 - A piece another layer holds is read from there. When the part may not call that layer, its owner pushes it.
 - A standard the part cannot follow becomes an item. The item names what stops it.
 - A concept that only guards live stays open until live exists.

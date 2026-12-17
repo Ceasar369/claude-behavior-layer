@@ -1,6 +1,5 @@
 #!/usr/bin/env python3
-"""Check that library-review.py keeps each mark as the next is made, on a
-library and a record of their own, never the real ones."""
+"""Checks library-review.py keeps each mark as the next is made, on a library of its own."""
 
 import os
 import sys

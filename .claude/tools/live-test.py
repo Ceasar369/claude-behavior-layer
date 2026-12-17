@@ -1,17 +1,5 @@
 #!/usr/bin/env python3
-"""Check what lib/live.py promises of a press, a resting page and a rank.
-
-A server on this session's port, 11NN, holds made-up pages on the
-contract. Each check sends presses or asks, and reads what came of them.
-
-  A press sent twice acts once, and typing into one pane goes one at a time.
-  A page that rests is drawn no sooner than its rest ends, and then.
-
-  live-test.py [NN]
-
-NN is the session whose port it takes: the one named, else the session
-running it, else 02.
-"""
+"""Checks what lib/live.py promises of a press, a resting page and a rank."""
 
 import http.client
 import os
@@ -28,6 +16,7 @@ import page  # noqa: E402
 import registry  # noqa: E402
 import serve  # noqa: E402
 
+# NN is the session whose port (11NN) its made-up server takes: the one named, else the running session, else 02.
 NN = sys.argv[1] if len(sys.argv) > 1 else registry.number_of(os.environ.get("CLAUDE_CODE_SESSION_ID", "")) or "02"
 PORT = 1100 + int(NN) + serve.ports.SHIFT
 SKILL = f"live-test-{NN}"
@@ -141,16 +130,20 @@ try:
     check(TYPING["most"] == 1 and ACTED.count("type") == 4,
           f"Three presses typing into one pane typed {TYPING['most']} at a time.")
 
-    # Guards: home drawn again at every write of every session, 25 times in ten seconds on 2 December.
+    # Guards: home drawn again at every write of every session, 25 times in ten seconds.
+    # Its cap is the rests that ended while it was asked, read off the run's
+    # own span: at utility priority the same 21 asks take twice as long.
     write("0")
     ask("GET", "/rests")
     for n in range(1, 21):
         write(str(n))
         ask("GET", "/rests")
         time.sleep(0.1)
+    span = time.time() - DRAWS[0]
     gaps = [b - a for a, b in zip(DRAWS, DRAWS[1:])]
-    check(len(DRAWS) <= 6 and min(gaps, default=0) >= 0.5,
-          f"Asked 21 times in two seconds, its file written each time, a page that rests drew {len(DRAWS)} times.")
+    check(len(DRAWS) <= 1 + int(span / 0.5) and min(gaps, default=0) >= 0.5,
+          f"Asked 21 times in {span:.1f} seconds, its file written each time, a page that rests drew "
+          f"{len(DRAWS)} times, at most {1 + int(span / 0.5)}.")
 
     # Guards: a lone write waiting for the recheck, three seconds, because its page was resting.
     ask("GET", "/heard?path=/rests&key=")

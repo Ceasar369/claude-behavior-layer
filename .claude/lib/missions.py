@@ -1,19 +1,11 @@
 #!/usr/bin/env python3
-"""missions.py — which mission a session works, its objectives file, and whether my lock-in is marked there.
+"""missions.py — which mission a session works, its objectives file, and whether my lock-in is marked there."""
+# A team's mission sits in its lead's folder, missions/<id>-objectives.md, as lib/plans.py's owners() finds it.
+# Extra work has no plan: its session was launched on the line naming its mission's file, and its objectives
+# sit beside it, <id>-objectives.md, <id> the file name's first word.
+# file() names the mission file itself: hooks read its agents' grant and push grant there.
 
-A team's mission sits in its lead's folder, missions/<id>-objectives.md,
-as lib/plans.py's owners() finds it. Extra work has no plan: its session
-was launched on the line naming its mission's file, "Read your mission,
-.claude/state/sessions/10/extra/missions/E6-close-hook-and-chain.md, …",
-and its objectives sit beside it, <id>-objectives.md, <id> the file
-name's first word. tools/objectives.py marks my lock-in through it, and
-tools/successor.py's close lets a prototype's session go once it is
-marked. tools/autonomous-drive.py and tools/teams-page.py find and read
-an objectives file through objectives_path() and objectives_text().
-
-Imported, never run.
-"""
-
+import json
 import os
 import re
 
@@ -23,6 +15,10 @@ import transcripts
 
 # The line that launched a session on extra work, naming its mission's file.
 LAUNCHED = re.compile(r"Read your mission, `?\.claude/state/sessions/(\d{2}/[^\s`,]+?\.md)")
+# Its words, as a transcript's line holds them: a line without them is never parsed.
+LAUNCHED_WORDS = b"Read your mission, "
+# Each transcript launched() read: how far, and the mission file it named, "" for none yet.
+SCANNED: dict = {}
 # A Yours line waiting on my lock-in: lock-in, locks in, locked in.
 WAITS = re.compile(r"\block(?:ed|s)?[- ]in\b", re.I)
 
@@ -41,6 +37,27 @@ def objectives_text(path: str) -> str:
         return ""
 
 
+def mission_file(lead: str, k: str) -> str:
+    """Mission K's file in team lead LEAD's plan, from the project's root, or ""."""
+    file = plans.mission(lead, k).get("file") or ""
+    if file:
+        return file
+    folder = os.path.join(registry.folder(lead), "missions")
+    try:
+        names = sorted(n for n in os.listdir(folder) if n.startswith(f"{k}-") and n.endswith(".md")
+                       and not n.endswith(("-objectives.md", "-proofs.md")))
+    except OSError:
+        names = []
+    return os.path.relpath(os.path.join(folder, names[0]), registry.ROOT) if names else ""
+
+
+def file(nn: str, held: dict = None) -> str:
+    """The mission file session NN works, a plan's or extra work's, or "" for none."""
+    held = held if held is not None else registry.entries()
+    owned = plans.owners(held).get(nn)
+    return mission_file(*owned) if owned else launched(nn, held)
+
+
 def found(nn: str) -> tuple:
     """Session NN's mission, as (its id, its objectives file), or ("", "")."""
     held = registry.entries()
@@ -56,8 +73,7 @@ def found(nn: str) -> tuple:
 
 
 def first_ask(nn: str, held: dict = None) -> str:
-    """The first message I typed into session NN's pane, whole, or "":
-    the mission of a session launched on no mission file."""
+    """The first message I typed into session NN's pane, whole, or ""; the mission of a session on no mission file."""
     path = ((held if held is not None else registry.entries()).get(nn) or {}).get("transcript", "")
     if not os.path.isfile(path):
         return ""
@@ -70,14 +86,33 @@ def first_ask(nn: str, held: dict = None) -> str:
 
 def launched(nn: str, held: dict = None) -> str:
     """The mission file session NN was launched on as extra work, or ""."""
+    # Each read takes only the lines written since the last: 1100's Teams tab asks on every look,
+    # and a transcript runs to tens of megabytes.
     path = ((held if held is not None else registry.entries()).get(nn) or {}).get("transcript", "")
     if not os.path.isfile(path):
         return ""
-    for d in transcripts.records(path):
-        hit = d.get("type") == "user" and LAUNCHED.search(transcripts.mine(d))
-        if hit:
-            return os.path.join(registry.WORK, hit.group(1))
-    return ""
+    size = os.path.getsize(path)
+    at, hit = SCANNED.get(path, (0, ""))
+    if hit or size == at:
+        return hit
+    at = 0 if size < at else at
+    with open(path, "rb") as f:
+        f.seek(at)
+        chunk = f.read(size - at)
+    whole = chunk[:chunk.rfind(b"\n") + 1]
+    for line in whole.split(b"\n"):
+        if LAUNCHED_WORDS not in line:
+            continue
+        try:
+            d = json.loads(line)
+        except ValueError:
+            continue
+        found_ = d.get("type") == "user" and LAUNCHED.search(transcripts.mine(d))
+        if found_:
+            hit = os.path.join(registry.WORK, found_.group(1))
+            break
+    SCANNED[path] = (at + len(whole), hit)
+    return hit
 
 
 def objectives(rows: list) -> list:

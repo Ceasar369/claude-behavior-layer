@@ -1,6 +1,5 @@
 #!/usr/bin/env python3
-"""Check lib/appwake.py: nothing in it can type into the Claude app.
-No pane, no app."""
+"""Check lib/appwake.py: nothing in it can type into the Claude app, a pane or an app."""
 
 import os
 import sys
@@ -11,7 +10,7 @@ import appwake  # noqa: E402
 
 
 class NeverTypes(unittest.TestCase):
-    """Session 99 once told my app chat it was done, typed into the Claude app."""
+    """Nothing types into the Claude app."""
 
     # Guards: typing into my Claude app.
     def test_no_script_runner_or_keystroke(self):

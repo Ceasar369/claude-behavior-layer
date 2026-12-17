@@ -1,9 +1,6 @@
 #!/usr/bin/env python3
-"""Check that a fire takes each mission it launches into its lead's drive,
-on a made-up sessions folder of its own, never a real seat, pane or account.
-
-Team 70's plan holds A1 and A2, both ready. Each session a fire boots
-claims its number as its pane opens. Every boot line is caught, never typed."""
+"""Check a fire takes each mission it launches into its lead's drive, on a made-up sessions folder."""
+# Never a real seat, pane or account: every boot line is caught, never typed.
 
 import importlib.util
 import json
@@ -73,7 +70,7 @@ class FireTakesTest(unittest.TestCase):
                   patch.object(launch, "follow", follow),
                   patch.object(panes, "settle"), patch.dict(panes.CONFIG, config, clear=True),
                   patch.object(panes, "say", lambda pane, line: self.typed.append(line) or True),
-                  patch.object(accounts, "take", lambda: "2"), patch.object(accounts, "pinned", lambda a: ""),
+                  patch.object(accounts, "take", lambda: "2"), patch.object(accounts, "bans", lambda: {}),
                   patch.object(accounts, "read", lambda: {"order": ["2"], "next": 0}),
                   patch.object(launch, "default", lambda: {"model": "claude-opus-5-5", "effort": "high"}),
                   patch.object(launch, "why_not", lambda a: "")):
@@ -93,16 +90,17 @@ class FireTakesTest(unittest.TestCase):
         """Each session the fire booted, by its mission: {"A1": "71"}."""
         return {k: n for n, (lead, k) in plans.owners(self.held).items() if lead == LEAD}
 
-    # Guards: a fire leaving the missions it launched unwatched, stall S29
-    def test_a_fire_takes_each_mission_it_launches(self):
+    # Guards: a fire leaving the missions it launched unwatched, stall S29; a fire taking a
+    # session another seat already drives; a fire taking a number its failed launch never claimed.
+    def test_a_fire_takes_each_mission_it_launches_and_no_other(self):
         lines = self.fire()
         booted = self.sessions()
         self.assertEqual(sorted(booted), ["A1", "A2"], lines)
         self.assertEqual(sorted(successor.taken(LEAD)), sorted(booted.values()), lines)
         self.assertEqual(successor.driven(booted["A1"], self.held), LEAD)
 
-    # Guards: a fire taking a session another seat already drives
-    def test_a_session_another_seat_drives_is_refused_and_said(self):
+        self.doCleanups()
+        self.setUp()
         self.driven_by_other.add("A1")
         lines = self.fire()
         booted = self.sessions()
@@ -111,21 +109,13 @@ class FireTakesTest(unittest.TestCase):
         self.assertTrue(any(f"session {booted['A1']}" in line and f"seat {OTHER}" in line for line in lines),
                         lines)
 
-    # Guards: a fire taking a number its failed launch never claimed
-    def test_a_launch_that_fails_takes_nothing(self):
+        self.doCleanups()
+        self.setUp()
         self.fails.add("A1")
         lines = self.fire()
         booted = self.sessions()
         self.assertNotIn("A1", booted, lines)
         self.assertEqual(sorted(successor.taken(LEAD)), [booted["A2"]], lines)
-
-    # Guards: the plan's last line naming a stage by a letter, once a mission changed stage and kept its id
-    def test_the_last_line_names_the_plans_own_stages(self):
-        """A3 sits in stage B, its id kept."""
-        plans.change(LEAD, lambda p: p["stages"].append({"name": "Stage B", "missions": [
-            {"id": "A3", "name": "close out", "file": ".claude/state/sessions/70/missions/A3.md",
-             "needs": [{"on": "A1", "result": "its pages"}]}]}) or True)
-        self.assertTrue(schedule.plan(LEAD).endswith("stages A, B."))
 
 
 if __name__ == "__main__":

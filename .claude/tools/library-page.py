@@ -1,37 +1,8 @@
 #!/usr/bin/env python3
-"""library-page.py — the library, as a book, on 1100/library.
-
-The page reads library/ each time it draws, so it stores nothing, and a page
-added there shows on the next draw. Its tree is library-MOC.md's: a ## holding
-a ### is a chapter, a ### a subchapter, a #### a section, a link a word. A
-chapter, a subchapter and a section are numbered by their place in that file.
-Inside each, the rail sorts its words alphabetically and numbers them by that
-place, as 8.1.1 or 3.2.1.1, its graphs first, lettered A, B, C, then a line.
-Each chapter and subchapter shows its count, graphs counted, so they add up.
-
-A numbered rail that folds sits beside the page of the word opened. Find
-narrows the words to those holding what is typed. The address's hash names
-the word, and what I folded and typed outlives a reload. So do the rail's
-width, which its edge drags, and whether it is shut, by its tab top left:
-page rules 6 and 39 bend here, by my ruling.
-
-A graph, library/graphs/<name>.md, sits first in its one home subchapter, a
-small icon then its name. Opened, its text is on the left and its graph on
-the right, as one path or two to four lanes side by side, each its own path. A divider drags the width, the graph's bottom edge its length, and
-no text changes size: each box is a page box, never a scaled picture. A box
-linking a word wears that word's number in the rail, then its name. A
-press on a box swaps the left side to that box's word; the graph stays. Every
-word a box links says "Explained in" and the graph's name.
-
-Each word and graph wears its review mark, as library-review.py keeps it:
-a grey ring, never reviewed; a green check, reviewed; an orange dot,
-changed since. Each chapter and subchapter counts what changed and what
-is new in place of its total. One switch atop the rail hides every mark,
-its counts back to totals, and outlives a reload. An opened word or graph
-says its state under its title, with the button that sets it.
-
-The dashboard's server serves it. Imported, never run.
-"""
+"""library-page.py — the library, as a book, on 1100/library; imported, never run."""
+# The page reads library/ each time it draws, so it stores nothing. Its tree is library-MOC.md's:
+# a ## holding a ### is a chapter, a ### a subchapter, a #### a section, a link a word.
+# The rail's width and shut state outlive a reload: page rules 6 and 39 bend here, by my ruling.
 
 import os
 import re
@@ -65,8 +36,7 @@ ICON = ('<svg class="i" viewBox="0 0 24 24" width="14" height="14" fill="none" s
 
 
 def tree(text: str) -> list:
-    """The file's chapters. A subchapter holds `words` or `sections`, each
-    word a (slug, name), and its `graphs`, each a (slug, name)."""
+    """The file's chapters; a subchapter holds `words` or `sections`, and its `graphs`, each a (slug, name)."""
     chapters, heading, chapter, sub, section = [], "", None, None, None
     for line in text.splitlines():
         if m := HEADING.fullmatch(line):
@@ -127,12 +97,9 @@ def boxed(text: str) -> tuple:
 
 
 def chart(text: str) -> dict:
-    """A graph's file: its series, as "A login, in order, 1 of 3" or "",
-    its text, as ("p" | "fact" | "unproven", …) lines,
-    its lanes, each {name, steps, unproven}, every step, each {box, branch},
-    its caption, the unproven lines under its graph, and its sources. A
-    graph with no ### is one lane, named "". An Unproven line sits where it
-    is written: in a lane until the caption, under the graph after it."""
+    """A graph's file: its series, text, lanes, caption, unproven lines and sources."""
+    # A graph with no ### is one lane, named "". An Unproven line sits where it is written:
+    # in a lane until the caption, under the graph after it.
     out = {"series": "", "text": [], "lanes": [], "steps": [], "caption": "", "unproven": [], "sources": []}
     part = ""
     for line in text.splitlines():
@@ -211,8 +178,7 @@ def reviewed(key: str, marks: dict) -> str:
 
 
 def reading(slug: str, name: str, trail: list, text, graphs: list = (), marks: dict = None) -> str:
-    """One word's page, hidden until opened. No file: it says so. `graphs`
-    are (slug, name, words) each."""
+    """One word's page, hidden until opened; `graphs` are (slug, name, words) each."""
     steps = "".join(f"<span>{page.esc(t)}</span><i>›</i>" for t in trail)
     back = f'<button class="close back" aria-label="Back to the contents">{page.icon("back")}</button>'
     head = f'<nav class="trail">{back}{steps}</nav><h1>{page.esc(name)}</h1>{reviewed(slug, marks or {})}'
@@ -244,8 +210,7 @@ def box(text: str, slug: str, names: dict, kind: str = "") -> str:
 
 
 def lane(each: dict, names: dict, named: bool) -> str:
-    """One lane: its own path of boxes, top to bottom, its name above it
-    and its unproven lines under it when the graph holds several."""
+    """One lane: its own path of boxes, top to bottom."""
     flow, label = [], ""
     for i, step in enumerate(each["steps"]):
         if i:
@@ -263,8 +228,7 @@ def lane(each: dict, names: dict, named: bool) -> str:
 
 
 def graphing(slug: str, name: str, text, names: dict, marks: dict = None) -> str:
-    """One graph, hidden until opened: its text left, its graph right, its
-    review line under its headline."""
+    """One graph, hidden until opened: its text left, its graph right."""
     back = f'<button class="close back" aria-label="Back to the contents">{page.icon("back")}</button>'
     if text is None:
         return (f'<article class="graph" id="g-{slug}" hidden><div class="gx-col">{back}'
@@ -321,9 +285,8 @@ def counted(sub: dict) -> int:
 
 
 def numbered(chapters: list) -> list:
-    """Every row of the rail, in its order, as the rail numbers it: each
-    {n, kind, name, slug, up, count}. A graph is n "2.1.A", under its
-    subchapter. The app door reads the library by these numbers."""
+    """Every row of the rail, in its order, as the rail numbers it: {n, kind, name, slug, up, count}."""
+    # A graph is n "2.1.A", under its subchapter. The app door reads the library by these numbers.
     out = []
     row = lambda n, kind, name, slug="", up="", count=0: out.append(
         {"n": n, "kind": kind, "name": name, "slug": slug, "up": up, "count": count})
@@ -351,24 +314,21 @@ def fold(tier: str, key: str, label: str, count: str, kids: str) -> str:
 
 
 def items(subs: list) -> list:
-    """Every word's and graph's item under these subchapters, as
-    library-review.py names them."""
+    """Every word's and graph's item under these subchapters, as library-review.py names them."""
     return [k for sub in subs for k in [*(f"graphs/{g}" for g, _ in sub["graphs"]),
                                         *(w for w, _ in sub["words"]),
                                         *(w for x in sub["sections"] for w, _ in x["words"])]]
 
 
 def waiting(keys: list, marks: dict) -> str:
-    """What still asks for review, as a count reads it: 3 changed · 1 new,
-    or "" when nothing does."""
+    """What still asks for review, as a count reads it: 3 changed · 1 new, or ""."""
     states = [marks.get(k, ("new",))[0] for k in keys]
     said = [f"{states.count(s)} {s}" for s in ("changed", "new") if states.count(s)]
     return " · ".join(said)
 
 
 def counts(total: int, keys: list, marks: dict) -> str:
-    """A row's plain total, then its review count, which the switch shows
-    in its place."""
+    """A row's plain total, then its review count, which the switch shows in its place."""
     left = waiting(keys, marks)
     rv = (" · ".join(f'<b class="c-{part.split()[1]}">{part}</b>' for part in left.split(" · ")) if left
           else mark("ok"))
@@ -396,9 +356,9 @@ def contents(chapters: list, marks: dict = None) -> str:
 
 
 def width(chapters: list, marks: dict = None) -> str:
-    """The rail's width until I drag it, its widest line's with every fold
-    open. A graph's line counts its icon as two characters. A row's mark
-    adds its width, and a count its review count's, when that is longer."""
+    """The rail's width until I drag it, its widest line's with every fold open."""
+    # A graph's line counts its icon as two characters. A row's mark adds its width,
+    # and a count its review count's, when that is longer.
     lines, marks = {38: 0, 56: 0, 40: 0}, marks or {}
     tally = lambda subs: max(3, len(waiting(items(subs), marks)))
     for c, chapter in enumerate(chapters, 1):
@@ -423,8 +383,7 @@ TAB = page.whole(page.tool("advisor-page").STYLE, r"\.atab")
 
 
 def read(path: str):
-    """A file's words, or None when it cannot be read. A file cut short
-    mid-letter reads to where it was cut."""
+    """A file's words, or None when it cannot be read; a file cut short mid-letter reads to where it was cut."""
     try:
         with open(path, encoding="utf-8", errors="replace") as f:
             return f.read()
@@ -438,8 +397,7 @@ EMPTY = "No words in the library."
 
 
 def book(find: str):
-    """The library as the page draws it: {rail, front, pages}, its rail
-    wearing `find`, or None when it holds no word."""
+    """The library as the page draws it: {rail, front, pages}, or None when it holds no word."""
     moc = read(os.path.join(LIBRARY, MOC)) or ""
     chapters = tree(moc)
     every = spots(chapters)
@@ -467,8 +425,7 @@ def book(find: str):
 
 
 def heard() -> list:
-    """The folder, its tree, its graphs and the review record's folder: a
-    write into any moves the page."""
+    """The folder, its tree, its graphs and the review record's folder: a write into any moves the page."""
     folder = os.path.join(LIBRARY, GRAPHS)
     try:
         each = [os.path.join(folder, f) for f in os.listdir(folder) if f.endswith(".md")]
@@ -478,8 +435,7 @@ def heard() -> list:
 
 
 def take(form: dict) -> str:
-    """A review button's press: its item, marked as it says. A refusal
-    comes back in one sentence."""
+    """A review button's press: its item, marked as it says; a refusal comes back in one sentence."""
     ok, said = page.tool("library-review").marked(form.get("item", [""])[0], form.get("to", [""])[0])
     return "" if ok else said
 
@@ -499,9 +455,8 @@ def drawn() -> str:
 
 
 def files() -> list:
-    """The folder, its tree, each word's file, its graphs and the review
-    record: a write into any moves the page. A word or graph added later is
-    heard by its folder."""
+    """The folder, its tree, each word's file, its graphs and the review record: a write into any moves the page."""
+    # A word or graph added later is heard by its folder.
     chapters = tree(read(os.path.join(LIBRARY, MOC)) or "")
     review = page.tool("library-review")
     return [*heard(), review.RECORD, *(os.path.join(LIBRARY, f"{slug}.md") for slug, _, _ in spots(chapters)),

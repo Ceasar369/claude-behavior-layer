@@ -1,8 +1,5 @@
 #!/usr/bin/env python3
-"""Check when proven.py lets a team lead skip a re-run, on a made-up project.
-
-  proven-test.py
-"""
+"""Check when proven.py lets a team lead skip a re-run, on a made-up project."""
 
 import importlib.util
 import os
@@ -33,33 +30,37 @@ class Proven(unittest.TestCase):
     def said(self, runs: list, changed: tuple = (0, "")) -> tuple:
         return proven.verdict(FILE, "33", runs, LANES, changed=lambda paths: changed)
 
-    def test_a_green_run_with_nothing_changed_since_proves_a_file(self):
-        self.assertEqual(self.said([run(100)], (99, "x"))[0], True)
+    # Guards: a lead running again a package's type and style checks its builder had just passed.
+    def test_a_packages_check_is_proven_by_any_sessions_newest_green_run(self):
+        def said(runs: list, changed: tuple = (0, "")) -> bool:
+            return proven.check_verdict("lint", "code/machine/backend", runs, LANES, changed=lambda paths: changed)[0]
+        name = proven.page.tool("tests-page").check_name("lint", "code/machine/backend")
+        green = run(100, name=name, group="checks", seat="14")
+        self.assertTrue(said([green], (99, "x")))
+        self.assertFalse(said([green], (101, "code/shared/b.ts")))
+        self.assertFalse(said([green, {**green, "at": 200, "kind": "failed"}]))
+        self.assertFalse(said([{**green, "name": "another"}]))
 
-    def test_a_change_by_anyone_after_the_run_began_makes_it_stale(self):
+    def test_only_the_newest_green_run_with_nothing_changed_since_proves_a_file(self):
+        self.assertEqual(self.said([run(100)], (99, "x"))[0], True)
+        # A change by anyone after the run began makes it stale.
         ok, why = self.said([run(100)], (101, "code/shared/b.ts"))
         self.assertFalse(ok)
         self.assertIn("code/shared/b.ts changed at", why)
-
-    def test_only_the_newest_run_counts_and_a_red_or_narrowed_one_never_proves(self):
+        # Only the newest run counts, and a red or narrowed one never proves.
         self.assertFalse(self.said([run(100), run(200, "failed")])[0])
         self.assertTrue(self.said([run(100, "failed"), run(200)])[0])
         self.assertIn("some of its tests alone", self.said([run(100, narrowed=True)])[1])
-
-    def test_a_wildcard_run_holds_its_files(self):
+        # A wildcard run holds its files.
         self.assertTrue(self.said([run(100, ran=["code/machine/backend/src/*.test.ts"])])[0])
         self.assertFalse(self.said([run(100, ran=["code/machine/backend/src/!(a).test.ts"])])[0])
         self.assertIn("session 33 has no run of it", self.said([])[1])
-
-    def test_a_file_no_lane_names_is_never_proven(self):
+        # A file no lane names is never proven; a file reads its own lane.
         ok, why = proven.verdict("code/other/x.test.ts", "33", [run(100, ran=["code/other/x.test.ts"])], LANES)
         self.assertEqual((ok, why), (False, "no lane names it"))
-
-    def test_reads_is_a_files_own_lane(self):
         self.assertEqual(proven.reads(FILE, LANES), ["code/machine/", "code/shared/"])
         self.assertEqual(proven.reads("code/checks/t.test.ts", LANES), ["code/checks/"])
-
-    def test_the_newest_change_is_read_from_disk_whoever_made_it(self):
+        # The newest change is read from disk, whoever made it.
         root = tempfile.mkdtemp(prefix="proven-test-")
         self.addCleanup(shutil.rmtree, root, True)
         subprocess.run(["git", "init", "-q", root], check=True)
@@ -113,28 +114,26 @@ class Imports(unittest.TestCase):
         return proven.verdict(TEST, "33", [run(500, ran=[TEST])],
                               [{"name": "machine", "folders": ["machine/frontend"], "runs": list(lane)}])
 
-    def test_a_file_reads_what_it_imports_and_its_package(self):
+    # Guards: a neighbour's edit staling a proven file, or an edit of what it reads leaving it proven.
+    def test_only_an_edit_of_what_it_reads_makes_it_stale(self):
+        self.write("code/machine/frontend/src/neighbour.ts", "export const x = 2;\n", at=900)
+        self.assertEqual(self.said()[0], True)
+        self.write("code/machine/frontend/src/d.ts", "export const x = 2;\n", at=900)
+        ok, why = self.said()
+        self.assertFalse(ok)
+        self.assertIn("code/machine/frontend/src/d.ts changed at", why)
+        # A lane's own file always counts.
+        self.write("code/machine/frontend/src/d.ts", "export const x = 2;\n")
+        self.write("package.json", "{}", at=900)
+        self.assertIn("package.json changed at", self.said()[1])
+
+    def test_a_file_reads_what_it_imports_or_names_by_address_else_its_whole_lane(self):
         files, folders, why = proven.own(TEST)
         self.assertEqual(files, ["code/machine/frontend/package.json", "code/machine/frontend/src/a.test.ts",
                                  "code/machine/frontend/src/a.ts", "code/machine/frontend/src/c.ts",
                                  "code/machine/frontend/src/d.ts", "code/machine/shared/b.ts"])
         self.assertEqual((folders, why), ([], ""))
-
-    def test_a_neighbours_edit_of_a_file_it_never_imports_leaves_it_proven(self):
-        self.write("code/machine/frontend/src/neighbour.ts", "export const x = 2;\n", at=900)
-        self.assertEqual(self.said()[0], True)
-
-    def test_an_edit_of_a_file_it_imports_makes_it_stale(self):
-        self.write("code/machine/frontend/src/d.ts", "export const x = 2;\n", at=900)
-        ok, why = self.said()
-        self.assertFalse(ok)
-        self.assertIn("code/machine/frontend/src/d.ts changed at", why)
-
-    def test_a_lanes_own_file_always_counts(self):
-        self.write("package.json", "{}", at=900)
-        self.assertIn("package.json changed at", self.said()[1])
-
-    def test_a_file_and_a_folder_named_by_address_are_read(self):
+        # A file and a folder named by address are read.
         self.write("code/machine/frontend/src/c.ts",
                    'const words = new URL("./words.txt", import.meta.url);\n'
                    'for (const page of readdirSync(new URL("../pages/", import.meta.url))) read(page);\n')
@@ -148,16 +147,15 @@ class Imports(unittest.TestCase):
         self.assertEqual(self.said()[0], True)
         self.write("code/machine/frontend/pages/one.md", "y", at=900)
         self.assertIn("code/machine/frontend/pages/one.md changed at", self.said()[1])
-
-    def test_a_file_read_by_a_path_it_never_names_takes_its_whole_lane(self):
+        self.write("code/machine/frontend/pages/one.md", "y")
+        # A file read by a path it never names takes its whole lane.
         self.write("code/machine/frontend/src/c.ts", 'const text = readFileSync(join(HERE, name), "utf8");\n')
         self.assertEqual(proven.own(TEST)[2], "code/machine/frontend/src/c.ts reads a path it never names")
         self.write("code/machine/frontend/src/neighbour.ts", "export const x = 2;\n", at=900)
         ok, why = self.said()
         self.assertFalse(ok)
         self.assertIn("its whole lane counts: code/machine/frontend/src/c.ts reads a path it never names", why)
-
-    def test_a_started_program_a_lost_import_and_a_runner_take_the_whole_lane(self):
+        # So does a started program, a lost import, and a runner.
         self.write("code/machine/frontend/src/c.ts", 'spawnSync("node", ["x.ts"]);\nconst found = /a/.exec(text);\n')
         self.assertEqual(proven.own(TEST)[2], "code/machine/frontend/src/c.ts starts a program")
         self.write("code/machine/frontend/src/c.ts", 'const found = /a/.exec(text);\nimport "./gone.ts";\n')
@@ -166,7 +164,7 @@ class Imports(unittest.TestCase):
         self.write("code/machine/frontend/src/run/test.ts", 'spawn("node", ["--test"]);\n')
         self.assertEqual(proven.own(TEST)[2], "code/machine/frontend/src/run/test.ts starts a program")
 
-    def test_a_guard_list_names_each_packages_files_once(self):
+    def test_a_guard_list_names_each_packages_files_once_and_each_is_on_disk(self):
         with patch.object(proven.project, "GUARDS", {
                 "code/machine/backend": {"run": "node r.ts", "files": ["a.test.ts", "b.test.ts"]},
                 "code/console/frontend": {"run": "node s.ts", "files": ["c.test.ts"]}}):
@@ -174,19 +172,12 @@ class Imports(unittest.TestCase):
                              ["cd code/machine/backend && node r.ts a.test.ts b.test.ts"])
             self.assertEqual(len(proven.guards([])), 2)
             self.assertEqual(proven.guards(["code/checks/x.ts"]), [])
-
-
-class Project(unittest.TestCase):
-    """This project's own list, as project.json holds it."""
-
-    def test_every_guard_file_named_is_on_disk(self):
+        # This project's own list, as project.json holds it: every guard file it names is on disk.
         root = os.path.dirname(os.path.dirname(HERE))
-        root = root if os.path.isdir(os.path.join(root, "code")) else ""
-        if not root or not proven.project.GUARDS:
-            self.skipTest("no code here")
-        for folder, held in proven.project.GUARDS.items():
-            for f in held["files"]:
-                self.assertTrue(os.path.isfile(os.path.join(root, folder, f)), f"{folder}/{f}")
+        if os.path.isdir(os.path.join(root, "code")):
+            for folder, held in proven.project.GUARDS.items():
+                for f in held["files"]:
+                    self.assertTrue(os.path.isfile(os.path.join(root, folder, f)), f"{folder}/{f}")
 
 
 if __name__ == "__main__":

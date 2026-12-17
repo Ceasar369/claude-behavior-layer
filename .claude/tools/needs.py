@@ -1,38 +1,5 @@
 #!/usr/bin/env python3
-"""needs.py — a team lead's plan read by need: its refusals, its ready missions, and my holds.
-
-lib/needs.py works it all out. This reads what it needs from the folder:
-a mission stopped is read the Plan page's own way, plan-page.py's state(),
-its session's folder gone; checked, from its lead's answer, answers/<id>.md,
-whose first line opens "# Holds"; the pause points passed, from the drive's
-file. It edits nothing of plan-page.py.
-
-  needs.py check NN [--from MM]  every fault, or that the plan names every need
-  needs.py show NN               each mission, its stage, each need, and its state
-  needs.py ready NN              the ids ready now, on one line
-  needs.py lift NN <id> <on>     id's word behind on deleted, then id placed,
-                                 once I lift the hold in chat
-  needs.py place NN <id>         id moved to its letter, and renumbered
-  needs.py place NN              a plan holding numbers, restaged whole: each
-                                 mission not launched moved to its letter
-  needs.py again NN <id> <acct>  id, its session gone and unchecked, back on
-                                 NN's launch page, to launch again on account
-                                 acct, in the seat its session held
-  needs.py folds NN [--from MM]  the checks that wait alike, three to a
-                                 session, and the sessions that spares; then
-                                 each pair of small missions that merges in line
-  needs.py chain NN [--from MM]  the longest chain of missions left, in minutes,
-                                 each with its need on the one before
-
-A plan holding numbers, lib/needs.py's numbered(), names each mission by
-its number, mission 05, with its id beside it where a command takes one:
-a move there keeps every id.
-
---from reads team NN's plan as session MM holds it before NN launches, in
-MM's autonomous-drive/NN/, as schedule.py plan does. Each refusal prints
-every fault, one line each, then "Nothing was written.", and exits 1.
-ready refuses a plan holding a fault, so nothing of it goes out.
-"""
+"""needs.py — a team lead's plan read by need: its refusals, its ready missions, and my holds."""
 
 import argparse
 import json
@@ -47,7 +14,9 @@ import page  # noqa: E402
 import plans  # noqa: E402
 import registry  # noqa: E402
 
-COMMANDS = ("check", "show", "ready", "lift", "place", "again", "folds", "chain")
+COMMANDS = ("check", "show", "ready", "lift", "place", "again", "folds", "chain", "pair")
+# The commands --from reads a plan for.
+FROM = ("check", "folds", "chain", "pair")
 DONE = "Nothing was written."
 HOLDS = "# Holds"
 
@@ -85,33 +54,33 @@ def need(e: dict) -> str:
     """One need's line, as show prints it."""
     head = f"  needs {e.get('on')}"
     if "word" in e:
-        return f"{head} · held by your word alone: {e['word']} · lifts on your word in chat"
+        return f"{head} · held by your word: {e['word']} · lifts once {e.get('on')} stops, checked"
     for key in ("file", "result"):
         if key in e:
             return f"{head} · {key}: {e[key]}" + (f" · both rewrite {e['both']}" if e.get("both") else "")
     return f"{head} · names no file, result or word"
 
 
+def tagged(m: dict) -> str:
+    """Mission m as tag() names it, with the id a command takes beside it when the tag lacks it: mission 05, A5."""
+    return plans.tag(m) + ("" if plans.tag(m).endswith(m["id"]) else f", {m['id']}")
+
+
 def show(nn: str, p: dict, stopped: set, checked: set, passed: list) -> None:
-    held = needs.numbered(p)
-    tags = {m["id"]: plans.tag(m) for m in missions(p)}
+    tags = {m["id"]: tagged(m) for m in missions(p)}
     for i, s in enumerate(p.get("stages") or []):
         for m in s.get("missions") or []:
             k = m["id"]
             causes = needs.waits(p, k, stopped, checked, passed)
             word = ("stopped" if k in stopped else "running" if m.get("session") else
                     "queued" if m.get("queued") else "waiting" if causes else "ready")
-            # A plan holding numbers names the mission, then the id a command takes.
-            print(f"{tags[k]} · {k} · stage {needs.letter(i)} · {word}" if held
-                  else f"{k} · stage {chr(ord('A') + i)} · {word}")
+            print(f"{tags[k].replace(', ', ' · ')} · stage {needs.stage(p, i)} · {word}")
             for e in needs.of(m):
                 on = e.get("on")
-                print(need(e).replace(f"needs {on}", f"needs {tags[on]}, {on}", 1) if held and on in tags else need(e))
+                print(need(e).replace(f"needs {on}", f"needs {tags[on]}", 1) if on in tags else need(e))
             if word == "waiting":
-                # A hold's own need line already names it.
                 for c in causes:
-                    if not c.startswith("held by your word alone"):
-                        print(f"{k} waits: {c}.")
+                    print(f"{k} waits: {c}.")
 
 
 def listed(words: list) -> str:
@@ -144,14 +113,70 @@ def chain(nn: str, p: dict, stopped: set) -> None:
         return
     print(f"Session {nn}'s longest chain: {len(ids)} mission{'' if len(ids) == 1 else 's'}, about {total} minutes.")
     for was, k in zip([None] + ids, ids):
-        print(f"{plans.tag(by[k])} · {k} · {by[k].get('effort')} · {needs.minutes(by[k])} minutes")
+        print(f"{tagged(by[k]).replace(', ', ' · ')} · {by[k].get('effort')} · {needs.minutes(by[k])} minutes")
         for e in needs.of(by[k]):
             if e.get("on") == was:
-                print(need(e).replace(f"needs {was}", f"needs {plans.tag(by[was])}, {was}", 1))
+                print(need(e).replace(f"needs {was}", f"needs {tagged(by[was])}", 1))
+    wide(p, by)
+
+
+def wide(p: dict, by: dict) -> None:
+    """Each stage's count of plan P's missions, with each need keeping the next stage's out of one short of nine."""
+    stages = needs.widths(p)
+    for at, (i, n, held) in enumerate(stages):
+        head = f"Stage {needs.stage(p, i)} holds {n} mission{'' if n == 1 else 's'}"
+        if n >= needs.CAP:
+            print(f"{head}.")
+        elif not held:
+            print(f"{head}, short of nine: " + ("no work is left past it." if at == len(stages) - 1 else
+                                                "no need holds the next stage behind it."))
+        else:
+            print(f"{head}, short of nine:")
+            for e, ms in held:
+                on = e.get("on")
+                print(f"  {listed([plans.tag(m) for m in ms])}"
+                      + need(e)[1:].replace(f"needs {on}", f"need{'s' if len(ms) == 1 else ''} {tagged(by[on])}", 1))
+
+
+USAGE = """\
+lib/needs.py works it all out. This reads what it needs from the folder: a mission stopped (its
+session's folder gone), checked (from its lead's answer, answers/<id>.md, whose first line opens
+"# Holds"), and the pause points passed, from the drive's file.
+
+  needs.py check NN [--from MM]  every fault, or that the plan names every need
+  needs.py show NN               each mission, its stage, each need, and its state
+  needs.py ready NN              the ids ready now, on one line
+  needs.py lift NN <id> <on>     id's word behind on deleted, then id placed,
+                                 once I lift the hold in chat
+  needs.py pair NN [<on>...] [--from MM]
+                                 the pair the plan hands a new mission needing
+                                 each on: its stage's letter, then the next there
+  needs.py place NN <id>         id moved to its stage, its id kept
+  needs.py place NN              the plan restaged whole: each mission not
+                                 launched moved to its stage
+  needs.py again NN <id> <acct>  id, its session gone and unchecked, back on
+                                 NN's launch page, to launch again on account
+                                 acct, in the seat its session held
+  needs.py folds NN [--from MM]  the checks that wait alike, three to a
+                                 session, and the sessions that spares; then
+                                 each pair of small missions that merges in line
+  needs.py chain NN [--from MM]  the longest chain of missions left, in minutes,
+                                 each with its need on the one before; then
+                                 each stage's count of missions, and what
+                                 holds one short of nine
+
+A mission is named as lib/plans.py's tag() names it, mission AC. A plan written before pairs carries
+its id beside it where a command takes one: mission 05, A5. A move keeps every id.
+
+--from reads team NN's plan as session MM holds it before NN launches, in MM's drive folder, under
+NN/, as schedule.py plan does. Each refusal prints every fault, one line each, then "Nothing was
+written.", and exits 1. ready refuses a plan holding a fault, so nothing of it goes out.
+"""
 
 
 def main(argv=None) -> int:
-    ap = argparse.ArgumentParser(prog="needs.py")
+    ap = argparse.ArgumentParser(prog="needs.py", description="A team lead's plan read by need.",
+                                 epilog=USAGE, formatter_class=argparse.RawDescriptionHelpFormatter)
     verbs = ap.add_subparsers(dest="verb", required=True)
     for verb in COMMANDS:
         sub = verbs.add_parser(verb)
@@ -164,13 +189,15 @@ def main(argv=None) -> int:
             sub.add_argument("on")
         if verb == "again":
             sub.add_argument("account")
-        if verb in ("check", "folds", "chain"):
+        if verb == "pair":
+            sub.add_argument("ons", nargs="*")
+        if verb in FROM:
             sub.add_argument("--from", dest="by", default="")
     args = ap.parse_args(argv)
     nn = f"{int(args.nn):02d}"
 
-    if args.verb in ("check", "folds", "chain") and args.by:
-        folder = os.path.join(registry.folder(args.by), "autonomous-drive", nn)
+    if args.verb in FROM and args.by:
+        folder = os.path.join(drive.home(args.by), nn)
         try:
             with open(os.path.join(folder, plans.PLAN)) as f:
                 p = json.load(f)
@@ -193,6 +220,17 @@ def main(argv=None) -> int:
     if args.verb == "show":
         show(nn, p, stopped, checked, drive.read(nn).get("passed", []))
         return 0
+    if args.verb == "pair":
+        if needs.written_before_pairs(p):
+            print(f"Session {nn}'s plan was written before pairs: it keeps its ids until it ends.")
+            return 0
+        held = {m.get("id") for m in missions(p)}
+        gone = [f"The plan holds no {on}." for on in args.ons if on not in held]
+        got = "" if gone else needs.pair(p, args.ons)
+        if not got:
+            return refused(gone or ["No letter names a stage past 26, so no name is left for it."])
+        print(got)
+        return 0
     if args.verb == "folds":
         folds(p)
         return 0
@@ -209,7 +247,7 @@ def main(argv=None) -> int:
         for k in moved:
             print(placed(nn, k, True))
         if not moved:
-            print("Every mission not launched sits at its letter.")
+            print("Every mission not launched sits at its stage.")
         return 0
     if args.verb == "again":
         if args.account not in accounts.KNOWN:
@@ -230,22 +268,18 @@ def main(argv=None) -> int:
             names = needs.place(nn, k, stopped)
     except ValueError as e:
         return refused([str(e)])
-    for old, new in names.items():
-        if old != new:
-            print(f"{old} → {new}")
-    if not names or names == {k: k}:
-        print(placed(nn, k, bool(names)))
+    print(placed(nn, k, bool(names)))
     return 0
 
 
 def placed(nn: str, k: str, moved: bool) -> str:
     """Where mission K of team lead NN's plan sits now, in one line: moved there, its id kept, or left there."""
     p = plans.plan(nn)
-    at, m = next((needs.letter(i), m) for i, s in enumerate(p.get("stages") or [])
+    at, m = next((needs.stage(p, i), m) for i, s in enumerate(p.get("stages") or [])
                  for m in s.get("missions") or [] if m.get("id") == k)
     if moved:
-        return f"{plans.tag(m)} moves to stage {at}, its letter. Its id stays {k}."
-    return f"{plans.tag(m)} stays in stage {at}, its letter."
+        return f"{plans.tag(m)} moves to stage {at}. Its id stays {k}."
+    return f"{plans.tag(m)} stays in stage {at}."
 
 
 if __name__ == "__main__":

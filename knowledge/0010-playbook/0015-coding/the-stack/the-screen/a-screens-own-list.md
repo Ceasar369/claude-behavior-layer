@@ -4,10 +4,10 @@ Up: [[the-screen-MOC|The Screen]]
 
 How a screen holding several pages keeps them apart, and lists them itself.
 
-Where sections stand apart, as Settings' do, a screen never stacks them
+Where sections stand apart, a screen never stacks them
 down one page.
 
-A screen holding several pages lists them itself, as Settings does.
+A screen holding several pages lists them itself.
 
 From `mid`, it stands beside the page. Below, it is its own screen. The
 row reaching it is each page's way back. With none, each page carries its

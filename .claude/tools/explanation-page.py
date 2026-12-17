@@ -1,7 +1,18 @@
 #!/usr/bin/env python3
-"""explanation-page.py — a session's explanation documents, in its Explanation tab.
+"""explanation-page.py — a session's explanation documents, in its Explanation tab."""
 
-A session writes each document as one Markdown file in its own folder,
+import argparse
+import io
+import json
+import os
+import re
+import subprocess
+import sys
+import tempfile
+import time
+import zipfile
+
+USAGE = """A session writes each document as one Markdown file in its own folder,
 explanations/<name>.md, its name in kebab case. While it holds one, it
 shows one Explanation tab, after its Transcript. The tab lists every
 document, highest number first, each its number before its title, the
@@ -72,19 +83,7 @@ and a document at /p/explanation/NN/NAME, and for tab, answer and heard.
 Only check runs on its own.
 
   explanation-page.py check FILE   every chart drawn headless, every picture's title
-                                   checked, every crossing arrow named; each failure printed
-"""
-
-import argparse
-import io
-import json
-import os
-import re
-import subprocess
-import sys
-import tempfile
-import time
-import zipfile
+                                   checked, every crossing arrow named; each failure printed"""
 
 sys.path.insert(0, os.path.join(
     os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "lib"))
@@ -135,12 +134,9 @@ def slug(s: str) -> str:
 
 
 def read(text: str) -> dict:
-    """A document: its title, its lede, its definitions, its charts, each
-    {src, caption}, and its sections, each {id, title, src, blocks}, src
-    its lines as written, from its heading to the next. A chart
-    holds its place among its section's blocks as a paragraph of its own,
-    \\x00chartN\\x00. A table with its title is one block, ("fig", (rows,
-    caption)). Its blocks are the transcript page's."""
+    """A document: its title, lede, definitions, charts {src, caption} and sections {id, title, src, blocks}."""
+    # A chart holds its place among its section's blocks as a paragraph of its own, \x00chartN\x00.
+    # A table with its title is one block, ("fig", (rows, caption)).
     doc = {"title": "", "lede": "", "notes": {}, "charts": [], "sections": []}
     lede, body = [], None
     lines = text.replace("\r\n", "\n").split("\n")
@@ -203,15 +199,13 @@ def read(text: str) -> dict:
 # ---- drawing it ----------------------------------------------------------------
 
 class Refs:
-    """The definitions a document names, numbered in the order it first
-    names them. Each block hands over the ones it names first."""
+    """The definitions a document names, numbered in the order it first names them."""
 
     def __init__(self, notes: dict):
         self.notes, self.order = notes, []
 
     def mark(self, html: str) -> tuple:
-        """Its [^term] marks drawn as numbers, its {{examples}} in their
-        colour, outside a chart's source, and the terms it named first."""
+        """Its [^term] marks as numbers and {{examples}} in colour, outside charts, and the terms it named first."""
         fresh = []
 
         def sup(m) -> str:
@@ -255,8 +249,7 @@ def facts(got) -> list:
 
 
 def figure(pic: str, caption: str, n: dict, word: str, kind: str = "") -> str:
-    """A picture, its title centered under it, the two one block, numbered
-    `word` N: charts and tables each counted on their own, in `n`."""
+    """A picture and its title centered under it, one block, numbered `word` N from its own count in `n`."""
     n[word] += 1
     cap = (f'<figcaption><span class="ed-fn">{word} {n[word]}</span>{TP.inline(caption)}</figcaption>'
            if caption else "")
@@ -284,9 +277,7 @@ def drawn(kind: str, got, doc: dict, n: dict) -> str:
 
 
 def section(s: dict, doc: dict, refs: Refs, n: dict, lead: bool) -> str:
-    """One section: its numbered heading, then its column. Each block's
-    margin notes float level with it: the definitions it names first, and
-    the notes after it. A figure carries its own, under its caption."""
+    """One section: its numbered heading, then its column, each block's margin notes level with it."""
     n["sec"], n["sub"] = n["sec"] + 1, 0
     first = (n["Figure"], n["Table"])
     pieces = []
@@ -307,19 +298,16 @@ def section(s: dict, doc: dict, refs: Refs, n: dict, lead: bool) -> str:
 
 
 def copy(s: dict, figures: int, tables: int) -> str:
-    """A section's Copy, before its heading: its source as written, from
-    the hidden .txt beside it, as the document's Copy does. Each picture's
-    title carries the number the page draws, `figures` and `tables` the
-    counts before this section: read alone, it still says Figure 6."""
+    """A section's Copy, before its heading: its source as written, from the hidden .txt beside it."""
+    # Each picture's title carries the number the page draws, `figures` and `tables` the
+    # counts before this section: read alone, it still says Figure 6.
     return (f'<button type="button" class="cp ed-cp" aria-label="Copy"'
             f' title="Copy this section\'s source">{page.icon("copy", 16, "i no")}{page.icon("check", 16, "i ok")}'
             f'<span hidden></span></button><div class="txt" hidden>{page.esc(titled(s["src"], figures, tables))}</div>')
 
 
 def titled(src: str, figures: int, tables: int) -> str:
-    """`src` with each picture's title numbered as read() and figure()
-    count: each mermaid chart a Figure, each table with its title a Table.
-    "Figure: One booking" under the sixth chart is "Figure 6: One booking"."""
+    """`src` with each picture's title numbered as read() and figure() count it."""
     lines, i = src.split("\n"), 0
     while i < len(lines):
         if m := FENCE.match(lines[i]):
@@ -349,18 +337,7 @@ def back(home: str, words: str) -> str:
 
 def draw(doc: dict, name: str, home: str = "", at: tuple = (0, ""), file: str = "", watch: str = "",
          src: str = "") -> str:
-    """The page, from a document, its title `name`. `home` is its list's
-    address: its way back, above its title and atop its rail. `at` is its
-    number, before its title, and its place and times, under its line:
-    place()'s. Its tabs, hung top left: the rail's, then Export, which saves
-    `file`.html, or `name`.html, then Copy, given `src`, the document's .md
-    as written: copied() takes it from the hidden .txt beside it.
-
-    On the contract, `watch` is live.watch()'s, and opens the body. The
-    page's scripts are then scripted()'s, the same on the list, and Export
-    is a link to the file 1100 answers. With no watch, as check and the
-    headless browser draw it, the page carries its scripts inline, and
-    Export makes the file itself."""
+    """The page drawn from a document titled `name`; with no `watch`, its scripts inline and Export self-made."""
     if not doc["title"] and not doc["sections"]:
         return page.render(name, [("", watch + page.blank("This document is empty")
                                    + (scripted() if watch else ""))], refresh=0)
@@ -533,23 +510,14 @@ def folder(nn: str) -> str:
     return os.path.join(page.registry.folder(nn), FOLDER)
 
 
-def born(path: str) -> float:
-    """A file's birth. A rewrite whole is a new file, born anew."""
-    st = os.stat(path)
-    return getattr(st, "st_birthtime", st.st_mtime)
-
-
 # Each document's number and first written time, kept beside them.
 NUMBERS = "numbers.json"
 
 
 def numbered(nn: str) -> list:
-    """Session NN's documents, as (n, name, path, written), highest number
-    first. The first time the page sees a document, numbers.json keeps its
-    number, the next one, oldest first, and its file's birth as when it was
-    written. A rewrite whole then keeps both. A name gone keeps its entry,
-    so its number is never given again. A book that stands but cannot be
-    read is never written over: its documents number afresh, unkept."""
+    """Session NN's documents, as (n, name, path, written), highest number first."""
+    # A name gone keeps its entry, so its number is never given again. A book that stands but
+    # cannot be read is never written over: its documents number afresh, unkept.
     base = folder(nn)
     try:
         here = [(f[:-3], os.path.join(base, f)) for f in os.listdir(base) if re.fullmatch(r"[a-z0-9-]+\.md", f)]
@@ -566,7 +534,7 @@ def numbered(nn: str) -> list:
     except (ValueError, UnicodeDecodeError):
         kept, whole = {}, False
     here = [(name, p) for name, p in here if os.path.isfile(p)]
-    new = sorted((born(p), name) for name, p in here if name not in kept)
+    new = sorted((page.registry.born(p), name) for name, p in here if name not in kept)
     if new and not whole:
         kept.update({name: [i + 1, made] for i, (made, name) in enumerate(new)})
     elif new:
@@ -585,11 +553,9 @@ def files(nn: str) -> list:
 
 
 def when(path: str, made: float = 0) -> str:
-    """When a document was written, `made` or its file's birth, and last
-    updated a minute or more after, on this Mac's clock: "Written Nov 3,
-    14:41 · updated 14:49". An update on another day names its day."""
+    """When a document was written, and last updated a minute or more after, on this Mac's clock."""
     try:
-        made, moved = made or born(path), os.path.getmtime(path)
+        made, moved = made or page.registry.born(path), os.path.getmtime(path)
     except OSError:
         return ""
     w, u = time.localtime(made), time.localtime(moved)
@@ -601,8 +567,7 @@ def when(path: str, made: float = 0) -> str:
 
 
 def place(nn: str, name: str) -> tuple:
-    """A document's number, and the line under its lede: "Document 2 of 2 ·
-    Written …", of the highest number there. (0, "") for none."""
+    """A document's number, and the line under its lede, "Document 2 of 2 · Written …"; (0, "") for none."""
     found = numbered(nn)
     for n, f, path, made in found:
         if f == name:
@@ -611,8 +576,7 @@ def place(nn: str, name: str) -> tuple:
 
 
 def tab(nn: str):
-    """Session NN's one Explanation tab, as (its line, its oldest document),
-    or None with no document."""
+    """Session NN's one Explanation tab, as (its line, its oldest document), or None."""
     found = files(nn)
     return (page.count(len(found), "document"), found[-1][1]) if found else None
 
@@ -639,14 +603,12 @@ def heading(path: str) -> tuple:
 
 
 def saved(n: int, name: str, top: int) -> str:
-    """A document's name once saved, its number first, as wide as the
-    session's highest, `top`, so a folder sorts them in order."""
+    """A document's saved name, its number first, as wide as `top`, so a folder sorts them in order."""
     return f"{n:0{max(2, len(str(top)))}d}-{name}.html"
 
 
 def bundle(nn: str) -> str:
-    """The folder Download all saves: the session's name while it runs, else
-    its title, its number first."""
+    """The folder Download all saves: the session's name while it runs, else its title, number first."""
     mine = page.registry.entries().get(nn) or {}
     rec = page.registry.claude_records().get(mine.get("session_id")) or {}
     title = rec.get("name") or mine.get("title", "")
@@ -655,9 +617,7 @@ def bundle(nn: str) -> str:
 
 
 def stills(nn: str, only: str = "") -> list:
-    """Session NN's documents, or its one named `only`, each as its Export
-    saves it, as (its saved name, its HTML), highest number first. One
-    headless browser draws them all. [] when it cannot."""
+    """Session NN's documents, or `only`, as (saved name, HTML) its Export saves, by one headless browser."""
     found = [d for d in numbered(nn) if not only or d[1] == only]
     if not found:
         return []
@@ -668,8 +628,7 @@ def stills(nn: str, only: str = "") -> list:
 
 
 def pressed(drawn: dict) -> dict:
-    """Each page, {name: html} as draw() makes it, as its Export saves it,
-    {name: html}. One headless browser draws them all. {} when it cannot."""
+    """Each page as draw() makes it, {name: html}, as its Export saves it, by one headless browser."""
     try:
         ran = headless(STILLS, json.dumps(drawn), capture=True)
         return json.loads(ran.stdout) if ran.returncode == 0 else {}
@@ -678,15 +637,12 @@ def pressed(drawn: dict) -> dict:
 
 
 def exported(src: str, name: str) -> str:
-    """A document's Markdown, `src`, drawn by another tool, as its Export
-    saves it, titled `name`: the clarify page's wave, for one. "" when it
-    cannot be drawn."""
+    """Another tool's Markdown `src`, titled `name`, as Export saves it; "" when it cannot be drawn."""
     return pressed({name: draw(read(src), name, file=name)}).get(name, "")
 
 
 def archive(nn: str):
-    """Every document as HTML, in one folder, in one zip. None when none
-    could be drawn."""
+    """Every document as HTML, in one folder, in one zip; None when none could be drawn."""
     found, out = stills(nn), io.BytesIO()
     if not found:
         return None
@@ -699,9 +655,7 @@ def archive(nn: str):
 
 
 def unpacked(nn: str) -> str:
-    """Every document as HTML, in one new folder in this Mac's Downloads.
-    A folder of that name already there stays, and this one takes the next
-    number, as a browser's download does. Says why when there is none."""
+    """Every document as HTML, in one new folder in Downloads, numbered on past a name already there."""
     if not numbered(nn):
         return "This session holds no document."
     found = stills(nn)
@@ -719,9 +673,7 @@ def unpacked(nn: str) -> str:
 
 
 def listing(nn: str, watch: str) -> str:
-    """The tab: its order and Download all, then every document, highest
-    number first, each its number, title, lede and times. A press opens it.
-    Its button saves it. `watch` is live.watch()'s."""
+    """The tab: its order and Download all, then every document, highest number first."""
     found, home = numbered(nn), serve.address("explanation", nn)
     if not found:
         return page.render(f"{nn}-explanation", [("", watch + CSS + page.blank("No explanation document yet")
@@ -748,11 +700,8 @@ def listing(nn: str, watch: str) -> str:
 
 
 def answer(nn: str, rest: str, query: str = ""):
-    """A document as HTML at /NAME.html, or all of them at /documents.zip,
-    each a file to save under its button's name: a card's, its number
-    first, or Export's, asked with ?export, the document's bare name. A
-    file gone, or one that could not be drawn, answers not found, and so
-    does any other address: the list and each document are the contract's."""
+    """A document as HTML at /NAME.html, or all at /documents.zip, each saved under its button's name."""
+    # A link's download name alone saves in Chrome only, so 1100 answers each as a file to save.
     if rest == "/documents.zip":
         return (got, "application/zip", 200, f"{bundle(nn)}.zip") if (got := archive(nn)) else None
     if file := re.fullmatch(r"/([a-z0-9-]+)\.html", rest or ""):
@@ -764,8 +713,7 @@ def answer(nn: str, rest: str, query: str = ""):
 
 
 def heard() -> list:
-    """What 1100 hears: each session's explanations folder, so a document
-    new or gone moves its tabs, and each document, so a write redraws it."""
+    """What 1100 hears: each session's explanations folder, and each document."""
     reg, out = page.registry, []
     for nn in reg.listing(reg.WORK):
         if re.fullmatch(r"\d{2}", nn) and os.path.isdir(folder(nn)):
@@ -784,8 +732,7 @@ def heard() -> list:
 # older, and other names call them.
 
 def scripted() -> str:
-    """The scripts of the list and of each document, on the contract: the
-    states and the kinds a chart's box wears go beside them as data."""
+    """The scripts of the list and each document, with the states and kinds a chart's box wears as data."""
     return (page.TABS + page.COPY + page.ZOOM + page.SAVE
             + f'<script type="application/json" id="states">{json.dumps(STATES)}'
             f'</script>\n<script type="application/json" id="kinds">{json.dumps(KINDS)}</script>\n'
@@ -798,8 +745,7 @@ def owner(nn: str) -> str:
 
 
 def pictured(nn: str, name: str = "") -> str:
-    """Session NN's list, or its document NAME, on the contract. A document
-    gone shows the list."""
+    """Session NN's list, or its document NAME, on the contract; a document gone shows the list."""
     path = os.path.join(folder(nn), f"{name}.md")
     if not name or not os.path.isfile(path):
         return listing(nn, live.watch(owner(nn)))
@@ -809,10 +755,7 @@ def pictured(nn: str, name: str = "") -> str:
 
 
 def watched(nn: str, name: str = "") -> list:
-    """Every file whose write can move the list or a document: the
-    session's folder, where its explanations folder comes later, that
-    folder, where a document comes or goes, its numbers, and each document,
-    since the list shows each one's title and times."""
+    """Every file whose write can move the list or a document."""
     base = folder(nn)
     return [page.registry.folder(nn), base, os.path.join(base, NUMBERS)] + [path for _, path in files(nn)]
 
@@ -954,9 +897,8 @@ const pages = JSON.parse(fs.readFileSync(0, 'utf8'));
 
 
 def headless(script: str, given: str, capture: bool = False) -> subprocess.CompletedProcess:
-    """Node runs `script` beside the project's own Playwright, `given` on
-    its stdin, within two minutes. A login shell finds npx, which 1100's
-    own PATH does not carry."""
+    """Node runs `script` beside the project's own Playwright, `given` on its stdin, within two minutes."""
+    # A login shell finds npx, which 1100's own PATH does not carry.
     with open(os.path.join(os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)))),
                            ".mcp.json")) as f:
         mcp = re.search(r"@playwright/mcp@[\w.-]+", f.read()).group()
@@ -966,8 +908,7 @@ def headless(script: str, given: str, capture: bool = False) -> subprocess.Compl
 
 
 def lint(doc: dict) -> list:
-    """What a document names but never defines, or defines but never names,
-    each box mark that is no state, and each picture with no title."""
+    """Each term named but undefined or defined but unnamed, each box mark no state, each untitled picture."""
     whole = json.dumps([(s["title"], s["blocks"]) for s in doc["sections"]]) + doc["lede"] + json.dumps(doc["charts"])
     used = set(REF.findall(whole))
     out = [f"[^{t}] is named, but never defined." for t in sorted(used - set(doc["notes"]))]
@@ -987,9 +928,9 @@ def lint(doc: dict) -> list:
 
 
 def tables_over_charts(doc: dict) -> list:
-    """Each section holding two tables or more, and more tables than charts.
-    A path is a chart; a table only sets cases side by side, after their charts.
-    One lone table passes: a comparison, or what waits on me."""
+    """Each section holding two tables or more, and more tables than charts."""
+    # A path is a chart; a table only sets cases side by side, after their charts.
+    # One lone table passes: a comparison, or what waits on me.
     out = []
     for s in doc["sections"]:
         charts = sum(1 for kind, got in s["blocks"] if kind == "p" and HELD.match(got))
@@ -1001,7 +942,7 @@ def tables_over_charts(doc: dict) -> list:
 
 
 # Words a document's sentence holds at most: the skill's Step 7.
-SENTENCE_MAX = 15
+SENTENCE_MAX = 9
 
 
 def long_sentences(src: str) -> list:
@@ -1021,7 +962,7 @@ def check(path: str) -> int:
 
 
 def main() -> None:
-    ap = argparse.ArgumentParser()
+    ap = argparse.ArgumentParser(description=__doc__, epilog=USAGE, formatter_class=argparse.RawDescriptionHelpFormatter)
     sub = ap.add_subparsers(dest="verb", required=True)
     checked = sub.add_parser("check")
     checked.add_argument("file")

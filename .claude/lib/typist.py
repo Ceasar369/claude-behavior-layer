@@ -1,23 +1,13 @@
 #!/usr/bin/env python3
-"""typist.py — who typed a line into a session's pane, when it was not me.
-
-A session's transcript shows every typed line as mine. Two doors type for
-a session: tools/panes.py's say, run in a session's shell, whatever loop
-or script runs it, and lib/launch.py's first message. Each keeps the line
-here as it types it, in path(), one file per reader's number:
-
-  {"at": "2026-12-03T00:00:58", "by": "03", "line": "<digest>"}
-
-`by` is the typer's number, or LAUNCH for a launch no session asked. The
-line itself is never kept, its digest is. A line kept counts once, for the
-same words reaching the reader at or after `at`: the same words typed
-again by me stay mine. Entries older than DAYS go at the next write.
-
-A line I type in a pane, or send from 1100, passes neither door. A page
-types through lib/panes.py alone. tools/successor.py's close reads this.
-
-Imported, never run.
-"""
+"""typist.py — who typed a line into a session's pane, when it was not me."""
+# A transcript shows every typed line as mine. Every line typed into a pane passes lib/panes.py's say,
+# which keeps it in path(), one file per reader's number: {"at", "by", "line": "<digest>"}.
+# `by` is the typer's number, LAUNCH for a launch no session asked, or TOOL for a tool typing with no session naming it.
+# Only the digest is kept. A kept line counts once, for the same words reaching the reader at or after `at`:
+# the same words typed again by me stay mine.
+# A line I type, press from 1100 or leave in a prompt is kept nowhere (lib/panes.py's pressed()).
+# A seat's lines go with it; lines before its claim are never read; a file whose session holds no record goes
+# at the next line typed anywhere; entries older than DAYS go too.
 
 import fcntl
 import hashlib
@@ -28,14 +18,42 @@ import time
 import registry
 import transcripts
 
+# Minutes a line of mine keeps its session holding my subject.
+WITHIN = 30
+
 # As long as Claude Code keeps a transcript.
 DAYS = 30
 LAUNCH = "launch"
+TOOL = "tool"
 
 
 def path(nn: str) -> str:
     """The lines kept for session NN."""
     return os.path.join(registry.ROOT, ".claude", "state", "typed", f"{nn}.jsonl")
+
+
+def record(nn: str) -> dict:
+    """Session NN's record on disk, {} when it holds none."""
+    try:
+        with open(os.path.join(registry.folder(nn), registry.RECORD)) as f:
+            got = json.load(f)
+    except (OSError, ValueError):
+        return {}
+    return got if isinstance(got, dict) else {}
+
+
+def reader(pane: str) -> str:
+    """The session whose record names PANE, the newest claim first, or ""."""
+    held = []
+    try:
+        names = os.listdir(registry.WORK)
+    except OSError:
+        return ""
+    for nn in names:
+        rec = record(nn) if nn.isdigit() else {}
+        if pane and rec.get("pane") == pane:
+            held.append((str(rec.get("claimed", "")), nn))
+    return max(held)[1] if held else ""
 
 
 def digest(line: str) -> str:
@@ -56,11 +74,32 @@ def kept(text: str) -> list:
     return out
 
 
+def sweep() -> None:
+    """Remove each file whose session holds no record: its seat stopped."""
+    folder = os.path.dirname(path("00"))
+    try:
+        names = os.listdir(folder)
+    except OSError:
+        return
+    for name in names:
+        nn = name.removesuffix(".jsonl")
+        if name.endswith(".jsonl") and not record(nn):
+            try:
+                os.remove(os.path.join(folder, name))
+            except OSError:
+                pass
+
+
 def note(nn: str, line: str, by: str) -> None:
-    """Keep that BY types LINE into session NN now, before it is typed, so
-    the line never reaches its reader unkept. A file that cannot be
-    written never stops the typing: the close then refuses, as for me."""
-    old = time.strftime(transcripts.STAMP, time.localtime(time.time() - DAYS * 86400))
+    """Keep that BY types LINE into session NN now, before it is typed."""
+    # Kept first, so the line never reaches its reader unkept.
+    # A file that cannot be written never stops the typing: the close then refuses, as for me.
+    sweep()
+    rec = record(nn)
+    if not rec:
+        return
+    old = max(time.strftime(transcripts.STAMP, time.localtime(time.time() - DAYS * 86400)),
+              str(rec.get("claimed", "")))
     entry = {"at": time.strftime(transcripts.STAMP), "by": by, "line": digest(line)}
     try:
         os.makedirs(os.path.dirname(path(nn)), exist_ok=True)
@@ -75,21 +114,59 @@ def note(nn: str, line: str, by: str) -> None:
 
 
 def into(nn: str) -> list:
-    """Each line kept for session NN, oldest first."""
+    """Each line kept for session NN since its claim, oldest first."""
+    since = str(record(nn).get("claimed", ""))
     try:
         with open(path(nn)) as f:
             fcntl.flock(f, fcntl.LOCK_SH)
-            return kept(f.read())
+            return [e for e in kept(f.read()) if e["at"] >= since]
     except OSError:
         return []
 
 
 def typer(entries: list, line: str, at: str) -> str:
-    """Who typed LINE, reaching its reader at the stamp AT, by ENTRIES, or
-    "" when nobody kept it: it is mine. The newest entry before AT counts,
-    once: it leaves ENTRIES, so its words arriving again are another's."""
+    """Who typed LINE, reaching its reader at the stamp AT, by ENTRIES; "" when nobody kept it: it is mine."""
+    # The newest entry before AT counts once: it leaves ENTRIES, so its words arriving again are another's.
     d = digest(line)
     for i in reversed(range(len(entries))):
         if entries[i]["line"] == d and entries[i]["at"] <= at:
             return entries.pop(i)["by"]
-    return ""
+    # A successor's first message is kept under the number it booted on, never the seat it takes.
+    import launch  # launch's own imports reach this module's, so it is named at the first ask
+    return LAUNCH if launch.TAKES_SEAT.match(line) else ""
+
+
+def mine_since(nn: str, path: str, since: str) -> list:
+    """Each line of mine in session NN's transcript, PATH, since the stamp SINCE, as (clock, line), oldest first."""
+    # One another session typed there is not mine.
+    kept = into(nn)
+    return [(clock, lines[0]) for who, clock, lines, end in transcripts.turns(path, nn)
+            if who == "User" and end >= since and lines and not typer(kept, lines[0], end)]
+
+
+def read(session_id: str) -> bool:
+    """Whether I read this session's turns: nobody drives it in full, or I typed there myself."""
+    # A seat's mission, writer or helper is read by its driver alone. Unsure, I read it.
+    import successor  # successor's own imports reach this module's, so it is named at the first ask
+    try:
+        held = registry.entries()
+        nn = registry.number_of(session_id, held)
+        if not nn or nn in successor.topics(held) or not successor.driven(nn, held):
+            return True
+        return bool(mine_since(nn, held[nn].get("transcript", ""), str(held[nn].get("claimed", ""))))
+    except (OSError, ValueError, KeyError):
+        return True
+
+
+def working(me: str, now: float | None = None) -> list:
+    """Each running session but ME holding a line of mine from the last WITHIN minutes, as (number, title, line)."""
+    since = time.strftime(transcripts.STAMP, time.localtime((now or time.time()) - WITHIN * 60))
+    live, out = registry.claude_records(), []
+    for nn, rec in sorted(registry.entries().items()):
+        path = rec.get("transcript", "")
+        if nn == me or rec.get("session_id") not in live or not path or not os.path.isfile(path):
+            continue
+        said = mine_since(nn, path, since)
+        if said:
+            out.append((nn, rec.get("title", nn), said[-1][1]))
+    return out

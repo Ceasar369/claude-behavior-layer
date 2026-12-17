@@ -1,75 +1,25 @@
 #!/usr/bin/env python3
-"""prototype-page.py — the page 4-prototype draws, beside the prototypes app, 1400.
-
-It shows the prototypes, so I can see them and go from one to the next,
-and it picks: a Pick bar under every frame, a Pick page of rows, a
-feedback box, and Send. Send types what I picked, and whatever I wrote,
-into the session's own pane, exactly as I would type it myself. A whole
-pick with no note says it locks in: g1/v1 — I lock it in; this is my
-lock-in. Any other line decides nothing here: the session reads it like
-any other I type in chat.
-
-A prototype moves in generations. A generation is one round of my
-instructions, one file, g<N>.json. It may hold variations from several
-sources: each variation names the one it grew from, as 1/v3, or none.
-
-A variation may name its looks: a number, a title, and for a look that
-competes, a group. Looks in one group compete, and I pick one. A look with
-no group is only shown. A variation naming none is picked whole.
-
-The rail leads with Pick, always there, above every variation. Its page is
-one block per generation, newest first: a row for the variations, then a
-row per group of looks, each named by its variation. One pick per row.
-The variation in view sits beside the rows, half and half. Only a click
-changes a pick or that variation. Below Pick, the rail lists every variation by id, newest generation first,
-a thin line between two generations. Main opens on all of them, live and
-small, a row per generation. A variation I click fills main. Opened alone,
-it takes a tab. A new generation, arriving while the page is open, fills
-main with its first variation and opens a new round: no pick, Send open
-again. Send that landed empties the feedback box.
-
-The top rail holds the family and the session on the left, the subject
-and the variation in view in the middle, with the one it grew from, and
-the page's two tools together on the right, one width: View all, then
-Open alone. Nothing moves when the view does.
-
-1100 draws it at /proto/, the subject and the session in its query, and
-passes every variation under /proto/ through to the prototypes app,
-code/prototypes/, on 1400.
-
-None named, or one no subject name could be, draws the library: every
-winner under Locked, then every subject no hub frames under Saved,
-grouped by its session. Each is one card, a click opening its subject.
-Opened with no session, a subject only shows: no pick, no feedback, no
-Send, and a way back to the library.
-
-A card shows a still picture, never a live frame: a live frame is a
-whole app, and the library holds every prototype. Chrome draws each
-picture once, headless, in the background, at low priority, one at a
-time. It draws the variation standing for the prototype, as its file
-stands, so an edit to that file draws it again.
-
-  prototype-page.py shoot          draws the pictures missing
-
-On the contract, lib/live.py's, 1100 draws the page itself, through
-drawn, files, taken and LIVE, and 1400 serves the variations alone.
-
-The shell is shared. See .claude/lib/page.py.
-It keeps the page rules atop .claude/lib/page.py.
-"""
+"""prototype-page.py — the page 4-prototype draws, beside the prototypes app, 1400."""
 
 import argparse
 import base64
 import fcntl
+import glob
+import hashlib
 import json
 import os
 import re
 import subprocess
 import sys
 import urllib.parse
+from collections import Counter
+from pathlib import Path
 
 sys.path.insert(0, os.path.join(
     os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "lib"))
+import ais  # noqa: E402
+import iterm  # noqa: E402
+import launch  # noqa: E402
 import live  # noqa: E402
 import page  # noqa: E402
 import panes  # noqa: E402
@@ -77,124 +27,324 @@ import plans  # noqa: E402
 import ports  # noqa: E402
 import reader  # noqa: E402
 import registry  # noqa: E402
-from prototypes import APP, BASE, LOCK_IN, PORT, ROUTES, SUBJECT, TAKEN, generations, looks, shelf, subject_file  # noqa: E402
+import sent  # noqa: E402
+import serve  # noqa: E402
+from flow_paths import GROUPS, walk  # noqa: E402
+from prototypes import APP, BASE, LOCK_IN, MY_LOOK, PORT, ROUTES, SUBJECT, TAKEN, generations, looks, shelf, stamped, subject_file  # noqa: E402
 
+# The panel's third tab, by its one name: its button, and "See all steps" under it.
+STEPS_TAB = "Steps"
 
 def at(route: str) -> str:
-    """A variation's route as the browser asks for it: under BASE. A
-    generation's file names it from the app's root, /settings-page/g3/v1."""
     return BASE.rstrip("/") + route
 
-
 def load(path: str) -> dict:
-    with open(path) as f:
-        return json.load(f)
-
+    return registry.loaded(path) or {}
 
 def source(v: dict) -> str:
-    """The variation one grew from, as the page names it: 1/v3 reads G1 · v3."""
     g, _, n = (v.get("from") or "").partition("/")
     return f"G{page.esc(g)} · {page.esc(n)}" if g and n else ""
 
+# Point's mark: a crosshair.
+POINT = ('<svg viewBox="0 0 14 14" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.6" '
+         'stroke-linecap="round"><circle cx="7" cy="7" r="4.2"/><path d="M7 .8v3M7 10.2v3M.8 7h3M10.2 7h3"/></svg>')
 
-# Pick's mark in the rail: a check.
-CHECK = ('<svg viewBox="0 0 14 14" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.8" '
-         'stroke-linecap="round" stroke-linejoin="round"><path d="M2.5 7.5l3 3 6-7"/></svg>')
+def toggle(tid: str, side: str, word: str, bare: bool = False) -> str:
+    bar = ('x="1" y="8" width="14" height="5"' if side == "b"
+           else f'x="{1 if side == "l" else 10}" y="1" width="5" height="12"')
+    return (f'<button class="pp-tog on{" bare" if bare else ""}" id="{tid}" aria-pressed="true" '
+            f'aria-label="{word}" title="Close {word}">'
+            f'<svg viewBox="0 0 16 14" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.4">'
+            f'<rect x="1" y="1" width="14" height="12" rx="2"/><rect class="side" {bar} rx="1"/>'
+            f'</svg>{"" if bare else word}</button>')
 
-# View all's mark: four lines, as Open alone carries its arrow.
-LIST = ('<svg viewBox="0 0 14 14" aria-hidden="true" fill="currentColor">'
-        + "".join(f'<rect x="1" y="{y}" width="12" height="1.6" rx=".8"/>' for y in (1.5, 4.8, 8.1, 11.4))
-        + "</svg>")
+# The sizes a frame copies, one list for both pages, the default first. Our
+# screens change layout at 768 and 1024 wide, and stop growing past 1440:
+# each size proves one layout or one edge. A phone's frame hides its scroll bar.
+SIZES = [
+    {"key": "wide", "name": "Widescreen", "w": 1920, "h": 1080},
+    {"key": "laptop", "name": "Laptop", "w": 1366, "h": 768},
+    {"key": "tablet-land", "name": "Tablet landscape", "w": 1024, "h": 768},
+    {"key": "tablet", "name": "Tablet portrait", "w": 768, "h": 1024},
+    {"key": "phone-land", "name": "Phone landscape", "w": 844, "h": 390, "phone": True},
+    {"key": "phone", "name": "Phone portrait", "w": 390, "h": 844, "phone": True},
+    {"key": "phone-small", "name": "Small phone", "w": 360, "h": 800, "phone": True},
+]
+# The zoom inside a frame, as a browser's own: its page larger, its size
+# kept. Its slider's checkpoints, in percent, evenly apart, first to last.
+ZOOMS = range(25, 201, 25)
+LAYOUTS = [("row", "Row", "side by side; each size its own row"),
+           ("column", "Column", "one above another; the stage scrolls down"),
+           ("grid", "Grid", "two across, wrapping")]
 
+def menu(key: str, now: str, rows: str, *, pick=False) -> str:
+    name = f'{key}-sw' if pick else key
+    label = 'class="pp-now"' if pick else f'id="{key}-now"'
+    if pick:
+        rows = f'<span id="{key}">{rows}</span>'
+    return (f'<details class="pp-size{" pp-pick" if pick else ""}" id="{name}"><summary>'
+            f'<span class="lab">{key.title()} · </span><span {label}>{now}</span></summary>'
+            f'<div class="pp-size-list">{rows}</div></details>')
 
-# A small preview is the page drawn at 1280 by 800, then shrunk to a quarter.
-# A real route frames small or full; a variation whose file is gone draws
-# as a reconstructed stub instead, in both the same way.
-STYLE = "<style>\n" + page.shared("prototype.css") + "</style>\n"
+def frame_menus() -> str:
+    def options(key, rows):
+        return "".join(f'<button data-{key}="{v}"><span class="tick"></span>{name}'
+                       f'<span class="dim">{detail}</span></button>' for v, name, detail in rows)
+    sizes = [(s["key"], page.esc(s["name"]), f'{s["w"]} × {s["h"]}') for s in SIZES]
+    stops = "".join(f'<button data-zoom="{z}">{z}</button>' for z in ZOOMS)
+    zoom = (f'<input type="range" id="zoom-at" min="{ZOOMS[0]}" max="{ZOOMS[-1]}" value="100" '
+            f'aria-label="Zoom, in percent"><div class="pp-stops">{stops}</div>')
+    return (menu("size", SIZES[0]["name"], options("size", sizes)) + menu("zoom", "100%", zoom)
+            + menu("layout", LAYOUTS[0][1], options("layout", LAYOUTS)))
 
+def choice(key: str, *names: str) -> str:
+    on = ' class="on"'
+    rows = "".join(f'<button data-v="{name}"{"" if i else on}><span class="tick"></span>{name}</button>'
+                   for i, name in enumerate(names))
+    return menu(key, names[0] if names else "", rows, pick=True)
+
+# The prototype page's own look, and the launch page's pills and pad, which
+# its choices wear: page.rules reads one look another page wears.
+STYLE = ("<style>\n" + page.shared("prototype.css") + "</style>\n"
+         + page.rules(page.shared("launch.css"), ".pills") + "\n" + page.rules(page.shared("launch.css"), ".pad") + "\n")
+STUDIO_STYLE = "<style>\n" + page.shared("studio.css") + "</style>\n"
+
+# My values, read live at each draw: the colours, the eight text sizes, the
+# unit and the radii from tokens.css; the steps and weights the shop
+# console's styles already use, since tokens.css saves none.
+TOKENS = os.path.join(registry.ROOT, "code", "tokens", "tokens.css")
+CONSOLE = os.path.join(registry.ROOT, "code", "shop-console", "frontend", "src", "base", "styles.css")
+
+def values() -> dict:
+    try:
+        text, styles = Path(TOKENS).read_text(), Path(CONSOLE).read_text()
+    except OSError:
+        return {}
+    light = text[text.find(":root {"):text.find("@media screen")]
+    decls = [(n, re.sub(r"\s+", " ", re.sub(r"/\*.*?\*/", "", v, flags=re.S)).strip())
+             for n, v in re.findall(r"--([a-z0-9-]+):\s*([^;]+);", light)]
+    colours = []
+    for n, v in decls:
+        ref = re.fullmatch(r"var\(--([a-z0-9-]+)\)", v)
+        if re.match(r"(#|rgb|color-mix)", v) or (ref and any(c == ref.group(1) for c, _ in colours)):
+            colours.append((n, v))
+    unit = int(next((v for n, v in decls if n == "space"), "4px").rstrip("px") or 4)
+    spaces = re.findall(r"calc\(var\(--space\) \* ([0-9.]+)\)", styles)
+    steps = Counter({0: 0})
+    steps.update(px for m in spaces if (px := round(float(m) * unit)) <= 64)
+    weights = Counter(re.findall(r"font-weight:\s*([0-9]{3})", styles))
+    return {"colours": colours, "unit": unit,
+            # Max width's choices: my named columns, as column-content.
+            "columns": [(n, v) for n, v in decls if n.startswith("column-")],
+            "sizes": [(n[5:], v) for n, v in decls if n.startswith("type-")],
+            "radii": [("none", "0px")] + [(n, v) for n, v in decls if n.startswith("radius")],
+            "steps": sorted(steps.items()), "weights": sorted(weights.items())}
 
 PICK = re.compile(r"(\d+)/(v\d+)")
 # One group's pick: its name, then the look's number. No number, the group is open.
 GROUP = re.compile(r"([A-Za-z0-9]+):(\d+(?:\.\d+)?)?")
-# Typing is safe only while the session sits idle at its prompt: idle, or
-# shell, idle with a background shell still running. Busy, or at a dialog,
-# is the app's own: page.typable says why, in its own sentence.
-OK = ("idle", "shell")
+# What Send types into: a session at its prompt, or working, whose pane
+# queues the line. At a dialog, or gone, page.typable says why not.
+OK = ("idle", "shell", "busy")
 
+def drew(v: dict, holder: str, held: dict) -> dict:
+    by, n = str(v.get("by") or ""), str(v.get("session") or "")
+    # One naming no session is the holder's, unless it names another company, which then shows alone.
+    if not n and by in ("", ais.COMPANIES["claude"]):
+        n = holder
+    co = by.lower() if by else ais.company(held.get(n))
+    return {"n": n, "co": co if co in ais.COMPANIES else "", "by": ais.COMPANIES.get(co, by)}
 
-def take(nn: str, form: dict) -> str:
-    """Send, pressed: my pick and my feedback, typed into the session's
-    own pane, as I would type them myself. The one refusal sentence, or ""
-    once it typed.
+def heard_messages(text: str):
+    """My messages as the page posts them, each {to, from, words}, or None when they are not that."""
+    try:
+        got = json.loads(text or "[]")
+        fine = all(m["to"] and m["words"].strip() and all(re.fullmatch(r"\d{2}", n) for n in m["to"])
+                   and all(PICK.fullmatch(k) for k in m["from"]) for m in got)
+    except (ValueError, KeyError, TypeError, AttributeError):
+        return None
+    return got if fine else None
 
-    A variation with groups reads `g1/v1 · A: look 1 · B: open`: each group
-    with its look, or open. A note follows, after a dash. A pick with no
-    group open and no note locks in: `g1/v1 — I lock it in; this is my
-    lock-in`."""
-    get = lambda k: (form.get(k) or [""])[0]
-    pick, note = get("pick").strip(), get("feedback").strip()
-    m = PICK.fullmatch(pick) if pick else None
-    if pick and not m:
+def artists(subject: str, k: str, holder: str) -> dict:
+    g = k.partition("/")[0]
+    found = load(os.path.join(APP, subject, f"g{g}.json")).get("variations") or []
+    held = registry.entries()
+    return {f"{g}/{v['id']}": drew(v, holder, held)["n"] for v in found if isinstance(v, dict) and v.get("id")}
+
+def own(subject: str, view: str, n: str, holder: str) -> str:
+    mine = [k for k, by in artists(subject, view, holder).items() if by == n]
+    return view if view in mine or not mine else mine[0]
+
+def drawer(subject: str, k: str, holder: str) -> str:
+    return artists(subject, k, holder).get(k, "")
+
+def closed(missed: dict) -> list:
+    return [n for n, why in missed.items() if why in (page.left(n), page.gone(n)) or why.startswith("There is no ")]
+
+def successor(subject: str, shut: list) -> dict:
+    """The launch row of the AI taking over from closed sessions, its number held; {} when none can."""
+    # The one with most room, never Claude, never my co-founder's. The closed ones stay closed.
+    word = ais.takes_over()
+    n = next((c for c in launch.free() if registry.reserve(c)), "") if word else ""
+    windows = iterm.tree() if n else []
+    return {"n": n, "name": subject, "ai": word, "for": shut,
+            "win": f"L:{windows[0]['window']}" if windows else "N1", "tab": "N1"} if n else {}
+
+def started(row: dict) -> str:
+    try:
+        why = " ".join(launch.problems([row]))
+        pane = "" if why else launch.place(row, {}, {})
+        if pane:
+            launch.start(row, pane)
+            if launch.arrive(row, pane):
+                return ""
+            why = row["why"]
+    except Exception as e:
+        why = f"{type(e).__name__}: {e}."
+    registry.release(row["n"])
+    return why or "Its pane did not open."
+
+def closed_line(shut: list) -> str:
+    return f"{' and '.join(shut)} {'is' if len(shut) == 1 else 'are'} closed"
+
+def unreached(missed: dict) -> str:
+    shut = closed(missed)
+    said = [f"{closed_line(shut)}: press + to pick another."] if shut else []
+    return " ".join(said + [why for n, why in missed.items() if n not in shut])
+
+def first(form, key, fallback=""):
+    return (form.get(key) or [fallback])[0]
+
+def take(nn: str, subject: str, form: dict):
+    # A pick with groups reads `g1/v1 · A: look 1 · B: open`. With no message it goes to NN, the holding session,
+    # alone, and locks in once no group is open. Else my words follow, after a dash, then the drawings they start
+    # from. When any session but the holder is reached, the round is claimed here, once, and each line names its
+    # own variation in it. Words for a closed session start another AI, which takes them, successor()'s.
+    get = lambda k: first(form, k).strip()
+    pick, messages = get("pick"), heard_messages(get("messages"))
+    view = get("view") or pick
+    if any(k and not PICK.fullmatch(k) for k in (pick, view)):
         return "That pick names no variation. Nothing was typed."
-    if not m and not note:
+    if messages is None or (messages and not view):
+        return "A message names no session, no drawing or no words. Nothing was typed."
+    if not pick and not messages:
         return ""
-    line = f"g{m.group(1)}/{m.group(2)}" if m else ""
-    if m and get("looks").strip():
-        for part in get("looks").strip().split(","):
-            g = GROUP.fullmatch(part)
-            if not g:
-                return "That pick names a group no variation holds. Nothing was typed."
-            line += f" · {g.group(1)}: " + (f"look {g.group(2)}" if g.group(2) else "open")
-    if line and not note and ": open" not in line:
-        note = LOCK_IN
-    line = f"{line} — {note}" if line and note else (note or line)
-    why, _, pane = page.typable(nn, OK)
-    if why:
-        return why
-    if not panes.say(pane, line):
-        return page.gone(nn)
-    return ""
+    line = f"g{pick}" if pick else ""
+    choices = pick and get("looks")
+    for part in choices.split(",") if choices else []:
+        if not (match := GROUP.fullmatch(part)):
+            return "That pick names a group no variation holds. Nothing was typed."
+        group, look = match.groups()
+        line += f" · {group}: " + (f"look {look}" if look else "open")
+    into, missed = {}, {}
+    for n in sorted({n for m in messages for n in m["to"]}) or [nn]:
+        why, _, pane = page.typable(n, OK)
+        if why:
+            missed[n] = why
+        else:
+            into[n] = pane
+    here = bool(subject) and os.path.isdir(os.path.join(APP, subject))
+    shut = closed(missed) if here else []
+    whole = not messages and ": open" not in line
+    if shut and whole:
+        # A pick locked in from a closed session's tab goes to who drew it, still running, else to a fresh AI.
+        n = drawer(subject, pick, nn)
+        why, _, pane = page.typable(n, OK) if n and n != nn else ("closed", {}, "")
+        if not why:
+            into, missed, shut = {n: pane}, {}, []
+    fresh = successor(subject, shut) if shut and (messages or whole) else {}
+    if not into and not fresh:
+        return unreached(missed) if messages else missed[nn]
+    if messages:
+        shared = list(into) != [nn] or bool(fresh)
+        if shared and not here:
+            return "This prototype is gone. Nothing was typed."
+        g = page.tool("prototype").claim(subject) if shared else 0
+        lines = {n: told(n, i, g, nn, subject, view, pick, line, [m for m in messages if n in m["to"]])
+                 for i, n in enumerate(into, 1)}
+        if fresh:
+            mine = [m for m in messages if set(m["to"]) & set(shut)]
+            fresh["message"] = (
+                f"You take over my prototype {subject} from session {' and '.join(shut)}, which stays closed. First read "
+                f"knowledge/0010-playbook/0014-prototyping/the-prototyping-axioms.md, Step 8 of "
+                f".claude/skills/prototype-generation/SKILL.md, and code/prototypes/{subject}/. Then do this: "
+                + told(fresh["n"], len(into) + 1, g, nn, subject, view, pick, line, mine, fresh["ai"], shut[0]))
+    else:
+        # Only the holder knows the subject its line leaves unsaid.
+        lock = f"{line} — {LOCK_IN}" if whole else line
+        extra = f". The prototype is {subject}. Lock it in, and build nothing."
+        lines = {n: lock + (extra if whole and n != nn else "") for n in into}
+        if fresh:
+            fresh["message"] = (
+                f"You take over my prototype {subject} from session {nn}, which stays closed. {line} — {LOCK_IN}. Lock it in "
+                f"by Steps 2 to 4 of .claude/skills/prototype-lock-in/SKILL.md, and build nothing. Then write your report.md: "
+                f"my pick, and what code/prototypes/{subject}/ shows of the reasons.")
 
+    def typed():
+        for n, pane in into.items():
+            if not panes.say(pane, lines[n]):
+                missed[n] = page.gone(n)
+        said = ""
+        if fresh:
+            ai, why = fresh["ai"], started(fresh)
+            if why:
+                said = f"{ai} did not start: {why}"
+            else:
+                task = "draws it" if messages else "locks it in"
+                said = f"{closed_line(shut)}, so {ai} {task}, as session {fresh['n']}."
+                for n in shut:
+                    missed.pop(n)
+        if missed:
+            said = f"{said} {unreached(missed)}".strip()
+            if set(into) <= set(missed) and (not fresh or set(shut) <= set(missed)):
+                return said
+        return serve.Said(json.dumps({"missed": sorted(missed), "said": said})) if missed or said else ""
+    return serve.Typing(typed)
 
-def frame(v: dict, k: str, full: bool) -> str:
-    """One variation's picture: its real route, small or full, or a
-    reconstructed stub when its file is already gone."""
-    if v.get("real", True) and v.get("route"):
-        src = page.esc(at(v["route"]))
-        return f'<iframe id="f-{k}" data-src="{src}"></iframe>' if full \
-            else f'<iframe src="{src}" loading="lazy" tabindex="-1"></iframe>'
-    return f'<div class="stub">Reconstructed from the record — the file is gone.<br>{page.esc(v.get("direction", ""))}</div>'
+def told(n: str, i: int, g: int, nn: str, subject: str, view: str, pick: str, picked: str, mine: list,
+         word: str = "", before: str = "") -> str:
+    # G is 0 when the holder, NN, is alone: it claims its own, as its skill says. A session not started yet names
+    # its AI, WORD, and the closed one whose drawing it goes on from, BEFORE.
+    co = ais.company({"ai": word} if word else registry.entries().get(n))
+    routes = f"code/prototypes/src/routes/{subject}"
+    named = lambda k: f"g{k}" if n == nn and co == "claude" else f"g{k} ({routes}/g{k}.tsx)"
+    ended = lambda s: s if s[-1] in ".!?" else s + "."
+    said = []
+    for m in mine:
+        start = m["from"] or ([pick or own(subject, view, before or n, nn)] if g else [])
+        one = f"{picked or 'g' + (start or [view])[0]} — {sent.whole(nn, m['words'].strip())}"
+        said.append(f"{ended(one)} Start from {' and '.join(map(named, start))}." if start else one)
+    line = said[0] if len(said) == 1 else " ".join(f"({k}) {ended(one)}" for k, one in enumerate(said, 1))
+    if not g:
+        return line
+    return (f"{ended(line)} Draw v{i} of g{g} alone, the next round of {subject}, in {routes}/g{g}/v{i}.tsx. "
+            f"g{g} is claimed already: claim nothing. Then add v{i} to code/prototypes/{subject}/g{g}.json, beside "
+            f"any other's, with \"by\": \"{ais.COMPANIES[co]}\" and \"session\": \"{n}\".")
 
+def card_row(k: str, n: str, words: str, pick: str = "") -> str:
+    """One row of a card, with a Pick when `pick` names its group, or "-" for the whole variation."""
+    press = "" if not pick else (
+        f'<button class="pk-pick" data-k="{k}"' + (f' data-g="{page.esc(pick)}" data-n="{n}"' if pick != "-" else "")
+        + ' aria-pressed="false">Pick</button>')
+    return f'<div class="pk-row" data-k="{k}" data-n="{n}"><span class="pk-w">{words}</span>{press}</div>'
 
-def block(g: dict) -> str:
-    """One generation on the Pick page: a row for its variations, then a row
-    per group of looks, each named by its variation. A look with no group
-    only shows, on a line of its own. One pick per row. A button carries no
-    handler of its own: the page's script hears it."""
-    n = g["generation"]
-    opts, rest = [], []
-    for v in g["variations"]:
-        vid, k = page.esc(v["id"]), f"{n}/{page.esc(v['id'])}"
-        came = f"← {source(v)} · " if source(v) else ""
-        opts.append(f'<button class="opt vo" data-k="{k}">'
-                    f'<b>{vid}</b><span class="d">{came}{page.esc(v.get("direction", ""))}</span></button>')
-        groups, shown = looks(v)
-        for name, found in groups.items():
-            gid = page.esc(name)
-            chosen = "".join(
-                f'<button class="opt lo" data-k="{k}" data-g="{gid}" data-n="{page.esc(l["n"])}">'
-                f'<b>look {page.esc(l["n"])}</b><span class="d">{page.esc(l.get("title", ""))}</span></button>'
-                for l in found)
-            rest.append(f'<div class="ch gr" data-k="{k}"><div class="rl">{vid} · group {gid}'
-                        f'<span class="hint">pick one</span></div><div class="opts">{chosen}</div></div>')
-        if shown:
-            line = "<br>".join(f'look {page.esc(l["n"])} · {page.esc(l.get("title", ""))}' for l in shown)
-            rest.append(f'<div class="ch"><div class="rl">{vid} · shown'
-                        f'<span class="hint">never picked</span></div><p class="shown">{line}</p></div>')
-    return (f'<div class="gen"><h3 class="sub">G{n}</h3>'
-            f'<div class="ch"><div class="rl">Variations<span class="hint">pick one</span></div>'
-            f'<div class="opts">{"".join(opts)}</div></div>{"".join(rest)}</div>')
+def variation_card(n, v: dict) -> str:
+    k = f"{page.esc(n)}/{page.esc(v['id'])}"
+    grouped, shown = looks(v)
+    if shown:
+        grouped[""] = shown
 
+    def row(item, group):
+        number = page.esc(item["n"])
+        return card_row(k, number, f'{number} · {page.esc(item.get("title", ""))}', group)
+    rows = "".join(f'<div class="pk-group"><span class="pp-lab">{page.esc(g or "·")}</span>'
+                   f'<div class="pk-looks">{"".join(row(item, g) for item in items)}</div></div>'
+                   for g, items in grouped.items())
+    came = f'<span class="dim">← {origin}</span>' if (origin := source(v)) else ""
+    gone = "" if v.get("real", True) and v.get("route") else '<span class="pk-chip">file gone</span>'
+    head = card_row(k, "", f'<b>{page.esc(v["id"])}</b>{came}{gone}', "-")
+    return (f'<div class="pk-card" data-k="{k}">{head}'
+            f'<p>{page.esc(v.get("direction", ""))}</p>{rows}</div>')
 
 # The library's pictures, and Chrome's own profile for drawing them.
 SHOTS = os.path.join(registry.ROOT, ".claude", "state", "prototype-page")
@@ -205,21 +355,16 @@ WIDTH = 640
 # Marks a variation Chrome could not draw, so it is never tried again.
 NONE = ".none"
 
+def route_file(e: dict) -> str:
+    return os.path.join(ROUTES, e["subject"], e["shown"] + ".tsx")
 
 def picture(e: dict) -> str:
-    """Where the picture of a library entry's variation goes, named for its
-    file as it stands. Nothing when the variation has no route or file."""
-    g, _, v = e["shown"].partition("/")
-    try:
-        at = int(os.path.getmtime(os.path.join(ROUTES, e["subject"], g, f"{v}.tsx")))
-    except OSError:
-        return ""
-    return os.path.join(SHOTS, f"{e['subject']}--{g}-{v}--{at}.jpg") if e["route"] else ""
-
+    # Named for the file as it stands, so an edit to that file draws it again.
+    when = modified(route_file(e))
+    name = e["shown"].replace("/", "-", 1)
+    return os.path.join(SHOTS, f"{e['subject']}--{name}--{when}.jpg") if e["route"] and when is not None else ""
 
 def library() -> dict:
-    """Everything the library draws. Each entry carries its picture's path,
-    once drawn, and whether one waits to be drawn."""
     locked, saved = shelf()
     for e in locked + saved:
         path = picture(e)
@@ -227,11 +372,10 @@ def library() -> dict:
         e["waits"] = bool(path) and not e["picture"] and not os.path.exists(path + NONE)
     return {"locked": locked, "saved": saved}
 
-
 def shoot() -> None:
-    """Draw every picture missing, one at a time, until none is, then drop
-    each picture no entry names. One job runs at once; a second leaves.
-    Nothing is drawn while the app is down, so no picture is of an error."""
+    # A card shows a still, never a live frame: a live frame is a whole app, and the library holds every
+    # prototype. One job runs at once; a second leaves. Nothing is drawn while the app is down, so no picture is
+    # of an error.
     os.makedirs(SHOTS, exist_ok=True)
     with open(os.path.join(SHOTS, "shooting"), "w") as lock:
         try:
@@ -244,310 +388,427 @@ def shoot() -> None:
             if not todo:
                 break
             for e in todo:
-                draw_picture(e["route"], picture(e))
+                draw_picture(f"http://localhost:{PORT}{at(e['route'])}", picture(e), 1280, 800, WIDTH)
         locked, saved = shelf()
         named = {os.path.basename(p) for e in locked + saved if (p := picture(e))}
         for name in registry.listing(SHOTS):
             if name.endswith((".jpg", NONE)) and name.removesuffix(NONE) not in named:
                 os.remove(os.path.join(SHOTS, name))
 
+# ---- the gallery's stills ------------------------------------------------------
+#
+# One small picture per option, at the size and in the situation in view.
+# Its file is named for its subject, its variation, its stamp and its
+# address, so an edit draws it anew, and a still drawn once is kept.
 
-def draw_picture(route: str, path: str) -> None:
-    """One route drawn by Chrome, headless, at background priority, then
-    shrunk to a JPEG. Chrome gets two tries, since its first start can
-    outlast the wait. A route it cannot draw leaves its mark instead."""
+# A still's longest side: the gallery's, on a screen of twice the density.
+STILL = 320
+# A variation's address, as prototype.js asks for its still.
+OF = re.compile(re.escape(BASE) + r"([a-z0-9-]+)/g(\d+)/(v\d+)\?[^#\s]*")
+# What a still Chrome could not draw shows.
+NO_STILL = (b'<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 128 72"><text x="64" y="40" font-size="10" '
+            b'font-family="sans-serif" text-anchor="middle" fill="#888">No picture</text></svg>', "image/svg+xml")
+# The stills asked for and not drawn yet: each one's path, then its
+# address, its width and its height.
+WANTED: dict = {}
+
+def stills() -> str:
+    return os.path.join(SHOTS, "stills")
+
+def sources(subject: str) -> list:
+    # A console's own screen, borrowed, is none of them.
+    return (glob.glob(os.path.join(ROUTES, subject, "g*", "*"))
+            + glob.glob(os.path.join(APP, subject, "frozen", "*"))
+            + glob.glob(os.path.join(APP, "src", "shells", "*"))
+            + glob.glob(os.path.join(ROUTES, "*", "-*")))
+
+def modified(path: str):
+    try:
+        return int(os.path.getmtime(path))
+    except OSError:
+        return None
+
+def shared_stamp(subject: str) -> int:
+    # A sibling's edit must not invalidate this drawing.
+    routes = os.path.join(ROUTES, subject) + os.sep
+    return max((modified(f) or 0 for f in sources(subject) if not f.startswith(routes)), default=0)
+
+def stamp(subject: str, k: str, shared=None) -> int:
+    own = modified(os.path.join(ROUTES, subject, f"g{k}.tsx"))
+    if own is None:
+        return 0
+    return max(own, shared_stamp(subject) if shared is None else shared)
+
+def still(query: str) -> tuple:
+    # The gallery shows stills, never live pages: live pages cost too much memory, and the big picture waited
+    # behind them. One not drawn yet is wanted, and answers not found: drawn_page's DRAWN moves as it lands, and
+    # the page asks again.
+    q = urllib.parse.parse_qs(query)
+    of, size = first(q, "of"), first(q, "size")
+    m, s = OF.fullmatch(of), next((s for s in SIZES if s["key"] == size), None)
+    when = stamp(m.group(1), f"{m.group(2)}/{m.group(3)}") if m and s else 0
+    if not when:
+        return b"No variation lives there.\n", "text/plain; charset=utf-8", 404
+    named = hashlib.sha1(f"{of} {size}".encode()).hexdigest()[:12]
+    path = os.path.join(stills(), f"{m.group(1)}--g{m.group(2)}-{m.group(3)}--{when}--{named}.jpg")
+    if os.path.exists(path + NONE):
+        return NO_STILL
+    try:
+        return Path(path).read_bytes(), "image/jpeg"
+    except OSError:
+        WANTED[path] = (f"http://localhost:{serve.PORT}{of}", s["w"], s["h"])
+        GALLERY.want()
+        return b"It is being drawn.\n", "text/plain; charset=utf-8", 404
+
+def draw_stills(todo: list) -> None:
+    """Draw each still TODO lists, as [path, address, width, height], then drop every still moved since, or gone."""
+    os.makedirs(stills(), exist_ok=True)
+    with open(os.path.join(SHOTS, "shooting"), "w") as lock:
+        # It waits for the library's job to end: both share one Chrome profile.
+        fcntl.flock(lock, fcntl.LOCK_EX)
+        for path, address, w, h in todo:
+            if not os.path.exists(path) and not os.path.exists(path + NONE):
+                draw_picture(address, path, w, h, STILL)
+        for name in registry.listing(stills()):
+            m = re.fullmatch(r"([a-z0-9-]+)--g(\d+)-(v\d+)--(\d+)--.*", name)
+            if m and int(m.group(4)) != stamp(m.group(1), f"{m.group(2)}/{m.group(3)}"):
+                os.remove(os.path.join(stills(), name))
+
+def draw_picture(address: str, path: str, w: int, h: int, longest: int) -> None:
     raw = path + ".png"
+    # Two tries, since Chrome's first start can outlast the wait. An address it cannot draw leaves its mark.
     for _ in range(2):
         try:
             subprocess.run(["taskpolicy", "-b", CHROME, "--headless=new", "--disable-gpu", "--hide-scrollbars",
                             "--no-first-run", "--no-default-browser-check",
-                            f"--user-data-dir={os.path.join(SHOTS, 'chrome')}", "--window-size=1280,800",
-                            "--virtual-time-budget=6000", f"--screenshot={raw}", f"http://localhost:{PORT}{at(route)}"],
+                            f"--user-data-dir={os.path.join(SHOTS, 'chrome')}", f"--window-size={w},{h}",
+                            "--virtual-time-budget=6000", f"--screenshot={raw}", address],
                            stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, timeout=90, check=False)
         except subprocess.TimeoutExpired:
             pass
         if os.path.exists(raw):
             break
     shrunk = os.path.exists(raw) and subprocess.run(
-        ["sips", "-Z", str(WIDTH), "-s", "format", "jpeg", "-s", "formatOptions", "60", raw, "--out", path + ".part"],
+        ["sips", "-Z", str(longest), "-s", "format", "jpeg", "-s", "formatOptions", "60", raw, "--out", path + ".part"],
         stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, check=False).returncode == 0
     if shrunk:
         os.replace(path + ".part", path)
     else:
-        open(path + NONE, "w").close()
+        Path(path + NONE).touch()
     for left in (raw, path + ".part"):
-        if os.path.exists(left):
-            os.remove(left)
-
+        Path(left).unlink(missing_ok=True)
 
 def heard() -> list:
-    """Every file and folder whose write can move the library: the app's
-    folder, its pictures, the sessions folder, every subject's folder,
-    every session's hold, and where sessions start and stop."""
     held = [n for n in registry.listing(registry.WORK) if re.fullmatch(r"\d{2}", n)]
     homes = [os.path.join(APP, s) for s in registry.listing(APP) if generations(os.path.join(APP, s))]
     return ([APP, SHOTS, registry.WORK] + homes + [subject_file(n) for n in held]
             + [os.path.expanduser(f"{base}/sessions") for base in registry.LIVE])
 
-
 SHELF_STYLE = "<style>\n" + page.shared("prototype-shelf.css") + "</style>\n"
 
-
 def who(e: dict) -> str:
-    """A subject's session, as a card names it: 10 · 10-log-in-team."""
     return f"{e['number']} · {e['title']}" if e["number"] else "Session unknown"
 
+def built_by(e: dict) -> tuple:
+    if not e.get("builder"):
+        return "⚠ No builder: name the session building it", True
+    if not e.get("builder_runs"):
+        return f"⚠ Builder {e['builder']} ended: name the session building it", True
+    return f"Builder · {e['builder']} · {e['builder_title']}", False
 
-def card(e: dict, line: str) -> str:
-    """One prototype: its picture, its variation's id over it, its name, and
-    one line under it. The picture rides inside the page, so the page
-    asks for nothing more."""
+def card(e: dict, line: str, warn: bool = False) -> str:
+    """One prototype: its picture, its variation's id, its name, and one line under it, red when it warns."""
+    # The picture rides inside the page, so the page asks for nothing more.
     if e.get("picture"):
-        with open(e["picture"], "rb") as f:
-            shown = f'<img alt="" src="data:image/jpeg;base64,{base64.b64encode(f.read()).decode()}">'
+        data = base64.b64encode(Path(e["picture"]).read_bytes()).decode()
+        shown = f'<img alt="" src="data:image/jpeg;base64,{data}">'
     else:
         shown = f'<div class="stub">{"Drawing its picture…" if e.get("waits") else "No picture"}</div>'
     return (f'<a class="card" href="{BASE}?{urllib.parse.urlencode({"subject": e["subject"]})}">'
             f'<div class="thumb">{shown}<span class="chip g" style="--c:var(--grey)">{page.esc(e["shown"])}</span></div>'
-            f'<div class="cap"><b>{page.esc(e["subject"])}</b><span>{page.esc(line)}</span></div></a>')
+            f'<div class="cap"><b>{page.esc(e["subject"])}</b>'
+            + ('<span class="warn">' if warn else '<span>') + f'{page.esc(line)}</span></div></a>')
 
+def look_card(console: str, mine: dict) -> str:
+    swatches = "".join(f'<i style="background:{page.esc(v)}" title="{page.esc(n)}"></i>'
+                       for n, v in mine.get("colours", []) if v.startswith("#"))
+    letters = "".join(f'<span style="font-size:{page.esc(v.split(" / ")[0])}">Aa</span>'
+                      for _, v in mine.get("sizes", [])[2:7])
+    line = (f'{len(mine.get("colours", []))} colours · {len(mine.get("sizes", []))} text sizes · '
+            f'one {mine.get("unit", 4)}px unit · its parts')
+    return (f'<a class="card" href="{BASE}my-look/{console}" target="_blank">'
+            f'<div class="thumb look-thumb"><div class="look-swatches">{swatches}</div>'
+            f'<div class="look-aa">{letters}</div></div>'
+            f'<div class="cap"><b>{console.replace("-", " ").capitalize()}</b><span>{line}</span></div></a>')
 
 def draw_shelf(d: dict) -> str:
-    """The library, from library()'s dict. Every winner under Locked, each
-    card naming its session. Every subject saved under Saved, grouped by
-    its session, a session unknown last."""
-    many = lambda n, word: f"{n} {word}{'' if n == 1 else 's'}"
-    locked = "".join(card(e, who(e)) for e in d["locked"])
+    def team(cards, label=""):
+        title = f'<div class="tl">{page.esc(label)}</div>' if label else ""
+        return f'<div class="team">{title}<div class="thumbs">{cards}</div></div>'
+    def saved_card(e):
+        n = e["variations"]
+        return card(e, f"g{e['generation']} · {n} variation{'' if n == 1 else 's'}")
+    mine = values()
+    looks_ = team("".join(look_card(c, mine) for c in MY_LOOK))
+    locked = "".join(card(e, *built_by(e)) for e in d["locked"])
     groups = {}
     for e in d["saved"]:
         groups.setdefault((e["number"], e["title"]), []).append(e)
-    saved = "".join(
-        f'<div class="team"><div class="tl">{page.esc(who(es[0]))}</div><div class="thumbs">'
-        + "".join(card(e, f"g{e['generation']} · {many(e['variations'], 'variation')}") for e in es)
-        + '</div></div>'
-        for _, es in sorted(groups.items(), key=lambda kv: not kv[0][0]))
+    saved = "".join(team("".join(map(saved_card, es)), who(es[0]))
+                    for _, es in sorted(groups.items(), key=lambda kv: not kv[0][0]))
     body = (STYLE + SHELF_STYLE + '<div id="items"><section class="item on shelf">'
-            f'<h2 class="sec">Locked · {len(d["locked"])}</h2>'
-            + (f'<div class="team"><div class="thumbs">{locked}</div></div>' if locked
-               else '<p class="none">No prototype is locked in.</p>')
+            f'<h2 class="sec">My look</h2>{looks_}<h2 class="sec">Locked · {len(d["locked"])}</h2>'
+            + (team(locked) if locked else '<p class="none">No prototype is locked in.</p>')
             + f'<h2 class="sec">Saved · {len(d["saved"])}</h2>'
-            + (saved or '<p class="none">No prototype is saved.</p>')
-            + '</section></div>\n' + page.TABS)
+            + (saved or '<p class="none">No prototype is saved.</p>') + '</section></div>\n' + page.TABS)
     top = page.head("prototype", "band 00", "Prototypes")
     return page.render("00-prototypes", [("", body)], top, refresh=0)
 
-
 def missing(d: dict) -> bool:
-    """Whether Chrome is here, and library `d` waits on a picture."""
     return os.path.exists(CHROME) and any(e["waits"] for e in d["locked"] + d["saved"])
 
+def shot(*args) -> subprocess.Popen:
+    return subprocess.Popen([sys.executable, os.path.abspath(__file__), *(args or ("shoot",))],
+                            stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
+                            start_new_session=True)
 
-def shot() -> subprocess.Popen:
-    """The job drawing every picture missing, shoot(), started detached."""
-    return subprocess.Popen([sys.executable, os.path.abspath(__file__), "shoot"], stdin=subprocess.DEVNULL,
-                            stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, start_new_session=True)
-
-
-# ---- the page on the contract --------------------------------------------------
-#
-# 1100 draws the page itself, at BASE, beside every variation 1400 still
-# serves: lib/live.py. Each change lands part by part, and the feedback box
-# keeps my words. The page's own script, .claude/pages/scripts/prototype.js, moves
-# about the page, picks and sends. Its data goes as JSON beside it. The
-# library's draw starts no program: it says the pictures are wanted, and
-# 1100's reader, PICTURES, starts the job. A picture still missing reads
-# "Drawing its picture…" until one is drawn.
-
-# What the page tells a press it takes none of.
+# Drawing runs off the request path. The library and gallery share one Chrome profile.
 NO_SUCH = "This page takes no such press. Nothing was typed."
-# The picture job this process started last.
-JOB: list = [None]
-
+# The jobs this process started last: the library's, then the gallery's.
+JOB: list = [None, None]
 
 def shooting() -> None:
-    """Start the picture job, once a library draw wants it, a picture is
-    missing, the app answers, and the job started last has ended."""
-    if PICTURES.wanted() and not (JOB[0] and JOB[0].poll() is None) and missing(library()) and ports.answering(PORT):
+    if PICTURES.wanted() and available(0) and missing(library()) and ports.answering(PORT):
         JOB[0] = shot()
 
+def available(index):
+    return not JOB[index] or JOB[index].poll() is not None
+
+def asking() -> None:
+    for path in list(WANTED):
+        if os.path.exists(path) or os.path.exists(path + NONE):
+            WANTED.pop(path, None)
+    if WANTED and os.path.exists(CHROME) and available(1) and ports.answering(PORT):
+        todo = [[path, *how] for path, how in reversed(list(WANTED.items()))]
+        JOB[1] = shot("stills", json.dumps(todo))
+        for path, *_ in todo:
+            WANTED.pop(path, None)
 
 PICTURES = reader.Reader(shooting)
+GALLERY = reader.Reader(asking)
 # What 1100 reads off the draws for this page: lib/reader.py.
-READERS = [PICTURES]
-
+READERS = [PICTURES, GALLERY]
 
 def asked(query: str) -> tuple:
-    """The subject and the session an address names, as main() reads them:
-    a name no subject could take is none, and a session no number, 00."""
-    q = urllib.parse.parse_qs(query)
-    subject, session = (q.get("subject") or [""])[0], (q.get("session") or [""])[0]
+    return destination(urllib.parse.parse_qs(query))
+
+def destination(q: dict) -> tuple:
+    subject, session = first(q, "subject"), first(q, "session")
     return (subject if SUBJECT.fullmatch(subject) and subject not in TAKEN else "",
             session if re.fullmatch(r"\d{2}", session) else "00")
 
+def studio_of(query: str) -> str:
+    """The variation an address opens in the studio, as 7/v1, or none."""
+    k = first(urllib.parse.parse_qs(query), "studio")
+    return k if PICK.fullmatch(k) else ""
 
 def readable(nn: str, subject: str) -> dict:
-    """Everything a subject's page draws for session NN, its generations
-    read one by one: a file cut short, or not a generation, stands as its
-    number alone, unreadable. `live` is the session's word, page.word's."""
+    # A file cut short, or not a generation, stands as its number alone, unreadable. `sessions` is each session a
+    # message may be for: those on this prototype, `here`, then every other one running. `holder` is NN, or, with
+    # no session, the one that last held it.
     gens = []
     for n, p in generations(os.path.join(APP, subject)):
-        try:
-            g = load(p)
-            if not isinstance(g, dict) or not isinstance(g.get("variations"), list) \
-                    or not all(isinstance(v, dict) and v.get("id") for v in g["variations"]):
-                raise ValueError(p)
-            gens.append({**g, "generation": g.get("generation", n)})
-        except (OSError, ValueError):
+        g = load(p)
+        items = g.get("variations")
+        if isinstance(items, list) and all(isinstance(v, dict) and v.get("id") for v in items):
+            g.setdefault("generation", n)
+            gens.append(g)
+        else:
             gens.append({"generation": n, "variations": [], "unreadable": True})
-    return {"nn": nn, "tag": plans.label(nn) if nn != "00" else "band 00", "subject": subject,
-            "generations": gens, "live": page.word(now(nn))}
+    held, shows = registry.entries(), nn == "00"
+    named = [nn] + [str(v.get("session")) for g in gens for v in g["variations"]]
+    here = [] if shows else sorted({n for n in named if n in held})
+    sessions = {} if shows else {
+        n: {"co": ais.company(held.get(n)), "colour": colour, "word": word, "name": name}
+        for n, (colour, word, name) in sorted(page.colours().items()) if n in here or colour != "grey"}
+    return {"nn": nn, "tag": "band 00" if shows else plans.label(nn), "subject": subject, "generations": gens,
+            "holder": stamped(subject)[0] if shows else nn, "held": held, "here": here, "sessions": sessions}
 
+# Each company's icon in its circle, made once, so every draw reads the
+# same: the page's script gives each copy gradient ids of its own.
+CIRCLES = {co: ais.circle(co) for co in ais.COMPANIES}
 
-def now(nn: str):
-    """Claude Code's record of session NN as its file reads now, or None
-    once its process is gone. registry.claude_records() keeps its answer a
-    second, so a draw on a status write could read the status before it:
-    which record runs is read from there, its status from its own file."""
-    sid = (registry.entries().get(nn) or {}).get("session_id")
-    rec = registry.claude_records().get(sid)
-    if not rec:
-        return None
-    for base in registry.LIVE:
-        try:
-            with open(os.path.join(os.path.expanduser(base), "sessions", f"{rec['pid']}.json")) as f:
-                got = json.load(f)
-        except (OSError, ValueError):
-            continue
-        if isinstance(got, dict) and got.get("sessionId") == sid:
-            return got
-    return rec
-
-
-def drawn_page(d: dict) -> str:
-    """A subject's page, from readable()'s dict, opened by live.watch(),
-    every handler the page's script's. Opened with no session, it only
-    shows: Send and the feedback box stay hidden, nothing picks, and a
-    button leads back to the library."""
+def drawn_page(d: dict, studio: str = "") -> str:
+    # Every handler is its scripts': picking prototype.js's, tweaking studio.js's. Opened with no session, it only
+    # shows: no Send, no messages, nothing picks, and a button leads back to the library.
     nn, subject = d["nn"], page.esc(d["subject"])
     gens = [g for g in d["generations"] if g["variations"]]
     shows = nn == "00"
     watch = live.watch((registry.entries().get(nn) or {}).get("session_id", "") if not shows else "")
     off = "" if gens else " disabled"
     back = '<button class="all" id="back">All prototypes</button>' if shows else ""
-    top = page.head("prototype", d.get("tag", ""), f'{subject}<span class="now" id="now"></span>',
-                    f'{back}<span class="group"><button class="all" id="all"{off}>View all{LIST}</button>'
-                    f'<button id="alone"{off}>Open alone ↗</button></span>'
-                    f'<button id="send"{" hidden" if shows else off}>Send</button>')
-    scripts = page.TABS + f'<script src="{live.src("prototype.js")}"></script>\n'
+    sit = (f'<div class="pp-sit" id="sit">{choice("look", "Light", "Dark")}</div>'
+           '<a class="pp-open" id="open" target="_blank" '
+           'title="Opens the page in view alone, in a tab of its own">Open ↗</a>'
+           # Last, since it shows only while options compare: nothing moves as it comes and goes.
+           '<button id="diff" hidden title="Outline what differs between the frames compared">Differences</button>'
+           ) if gens else ""
+    # The left tools lead the middle, never the family's corner: inside
+    # 1100's hub, the head drops that corner.
+    tools = (f'<span class="st-tools">{toggle("pane-tog", "l", "Panel", bare=True)}'
+             + toggle("gallery-tog", "b", "Gallery", bare=True)
+             # One switch: Point, Box and Arrow, one on at most.
+             + f'<span class="pp-draw-tools"><button id="point" title="Click a part to point at it">{POINT}Point</button>'
+             + '<button id="box" title="Drag on the frame to box an area">▭ Box</button>'
+             + '<button id="arrow" title="Drag on the frame to draw an arrow">→ Arrow</button></span>'
+             + frame_menus() + '</span>')
+    top = page.head("prototype", d.get("tag", ""),
+                    f'<span class="pp-title"><b>{subject}</b><span class="now" id="now"></span></span>' + tools + sit,
+                    f'{back}<button id="send"{" hidden" if shows else off}>Send</button>')
+    # The steps' chart zooms with the tools charts.js expects.
+    scripts = page.TABS + page.ZOOM + "".join(f'<script src="{live.src(name)}"></script>\n'
+        for name in ("proto-read.js", "held-pictures.js", "prototype.js", "studio.js"))
     if not gens:
         lost = "".join(f'<p class="note">G{page.esc(g["generation"])} is unreadable.</p>' for g in d["generations"])
         return page.render(f"{nn}-prototype", [("", watch + STYLE + page.blank("No generation yet") + lost
                                                  + "\n" + scripts)], top, refresh=0)
-    rail = [] if shows else ['<div class="tab pk" data-k="pick" title="Pick">' + CHECK + '</div>']
-    rows, items, groups, routes, said = [], [], {}, {}, {}
+    # Review's variations: every generation, newest first, a card per variation.
+    pane = []
+    found = {}
     for g in reversed(d["generations"]):
         n = page.esc(g["generation"])
-        rail.append('<div class="gap"></div>')
-        rail.append(f'<div class="lbl">G{n}</div>')
-        if g.get("unreadable"):
-            rows.append(f'<div class="stage"><h3 class="sub">G{n}</h3>'
-                        f'<p class="note">This generation\'s file is unreadable.</p></div>')
-            continue
-        thumbs = []
+        warning = '<span class="dim">This generation\'s file is unreadable.</span>' if g.get("unreadable") else ""
+        cards = "".join(variation_card(g["generation"], v) for v in g["variations"])
+        pane.append(f'<div class="pk-gen"><div class="pk-gh"><b>G{n}</b>{warning}</div>{cards}</div>')
         for v in g["variations"]:
-            k = f"{n}/{page.esc(v['id'])}"
-            pick = "" if shows else '<div class="pick">Pick</div>'
-            rail.append(f'<div class="tab g" data-k="{k}" style="--c:var(--grey)">{page.esc(v["id"])}</div>')
-            came = source(v)
-            if looks(v)[0]:
-                groups[f"{g['generation']}/{v['id']}"] = list(looks(v)[0])
-            routes[f"{g['generation']}/{v['id']}"] = at(v["route"]) if v.get("real", True) and v.get("route") else ""
-            said[f"{g['generation']}/{v['id']}"] = v.get("direction", "")
-            tag = f'<span class="chip g src" style="--c:var(--grey)">← {came}</span>' if came else ""
-            thumbs.append(f'<div class="card" data-k="{k}">'
-                          f'<div class="thumb">{frame(v, k, False)}'
-                          f'<span class="chip g" style="--c:var(--grey)">{page.esc(v["id"])}</span>{tag}</div>'
-                          f'{pick}</div>')
-            items.append(f'<section class="item v" id="t-{k}" data-k="{k}" data-from="{came}">'
-                         f'{frame(v, k, True)}{pick}</section>')
-        rows.append(f'<div class="stage"><h3 class="sub">G{n}</h3>'
-                    f'<div class="thumbs">{"".join(thumbs)}</div></div>')
-    items.insert(0, f'<section class="item" id="t-all">{"".join(rows)}</section>')
-    if not shows:
-        items.insert(1, '<section class="item pk" id="t-pick"><div class="rows">'
-                     + "".join(block(g) for g in reversed(gens)) + '</div>'
-                     '<div class="view"><div class="cap" id="pc"></div><iframe id="pf" hidden></iframe>'
-                     '<div class="stub" id="ps" hidden></div></div></section>')
-    bar = (f'<div class="bar{" hide" if shows else ""}" id="pbar"><div class="lab">Feedback</div>'
-           '<textarea id="fb" placeholder="Optional. Empty sends the pick as-is."></textarea></div>')
-    data = json.dumps({"GROUPS": groups, "ROUTES": routes, "DIRECTIONS": said, "BASE": BASE,
-                       "FIRST": f"{gens[-1]['generation']}/{gens[-1]['variations'][0]['id']}",
-                       "BUSY": d.get("live") == "working"}).replace("</", "<\\/")
-    body = (watch + STYLE + f'<div id="items">{"".join(items)}</div>\n' + bar
+            found[f"{g['generation']}/{v['id']}"] = {
+                "route": at(v["route"]) if v.get("real", True) and v.get("route") else "",
+                "from": v.get("from") or "", "drew": drew(v, d["holder"], d["held"]),
+                "direction": v.get("direction", ""), "looks": v.get("looks") or []}
+    newest = gens[-1]
+    # Each generation's drawings walk its own record.
+    walks = {str(g["generation"]): {
+        "walk": walk(g), "judge": [u for u in g.get("unknowns") or [] if isinstance(u, dict) and u.get("text")],
+        "changed": [s for s in g.get("changed") or [] if isinstance(s, str)]} for g in gens}
+    main = ('<main class="pp-main" id="main">'
+            '<div class="pp-stage" id="stage"></div><div class="pp-gallery" id="gallery"></div>'
+            + ("" if shows else '<button class="pk-bar" id="pickbar"></button>')
+            + f'<div class="bar{" hide" if shows else ""}" id="pbar"><div class="lab">'
+            '<span class="st" id="st"></span></div><div class="pp-parts" id="parts"></div>'
+            f'<textarea id="fb" placeholder="Feedback" aria-label="Feedback"></textarea>{sent.row()}</div></main>')
+    drawn_now = sorted(n for n in registry.listing(stills()) if n.startswith(f"{d['subject']}--"))
+    shared = shared_stamp(d["subject"])
+    data = json.dumps({"VARIATIONS": found, "BASE": BASE, "SUBJECT": d["subject"], "SESSION": nn,
+                       "STAMPS": {k: stamp(d["subject"], k, shared) for k in found},
+                       "DRAWN": hashlib.sha1("\n".join(drawn_now).encode()).hexdigest()[:8],
+                       "FIRST": f"{newest['generation']}/{newest['variations'][0]['id']}",
+                       "START": studio if studio in found else "",
+                       "WALKS": walks, "GROUPS": GROUPS, "STEPS_TAB": STEPS_TAB,
+                       # The steps' chart loads its script only once asked.
+                       "CHARTS": live.src("charts.js"),
+                       "VALUES": values(), "SIZES": SIZES, "SESSIONS": d["sessions"], "HERE": d["here"],
+                       "CIRCLES": CIRCLES}).replace("</", "<\\/")
+    tabs = panel("".join(pane), shows)
+    body = (watch + STYLE + STUDIO_STYLE + f'<aside class="pk-pane" id="pane">{tabs}</aside>\n' + main
             + f'<script type="application/json" id="proto">{data}</script>\n' + scripts)
-    return page.render(f"{nn}-prototype", [("", body)], top + f'<nav class="nums" id="index">{"".join(rail)}</nav>\n',
-                       refresh=0)
+    return page.render(f"{nn}-prototype", [("", body)], top, refresh=0)
 
+def panel(cards: str, shows: bool) -> str:
+    def region(key, label, content=""):
+        return (f'<div class="pk-part" id="pk-{key}" role="region" aria-label="{label}" tabindex="0">'
+                f'{content}</div>')
+    # The divider's place is prototype.js's: it moves it, and says it here.
+    def grip(label, controls, identifier=""):
+        return (f'<div class="pk-grip"{identifier} role="separator" tabindex="0" aria-label="{label}" '
+                f'aria-orientation="horizontal" aria-controls="{controls}" '
+                'title="Drag to resize, or use the up and down arrows"></div>')
+    review = region("variations", "Generations and variations", cards)
+    if not shows:
+        review += grip("Variations", "pk-variations pk-feedback", ' id="pk-grip"') + region("feedback", "Feedback")
+    edit = region("edit", "Edit", '<div id="panel"></div>') + grip("Edit", "pk-edit pk-parts")
+    edit += region("parts", "Parts", '<h2 class="pp-h">Parts</h2><div id="parts-list"></div>')
+    tabs = "".join(f'<button data-tab="{name.lower()}">{name}</button>' for name in ("Review", "Edit", STEPS_TAB))
+    return (f'<div class="pk-tabs" id="tabs">{tabs}</div><div class="pk-tab" id="tab-review">{review}</div>'
+            f'<div class="pk-tab" id="tab-edit" hidden>{edit}</div>' + steps_tab())
+
+def steps_tab() -> str:
+    # prototype.js fills each, since each moves with the walk.
+    return ('<div class="pk-tab" id="tab-steps" hidden>' + choice("who")
+            + '<span class="pp-walk"><button id="fl-back" aria-label="Back" title="One step back">←</button>'
+            + choice("where")
+            + '<button id="fl-next" aria-label="Next" title="One step on">→</button></span>'
+            + choice("how")
+            + '<div class="fl-sec" id="fl-fill"><h2 class="pp-h">Fill</h2><div id="fl-ends"></div></div>'
+            '<div class="fl-sec" id="fl-then"><h2 class="pp-h">Next</h2><p id="fl-said"></p></div>'
+            '<button id="fl-all"></button></div>')
 
 def drawn_shelf() -> str:
-    """The library, as draw_shelf() draws it, opened by live.watch(). It
-    starts no program: it says its pictures are wanted."""
     PICTURES.want()
     body = draw_shelf(library())
     return body.replace(page.TABS, live.watch() + page.TABS, 1)
 
-
 def drawn(query: str) -> str:
-    """The page an address under BASE names: a subject's, or the library."""
     subject, nn = asked(query)
-    return drawn_page(readable(nn, subject)) if subject else drawn_shelf()
-
+    return drawn_page(readable(nn, subject), studio_of(query)) if subject else drawn_shelf()
 
 def files(query: str) -> list:
-    """Every file and folder whose write can move the page. A subject's
-    page: its folder and each file in it, what registry.watched names for
-    the session, and each session's record and plan, which name the tag.
-    The library: what heard() names, each subject's files, and the route
-    file each picture is named for."""
     subject, nn = asked(query)
     if subject:
         home = os.path.join(APP, subject)
-        out = [APP, home] + [os.path.join(home, f) for f in registry.listing(home)] + registry.watched([nn])
+        out = ([APP, home, TOKENS, CONSOLE, SHOTS, stills()] + [os.path.join(home, f) for f in registry.listing(home)]
+               + sources(subject) + registry.watched([nn]))
+        # Each session's record and plan name the tag.
         for n in registry.entries():
-            own = registry.folder(n)
-            out += [os.path.join(own, registry.RECORD), os.path.join(own, plans.PLAN)]
+            folder = registry.folder(n)
+            out.extend(os.path.join(folder, f) for f in (registry.RECORD, plans.PLAN))
         return list(dict.fromkeys(out))
     out = heard()
     for home in out[3:]:
         if home.startswith(APP + os.sep):
             out += [os.path.join(home, f) for f in registry.listing(home)]
     locked, saved = shelf()
-    for e in locked + saved:
-        g, _, v = e["shown"].partition("/")
-        out.append(os.path.join(ROUTES, e["subject"], g, f"{v}.tsx"))
-    return list(dict.fromkeys(out))
+    out.extend(route_file(e) for e in locked + saved)
+    return list(dict.fromkeys(out + [TOKENS, CONSOLE]))
 
-
-def taken(form: dict) -> str:
-    """Send, pressed on the contract: take(), for the session the press
-    names in its `session` field, since lib/live.py hands a press no
-    query. A press naming any other act is refused. The app door's names none."""
-    if (form.get("act") or ["send"])[0] != "send":
+def taken(form: dict):
+    act = first(form, "act", "send")
+    # A press reaches the page without a query.
+    subject, nn = destination(form)
+    if act == "picture":
+        return sent.picture(nn, form)
+    if act == "open":
+        return opened(first(form, "at"))
+    if act != "send":
         return NO_SUCH
-    return take(asked(urllib.parse.urlencode({"session": (form.get("session") or [""])[0]}))[1], form)
+    return take(nn, subject, form)
 
+# One variation's own address, as prototype.js's address() makes it, and no other.
+ALONE = re.compile(re.escape(BASE) + r"[a-z0-9-]+/g\d+/v\d+\?[\w=&%+.*~-]*")
+
+def opened(at: str) -> str:
+    if not ALONE.fullmatch(at):
+        return NO_SUCH
+    r = subprocess.run(["/usr/bin/open", f"http://localhost:{serve.PORT}{at}"], capture_output=True)
+    return "The second tab did not open." if r.returncode else ""
 
 # The page's contract, lib/live.py's: its address, BASE alone, its query
-# naming the subject and the session; its draw, its files, its take.
-LIVE = live.Page(re.escape(BASE), drawn, files=files, take=taken, query=True)
-
+# naming the subject and the session; its draw, its files, its take. Then
+# the gallery's stills, each at its own query.
+LIVE = [live.Page(re.escape(BASE), drawn, files=files, take=taken, query=True),
+        live.Page(re.escape(BASE) + "still", still, files=lambda query: [SHOTS, stills()], query=True)]
 
 def main() -> None:
-    ap = argparse.ArgumentParser()
-    ap.add_argument("verb", choices=["shoot"])
-    ap.parse_args()
-    shoot()
-
+    ap = argparse.ArgumentParser(
+        description="1100 draws the prototype page itself, through drawn, files, taken and LIVE, lib/live.py's "
+                    "contract; 1400 serves the variations alone. These two verbs are the picture jobs it starts.")
+    ap.add_argument("verb", choices=["shoot", "stills"],
+                    help="shoot: draws the library's pictures missing; stills: draws the gallery's stills TODO lists")
+    ap.add_argument("todo", nargs="?", default="[]", help="for stills: a JSON list of [path, address, width, height]")
+    args = ap.parse_args()
+    if args.verb == "shoot":
+        shoot()
+    else:
+        draw_stills(json.loads(args.todo))
 
 if __name__ == "__main__":
     main()

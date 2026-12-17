@@ -1,21 +1,8 @@
 #!/usr/bin/env python3
-"""plain.py — a turn showing me a file's line number, or a bare item number, is held once.
+"""plain.py — a turn showing me a listed technical word undefined is held once."""
 
-A Stop hook, on every turn's end, with no skill behind it. Anything
-technical reaches me in plain words, and each number a turn names is
-restated there, as .claude/rules/talking.md rules.
-
-    held:   "Save only works after Submit, recipes-rules.ts:1181."
-    held:   "Items 61 and 62 wait."
-    passes: "item 55, Release needs no review step"
-
-A path with a line number passes under Done, on a sources line, and
-inside a fence or a copy block: those are pictures, records and lines to
-paste. An item number passes when the turn lays it out, "55 · its
-title", or when its own words follow it: a comma, a "·", a colon or a
-bracket. A range passes only when every item in it is laid out. A turn
-held once ends the second time, so it never loops.
-"""
+# Anything technical reaches me in plain words, each number restated, as talking.md rules.
+# A turn held once ends the second time, so it never loops.
 
 import json
 import os
@@ -24,11 +11,19 @@ import sys
 
 sys.path.insert(0, os.path.join(
     os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "lib"))
+import hook  # noqa: E402
 import items  # noqa: E402
-from sentences import LABEL, outside  # noqa: E402
+import typist  # noqa: E402
+from sentences import CODE, UNSEEN, LABEL, outside  # noqa: E402
 
 # A file, its line, and maybe a range: "recipes-rules.ts:1181", "page.py:12-30".
 LINED = re.compile(r"\b[\w./-]+\.(?:py|ts|tsx|js|jsx|md|json|swift|sh|css|html|sql|yml|yaml|txt):\d+(?:-\d+)?\b")
+
+# Technical words, each with every form it takes. A word joins only once I ask its meaning.
+TECHNICAL = {
+    "deploy": r"deploy(?:s|ed|ing|ments?)?",
+    "save": r"(?:un)?sav(?:e|es|ed|ing)",
+}
 
 
 def plain_lines(text: str) -> list:
@@ -62,7 +57,19 @@ def faults(text: str) -> tuple:
             if all(items.laid_out(n, text) for n in nums):
                 continue
             bare.append(f"item{'s' if len(nums) > 1 else ''} {m.group(1)}")
-    return paths, bare
+    return paths, bare, undefined(text)
+
+
+def undefined(text: str) -> list:
+    """Each TECHNICAL word the turn says, in prose, and never defines."""
+    said = "\n".join(QUOTED.sub("", CODE.sub("", line)) for line in outside(text)
+                     if not re.match(r"^\s*(\*\*)?sources\b", line, re.I))
+    out = []
+    for word, forms in TECHNICAL.items():
+        if re.search(rf"\b{forms}\b", said, re.I) and not re.search(
+                rf"\b{forms}\s*(?:[:(]|\s(?:is|are|means)\b)", said, re.I):
+            out.append(word)
+    return out
 
 
 def main() -> None:
@@ -72,18 +79,14 @@ def main() -> None:
         sys.exit(0)
     if not isinstance(event, dict):
         sys.exit(0)
-    if event.get("stop_hook_active"):
+    if hook.again(event):
         sys.exit(0)
-    paths, bare = faults(event.get("last_assistant_message") or "")
-    told = []
-    if paths:
-        told.append(f"Your turn shows me {', '.join(sorted(set(paths)))}. Say each in plain words instead; "
-                    "a path with its line goes under Done or on a sources line only.")
-    if bare:
-        told.append(f"Your turn names {'; '.join(dict.fromkeys(bare))} with no title. Give each item its title "
-                    "once, like \"item 55, Release needs no review step\".")
-    if told:
-        print(json.dumps({"decision": "block", "reason": " ".join(told) + " Then end your turn."}))
+    # A path's line and a bare item are hooks/shown.py's here, and faults()'s for an outside AI, tools/outside-stop.py.
+    words = undefined(event.get("last_assistant_message") or "")
+    if words and typist.read(event.get("session_id") or ""):
+        print(json.dumps({"decision": "block", "reason": (
+            f"Your turn says {', '.join(words)} undefined. Define each in plain words, in this turn: "
+            f"\"a {words[0]} is …\", \"{words[0]}: …\", or a bracket. {UNSEEN}")}))
 
 
 if __name__ == "__main__":

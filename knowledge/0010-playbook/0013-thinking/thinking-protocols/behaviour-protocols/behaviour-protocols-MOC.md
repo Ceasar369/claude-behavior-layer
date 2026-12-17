@@ -7,9 +7,8 @@ Every thinking protocol whose subject is behaviour: `.claude/`, and the playbook
 ## Children
 
 - [[the-behaviour-axioms|The Behaviour Axioms]] — the floor every behaviour protocol points to.
-- [[skills-protocols-MOC|Skills Protocols]] — When the subject is a skill: a new one, or a family.
-- [[pages-protocols-MOC|Pages Protocols]] — When the subject is a page: any screen 1100 draws.
-- [[layer-protocols-MOC|Layer Protocols]] — When the subject is the layer itself: a failure, an audit, what every session loads, or a rule.
+- [[pages-protocols-MOC|Pages Protocols]] — When the subject is a page.
+- [[layer-protocols-MOC|Layer Protocols]] — When the subject is the layer itself: a rule for how sessions behave.
 
 ## Admission rule
 

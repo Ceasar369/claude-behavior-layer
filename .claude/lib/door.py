@@ -1,14 +1,6 @@
 #!/usr/bin/env python3
-"""door.py — the app door's switch, and its log.
-
-My app chat, a Claude app chat, reaches my sessions only through the
-app door, tools/app-door.py, which the project's desktop extension runs.
-
-Every act the door takes is logged. The switch, app-door.py open or
-shut, shuts the door until it opens again.
-
-Imported, never run.
-"""
+"""door.py — the app door's switch, and its log."""
+# My app chat reaches my sessions only through the app door, tools/app-door.py. Every act it takes is logged.
 
 import json
 import os
@@ -36,8 +28,7 @@ def switch(on: bool) -> None:
 
 
 def log(bot: str, act: str, session: str = "", said: str = "") -> None:
-    """One line per act: when, who, what, on which session, and the refusal
-    it met, if any."""
+    """One line per act: when, who, what, on which session, and any refusal."""
     os.makedirs(STATE, exist_ok=True)
     with open(LOG, "a") as f:
         f.write(json.dumps({"at": time.strftime("%Y-%m-%d %H:%M:%S"), "bot": bot, "act": act,

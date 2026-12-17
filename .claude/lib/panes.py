@@ -1,27 +1,8 @@
 #!/usr/bin/env python3
-"""panes.py — opening a pane, typing into one, and finding a session's.
-
-Every skill that starts work in another terminal comes here. The
-AppleScript is written once, and nowhere else.
-
-A session's pane is the iTerm pane holding its terminal now. pane()
-answers it, and every reader of a pane asks there.
-
-A placement is two values. An anchor and a direction. `right` and `down`
-split the anchor, `tab` joins its window, and `window` ignores it.
-
-`down` is the default. A pane opened for a test splits its opener, so
-it lands below it, in the same tab. A session I launch is placed on the
-launch page, or passed as flags to tools/launch.py, and lib/launch.py
-opens its pane.
-
-A pane is named by its id alone. iTerm's session order follows the
-layout, and a split renumbers it, so a position cannot be addressed.
-
-Imported, never run. The command line is .claude/tools/panes.py.
-"""
+"""panes.py — opening an iTerm pane, typing into one, and finding a session's: the one home of its AppleScript."""
 
 import collections
+import contextlib
 import io
 import json
 import os
@@ -34,13 +15,19 @@ import time
 import traceback
 
 import accounts
+import ais
 import ports
 import reader
 import registry
 import sendnow
+import transcripts
+import typist
+import waves
+import yes
 
 ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
+# `right` and `down` split the anchor, `tab` joins its window, `window` ignores it.
 WHERE = ("right", "down", "tab", "window")
 
 # The efforts `claude --effort` accepts. A model is any name `--model` takes.
@@ -51,8 +38,7 @@ EFFORTS = ("low", "medium", "high", "xhigh", "max")
 # itself. Claude Code's own folder names none, so the boot line first
 # drops any it inherited.
 def named(folder: str) -> str:
-    """CLAUDE_CONFIG_DIR as a boot line sets it: under $HOME when FOLDER
-    sits there. Empty for Claude Code's own folder."""
+    """CLAUDE_CONFIG_DIR as a boot line sets it, empty for Claude Code's own folder."""
     if folder == accounts.DEFAULT:
         return ""
     home = os.path.expanduser("~") + os.sep
@@ -66,11 +52,8 @@ CONFIG = {a: named(accounts.ACCOUNTS[a]["folder"]) for a in accounts.KNOWN}
 # Every process a Claude session starts carries its markers: CLAUDECODE,
 # CLAUDE_CODE_CHILD_SESSION, its CLAUDE_CONFIG_DIR, its session id. A
 # claude started under them is a child session, and saves no transcript.
-# An app a call brings up keeps that call's environment. iTerm crashed
-# once mid-launch, and a claim's /rename brought it back up carrying the
-# claiming session's markers, so every pane it opened after held them.
-# Every call to iTerm goes out without them, and every boot line drops
-# them before claude starts.
+# An app a call brings up keeps that call's environment, so every call to
+# iTerm goes out without them, and every boot line drops them first.
 UNSET = "unset -m 'CLAUDE*'; "
 
 # Set after UNSET, on a Haiku session's claude line alone.
@@ -130,13 +113,9 @@ end tell'''
 # The text itself goes in pieces, because a long enough line outruns the
 # prompt and it keeps only what arrived last.
 #
-# 400 is measured, at a Claude prompt and at a shell. One write of 400
-# arrived whole. At a shell one write of 1,200 arrived whole, and 2,400
-# did not, in pieces or out of them.
-#
-# Eighty was the old size, and it bought nothing: every size that lost at
-# 400 lost at 80 too. It only made a message take longer to arrive, and a
-# message that is still arriving is a message I can type into by mistake.
+# 400 is measured, at a Claude prompt and at a shell: it arrived whole.
+# Smaller pieces lose no less, and a message still arriving is one I can
+# type into by mistake.
 #
 # Bracketed paste is not the answer. Claude Code recognises it, draws
 # "[Pasted text #N]", and treats it as pasted content rather than as my
@@ -144,8 +123,7 @@ end tell'''
 #
 # The pane is found first, and typed into once the walk is over. The walk
 # follows the layout, and a split elsewhere renumbers it while it runs.
-# Typing inside the walk is the likely cause of a doubled rename, seen
-# on two sessions of one launch. The pane is held by its id, so it still
+# The pane is held by its id, so it still
 # answers after a split. `contents of` would not do: on a session it is
 # the text on screen, not the session.
 WRITE = '''tell application "iTerm"
@@ -176,10 +154,7 @@ A_RETRY = 1
 MISSED = [lambda pane, why: None]
 
 # A new pane answers with its id before its shell has drawn a prompt, and
-# a line typed into that gap lands scrambled. A 175 character line typed
-# the moment the id came back arrived spliced, its pieces out of order.
-# The same line arrived whole at half a second, and at every longer wait
-# measured.
+# a line typed into that gap lands scrambled. Half a second, measured, lands it whole.
 SETTLE = 0.5
 
 RETURN = "          tell s to write text (character id 13) newline NO\n"
@@ -187,10 +162,8 @@ A_RETURN = 1
 
 # Control-K then Control-U, ten times, in one write: a Claude prompt
 # emptied before a command types. Each pair kills one line, the cursor
-# anywhere on it, and the next pair the break above. Measured on Claude
-# Code 2.1.296: two lines, the cursor mid-line, emptied; an empty prompt
-# unchanged; /help typed after it arrived whole. Stray letters left in the
-# box had joined the front of /handover-prepare, and it never ran.
+# anywhere on it, and the next pair the break above. Stray letters left in
+# the box would join the front of the command, and it would never run.
 WIPE = ("          tell s to write text ("
         + " & ".join(["(character id 11)", "(character id 21)"] * 10)
         + ") newline NO\n"
@@ -198,9 +171,8 @@ WIPE = ("          tell s to write text ("
 
 # Control-U, which kills the line the cursor sits on. A new pane is not
 # always at an empty prompt: a recalled command can be sitting there, and
-# the next thing typed joins onto the end of it. That splice produced
-# a recalled flag running straight into the boot's "cd", and the boot failed.
-# Killing the line costs nothing when the line is already empty.
+# the next thing typed joins onto the end of it. Killing the line costs
+# nothing when the line is already empty.
 CLEAR = "          tell s to write text (character id 21) newline NO\n"
 
 # Every pane's id, then the terminal it holds. A browser pane holds none,
@@ -219,9 +191,9 @@ end tell'''
 
 
 # At most ASKERS programs ask iTerm at once, from one process: osascript
-# here, and lib/iterm.py's tool. Uncapped, a slow iTerm left 1100 with
-# hundreds of them waiting at once, and they filled the Mac's memory. An
-# ask that finds no place within its own timeout is never started.
+# here, and lib/iterm.py's tool. Uncapped, a slow iTerm piles up hundreds
+# waiting at once, filling the Mac's memory. An ask that finds no place
+# within its own timeout is never started.
 ASKERS = threading.BoundedSemaphore(3)
 
 # More than BURST asks inside BURST_SECONDS is a flood. One line on stderr,
@@ -259,9 +231,7 @@ def tally() -> None:
 
 
 def ask(argv: list, timeout: float) -> subprocess.CompletedProcess:
-    """One program asking iTerm, once a place among ASKERS frees. Raises
-    subprocess.TimeoutExpired when none frees within `timeout`, as when
-    the program itself outlasts it."""
+    """One program asking iTerm once a place among ASKERS frees, else subprocess.TimeoutExpired."""
     tally()
     if not ASKERS.acquire(timeout=timeout):
         raise subprocess.TimeoutExpired(argv, timeout)
@@ -281,8 +251,7 @@ def run(script: str, timeout: float = 10) -> str | None:
 
 
 def write(pane: str, writes: str) -> bool:
-    """One write into a pane, tried until iTerm finds the pane: TRIES. A
-    call that timed out may still land, so it is never tried again."""
+    """One write into a pane, tried up to TRIES times until iTerm finds the pane."""
     script = WRITE.format(pane=pane, writes=writes)
     for i in range(TRIES):
         if i:
@@ -291,7 +260,7 @@ def write(pane: str, writes: str) -> bool:
             r = ask(["/usr/bin/osascript", "-e", script], 20)
         except subprocess.TimeoutExpired:
             MISSED[0](pane, "timed out")
-            return False
+            return False  # it may still land, so it is never tried again
         except Exception as e:
             MISSED[0](pane, str(e))
             continue
@@ -312,21 +281,13 @@ def detach(script: str) -> None:
 
 
 def me() -> str:
-    """This session's own pane: the one holding its terminal now.
-
-    A hook or a tool call sits on no terminal, so the process asked is
-    CLAUDE_PID's, the session's own. Run outside a session, the process
-    asks about itself. The id its shell started with can outlive the pane
-    it names, so it answers only when iTerm cannot be asked.
-
-    A split renumbers the panes iTerm is walking, so a list read during
-    one can miss this pane. A terminal no pane holds is asked again, three
-    times, a second apart.
-    """
+    """This session's own pane: the one holding its terminal now."""
+    # A hook or a tool call sits on no terminal, so the session's own process is asked.
     tty = tty_of(os.environ.get("CLAUDE_PID") or os.getpid())
-    for _ in range(3):
+    for _ in range(3):  # a list read during a split can miss this pane
         found = on(tty)
         if found is None:
+            # The shell's starting id can outlive its pane: only when iTerm cannot be asked.
             return os.environ.get("ITERM_SESSION_ID", "").split(":", 1)[-1]
         if found or not tty:
             return found
@@ -337,13 +298,8 @@ def me() -> str:
 
 
 def parked(record: dict, within: float = 0) -> str:
-    """The pane an older process of a session still holds, "" when none.
-
-    A session sent to the background runs on as a copy in no pane, and the
-    process it left behind holds the pane I see. The record on disk keeps
-    the id the session claimed with, so every id its chain has run under
-    is asked, oldest first, and the first one holding a pane answers.
-    """
+    """The pane an older process of a session still holds, "" when none."""
+    # A session sent to the background runs on in no pane; the process it left holds the pane I see.
     try:
         # open() is this module's own, below, so the file comes through io.
         with io.open(os.path.join(registry.folder(record["number"]), registry.RECORD)) as f:
@@ -359,30 +315,16 @@ def parked(record: dict, within: float = 0) -> str:
 
 
 def pane(record: dict, pid: int | None = None, within: float = 0) -> str:
-    """A registered session's pane: the iTerm pane holding its terminal now.
-
-    While it runs, its process's terminal names the pane. A restart, a
-    resume in another pane and a restored shell each leave the record's
-    pane behind, so the record only stands in: for a process gone, and
-    for an iTerm that cannot be asked. A session outside iTerm has none.
-
-    A process running in no pane is a background copy, and the pane its
-    older process still holds is the session's: parked().
-
-    A pane found that differs goes into the record. Once the process ends,
-    the record holds the last pane it lived in, and that tells closed from
-    gone.
-
-    `pid` is its process, 0 once gone, for a caller already holding it.
-    registry.pid_of answers it otherwise. `within` is terminals()'s.
-    """
+    """A registered session's pane: the iTerm pane holding its terminal now."""
     saved = record.get("pane", "")
     pid = registry.pid_of(record) if pid is None else pid
     found = on(tty_of(pid), within) if pid else None
     if found is None:
+        # A restart or a resume leaves the record's pane behind: it stands in only here.
         return saved
     if pid and not found:
         return parked(record, within)
+    # Kept, so once the process ends the record tells closed from gone.
     if found and found != saved and record.get("number"):
         registry.repane(record["number"], found)
     return found
@@ -398,8 +340,7 @@ def pane_of(number: str) -> str:
 
 
 def numbers(within: float = 0) -> dict:
-    """Every running session's number, by the pane it sits in now. iTerm is
-    asked once, or not at all for a page passing `within`: terminals()'s."""
+    """Every running session's number, by the pane it sits in now, iTerm asked once at most."""
     held, running = registry.entries(), registry.claude_records()
     terminals(within)
     found = {}
@@ -427,9 +368,7 @@ A_SECOND = 1.0
 
 
 def tty_of(pid) -> str:
-    """The terminal a process sits on, as iTerm names it: /dev/ttys003.
-    Empty when it sits on none, as a hook or a tool call does, or once it
-    is gone."""
+    """The terminal a process sits on, as iTerm names it, or empty when none."""
     try:
         pid = int(pid)
     except (TypeError, ValueError):
@@ -472,19 +411,10 @@ WANTED = 60
 
 
 def terminals(within: float = 0) -> dict | None:
-    """Every open pane's id, mapped to the terminal it holds, or None when
-    iTerm is not running. A browser pane holds none, and maps to "".
-
-    ids() and on() both read it, so one iTerm call answers both.
-
-    `within` takes an answer up to that many seconds old. Only a page
-    drawing itself passes it: whatever acts on a pane asks afresh. With
-    the refresher running, a page takes its last answer whatever its age,
-    so a stalled iTerm never holds a draw up. Without one, a page waits
-    that long at most.
-    """
-    if within:
+    """Every open pane's id, mapped to its terminal or "", or None when iTerm is not running."""
+    if within:  # only a page drawing itself passes it: whatever acts on a pane asks afresh
         ASKED[0] = time.time()
+        # With the refresher on, any age serves, so a stalled iTerm never holds a draw up.
         if (REFRESHING[0] and LAST[0]) or time.time() - LAST[0] < within:
             return LAST[1]
     # pgrep skips the processes that started it unless -a is passed, and
@@ -506,9 +436,7 @@ def terminals(within: float = 0) -> dict | None:
 
 
 def freshen(every: float = FRESH) -> None:
-    """The refresher, on a thread of its own for as long as 1100 runs. It
-    asks iTerm once at the start, then every `every` seconds while a page
-    asked within the last minute."""
+    """The refresher, on its own thread while 1100 runs: asks iTerm every `every` seconds while pages ask."""
     REFRESHING[0] = True
     while True:
         if not LAST[0] or time.time() - ASKED[0] < WANTED:
@@ -520,52 +448,202 @@ def freshen(every: float = FRESH) -> None:
 
 
 def ids(within: float = 0) -> set | None:
-    """Every pane id open now, or None when iTerm is not running.
-
-    None means the question cannot be answered. A caller comparing a
-    recorded pane against this never calls one missing on a guess.
-    """
+    """Every pane id open now, or None when iTerm cannot answer, so none is called missing on a guess."""
     found = terminals(within)
     return None if found is None else set(found)
 
 
 def on(tty: str, within: float = 0) -> str | None:
-    """The pane holding a terminal, or "" when none does. None when iTerm
-    is not running."""
+    """The pane holding a terminal, "" when none does, None when iTerm is not running."""
     found = terminals(within)
     if found is None:
         return None
     return next((p for p, t in found.items() if tty and t == tty), "")
 
 
+# The door a line one session types into another meets, before it types:
+# tools/panes.py's say. talking.md: an open wave gets its answer on the
+# wave. thinking.md: a subject I hold with a session stays there, and my
+# exact ruling is carried. 1100's buttons, a hook and a launch type past it.
+CLARIFY = "python3 .claude/tools/clarify-page.py"
+
+# What Send types, and a stop: they pass the wave and the ruling.
+PASSING = ("/9-stop", "/clarify-items")
+
+# A sentence of mine asking the send itself: never content to carry.
+SEND_WORDS = re.compile(r"\b(?:send|message|launch|type)\b", re.I)
+
+
+def flat(text: str) -> str:
+    return " ".join(text.split())
+
+
+def names(sentence: str, nn: str, title: str) -> bool:
+    """Whether a sentence names session NN: "session 7", "sessions 05 and 07", or its title."""
+    return bool(re.search(rf"\bsessions?\b[^.!?\n]*?\b0?{int(nn)}\b", sentence, re.I)
+                or (title and title in sentence))
+
+
+# A session called by number, alone or in a list: its numbers caught.
+CALLED = re.compile(r"\bsessions?\s+(\d{1,2}(?:(?:\s*,\s*(?:and\s+)?|\s+and\s+)\d{1,2}\b)*)(?!\d)", re.I)
+# "you" beside the number: right before it, one word between at most, or right after it.
+YOU_BEFORE = re.compile(r"\byou\w*[ ,(]+(?:\w+[ ,(]+)?$", re.I)
+YOU_AFTER = re.compile(r"^[ ,)]+you\b", re.I)
+
+
+def stranger(line: str, nn: str) -> str:
+    """The first sentence of LINE calling its reader, session NN, by number with no "you" beside it, or ""."""
+    # A code span and a quote name it as they found it.
+    for sentence in re.split(r"(?<=[.!?])\s+", re.sub(r"`[^`]*`|\"[^\"]*\"|“[^”]*”", "…", line)):
+        for m in CALLED.finditer(sentence):
+            if int(nn) in map(int, re.findall(r"\d+", m.group(1))) \
+                    and not YOU_BEFORE.search(sentence[:m.start()]) and not YOU_AFTER.match(sentence[m.end():]):
+                return sentence
+    return ""
+
+
+# My sentence asking the sender to ask or tell the reader: what follows is what rides.
+ASKING = re.compile(r"^(?:(?:please|and|then)\s+)*(?:ask|tell)\s+\x01\s+(?:(?:for|to|that|if|whether|about)\s+)?", re.I)
+# The words that turn with "you", each with the form it takes.
+TURNED = {"it": "you", "its": "your", "they": "you", "them": "you", "their": "your", "itself": "yourself",
+          "is": "are", "was": "were", "has": "have", "does": "do", "goes": "go"}
+
+
+def rides(sentence: str, said: str, nn: str, title: str) -> bool:
+    """Whether SAID carries my sentence whole: word for word, or with "you" for session NN."""
+    def called(m) -> str:
+        every = re.findall(r"\d+", m.group(1))
+        others = [n for n in every if int(n) != int(nn)]
+        if len(others) == len(every):
+            return m.group(0)
+        return "\x01" + (f" and session{'s' * (len(others) > 1)} {' and '.join(others)}" if others else "")
+
+    text = flat(sentence)
+    if text in said:
+        return True
+    text = CALLED.sub(called, text.replace(title, "\x01") if title else text)
+    text = ASKING.sub("", text).rstrip(".!?")
+    words = []
+    for word in text.split():
+        core = re.match(r"^(\W*?)(\x01['’]s|[\w\x01'’-]+)(.*)$", word)
+        if not core:
+            words.append(re.escape(word))
+            continue
+        low, forms = core[2].lower(), [re.escape(core[2])]
+        if low == "\x01":
+            forms = [rf"you(?:,? \(?session 0?{int(nn)}\)?)?"]
+        elif low.startswith("\x01"):
+            forms = ["your", "you are", "you're", "you have"]
+        elif low in TURNED:
+            forms.append(TURNED[low])
+        elif len(low) > 3 and low.endswith("s"):  # a verb turns: "finishes" to "finish"
+            forms += [re.escape(core[2][:-1])] + [re.escape(core[2][:-2])] * low.endswith("es") \
+                + [re.escape(core[2][:-3]) + "y"] * low.endswith("ies")
+        words.append(f"{re.escape(core[1])}(?:{'|'.join(forms)}){re.escape(core[3])}")
+    return bool(re.search(rf"(?<!\w){' '.join(words)}(?!\w)", said, re.I))
+
+
+def mine_in(nn: str, held: dict) -> list:
+    """My own lines in session NN's transcript tail, as (words, stamp, yes.py's meant()), oldest first."""
+    kept = typist.into(nn)
+
+    def lines(records: list) -> list:
+        out = []
+        for d, meant in yes.each(records):
+            text, at = transcripts.mine(d), transcripts.stamp(d)
+            if not typist.typer(kept, text, at):
+                out.append((text, at, meant))
+        return out
+
+    return lines(transcripts.back((held.get(nn) or {}).get("transcript", ""), lines))
+
+
+def door(nn: str, line: str, me: str, dropped: str = "") -> str:
+    """Why session ME may not type LINE into session NN, or "" when it may."""
+    if not me or not nn or me == nn:
+        return ""
+    import successor  # noqa: PLC0415  it imports panes, through its own imports
+    held = registry.entries()
+    words, at, meant = (mine_in(me, held) or [("", "", "")])[-1]
+    said = flat(line)
+    if (cold := stranger(said, nn)) and not said.startswith(PASSING):
+        return (f"Refused: you type to session {nn}, and this sentence calls it by its number, as a stranger: "
+                f"\"{cold}\" Nothing was typed. Write \"you\", or \"you, session {nn}\" when you name several. "
+                f"My own sentence passes so too: \"I expect session {nn} to finish\" is typed \"I expect you to finish\".")
+    if len(said.split()) >= 3 and said in flat(words):  # a line I dictated passes
+        return ""
+    # Only my own sentences ride whole; my yes to your Ruling asking the send asks it too.
+    sentences = [s.strip() for part in words.splitlines() for s in re.split(r"(?<=[.!?])\s+", part) if s.strip()]
+    asked = bool(SEND_WORDS.search(meant))
+    wave, _, head, _ = waves.newest(nn)
+    passing = said.startswith(PASSING) or said == flat(waves.typed(head))
+    if wave and not head.get("sent") and not head.get("closed") and not passing and not asked:
+        return (f"Refused: session {nn}'s wave {wave} waits on my page. Nothing was typed. "
+                f"Put each verdict under its item: `{CLARIFY} propose {nn} --item N --agree|--feedback --by {me}`. "
+                f"Put the rest as its side note: `{CLARIFY} propose {nn} --note --by {me}`, its words on stdin. "
+                f"Words changing what its items rest on answer the wave whole: add `--whole`.")
+    title = (held.get(nn) or {}).get("title", "")
+    rules = [s for s in sentences if names(s, nn, title) and not SEND_WORDS.search(s)]
+    since = time.strftime(transcripts.STAMP, time.localtime(time.time() - typist.WITHIN * 60))
+    if not rules and not asked and any(t >= since for _, t, _ in mine_in(nn, held)) and successor.driven(nn, held) != me:
+        return (f"Refused: I typed into session {nn} within {typist.WITHIN} minutes, and a subject "
+                f"I hold there stays there. Nothing was typed. Hand me a draft instead: "
+                f"\"Send to session {nn}.\", above a copy block.")
+    # My sentences naming NN ride whole, calling it "you", unless ME typed into NN since, or DROPPED says why.
+    if passing or dropped.strip() or any(e["by"] == me and e["at"] >= at for e in typist.into(nn)):
+        return ""
+    missing = [s for s in rules if not rides(s, said, nn, title)]
+    if not missing:
+        return ""
+    return (f"Refused: my newest message to you rules session {nn}, and the line drops part of it. "
+            f"Nothing was typed. Carry each sentence whole, \"you\" in session {nn}'s place, its verb turned with it:\n"
+            + "".join(f"  {s}\n" for s in missing)
+            + "Or pass --dropped \"<why>\", and show me why under Done.")
+
+
+# Set on a thread while a press of mine types: pressed().
+PRESSING = threading.local()
+
+
+@contextlib.contextmanager
+def pressed():
+    """Each line say() types inside it is mine, kept nowhere: a press on 1100, or a send from my app."""
+    was = getattr(PRESSING, "on", False)
+    PRESSING.on = True
+    try:
+        yield
+    finally:
+        PRESSING.on = was
+
+
+def spoken(line: str, nn: str) -> str:
+    """LINE as session NN's own AI takes it."""
+    # Codex drops a slash command it does not hold, so a skill's line asks for it in words there.
+    m = re.match(r"/([a-z0-9-]+)(?:\s+(.*))?$", line, re.S)
+    if not m or ais.company(registry.entries().get(nn)) not in ("codex", "gemini") \
+            or not os.path.isfile(os.path.join(ROOT, ".claude", "skills", m[1], "SKILL.md")):
+        return line
+    return f"Run the skill {m[1]}" + (f", with these words: {m[2]}" if m[2] else ".")
+
+
 def say(pane: str, line: str, delay: float = 0, enter: bool = True,
-        clear: bool = False) -> bool:
-    """Type one line into a pane, and press return.
-
-    `enter` off leaves the line sitting in the prompt, typed and unsent.
-    Filling a prompt and sending it are two different asks.
-
-    `clear` empties the prompt first. Only Hand over and clarify's Send
-    clear. Every other button never does, since I may have added to what
-    it typed.
-
-    A session that is working queues the line. lib/sendnow.py then sends it
-    at once, past a running call. A command waits for the turn to end.
-
-    False means part of the line, or all of it, never landed.
-
-    A delay is for a hook typing into its own pane, because the prompt it
-    is answering is still being submitted. A delayed call is abandoned, so
-    it reports nothing back, and nothing tries it again.
-    """
+        clear: bool = False, by: str | None = None, to: str = "") -> bool:
+    """Type one line into a pane, return pressed unless `enter` is off; False when any part never landed."""
     if not pane:
         return False
+    line = spoken(line, to or typist.reader(pane))
+    if by is None:
+        by = "" if getattr(PRESSING, "on", False) else typist.TOOL
+    # Every typed line passes here, so here its typer is kept. A line left unsent is mine: I send it.
+    if by and enter and (nn := to or typist.reader(pane)):
+        typist.note(nn, line, by)
     pieces = [line[i:i + PIECE] for i in range(0, len(line), PIECE)] or [""]
+    # Only Hand over and clarify's Send clear: I may have added to what another button typed.
     steps = ([WIPE] if clear else []) + [
         f'          tell s to write text "{p}" newline NO\n'
         f"          delay {PAUSE}\n"
         for p in (q.replace("\\", "\\\\").replace('"', '\\"') for q in pieces)]
-    if delay:
+    if delay:  # a hook typing into its own pane, while its prompt is still being submitted
         tail = f"          delay {A_RETURN}\n{RETURN}" if enter else ""
         detach(f"delay {delay}\n" + WRITE.format(pane=pane, writes="".join(steps) + tail))
         return True
@@ -577,7 +655,7 @@ def say(pane: str, line: str, delay: float = 0, enter: bool = True,
     if not write(pane, RETURN):
         return False
     try:
-        sendnow.after(pane, line)
+        sendnow.after(pane, line)  # a working session queues the line: send it past a running call
     except Exception:
         traceback.print_exc()  # the line is sent: its key alone is lost
     return True
@@ -590,8 +668,7 @@ KEYS = {"escape": "(character id 27)", "shift-tab": '((character id 27) & "[Z")'
 
 
 def press(pane: str, *keys: str) -> bool:
-    """Press keys in a pane, in order, as I would. Escape stops a working
-    session's turn; Shift+Tab moves it to its next mode."""
+    """Press keys in a pane, in order, as I would."""
     if not pane or not keys:
         return False
     writes = "".join(f"          tell s to write text {KEYS[k]} newline NO\n          delay {PAUSE}\n"
@@ -600,13 +677,7 @@ def press(pane: str, *keys: str) -> bool:
 
 
 def open(where: str = "down", frm=None, cwd: str = "") -> str:
-    """Make a pane and return its id. An empty string means it was not made.
-
-    The id comes back before anything runs inside it, so a caller can drive
-    the pane from its first line. It comes back after SETTLE, because the
-    shell needs that long before it reads what is typed, and after CLEAR,
-    because the prompt it draws is not always empty.
-    """
+    """Make a pane and return its id, settled and empty, or "" when it was not made."""
     if where not in WHERE:
         return ""
     if where == "window":
@@ -632,9 +703,7 @@ def settle(pane: str) -> None:
 
 
 def programs(pane: str) -> list | None:
-    """What runs in a pane apart from its login and its shell, one command
-    each. None when iTerm did not answer. A pane closed, or a browser pane,
-    runs nothing: its terminal is empty."""
+    """What runs in a pane apart from its login and its shell, or None when iTerm did not answer."""
     found = terminals()
     if found is None:
         return None
@@ -649,37 +718,9 @@ def programs(pane: str) -> list | None:
 
 def boot_line(words: str = "", acct: str = "1", model: str = "", effort: str = "",
               number: str = "", fork: str = "") -> str:
-    """The line that starts a numbered session. Empty when a value is refused.
-
-    The child claims its own number through /0-session-start, which blocks
-    its prompt, so the launch costs no model turn. A number passed in is
-    the one it asks for. Left out, it takes the lowest free side number.
-
-    The pane's shell may carry a Claude session's markers, so the line
-    drops them first: UNSET. The pane's shell is zsh.
-
-    The account is one of this Mac's list, and its folder rides the line:
-    CONFIG. A model and an effort ride the claude line itself, so nothing
-    is typed into the child afterwards. Left out, Claude Code's own
-    defaults hold. An account pinned to a family takes its model instead:
-    accounts.pinned().
-
-    A Haiku session forces its subagents onto Haiku too, whatever model an
-    Agent call or an agent file names: HAIKU_SUBAGENTS.
-
-    Every session starts at ROOT. A session started in a subfolder loads
-    no hook, because settings.json reaches each one through
-    $CLAUDE_PROJECT_DIR, and that follows the folder it started in. Such
-    a session never claims a number, and answers its own prompt instead.
-
-    A fork is a session id. The session then starts from that one's
-    conversation, forked, so the original carries on untouched. Its
-    transcript must already sit in this account's folder:
-    lib/launch.py's carry().
-    """
+    """The line that starts a numbered session, or empty when a value is refused."""
     if effort and effort not in EFFORTS:
         return ""
-    model = accounts.pinned(acct) or model
     if model and not re.fullmatch(r"[A-Za-z0-9.-]+", model):
         return ""
     if fork and not re.fullmatch(r"[A-Za-z0-9-]+", fork):
@@ -688,11 +729,14 @@ def boot_line(words: str = "", acct: str = "1", model: str = "", effort: str = "
         return ""
     clean = re.sub(r"[^A-Za-z0-9 -]", "", words).strip()
     asked = f"{int(number):02d} " if str(number).isdigit() else ""
-    prompt = f"/0-session-start {asked}{clean}".strip()
+    # /0-session blocks its prompt, so the launch costs no model turn.
+    prompt = f"/0-session {asked}{clean}".strip()
+    # A fork's transcript must already sit in this account's folder: lib/launch.py's carry().
     tuned = (f" --model {model}" if model else "") + \
         (f" --effort {effort}" if effort else "") + \
         (f" --resume {fork} --fork-session" if fork else "")
     forced = HAIKU_SUBAGENTS if "haiku" in model else ""
+    # From ROOT always: settings.json reaches each hook through $CLAUDE_PROJECT_DIR, the folder started in.
     return f'{UNSET}cd {ROOT} && {CONFIG[str(acct)]}{forced}claude "{prompt}"{tuned}'
 
 
@@ -709,8 +753,5 @@ def boot(where: str = "down", frm=None, words: str = "", acct: str = "1",
 
 
 def close(pane: str) -> bool:
-    """Close a pane by exiting its shell.
-
-    AppleScript's own close leaves a window holding several panes standing.
-    """
-    return say(pane, "exit")
+    """Close a pane by exiting its shell."""
+    return say(pane, "exit")  # AppleScript's own close leaves a window of several panes standing

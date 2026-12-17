@@ -1,17 +1,5 @@
 #!/usr/bin/env python3
-"""Check 1100's restart gate: it refuses each fault it was grown for.
-
-In a session, a restart whose gate is red leaves the server it would
-replace as it was: 1100's own code, serving the made-up folder on that
-session's port, 11NN. So does a file written that will not load. NN is
-the first argument, else the session running it; outside any session the
-two restart checks skip.
-
-  sessions-dashboard-test.py [NN] [Test...]
-  sessions-dashboard-test.py serve --port P    1100's code, serving lib/trial.py's made-up folder
-  sessions-dashboard-test.py check             WatchTest's gate: its watched files load
-  sessions-dashboard-test.py restart --port P  WatchTest's restart, through restart()
-"""
+"""Check 1100's restart gate: it refuses each fault it was grown for."""
 
 import contextlib
 import http.client
@@ -36,7 +24,8 @@ spec.loader.exec_module(tool)
 import finish  # noqa: E402  lib/, on the path once the tool loads
 import registry  # noqa: E402
 
-# The session's number, as given or as running: the restart checks serve on its port.
+# The session's number, as given or as running: the restart checks serve on its port, 11NN,
+# and skip outside any session. Usage: [NN] [Test...], or serve --port P, check, restart --port P.
 NN = (next((a for a in sys.argv[1:] if re.fullmatch(r"\d{2}", a)), "")
       or registry.number_of(os.environ.get("CLAUDE_CODE_SESSION_ID", "")) or "")
 # Set to a folder, `serve` makes its made-up folder inside that one, which
@@ -80,36 +69,19 @@ class GateTest(unittest.TestCase):
             tool.made_up()
         return str(caught.exception)
 
-    # Guards: the restart gate no longer drawing a kind of page, so one that fails to draw reaches 1100 unrefused
-    def test_the_made_up_folder_holds_every_kind_of_page_and_all_draw(self):
+    # Guards: the restart gate no longer drawing a kind of page, so one that fails to draw reaches 1100 unrefused;
+    # a restart refused because a real account had hit its weekly limit;
+    # a restart refused because a session wrote my agenda between the gate's two draws.
+    def test_the_gate_draws_every_kind_of_page_while_an_account_is_spent_or_my_agenda_written(self):
         drawn = tool.made_up()
-        for kind in ("plan", "clarify", "explanation", "handover", "jury", "launch", "shots", "transcript"):
+        for kind in ("plan", "clarify", "explanation", "handover", "launch", "shots", "transcript"):
             self.assertTrue(any(path.startswith(f"made-up /p/{kind}/") for path in drawn), kind)
         self.assertIn("made-up /", drawn)
 
-    # Guards: the restart gate no longer refusing a name bound twice
-    def test_a_name_bound_twice_is_found_and_imports_and_keys_are_not(self):
-        self.assertIn("binds USED twice, at lines 2 and 3",
-                      self.twice_over("import re\nUSED = re.compile('x')\nUSED: dict = {}\n"))
-        self.assertIn("binds a twice, at lines 1 and 2", self.twice_over("def a(): pass\ndef a(): pass\n"))
-        self.assertEqual(self.twice_over("import urllib.error\nimport urllib.parse\nPATHS = {}\nPATHS['other'] = 1\n"), "")
-        tool.twice()
-
-    # Guards: the restart gate no longer refusing a draw that moves with the clock
-    def test_a_draw_leaning_on_the_clock_is_refused(self):
-        with patch.object(tool.views.plan_page, "quiet", side_effect=lambda m, held: int(time.time())):
-            self.assertIn("draws differently once the clock moves", self.refused())
-
-    # Guards: the 3 December restart refused because a real account had hit its weekly limit
-    def test_a_real_account_past_its_limit_is_no_clock_moving(self):
         past = {"seven_day": {"used_percentage": 100, "resets_at": int(time.time()) + 4 * 86400}}
         with patch.object(finish, "limits", lambda account: past):
             self.assertIn("made-up /", tool.made_up())
 
-    # Guards: the 25 November restart refused because a session wrote my agenda between the gate's two draws
-    def test_the_made_up_agenda_draws_the_same_while_my_agenda_is_written(self):
-        """On 25 November at 19:51:41 a session wrote my agenda between the
-        gate's two draws of /agenda, and the restart was refused."""
         mine = tempfile.mkdtemp(prefix="agenda-")
         self.addCleanup(shutil.rmtree, mine, True)
         item = "# {}\n\nWaits on: nothing\nTopics: Behaviour\nPhase: 1\n\nWhat: A test item.\n"
@@ -131,44 +103,46 @@ class GateTest(unittest.TestCase):
         self.assertEqual(len(read), 2)
         self.assertIn("A first item", drawn)
 
-    # Guards: the restart gate no longer refusing a draw that logs an error
-    def test_a_draw_that_logs_an_error_is_refused(self):
+    # Guards: the restart gate no longer refusing a name bound twice, a draw that moves with
+    # the clock, a draw that logs an error, a page that takes a press it must refuse, a draw
+    # that starts a program, or a shared script that does not parse.
+    def test_the_gate_refuses_each_fault_it_was_grown_for(self):
+        self.assertIn("binds USED twice, at lines 2 and 3",
+                      self.twice_over("import re\nUSED = re.compile('x')\nUSED: dict = {}\n"))
+        self.assertIn("binds a twice, at lines 1 and 2", self.twice_over("def a(): pass\ndef a(): pass\n"))
+        self.assertEqual(self.twice_over("import urllib.error\nimport urllib.parse\nPATHS = {}\nPATHS['other'] = 1\n"), "")
+        tool.twice()
+
+        with patch.object(tool.views.plan_page, "quiet", side_effect=lambda m, held: int(time.time())):
+            self.assertIn("draws differently once the clock moves", self.refused())
+
         with patch.object(tool.transcript.transcripts, "USED", {}):
             self.assertIn("logged an error", self.refused())
 
-    # Guards: the restart gate no longer refusing a page that takes a press it must refuse
-    def test_a_press_that_is_not_refused_in_a_sentence_is_refused(self):
         for took in (lambda nn, form: "", lambda nn, form: {}["act"]):
-            with patch.object(tool.views.jury.LIVE, "take", took):
+            with patch.object(tool.views.launcher.LIVE, "take", took):
                 self.refused()
 
-    # Guards: the restart gate no longer refusing a draw that starts a program
-    def test_a_draw_that_starts_a_program_is_refused(self):
         was = tool.views.shots.LIVE.draw
         started = lambda nn: (subprocess.run(["/bin/ls"], capture_output=True), was(nn))[1]
         with patch.object(tool.views.shots.LIVE, "draw", started):
             self.assertIn("started a program", self.refused())
 
-    # Guards: the restart gate no longer refusing a shared script that does not parse
-    def test_a_shared_script_that_does_not_parse_is_refused(self):
-        if not tool.node():
-            self.skipTest("this Mac holds no Node")
-        tool.parsed({})
-        with tempfile.TemporaryDirectory() as folder, patch.object(tool.live, "SCRIPTS", folder):
-            with open(os.path.join(folder, "broken.js"), "w") as f:
-                f.write("(() => { const live = ; })();\n")
-            with self.assertRaises(SyntaxError) as caught:
-                tool.parsed({})
-        self.assertIn("broken.js", str(caught.exception))
+        with self.subTest("a shared script that does not parse"):
+            if not tool.node():
+                self.skipTest("this Mac holds no Node")
+            tool.parsed({})
+            with tempfile.TemporaryDirectory() as folder, patch.object(tool.live, "SCRIPTS", folder):
+                with open(os.path.join(folder, "broken.js"), "w") as f:
+                    f.write("(() => { const live = ; })();\n")
+                with self.assertRaises(SyntaxError) as caught:
+                    tool.parsed({})
+            self.assertIn("broken.js", str(caught.exception))
 
 
 class RestartTest(unittest.TestCase):
-    """Code that fails the gate never reaches 1100: restart() keeps the server it runs.
-
-    restart() names its port and its pid file by this file's PORT and
-    SKILL, so here they are this session's: 11NN, and the folder
-    `serve --port 11NN` keeps its pid in. Nothing keeps the server, so a
-    stop would show."""
+    """Code that fails the gate never reaches 1100: restart() keeps the server it runs."""
+    # restart() names its port and pid file by PORT and SKILL, so here they are this session's, 11NN.
 
     # Guards: restart() no longer refusing code that fails the gate, and stopping the running 1100 for it
     def test_a_red_gate_leaves_the_running_server_its_pid_its_port_and_its_answer(self):
@@ -185,7 +159,7 @@ class RestartTest(unittest.TestCase):
             f.write(SITE.format(fault=FAULT, lib=os.path.join(os.path.dirname(HERE), "lib")))
         started = tool.serve.start
         # Should the gate pass all the same, the code it starts serves the made-up folder too.
-        made_up = lambda s, p, script: started(s, p, os.path.abspath(__file__))
+        made_up = lambda s, p, script, over=0: started(s, p, os.path.abspath(__file__), over)
         searched = os.pathsep.join(p for p in (site, os.environ.get("PYTHONPATH", "")) if p)
         try:
             with patch.dict(os.environ, {MADE_UP: folder}):
@@ -221,10 +195,8 @@ WATCHED = "SESSIONS_DASHBOARD_TEST_WATCHED"
 
 
 class WatchTest(unittest.TestCase):
-    """A file written restarts the server on the new code. A file that will not load leaves it serving, and says so.
-
-    The server is this file's `serve` on this session's port, watching a
-    folder of the test's own, so no real file of 1100's is written."""
+    """A file written restarts the server on the new code; one that will not load leaves it serving, said."""
+    # It watches a folder of the test's own, so no real file of 1100's is written.
 
     def get(self, port: int, path: str) -> str:
         try:
@@ -240,8 +212,7 @@ class WatchTest(unittest.TestCase):
                                str(port)], capture_output=True, text=True).stdout.strip()
 
     def until(self, fn):
-        """fn()'s first truthy answer, and how long it took, else (None, seconds) once a minute
-        shows it never comes."""
+        """fn()'s first truthy answer and how long it took, else (None, seconds) after a minute."""
         began = time.time()
         while time.time() - began < 60:
             if got := fn():
@@ -269,12 +240,15 @@ class WatchTest(unittest.TestCase):
             time.sleep(1.1)
             with open(probe, "w") as f:
                 f.write('MARK = "two"\n')
-            got, took = self.until(lambda: self.get(port, "/probe") == "two")
+            answers = []
+            got, took = self.until(lambda: answers.append(self.get(port, "/probe")) or answers[-1] == "two")
             second = tool.serve.holder(port)
-            print(f"A file written: {port} served the new code in {took:.1f} s, pid {first} then {second}.",
-                  file=sys.stderr)
+            print(f"A file written: {port} served the new code in {took:.1f} s, pid {first} then {second}, "
+                  f"{answers.count('')} of {len(answers)} asks unanswered.", file=sys.stderr)
             self.assertTrue(got, "the new code never served")
             self.assertNotEqual(second, first)
+            # Guards: each restart leaving me with no page while the new server started and drew
+            self.assertNotIn(("", ""), list(zip(answers, answers[1:])))
 
             time.sleep(1.1)
             with open(probe, "w") as f:
@@ -301,6 +275,31 @@ class WatchTest(unittest.TestCase):
             shutil.rmtree(folder, ignore_errors=True)
 
 
+class Unstarted:
+    """A thread 1100's start makes, never run."""
+
+    def __init__(self, *args, **kwargs):
+        pass
+
+    def start(self) -> None:
+        pass
+
+
+class StartTest(unittest.TestCase):
+    # Guards: 1100 down for every session, its start naming a part a landing removed.
+    def test_1100_starts_on_its_own_port_without_crashing(self):
+        import reader
+        with tool.trial.world() as w, \
+                patch.object(sys, "argv", [os.path.join(HERE, "sessions-dashboard.py"), "serve"]), \
+                patch.object(tool.threading, "Thread", Unstarted), \
+                patch.object(reader.Reader, "start", lambda self: None), \
+                patch.object(tool.views.launcher, "resume", lambda nn: None), \
+                patch.object(tool.show, "FOLDER", os.path.join(w.root, "show")), \
+                patch.object(tool.serve, "run") as served:
+            tool.main()
+        self.assertEqual(served.call_count, 1, "1100's start never reached its server")
+
+
 def watched(port: int) -> None:
     """The watch of WATCHED's folder, on PORT, and /probe answering its probe.py's MARK."""
     folder = os.environ[WATCHED]
@@ -323,10 +322,9 @@ def loads() -> None:
 
 
 def serving(port: int) -> None:
-    """1100's own code, its serve verb, on PORT over lib/trial.py's made-up folder. Watching, the
-    test asks it only /probe, so it runs outside the made-up folder, which refuses the program a
-    restart is."""
-    sys.argv = [os.path.join(HERE, "sessions-dashboard.py"), "serve", "--port", str(port)]
+    """1100's own code, its serve verb, on PORT over lib/trial.py's made-up folder."""
+    # Watching, the test asks only /probe, so it runs outside the made-up folder, which refuses a restart's program.
+    sys.argv = [os.path.join(HERE, "sessions-dashboard.py"), *sys.argv[1:]]
     if os.environ.get(WATCHED):
         watched(port)
         tool.main()

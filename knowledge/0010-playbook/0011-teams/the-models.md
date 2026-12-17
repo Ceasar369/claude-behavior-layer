@@ -6,34 +6,24 @@ Which model and effort each kind of work launches on.
 
 ## The chart
 
-| Work | Model | Effort |
-|---|---|---|
-| Thinking with me: a thinker, a plan | Fable | high |
-| My advisor giving its second opinion | Fable | medium |
-| A second opinion, through its four views, unless I name others | Opus | high |
-| Writing missions before a drive | Fable | high |
-| One hard knot: a bug two tries missed | Fable | xhigh |
-| Leading a team: its checks, answers and launches | Opus | high |
-| Driving teams: an agreed plan carried to its team leads, word for word | Opus | medium |
-| A code mission on security, logins, or two backends | Opus | high |
-| A code mission whose edits its mission spells out | Opus | medium |
-| A docs mission whose sentences are ruled | Opus | medium |
-| Clicking in my Chrome, for a thinker | Opus | low |
+The chart sits on 1100's System, where I change it. Each row is a work, its model and effort, and its backup's.
+
+`python3 .claude/tools/launch.py chart` prints it, each work with what it covers.
 
 ## How it is used
 
-Name each plan, mission and team launch's model and effort from its row.
+Name each plan, mission and team launch's work from its row: `launch.py session --work "<its work>"`.
 
 Work on two rows takes the higher one.
 
 Work on no row takes the row nearest its risk: what a mistake there costs the sessions after it.
 
-Fable goes where a mistake is built on by every session after it.
+A launch's account is the one System's account rule sets for its model and effort.
 
-An effort above high serves one question, never a whole drive.
+A model banned on that account runs its row's backup, on the backup's own account. Both banned, the launch is refused.
 
-My own words on a launch win over the chart.
+A backup is never above its row: the model counts first, then the effort.
 
-## What it leaves alone
+My own words on a launch win over the chart, but never over a ban.
 
-A swarmed helper and a lookup across files each keep the model their own skill or protocol names.
+A resumed session keeps its own model.

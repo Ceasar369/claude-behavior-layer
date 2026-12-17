@@ -10,8 +10,6 @@ Every skill I upload to the app sits in `.claude/app-skills/`, in a folder named
 
 The skill that starts my app link, a chat that runs my sessions and 1100, is `.claude/app-skills/start-app-link/SKILL.md`.
 
-The Claude Code skill `app-skill` writes each one, and its ZIP.
-
 ## Its settings
 
 `.claude/app-settings/` holds the text of the app's settings. `set-a-memory-import.txt` is its memory import, and `set-b-instructions.txt` its Instructions.
@@ -34,10 +32,10 @@ Nothing types into the Claude app. The app chat reads a session when I ask, and 
 
 The app chat types into a session through one door tool, `send_message`. My click on the app's prompt is its only guard, so that tool stays on Needs approval. Always allow lifts the click in every chat, and no mark the door serves brings it back.
 
-Each app chat has its own view of 1100: `localhost:1100/?app` is view 1, `?app=2` is view 2. A view follows only its own chat. The chat opens it in the app's side panel.
+Each app chat has its own view of 1100, at `localhost:1100/?app=N`. A view follows only its own chat. The chat opens it in the app's side panel.
 
 `.claude/tools/app-door-test.py` fails when 1100 gains a button no door tool covers.
 
 ## The pages about it
 
-Anthropic's own pages about the app are captured in the references, each set listed in its MOC.
+Anthropic's own pages about the app are captured in the references, as [[outside-the-project|Outside The Project]] places them.

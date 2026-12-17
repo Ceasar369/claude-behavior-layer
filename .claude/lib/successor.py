@@ -1,65 +1,39 @@
 #!/usr/bin/env python3
-"""successor.py — who hands each seat over, and when.
-
-Whoever drives a seat hands it over. A driver nobody drives hands itself
-over, and so does a seat that follows one: driving(). Every other seat
-keeps its Handover page, and I press it there.
-
-A driver is a seat that took a drive, written down at the take, or a
-team lead whose drive is on. A wait proves nothing: a session may wait
-on another only to read it. session-control's first step takes each
-session through tools/successor.py's take: FILE, in the driver's own
-folder, names it, with the topic of a partial drive, "" for a full one.
-A partial drive answers on its topic alone, and closes the session only
-when its topic names the close and I said yes. One driver per session: a
-take of a session another seat drives is refused. Its Save lets go, or
-its Close: release. drivers() answers who drives whom now, never another
-session on a reused number. A team lead's drive holds what it names
-even before its sessions are taken: driven().
-
-A driver or a follower asks due() once each finish is handled, before it
-arms its wait again, through tools/successor.py: for each session it
-drives, then for itself. Each reads its context against the handover
-threshold set on 1100/system, the same % and threshold the Handover page
-reads. A driven session past it, its turn over, is handed over by its
-driver, through lib/handover.py's hand(). A driver or a follower nobody
-drives, past it, hands itself over through session-handover.
-
-A session working one long turn reaches no finish. Past the wrap-up
-threshold, hooks/wrap-up.py tells it, after each tool call, to finish its
-step and end its turn. Its driver then hands it over. A driver or a
-follower told so hands itself over once its step ends, never mid-turn.
-
-A lead's working mission at context.DRIFT wakes it once, through its one
-wait: drifts(). At context.SPLIT, due says to ask its thinker to split it.
-
-A team lead's successor drives on with the drive its seat last took:
-line(). Any other driver's successor arms the one wait again, on what
-its seat took and follows, each on the bookmark its record keeps.
-
-The drive is lib/drive.py's file, read through its reader.
-
-Imported, never run.
-"""
+"""successor.py — who drives each seat, and so who hands it over, and when."""
 
 import os
 import re
 import shlex
+import subprocess
+import sys
 import time
 
+import advising
 import context
 import drive
 import follow
 import plans
 import registry
 import transcripts
+import wake
+from commands import HELD, last_line
 
 # What a seat drives, in its own folder: each session by number, the topic
 # of a partial drive or "" for a full one, when it was taken, and what
 # lib/follow.py keeps for a follow too: its identity and its bookmark.
 #   {"22": {"topic": "the awaiting wording", "taken": "2026-10-12T14:31:02",
 #           "title": "22-copy-fix", "session": "<id>", "bookmark": "2026-10-12T14:30:40"}}
+# A pane taken at its launch also keeps why it was launched: "for": "test".
+# Written at the take, never inferred from a wait: a session may wait on another only to read it.
 FILE = "driving.json"
+
+# Why a pane was launched, when its launcher drives it from launch: tools/launch.py --for.
+LAUNCHED = ("test", "help", "night")
+
+# The topic my advisor drives a session it launched on, until it answers it: say_back().
+SAY_BACK = "its say-back"
+# A first message asking its session to wait for my confirm, as session-new writes a team's. Any other starts by itself.
+CONFIRM = re.compile(r"\bonce I confirm\b", re.I)
 
 # The one wait a seat runs, on every session it drives and follows, each
 # on the bookmark its record keeps: tools/transcript.py's.
@@ -71,15 +45,26 @@ SAY = re.compile(r"panes\.py\s+say\b")
 ESCAPED = re.compile(r"\\([`$])")
 
 
+# The hook that saves a session's files as it stops.
+SHIP = os.path.join(registry.ROOT, ".claude", "hooks", "8-ship.py")
+
+
+def saved(nn: str) -> tuple:
+    """Session NN's own files saved before its end: what the save says, then whether a hold kept any of them."""
+    got = subprocess.run([sys.executable, SHIP, "own", nn], cwd=registry.ROOT, capture_output=True, text=True)
+    if got.returncode in (0, HELD):
+        return got.stdout.strip(), got.returncode == HELD
+    # A crash never holds a stop: the files stay on disk, and the next push takes them.
+    return f"Its files were not saved: {last_line(got)}", False
+
+
 def plain(text: str) -> str:
     """A line, spacing aside."""
     return " ".join(text.split())
 
 
 def shell_words(text: str) -> list | None:
-    """TEXT's words as the shell reads them, or None when it cannot: a `;`,
-    `&&` or `|` after a line ends it, and an escaped backtick or $ types as
-    itself."""
+    """TEXT's words as the shell reads them, or None when it cannot."""
     lex = shlex.shlex(text, posix=True, punctuation_chars=True)
     lex.whitespace_split = True
     try:
@@ -104,26 +89,23 @@ QUOTED = re.compile(r"""--line\s+(?:"((?:\\.|[^"\\])*)"|'([^']*)')""", re.S)
 
 
 def said_in(command: str, nn: str) -> list:
-    """Each line COMMAND types into session NN. Each say is read from its
-    own first word, as far as reading it takes: no quote before it, an
-    apostrophe in a heredoc, pairs with one in its line. A say to NN no
-    reading holds still counts as the closer's: its quoted --line text."""
+    """Each line COMMAND types into session NN."""
     out = []
     for hit in SAY.finditer(command):
+        # Read from the say's own first word, so no quote before it, as a heredoc's apostrophe, pairs with one in it.
         rest = command[hit.start():]
         ends = [i for i, c in enumerate(rest) if c == "\n"] + [len(rest)]
         read = next((w for e in ends if (w := shell_words(rest[:e])) is not None and said_to(w, nn)), None)
         if read is not None:
             out.append(said_to(read, nn)[0])
+        # A say to NN no reading holds still counts: its quoted --line text.
         elif re.match(rf"panes\.py\s+say\s+--to\s+0?{int(nn)}\b", rest) and (q := QUOTED.search(rest)):
             out.append(ESCAPED.sub(r"\1", q.group(1) if q.group(1) is not None else q.group(2)))
     return out
 
 
 def typed_by(mm: str, nn: str) -> set:
-    """Every line seat MM's transcript shows it typed into session NN,
-    through `panes.py say --to NN --line …`, spacing aside. A close reads
-    it, tools/successor.py's, and the one wait, lib/follow.py's replied()."""
+    """Every line seat MM's transcript shows it typed into session NN through panes.py say, spacing aside."""
     path = (registry.entries().get(mm) or {}).get("transcript", "")
     if not os.path.isfile(path):
         return set()
@@ -137,38 +119,25 @@ def typed_by(mm: str, nn: str) -> set:
 
 
 def line(nn: str) -> str:
-    """The line seat NN's successor drives on with, /1-team drive C1,
-    while its drive is on. Empty when it drives nothing."""
+    """The line seat NN's successor drives on with while its drive is on, else empty."""
     d = drive.read(nn)
     return f"{drive.DRIVE} {' '.join(drive.words(d))}" if drive.driving(d) and drive.words(d) else ""
 
 
 def due(nn: str) -> tuple:
-    """Seat NN's context and System's threshold, in whole percent, and
-    whether it is handed over: (74, 70, True). A seat whose context reads
-    nothing never is."""
+    """Seat NN's context and its handover threshold, in whole percent, and whether it is handed over."""
     pct = context.percent(registry.entries().get(nn) or {}, registry.claude_records())
-    limit = context.threshold()
-    return pct, limit, pct is not None and pct >= limit
+    limit_now = limit(nn)
+    return pct, limit_now, pct is not None and pct >= limit_now
 
 
-def mission(mm: str, nn: str, held: dict) -> bool:
-    """Whether session NN is a mission of lead MM: on its plan, or extra
-    work MM launched."""
-    return (plans.owners(held).get(nn, ("", ""))[0] == mm
-            or (held.get(nn) or {}).get("by") == mm and bool(plans.plan(mm).get("stages")))
-
-
-def drifts(mm: str, nn: str, kept: dict, held: dict) -> int:
-    """Mission NN's context, in whole percent, once at context.DRIFT and its
-    lead MM was not yet woken on it, else 0. `kept` is MM's record of NN,
-    whose "past" names the session it was woken on: a handed-over mission's
-    next session is another."""
-    rec = held.get(nn) or {}
-    if (kept.get("past") or {}).get("session") == rec.get("session_id"):
-        return 0
-    pct = context.percent(rec, registry.claude_records()) or 0
-    return pct if pct >= context.DRIFT and mission(mm, nn, held) else 0
+def limit(nn: str, held: dict | None = None) -> int:
+    """Seat NN's handover threshold: context.DRIVEN at most for a driven seat, a team's lead or its advisor, else System's."""
+    held = registry.entries() if held is None else held
+    driven_seat = (nn not in topics(held) and driven(nn, held) or drive.driving(drive.read(nn))
+                   or any(not r["topic"] and plans.plan(n).get("stages") and follow.same(r, held.get(n), n)
+                          for n, r in taken(nn).items()))
+    return min(context.threshold(), context.DRIVEN) if driven_seat else context.threshold()
 
 
 def path(mm: str) -> str:
@@ -177,25 +146,17 @@ def path(mm: str) -> str:
 
 
 def taken(mm: str) -> dict:
-    """What seat MM took to drive: {"22": {"topic": "", "taken": T, ...}},
-    or {} when it took nothing. Each entry also keeps lib/follow.py's
-    identity and bookmark."""
+    """What seat MM took to drive, by number, or {} when it took nothing."""
     return {n: {**r, "topic": str(r.get("topic", "")), "taken": str(r.get("taken", ""))}
             for n, r in follow.records(path(mm)).items()}
 
 
-def take(mm: str, numbers: list, topic: str = "") -> list:
-    """Seat MM takes each session to drive: a full drive, or a partial one
-    on `topic`. A session another seat drives is refused, and nothing is
-    written. One it already drives keeps its topic, unless a new one is
-    named: a successor arming its wait again changes nothing. A new drive
-    reads from the session's newest turn, so one asking now is answered at
-    once. The drive replaces the seat's follow of it. Returns each
-    refusal, as (number, its driver). A thinker, its title ending
-    `-thinker`, drives no session: each is refused, as (number, mm)."""
+def take(mm: str, numbers: list, topic: str = "", launched: str = "") -> list:
+    """Seat MM takes each session to drive, partially on `topic`; returns each refusal, as (number, its driver)."""
     held = registry.entries()
-    if str(held.get(mm, {}).get("title", "")).endswith("-thinker"):
+    if str(held.get(mm, {}).get("title", "")).endswith("-thinker"):  # a thinker drives no session
         return [(n, mm) for n in numbers]
+    # One driver per session: nothing is written while any is refused.
     others = {n: by for n, by in driven_all(held).items() if by != mm}
     refused = [(n, others[n]) for n in numbers if n in others]
     if refused:
@@ -206,51 +167,82 @@ def take(mm: str, numbers: list, topic: str = "") -> list:
         for n in numbers:
             kept = d.get(n)
             if kept and follow.same(kept, held.get(n), n):
-                if topic:
+                # A successor arming its wait again changes nothing; a say-back taken bare turns full.
+                if topic or kept.get("topic") == SAY_BACK:
                     kept["topic"] = topic
                 continue
+            # The bookmark at the newest turn, so a session asking now is answered at once.
             d[n] = {"topic": topic, "taken": time.strftime(transcripts.STAMP),
-                    **follow.identity(n), "bookmark": follow.mark(n, 1)}
+                    **follow.identity(n), "bookmark": follow.mark(n, 1),
+                    **({"for": launched} if launched else {})}
     follow.update(mm, path(mm), change)
     follow.release(mm, numbers)
     return []
 
 
+def waits(mm: str) -> bool:
+    """Whether seat MM's one wait, a bare transcript.py wait, runs now under MM's own Claude process."""
+    pid = registry.pid_of(registry.entries().get(mm) or {}, registry.claude_records())
+    if not pid:
+        return False
+    procs = {p: (parent, command) for p, parent, command in wake.table()}
+    for parent, command in procs.values():
+        _, hit, rest = command.partition("transcript.py wait")
+        if not hit or " --all" in rest or re.search(r"(?<!\S)\d{1,2}(?!\S)", rest.split(" --", 1)[0]):
+            continue
+        seen = set()
+        while parent and parent not in seen:
+            if parent == pid:
+                return True
+            seen.add(parent)
+            parent = procs.get(parent, (0, ""))[0]
+    return False
+
+
+def say_back(mm: str, nn: str, message: str) -> None:
+    """My advisor MM takes session NN, its first MESSAGE waiting for a confirm, on its say-back alone, so MM's wait wakes."""
+    held = registry.entries()
+    if not CONFIRM.search(message) or not advising.first(mm, held) or advising.first(nn, held) or take(mm, [nn], SAY_BACK):
+        return
+    if not waits(mm):  # unasked, the advisor never hears the say-back
+        import stall_alarm  # it loads page, which loads launch, which loads this module
+        stall_alarm.tell("Say-back", mm, f"Session {nn}, launched from your seat, says back first. "
+                                         "Answer it as it speaks: your one wait arms itself as this turn ends.")
+
+
 def release(mm: str, numbers: list) -> None:
-    """Seat MM lets each session go: its Save ended a partial drive, its
-    Close stopped it, or my stop line ended it."""
+    """Seat MM lets each session go."""
     follow.update(mm, path(mm), lambda d: [d.pop(n, None) for n in numbers])
 
 
-# Seat MM's Close typing a session's stop, as session-control Step 5 types it.
-CLOSE = re.compile(r"panes\.py say --to (\d{1,2})\b[^\n]*9-session-stop")
+# Seat MM's Close typing a session's stop, as team-drive Step 4 types it.
+CLOSE = re.compile(r"panes\.py say --to (\d{1,2})\b[^\n]*9-(?:session-)?stop")
 
 
-def letgo(mm: str, nn: str, point: str = "") -> str:
-    """Why seat MM may let session NN go, or "" when nothing allows it.
-    session-control allows four: a partial drive's close, my line "Stop
-    driving session NN.", its Close, which typed NN's stop, or a point only
-    I rule, named, where the drive steps back to me. A session stopped, or
-    never driven, holds nothing to let go."""
+def letgo(mm: str, nn: str, quote: str = "") -> str:
+    """Why seat MM may let session NN go, or "" when nothing allows it."""
     held = registry.entries()
     kept = taken(mm).get(nn)
     if kept is None:
         return "not driven"
     if kept["topic"]:
         return "a partial drive"
-    if point.strip():
-        return "a point only you rule"
     if not follow.same(kept, held.get(nn), nn):
         return "stopped"
     said = (held.get(mm) or {}).get("transcript") or ""
     if not os.path.isfile(said):
         return ""
     mine = re.compile(rf"\bstop driving session 0?{int(nn)}\b", re.I)
+    plain = lambda s: " ".join(s.lower().split())
+    # My own words count too, so a release never waits on my typing the stop line word for word.
+    quoted = plain(quote) if len(quote.split()) >= 3 else ""
     for d in transcripts.records(said):
         if transcripts.stamp(d) < kept["taken"]:
             continue
         if mine.search(transcripts.mine(d)):
             return "your stop line"
+        if quoted and quoted in plain(transcripts.mine(d)):
+            return "your words"
         for b in (d.get("message") or {}).get("content") or []:
             if isinstance(b, dict) and b.get("type") == "tool_use":
                 hit = CLOSE.search(str((b.get("input") or {}).get("command", "")))
@@ -260,18 +252,21 @@ def letgo(mm: str, nn: str, point: str = "") -> str:
 
 
 def drivers(held: dict | None = None) -> dict:
-    """Each session a seat took to drive, by number, and the driver's seat:
-    {"31": "30"}. A session no longer held drops out, and so does another
-    session on its number. A handover's successor stays driven.
-    `held` is registry.entries()."""
+    """Each session a seat took to drive and still holds, by number, and the driver's seat."""
     held = registry.entries() if held is None else held
     return {n: mm for mm in held for n, r in taken(mm).items()
             if n != mm and follow.same(r, held.get(n), n)}
 
 
+def launched(mm: str, held: dict | None = None, why: tuple = LAUNCHED) -> list:
+    """Each pane seat MM launched for one of `why` and drives, still running, by number."""
+    held = registry.entries() if held is None else held
+    return sorted(n for n, r in taken(mm).items()
+                  if r.get("for") in why and n != mm and follow.same(r, held.get(n), n))
+
+
 def topics(held: dict | None = None) -> dict:
-    """The topic of each session driven partially, by number: {"22": "the
-    awaiting wording"}. A full drive has none."""
+    """The topic of each session driven partially, by number."""
     held = registry.entries() if held is None else held
     found = drivers(held)
     return {n: r["topic"] for mm in set(found.values()) for n, r in taken(mm).items()
@@ -279,19 +274,13 @@ def topics(held: dict | None = None) -> dict:
 
 
 def driven(nn: str, held: dict | None = None) -> str:
-    """The seat driving session NN, or "" when none does.
-
-    A seat that took it says so. A team lead's drive, while on, takes it
-    too: by the whole plan, its stage's letter, or its mission's id.
-    `held` is registry.entries().
-    """
+    """The seat driving session NN, taken or under a team lead's drive, or "" when none does."""
     held = registry.entries() if held is None else held
     return _seat(nn, drivers(held), plans.owners(held))
 
 
 def driven_all(held: dict | None = None) -> dict:
-    """driven() for every session at once, each driven one by number with
-    its driver's seat: {"11": "10"}. 1100 marks each on its rail."""
+    """driven() for every session at once, each driven one by number with its driver's seat."""
     held = registry.entries() if held is None else held
     found, owned = drivers(held), plans.owners(held)
     return {nn: seat for nn in held if (seat := _seat(nn, found, owned))}
@@ -305,22 +294,21 @@ def _seat(nn: str, found: dict, owned: dict) -> str:
     d = drive.read(seat) if seat else {}
     if not drive.driving(d):
         return ""
-    stages = plans.plan(seat).get("stages", [])
-    letter = next((chr(65 + i) for i, s in enumerate(stages)
+    p = plans.plan(seat)
+    stages = p.get("stages", [])
+    letter = next((plans.stage(p, i) for i, s in enumerate(stages)
                    if any(m.get("id") == k for m in s.get("missions", []))), "")
     words = drive.words(d)
     return seat if drive.PLAN in words or k in words or letter in words else ""
 
 
 def driving(nn: str, held: dict | None = None) -> bool:
-    """Whether seat NN drives or follows others now: it took one, follows
-    one, or its drive is on. Such a seat hands itself over."""
+    """Whether seat NN drives or follows others now, and so hands itself over."""
     return bool(watching(nn, held)) or drive.driving(drive.read(nn))
 
 
 def watching(nn: str, held: dict | None = None) -> list:
-    """Every session seat NN drives or follows now, by number: what its one
-    wait covers."""
+    """Every session seat NN drives or follows now, by number: what its one wait covers."""
     held = registry.entries() if held is None else held
     found = {n for n, r in taken(nn).items() if n != nn and follow.same(r, held.get(n), n)}
     return sorted(found | set(follow.following(nn, held)))

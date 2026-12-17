@@ -1,7 +1,7 @@
 ---
 name: prototype-pick
 description: Gives this session's preference among its prototype's newest variations, with the reasons for and against each.
-allowed-tools: Read, Glob, Grep, Agent
+allowed-tools: Read, Glob, Grep, Agent, Bash
 argument-hint: "[g2 — the generation to weigh] — omit for the newest"
 ---
 
@@ -19,7 +19,7 @@ It holds one variation, its numbers all sections → say "Nothing to pick: g<N> 
 
 Each of its variations, `code/prototypes/src/routes/<subject>/g<N>/v<M>.tsx`.
 
-Its subject's own rules, whole, by the table in `knowledge/0010-playbook/0014-prototyping/the-prototyping-axioms.md`, section 11. A frame or token rule no file states is unproven.
+Its subject's own rules, whole, by the table in `knowledge/0010-playbook/0014-prototyping/the-prototyping-axioms.md`, section 11.
 
 My words in this subject's rounds. A compacted chat → run `python3 .claude/tools/transcript.py copy NN --into NN`, and read `.claude/state/sessions/NN/transcript-NN.md`.
 
@@ -27,7 +27,7 @@ My words in this subject's rounds. A compacted chat → run `python3 .claude/too
 
 Weigh in this order. A higher one outranks a lower one.
 
-1. My words in this subject's rounds. A decision in chat is final.
+1. My words in this subject's rounds.
 2. Its subject's own rules, by the axioms' section 11 table.
 3. A precedent in a real frontend under `code/`, named as a precedent.
 
@@ -35,7 +35,7 @@ A choice none of them covers is a gap.
 
 ## Step 4 — See each claim
 
-One `general-purpose` agent, with `model: sonnet`, sees every claim about a width, at that width, with Playwright. Its brief lists each claim, its route, `/<subject>/g<N>/v<M>`, on the port `python3 .claude/tools/prototype.py status NN` prints, and its width. It answers in text: what it saw, claim by claim.
+One `general-purpose` agent, with `model: sonnet`, sees every claim about a width, at that width, with Playwright. Its brief lists each claim, its route, `/<subject>/g<N>/v<M>`, on the port `python3 .claude/tools/prototype.py status NN` prints, and its width. At a phone's width, it passes the touch emulation in `.claude/skills/prototype-generation/scripts.md` first. It answers in text: what it saw, claim by claim.
 
 Never take a screenshot yourself.
 

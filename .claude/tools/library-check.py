@@ -1,17 +1,5 @@
 #!/usr/bin/env python3
-"""library-check.py — refuses a library page or graph that leans on this project.
-
-A page says what one word means, so it stays true whatever the code does. A
-graph, in graphs/, draws how several words meet, under the same test.
-
-  library-check.py                        every page and graph, and that the MOC links each
-  library-check.py library/tls.md         that page alone
-  library-check.py library/graphs/x.md    that graph alone
-
-Each fault prints one line, and it exits 1. No fault prints what was checked.
-It catches the words and paths below. A value with neither is the tutor's to
-catch.
-"""
+"""library-check.py — refuses a library page or graph that leans on this project."""
 
 import argparse
 import glob
@@ -41,8 +29,7 @@ PATH = re.compile(
 
 
 def common(lines: list, needed: tuple) -> list[str]:
-    """The faults a page and a graph share: title, Up, sections, source,
-    and words of this project."""
+    """The faults a page and a graph share."""
     found = []
     if not lines[0].startswith("# "):
         found.append("Line 1 is not a title.")
@@ -67,9 +54,7 @@ def faults(text: str) -> list[str]:
 
 
 def graph_faults(text: str, words: set) -> list[str]:
-    """Every fault one graph holds: a page's, no box, a box linking a word
-    the MOC lists nowhere, lanes not two to four, a lane with no box or a
-    box outside every lane, and a source that is no address."""
+    """Every fault one graph holds, a page's included."""
     lines = text.split("\n")
     found = common(lines, PARTS)
     found += [f"Line {n} is a source that is no address: {line}" for n, line in enumerate(lines, 1)
@@ -113,8 +98,7 @@ def unlisted(library: str) -> list[str]:
 
 
 def homeless(library: str, moc: str) -> list[str]:
-    """Every graph file the MOC lists nowhere, and every graph it lists
-    with no file."""
+    """Every graph file the MOC lists nowhere, and every graph it lists with no file."""
     listed = {m.group(1) for line in moc.split("\n") if (m := GRAPH.match(line))}
     held = {os.path.basename(g)[:-3] for g in graphs(library)}
     return ([f"{GRAPHS}/{g}.md: the MOC lists it nowhere." for g in sorted(held - listed)]
@@ -127,8 +111,7 @@ def words(moc: str) -> set:
 
 
 def misplaced(moc: str) -> list[str]:
-    """Every link the tree holds wrongly: a word above a subchapter, a graph
-    anywhere but a subchapter, or either twice."""
+    """Every link the tree holds wrongly."""
     found = []
     seen = set()
     depth = 0
@@ -171,7 +154,16 @@ def graphs(library: str) -> list[str]:
 
 
 def main() -> None:
-    ap = argparse.ArgumentParser()
+    ap = argparse.ArgumentParser(
+        description="Refuses a library page or graph that leans on this project.",
+        epilog="A page says what one word means, so it stays true whatever the code does. A graph, in\n"
+               "graphs/, draws how several words meet, under the same test.\n\n"
+               "  library-check.py                        every page and graph, and that the MOC links each\n"
+               "  library-check.py library/tls.md         that page alone\n"
+               "  library-check.py library/graphs/x.md    that graph alone\n\n"
+               "Each fault prints one line, and it exits 1. No fault prints what was checked.\n"
+               "It catches this project's words and paths; a value with neither is the tutor's to catch.",
+        formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("page", nargs="?")
     args = ap.parse_args()
     with open(os.path.join(LIBRARY, MOC), encoding="utf-8") as f:

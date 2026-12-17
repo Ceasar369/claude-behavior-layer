@@ -1,9 +1,5 @@
 #!/usr/bin/env python3
-"""Check Files on lib/trial.py's made-up folder: it lists, reads and sends
-nothing outside a session's own folder.
-
-  files-page-test.py
-"""
+"""Checks Files on lib/trial.py's made-up folder: nothing outside a session's folder."""
 
 import os
 import sys

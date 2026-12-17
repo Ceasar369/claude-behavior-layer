@@ -1,19 +1,7 @@
 #!/usr/bin/env python3
-"""Replay my real transcripts through the reader 1100 draws them with.
+"""Reason: a line of a kind no test had read broke the reader. Replay my real transcripts through the reader 1100 draws them with."""
 
-On 9 November every transcript holding a task notice failed to draw, 170
-times: a line of a kind no test had read. Here the newest transcripts of
-this project, forty unless a number is given, are each read as a
-Transcript tab and home read one: its thread, its last words, whether its
-turn ended, its turns. One that raises, or logs an error, fails, named by
-its file. Nothing is written, and none of their words is printed.
-
-In a fix's copy, "this project" is the one copied: the copy has no
-conversations of its own.
-
-  transcripts-test.py [how many]
-"""
-
+import argparse
 import contextlib
 import glob
 import io
@@ -42,12 +30,17 @@ def shown(path: str) -> tuple:
     return drawn, copied
 
 
-MANY = int(sys.argv[1]) if len(sys.argv) > 1 else 40
+ap = argparse.ArgumentParser(description=(
+    "Reads the newest transcripts of this project, each as a Transcript tab and home read one: its thread, its last "
+    "words, whether its turn ended, its turns. One that raises, or logs an error, fails, named by its file. "
+    "Nothing is written, and none of their words is printed. In a fix's copy, this project is the one copied."))
+ap.add_argument("many", nargs="?", type=int, default=40, help="how many transcripts to read, 40 when none is given")
+MANY = ap.parse_args().many
 found = sorted((path for base in registry.LIVE
                 for path in glob.glob(os.path.expanduser(f"{base}/projects/{transcripts.SLUG}/*.jsonl"))),
                key=os.path.getmtime)[-MANY:]
 failed = []
-# Guards: the incident of 9 November, every transcript holding a task notice failing to draw
+# Guards: every transcript holding a task notice once failed to draw
 for path in found:
     logged = io.StringIO()
     try:

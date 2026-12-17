@@ -1,52 +1,5 @@
 #!/usr/bin/env python3
-"""handover-page.py — the page that hands a session over, drawn by 1100 at /p/handover/NN.
-
-A session whose context reaches the threshold set on 1100/system gets
-this page, its own, as a launch page is its session's own. It waits in
-its team's hub, a tab like any other wait, until the session is handed
-over. A session under the threshold has none, nor does one a driver
-drives, while it is driven: its driver hands it over. lib/context.py
-reads the context and keeps the threshold.
-
-The page says two things. Its session is over the limit: one meter, the
-threshold's tick on it. Then its successor's account, model and effort,
-on the launch page's own pills, each pre-picked as the successor would
-launch now: what lib/handover.py's carried() keeps, else the order's next
-account, and the model and effort set on System. A pill picked names its
-value, and wins. The pill of System's own value names next or system:
-the order's next over a saved account, and System over what the seat was
-named. The picks ride in the address, so a reload keeps them.
-
-Hand over sits in the head, where Launch sits on a launch page. One press
-types /handover-prepare into the session's pane. Once that hook says it
-saved, it types /handover-resume NN with the successor's account, and
-each model or effort I picked. Both are hooks, so no model turn runs. An
-account left on next takes the order's turn then, and goes in the line.
-
-Nothing is typed into a session working, nor at a dialog, whose Return
-would approve its first option, nor into a pane gone, nor into a shell
-Claude has left. The page says why. While its session works, Hand over is
-greyed, and takes no press. A step failing after the save names the
-copy first, so I know my conversation is safe.
-
-The press is lib/handover.py's. A driver runs it too, on the sessions it
-drives. Pressed here, it runs as a program of its own, this file's press,
-so it keeps running while 1100 restarts. A press names its act,
-handover; a post naming none hands nothing over. Each step goes
-into the seat's handover.json, which the page draws and 1100 hears.
-A press a driver runs shows here too, as it runs. Handed over,
-the seat holds a fresh session. After a pause the file goes, and the page
-with it. A step whose press died is read as failed, so it never locks the
-page, and one handed over as gone.
-
-System's part, both thresholds and a box to set each, is drawn here too.
-
-1100 imports this file. Its server serves LIVE, its home asks waiting,
-and System draws system_part. Nothing here runs a server.
-
-  handover-page.py press NN PANE SINCE ACCOUNT MODEL EFFORT
-                                  the press Hand over starts, as its own program
-"""
+"""handover-page.py — the page that hands a session over, drawn by 1100 at /p/handover/NN."""
 
 import argparse
 import json
@@ -79,8 +32,7 @@ KEPT = "#8a7fb0"
 
 
 def model_pills(kept: dict) -> list:
-    """The launch page's model pills, and one more for a kept model none
-    offers, so the page shows what its successor launches on."""
+    """The launch page's model pills, and one more for a kept model none offers."""
     have, offered = kept.get("model", ""), launcher.offered()
     return offered + ([(have, models.name(have), KEPT)] if have and have not in
                       [v for v, _, _ in offered] else [])
@@ -89,9 +41,7 @@ def model_pills(kept: dict) -> list:
 # ---- the press ----------------------------------------------------------------
 
 def take(nn: str, form: dict) -> str:
-    """Hand over, pressed. Whatever would type into the wrong place is
-    refused, in one sentence. Otherwise the press starts, and the page
-    follows its steps."""
+    """Hand over, pressed: refused in one sentence if it would type into the wrong place, else it starts."""
     get = lambda k: (form.get(k) or [""])[0]
     pick = {"account": get("account"), "model": get("model"), "effort": get("effort")}
     offered = lambda pills: [v for v, _, _ in pills]
@@ -104,7 +54,7 @@ def take(nn: str, form: dict) -> str:
     why, mine, pane = page.typable(nn, handover.SAFE)
     if why:
         return why
-    since = context.crossed(mine.get("transcript", ""), context.threshold())
+    since = context.crossed(mine.get("transcript", ""), successor.limit(nn))
     handover.note(nn, step="saving", since=since)
     spawn([*PRESS, nn, pane, str(since), pick["account"], pick["model"], pick["effort"]])
     return ""
@@ -122,9 +72,9 @@ def spawn(argv: list) -> None:
 
 
 def pressing(nn: str, pane: str, since: int, pick: dict) -> None:
-    """The press, in its own program. Its first step names this program,
-    so the page reads it as running while 1100 is down. A press that
-    raises says so, rather than reading as cut short."""
+    """The press, in its own program."""
+    # Its first step names this program, so the page reads it as running while 1100 is down.
+    # A press that raises says so, rather than reading as cut short.
     handover.note(nn, step="saving", since=since)
     try:
         handover.press(nn, registry.entries().get(nn) or {}, pane, pick, since)
@@ -133,8 +83,7 @@ def pressing(nn: str, pane: str, since: int, pick: dict) -> None:
 
 
 def pressed(nn: str, form: dict) -> str:
-    """A press on the page. It names its act, handover; anything else is
-    refused, and nothing is handed over."""
+    """A press on the page; a post naming no act hands nothing over."""
     if (form.get("act") or [""])[0] != "handover":
         return "This page takes no such press. Nothing was typed."
     return take(nn, form)
@@ -143,14 +92,9 @@ def pressed(nn: str, form: dict) -> str:
 # ---- what waits -----------------------------------------------------------------
 
 def waiting(nn: str, mine: dict, running: dict, limit: int):
-    """Whether seat NN's page waits on me, as (label, since), or None.
-
-    It waits while its session's context is at or past `limit`, since the
-    moment it rose there, and while its press runs, until the pause after
-    Handed over. A session my team lead drives has none while it is
-    driven, though a press already running still shows. `running` is
-    registry.claude_records().
-    """
+    """Whether seat NN's page waits on me, as (label, since), or None."""
+    # It waits while its session's context is at or past `limit`, and while its press runs,
+    # until the pause after Handed over. A driven session has none, though a running press still shows.
     press = handover.progress(nn)
     if press.get("step") in PRESSED:
         return PRESSED[press["step"]], press.get("since", 0)
@@ -165,11 +109,15 @@ def world(nn: str) -> dict:
     held, running = registry.entries(), registry.claude_records()
     mine = held.get(nn) or {}
     rec = running.get(mine.get("session_id"))
+    # No account kept: my account rule's, as the press itself takes it, else the order's next.
+    kept, system = handover.carried(nn), launch.default()
+    if by := accounts.ruled(*(kept.get(k) or system[k] for k in ("model", "effort"))):
+        kept = {"account": by, **kept}
     return {"nn": nn, "tag": plans.label(nn, plans.owners(held)),
-            "ctx": context.percent(mine, running), "threshold": context.threshold(),
+            "ctx": context.percent(mine, running), "threshold": successor.limit(nn, held),
             "live": page.word(rec),
             "press": handover.progress(nn), "order": accounts.read(), "fallback": accounts.FALLBACK,
-            "kept": handover.carried(nn), "system": launch.default()}
+            "kept": kept, "system": system}
 
 
 # ---- the page -------------------------------------------------------------------
@@ -180,15 +128,13 @@ CSS = "<style>\n" + page.shared("handover.css") + "</style>"
 
 
 def say(d: dict, busy: bool) -> str:
-    """The line under the pills: each step as it runs, a failure's sentence,
-    or why Hand over is greyed."""
+    """The line under the pills."""
     press = d["press"]
     step = press.get("step", "")
     if step == "saving":
-        return f"Typed <code>{handover.PREPARE}</code>. Saving its conversation."
+        return f"Session {d['nn']} writes its report first."
     if step == "launching":
-        return (f"Saved as {page.esc(press.get('copy', ''))}. "
-                f"Typed <code>{page.esc(press.get('typed', ''))}</code>.")
+        return f"Typed <code>{page.esc(press.get('typed', ''))}</code>. Saving, then launching."
     if step == "done":
         return f"Seat {d['nn']} holds a fresh session now. Its old pane closed."
     if step == "failed":
@@ -197,11 +143,7 @@ def say(d: dict, busy: bool) -> str:
 
 
 def draw(d: dict, watch: str) -> str:
-    """The page, from what world() reads.
-
-    `watch` is live.watch()'s, and opens the body. The page's own script
-    is .claude/pages/scripts/handover.js, the same in every state, and its picks
-    go beside it as data."""
+    """The page, from what world() reads; `watch` is live.watch()'s and opens the body."""
     nn, step, ctx, limit = d["nn"], d["press"].get("step", ""), d["ctx"], d["threshold"]
     hot = ctx is not None and ctx >= limit
     if step not in PRESSED and not hot:
@@ -209,7 +151,7 @@ def draw(d: dict, watch: str) -> str:
                            page.head("handover", d["tag"]), refresh=0)
     off = " disabled" if step in PRESSED else ""
     busy = not off and d["live"] == "working"
-    tip = WORKING if busy else f"Types {handover.PREPARE}, then /handover-resume {nn} with these settings, into {nn}'s pane."
+    tip = WORKING if busy else f"Types {handover.RESUME_LINE} {nn} with these settings into {nn}'s pane."
     sent = ' class="sent"' if step == "done" else ""
     go = (f'<button id="go"{sent}{" disabled" if off or busy else ""} '
           f'title="{page.esc(tip)}">{page.icon("check", 13) if step == "done" else ""}'
@@ -251,8 +193,7 @@ def data(pre: dict) -> str:
 # sends Hand over, naming its act.
 
 def scripts(pre: dict) -> str:
-    """The page's scripts on the contract, the same in every state, its
-    pre-picks beside them as data."""
+    """The page's scripts on the contract, its pre-picks beside them as data."""
     return (page.TABS + f'<script type="application/json" id="picks">{data(pre)}</script>\n'
             f'<script src="{live.src("handover.js")}"></script>\n')
 
@@ -264,17 +205,14 @@ def drawn(nn: str) -> str:
 
 
 def files(nn: str) -> list:
-    """Every file whose write can move seat NN's page: its press, its
-    transcript, what its successor launches on, both thresholds, the
-    account order, System's model and effort, the models, and what names
-    each session. A file that may come later is named by its folder."""
+    """Every file whose write can move seat NN's page; a file that may come later is named by its folder."""
     own = registry.folder(nn)
     out = registry.watched([nn]) + [handover.path(nn), os.path.join(own, handover.RESUME),
                                     os.path.join(own, launch.NAMED), successor.path(nn)]
     mine = registry.entries().get(nn) or {}
     if mine.get("transcript"):
         out.append(mine["transcript"])
-    for f in (context.FILE, accounts.FILE, accounts.MODEL, accounts.EFFORT, models.FILE):
+    for f in (context.FILE, accounts.FILE, accounts.RULE, accounts.MODEL, accounts.EFFORT, models.FILE):
         out += [os.path.dirname(f), f]
     for n in registry.entries():
         out += [os.path.join(registry.folder(n), registry.RECORD), os.path.join(registry.folder(n), plans.PLAN)]
@@ -282,8 +220,8 @@ def files(nn: str) -> list:
 
 
 def alive() -> tuple:
-    """Each seat whose press runs, by its program alone: a press whose
-    program ended writes nothing, yet the page reads it as failed."""
+    """Each seat whose press runs, by its program alone."""
+    # A press whose program ended writes nothing, yet the page reads it as failed.
     return tuple(nn for nn in sorted(registry.listing(registry.WORK))
                  if os.path.isfile(handover.path(nn)) and handover.progress(nn).get("step") in PRESSED)
 
@@ -295,49 +233,26 @@ LIVE = live.Page(serve.address("handover", r"(\d{2})"), drawn, files=files, look
 
 # ---- System's part ----------------------------------------------------------------
 
-# System draws it without its script: .claude/pages/scripts/system.js sends each
+# A card in System's look. .claude/pages/scripts/system.js sends each
 # save, and nothing reloads.
-SYSTEM = r"""<style>
-  #limit, #wrapup { margin-top:6px; }
-  #limit input, #wrapup input { flex:none; width:7ch; text-align:right; font-weight:700; }
-</style>
-<div class="pair"><div>
-<div class="lbl">Handover threshold</div>
-<form class="set" id="limit"><input id="threshold" value="%LEVEL%" inputmode="numeric" autocomplete="off"
-  aria-label="The context a session hands over at"><span class="dim">%</span><button class="btn go">Save</button></form>
-<p class="hint">A session whose context passes it gets its own Handover page, until it is handed over.</p>
-</div><div>
-<div class="lbl">Wrap-up threshold</div>
-<form class="set" id="wrapup"><input id="wrap" value="%WRAP%" inputmode="numeric" autocomplete="off"
-  aria-label="The context a working session wraps up at"><span class="dim">%</span><button class="btn go">Save</button></form>
-<p class="hint">A session still working past it is told to finish its step and end its turn, so it is handed over. It never sits under the handover threshold.</p>
-</div></div>
-<script>
-(() => {
-  const ok = v => /^\d{1,2}$/.test(v.trim()) && +v > 0;
-  [['limit', 'threshold', 'threshold'], ['wrapup', 'wrap', 'wrapup']].forEach(([form, id, name]) => {
-    const box = document.getElementById(id);
-    box.addEventListener('input', () => box.classList.toggle('bad', !ok(box.value)));
-    document.getElementById(form).onsubmit = async e => {
-      e.preventDefault();
-      if (!ok(box.value)) return;
-      await fetch('/', {method: 'POST', redirect: 'manual', body: new URLSearchParams({[name]: box.value.trim()})});
-      location.reload();
-    };
-  });
-})();
-</script>
+SYSTEM = r"""<div class="grp"><div class="lbl">Threshold</div>
+<form class="set" id="limit"><span class="lbl">Handover</span><input id="threshold" value="%LEVEL%" inputmode="numeric" autocomplete="off"
+  aria-label="The context a session ends its turn and hands over at"><span class="dim">%</span><button class="btn go">Save</button></form>
+</div>
 """
 
 
 def system_part() -> str:
-    """System's part, under the accounts: both thresholds side by side,
-    each with a box to set it."""
-    return SYSTEM.replace("%LEVEL%", str(context.threshold())).replace("%WRAP%", str(context.wrapup()))
+    """System's part: the threshold, and a box to set it."""
+    return SYSTEM.replace("%LEVEL%", str(context.threshold()))
 
 
 def main() -> None:
-    ap = argparse.ArgumentParser()
+    ap = argparse.ArgumentParser(
+        description="1100 imports this file; run directly, it is only the press Hand over starts, as its own program.",
+        epilog="  handover-page.py press NN PANE SINCE ACCOUNT MODEL EFFORT\n"
+               "                                  the press Hand over starts, as its own program",
+        formatter_class=argparse.RawDescriptionHelpFormatter)
     sub = ap.add_subparsers(dest="verb", required=True)
     run = sub.add_parser("press")
     for name in ("nn", "pane", "since", "account", "model", "effort"):

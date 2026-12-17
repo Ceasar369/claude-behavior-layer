@@ -1,0 +1,62 @@
+# A target finishes
+
+`team-drive` Step 4 reads this file. `protocol-a-target-finishes.md` rules the moment.
+
+## Each state
+
+| State | Driving | Watching |
+|---|---|---|
+| `asking` | Step 3. | Your task goes on. |
+| `done` | Its work is reported done. Check it on disk. Holds → close it. | Your task goes on. |
+| `waits` | Its turn ended on a Wait naming you, or it wrote its report. Do what it waits on, or check its report. | Its Wait names you → your part starts now. Otherwise your task goes on. |
+| `capped until HH:MM` | Type nothing. The wait returns at the reset. | Nothing. |
+| `capped until HH:MM, due now` | Type "Go on with your mission." into it, once. | Nothing. |
+| `error, one more try at HH:MM` | Type nothing. The wait returns then. | Nothing. |
+| `error, one more try at HH:MM, due now` | Type "Go on with your mission." into it, once. | Nothing. |
+| `error, three times in a row` | It reaches me. | It reaches me. |
+| `full` | Type nothing: Step 6 hands it over. | It reaches me. |
+| `blocked` | Type nothing into it, ever. It reaches me. | It reaches me. |
+| `gone` | Keep its work, then it reaches me: resume it, or `9-stop`. `As told before.` → nothing. | It reaches me. |
+| `stopped`, or another holds its number | The wait released it. Its answer reads "Holds: its own proofs pass" → launch what it frees, then read its report. Otherwise tell me. | Tell me the watch ended. |
+
+## Keep its work, then close it
+
+Invoke `9-stop` with SS; never run its command. A gone session alone needs `python3 .claude/tools/drive.py keep NN <id>`, or `transcript.py copy SS --into NN`. It refused, naming why → a session I still speak to stays open: say so in one line.
+
+On one topic, its close needs my yes, as Step 1 says. Otherwise let it go: `python3 .claude/tools/successor.py release NN SS`. My words asking you to stop driving it, however I say them, end its drive at once, with no save and no close: `python3 .claude/tools/successor.py release NN SS --mine "<my words, quoted>"`. Never ask me to type a set line.
+
+## Your own plan
+
+A stage stopped → `protocol-closing-a-stage.md`. Its test minutes: `python3 .claude/tools/test-minutes.py NN <letter>`. Then keep the same words:
+
+```
+python3 .claude/tools/drive.py close NN <letter> <<'EOF'
+<the same words>
+EOF
+```
+
+Its `Next:` line names your thinker: type that path into its pane, once. A ready mission → `1-team` Step 7. Every tenth mission stopped and checked makes a wide check due: report it to your driver, or, with none, the proof mission at your plan's end reads the whole tree, its name opening on `wide check`.
+
+## Several teams
+
+A team waiting on nothing launches, one at a time:
+
+```
+python3 .claude/tools/drive.py row NN SS
+python3 .claude/tools/schedule.py fire NN
+```
+
+Run the fire in the background. It exits with `lib/drive.py`'s LAUNCHED code → the team runs. `row` exits with PAUSED → fire nothing: Step 7. Each time, run each red line's command of each waiting team. It prints what the line says → `python3 .claude/tools/teams.py green NN SS K`, the output on stdin.
+
+Extra work with no lead depends on you. Launch it on System's defaults, then take it:
+
+```
+python3 .claude/tools/launch.py session --name "<its id> <its title>" --message "Read your mission, <its path>, whole, and its objectives beside it, then work it to its end. Session NN, my driver, drives you in full."
+python3 .claude/tools/successor.py take NN SS
+```
+
+Extra work also launches from my advisor's first message, as its mission: `--message` carries that message whole. Its close checks it against its Done when.
+
+## A row of teams
+
+Its lead's push reads green → `python3 .claude/tools/drive.py next NN`. It lists red lines → run and mark each. It puts the next team's row on your page → fire it.

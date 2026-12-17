@@ -1,9 +1,5 @@
 #!/usr/bin/env python3
-"""Check that a paused drive's launch page launches no mission, and that
-each mission counts under its stage, on lib/trial.py's made-up folder.
-
-  launch-page-test.py
-"""
+"""Checks that a paused drive's launch page launches no mission, on lib/trial.py's made-up folder."""
 
 import importlib.util
 import json
@@ -24,7 +20,7 @@ def text(d: dict) -> str:
 
 
 class Drawn(unittest.TestCase):
-    """The launch page's pause and stages, from the made-up folder."""
+    """The launch page's pause, from the made-up folder."""
 
     def setUp(self):
         world = trial.world()
@@ -33,8 +29,7 @@ class Drawn(unittest.TestCase):
 
     # Guards: a mission launching while I hold the drive paused
     def test_a_paused_drive_launches_no_ready_mission_until_resumed(self):
-        """Session 05's A1 is queued, needing nothing, and its drive runs.
-        Paused, nothing launches, A2 added mid-drive included. Resumed, both go."""
+        """A1 is queued, needing nothing, and its drive runs. Paused, nothing launches, A2 added mid-drive included. Resumed, both go."""
         stages = [{"name": "Stage A", "missions": [{"id": "A1", "name": "first", "queued": "2026-11-24T08:40:00"}]}]
         self.w.put("05", "stages.json", json.dumps({"stages": stages}))
         rows = [{"uid": 1, "mission": "A1", "name": "first", "message": "Go."}]
@@ -51,31 +46,20 @@ class Drawn(unittest.TestCase):
             lp.drive.resume("05")
             self.assertEqual(lp.ready("05", rows), (["A1", "A2"], 1))
 
-    # Guards: the page naming a stage by a mission's letter, once the mission changed stage and kept its id
-    def test_a_mission_counts_under_the_stage_it_sits_in(self):
-        """A5 sits in stage C and B2 in stage D, their ids kept. A2's card
-        reads stage B. The lines come in the stages' order."""
-        need = lambda on: [{"on": on, "result": f"{on}'s work"}]
-        stages = [[{"id": "A1"}], [{"id": "B1", "needs": need("A1")}, {"id": "A2"}],
-                  [{"id": "A5", "needs": need("B1")}, {"id": "C1", "needs": need("B1")}],
-                  [{"id": "B2", "needs": need("A5")}]]
-        for s in stages:
-            for m in s:
-                m["name"] = f"mission {m['id']}"
-        self.w.put("05", "stages.json", json.dumps({"stages": [
-            {"name": f"Stage {chr(65 + i)}", "missions": ms} for i, ms in enumerate(stages)]}))
-        rows = [{"uid": i, "mission": k, "name": f"mission {k}", "message": "Go."}
-                for i, k in enumerate(("A1", "A2", "B2", "A5", "B1", "C1"), 1)]
+    # Guards: Launch pressed on a session's rows while its drive sat paused.
+    # The page answered "No row it names is on this page.", hiding the pause.
+    def test_a_press_on_a_paused_drive_names_the_pause_and_what_lifts_it(self):
+        stages = [{"name": "Stage A", "missions": [{"id": "A1", "name": "first", "queued": "2026-11-24T08:40:00"}]}]
+        self.w.put("05", "stages.json", json.dumps({"stages": stages}))
+        rows = [{"uid": 1, "mission": "A1", "name": "first", "message": "Go."}]
         self.w.put("05", "launch.json", text({"rows": rows}))
-        shown, folds = lp.folded("05", rows)
-        self.assertEqual([r["mission"] for r in shown], ["A1", "A2"])
-        self.assertEqual(folds, ["Stage B: 1 mission, waits on stage A",
-                                 "Stage C: 2 missions, waits on stage B",
-                                 "Stage D: 1 mission, waits on stage C"])
-        self.assertIn("mission A2, stage B<", lp.drawn("05"))
-        # A mission no plan holds keeps its letter.
-        self.assertEqual(launch.stage({"mission": "E4"}, lp.plans.plan("05")), "E")
-        self.assertEqual(launch.stage({"mission": "E4"}), "E")
+        lp.drive.write("05", {"drive": "plan", "state": "paused", "taken": "", "closed": {}, "passed": []})
+        form = {"rows": [json.dumps(rows)], "seen": ["[1]"], "only": ["[1]"], "act": ["launch"]}
+        with patch.object(launch, "free", lambda *_, **__: ["51"]):
+            got = lp.take_for("05", [""], run=lambda *_: None)(form)
+        self.assertEqual(got, "Nothing launched. Session 05's drive is paused, so no mission launches. "
+                              "Send \"Resume the drive.\" to session 05. Its drive then launches each ready mission.")
+        print(f"refused: {got}")
 
 
 if __name__ == "__main__":

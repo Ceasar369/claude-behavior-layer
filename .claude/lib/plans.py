@@ -1,33 +1,5 @@
 #!/usr/bin/env python3
-"""plans.py — a team lead's plan, and the session each queued mission became.
-
-A team lead's plan is one file in its own folder, stages.json. Queue
-stamps a mission `queued` just before its launch. The session launched
-under the mission's name then claims a number, and that number and its
-title are written into the mission as `session` and `title`.
-
-The claim hook writes them, the moment the session claims. The team lead's
-page finds the same session the same way, for a mission not written yet.
-Both match here, so a mission is never matched two ways. A session
-renaming itself under its own number takes its mission's title along.
-
-A mission is looked up by its id here too, so every caller finds the same one.
-
-Every plan runs by need. A mission names the missions it needs, as
-`needs`, and launches once each has stopped, checked by its lead. Its
-stages keep the order the plan was written in. lib/needs.py reads the
-needs. knowledge/0010-playbook/0011-teams/the-stages.md rules them.
-
-A mission takes its own seat, B9 in team 10 as 19, and its session is
-named by its id too, 19-b9-close-out: found() matches both names. In a
-plan holding numbers, a mission carrying `no`, its session takes the
-name alone, 45-search-asks, and tag() names the mission by its number.
-
-A plan also holds its finish list, `finish`: what is true once the team is
-done. tools/drive.py keeps it.
-
-Imported, never run.
-"""
+"""plans.py — a team lead's plan, and the session each queued mission became."""
 
 import fcntl
 import json
@@ -36,6 +8,8 @@ import re
 
 import registry
 
+# A team lead's plan is one file in its own folder. Queue stamps a mission `queued` before its launch;
+# the session then claims a number, written into the mission as `session` and `title`.
 PLAN = "stages.json"
 
 def plan(nn: str) -> dict:
@@ -48,16 +22,13 @@ def plan(nn: str) -> dict:
 
 
 def save(nn: str, p: dict) -> None:
-    """Plan P, written whole and put in place at once, so a reader never
-    meets it half written. A change to a plan on disk goes through change()."""
+    """Plan P, written whole and put in place at once, so a reader never meets it half written."""
     registry.write_whole(os.path.join(registry.folder(nn), PLAN), json.dumps(p, indent=1) + "\n")
 
 
 def change(nn: str, edit):
-    """edit(plan) on team lead NN's plan, read and saved under its folder's
-    lock, so two writers at once never lose either's change. Returns what
-    edit returns. A plan edit() leaves unchanged, it returns False, is not
-    saved."""
+    """edit(plan) on team lead NN's plan, read and saved under its folder's lock; returns what edit returns."""
+    # The lock means two writers at once never lose either's change. An edit returning False is not saved.
     fd = os.open(registry.folder(nn), os.O_RDONLY)
     try:
         fcntl.flock(fd, fcntl.LOCK_EX)
@@ -80,15 +51,9 @@ def mission(nn: str, k: str) -> dict:
 
 
 def found(m: dict, held: dict, nn: str) -> dict:
-    """The session a queued mission of plan NN became: its number and title, or nothing.
-
-    It carries the mission's name, its id first or not, and claimed at or
-    after its queue stamp.
-    A team lead on a zero seat launches its missions into its own ten, so
-    its session sits there: plans 30 and 40 both queuing a thinker never
-    take each other's. None, or two, finds nothing. A guess would colour the
-    wrong card.
-    """
+    """The session a queued mission of plan NN became: its number and title, or nothing."""
+    # A team lead on a zero seat launches into its own ten, so two plans never take each other's session.
+    # None, or two, finds nothing: a guess would colour the wrong card.
     if m.get("session") or not m.get("queued"):
         return {}
     words = (registry.kebab(m["name"]), registry.kebab(f"{m.get('id', '')} {m['name']}"))
@@ -99,12 +64,8 @@ def found(m: dict, held: dict, nn: str) -> dict:
 
 
 def owners(held: dict) -> dict:
-    """Each live session a plan's mission became, by number: (the plan's
-    session, the mission's id).
-
-    A number is handed out again once its session stops, so a mission is a
-    session's own only while that session still holds the mission's title.
-    """
+    """Each live session a plan's mission became, by number: (the plan's session, the mission's id)."""
+    # A number is handed out again once its session stops, so a mission is a session's only while it holds the title.
     out = {}
     for nn in held:
         for s in plan(nn).get("stages", []):
@@ -116,34 +77,72 @@ def owners(held: dict) -> dict:
     return out
 
 
+# How a team's one mission writer is named, as 1-team Step 7 launches it.
+WRITER = "mission-writer"
+
+
+def team(nn: str) -> str:
+    """The lead whose plan session NN works for: itself, a mission's lead, or its writer's; "" for none."""
+    if not nn or plan(nn).get("stages"):
+        return nn
+    held = registry.entries()
+    if nn in (owned := owners(held)):
+        return owned[nn][0]
+    rec = held.get(nn) or {}
+    by = str((rec.get("launched_by") or {}).get("seat") or "")
+    return by if by and rec.get("title", "").endswith(WRITER) and plan(by).get("stages") else ""
+
+
+def unfinished(lead: str, but=()) -> bool:
+    """Whether a mission of team lead LEAD's plan has not launched, or runs in a session outside BUT."""
+    held = registry.entries()
+    for s in plan(lead).get("stages", []):
+        for m in s.get("missions", []):
+            m = {**m, **found(m, held, lead)}
+            n = m.get("session")
+            if not n or n not in but and n in held and held[n].get("title") == m.get("title"):
+                return True
+    return False
+
+
+def letter(i: int) -> str:
+    """Stage I's letter, from 0, in a plan written before pairs: A to Z, then AA."""
+    return (letter(i // 26 - 1) if i > 25 else "") + chr(ord("A") + i % 26)
+
+
+def written_before_pairs(p: dict) -> bool:
+    """Whether plan P was written before pairs named missions; a plan with no mission is new."""
+    return any("no" in m or not re.fullmatch(r"[A-Z]{2}", str(m.get("id", "")))
+               for s in p.get("stages") or [] for m in s.get("missions") or [])
+
+
+def stage(p: dict, i: int) -> str:
+    """Stage I's name in plan P, from 0: 1, 2, 3, or A, B, C in a plan written before pairs."""
+    return letter(i) if written_before_pairs(p) else str(i + 1)
+
+
 def tag(m: dict) -> str:
-    """A plan's mission, as every turn, report and plan page names it: its
-    number for life, mission 05, two digits at least, in a plan holding
-    numbers; its id alone in any other. Mission B1 on seat 21 reads B1.
-    A mission's number is never its session's: the word mission marks it."""
+    """A plan's mission as every page names it: mission AC, or mission 05 in a plan written before pairs."""
+    # The word mission marks it, so it never reads as its session's number.
     no = m.get("no")
-    return f"mission {no:02d}" if isinstance(no, int) and not isinstance(no, bool) else m["id"]
+    return f"mission {no:02d}" if isinstance(no, int) and not isinstance(no, bool) else f"mission {m['id']}"
 
 
 def named(nn: str, k: str) -> str:
-    """Mission K of team lead NN's plan, as tag() names it. K itself when the plan holds none."""
+    """Mission K of team lead NN's plan, as tag() names it. K itself when the plan holds no such mission."""
     m = mission(nn, k)
     return tag(m) if m else k
 
 
 def called(number: str, nn: str, owned: dict) -> str:
-    """Session NUMBER as plan NN's page names it: its mission, as tag()
-    names it, while it runs one of NN's, another team's as "team 30's B1",
-    else its number. OWNED is owners()'s."""
+    """Session NUMBER as plan NN's page names it: its mission, another team's as "team 30's B1", else its number."""
     lead, k = owned.get(number, ("", ""))
     return number if not k else named(lead, k) if lead == nn else f"team {lead}'s {named(lead, k)}"
 
 
 def label(number: str, owned: dict | None = None) -> str:
-    """A session's seat on 1100's session pages, as the sessions dashboard
-    shows it: its number, then its mission's id while it runs one. Session
-    23 on mission A3 reads 23-A3. In a plan holding numbers the two stand
-    apart, each with its mark: 31 · mission 43."""
+    """A session's seat on 1100's session pages: its number, then its mission's id, as 23-A3."""
+    # In a plan holding numbers the two stand apart, each with its mark: 31 · mission 43.
     owned = owners(registry.entries()) if owned is None else owned
     if number not in owned:
         return number
@@ -152,12 +151,8 @@ def label(number: str, owned: dict | None = None) -> str:
 
 
 def claim(number: str) -> str:
-    """Write a claim into the one queued mission it became, in the plan that queued it.
-
-    Every plan on disk is read, and each queued mission matched by found().
-    The one found to be this number's is written. None, or two, writes
-    nothing. Returns the plan's number and the mission's id, as "10 A1".
-    """
+    """Write a claim into the one queued mission it became; returns the plan's number and mission id, "10 A1"."""
+    # None, or two, writes nothing.
     held = registry.entries()
     hits = []
     for nn in sorted(n for n in registry.listing(registry.WORK) if re.fullmatch(r"\d{2}", n)):
@@ -176,12 +171,8 @@ def claim(number: str) -> str:
 
 
 def renamed(number: str, old: str, new: str) -> None:
-    """Carry a rename into the mission it runs, in the plan that queued it.
-
-    A session renaming itself under its own number stays on its mission.
-    owners() matches by title, so each mission written as this number under
-    its old title takes the new one.
-    """
+    """Carry a rename into the mission it runs, in the plan that queued it."""
+    # owners() matches by title, so each mission written as this number under its old title takes the new one.
     def edit(p: dict) -> bool:
         ms = [m for s in p.get("stages", []) for m in s.get("missions", [])
               if m.get("session") == number and m.get("title") == old]

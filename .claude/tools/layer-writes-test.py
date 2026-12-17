@@ -19,7 +19,7 @@ PLAYBOOK = os.path.join("knowledge", "0010-playbook", "some-page.md")
 
 
 def setUpModule():
-    """The hooks and their lib, copied into a made-up project holding two layer files and session 77."""
+    """The hooks and their lib, copied into a made-up project holding two layer files and a session."""
     os.makedirs(os.path.join(TREE, ".claude"))
     for part in ("hooks", "lib"):
         shutil.copytree(os.path.join(CLAUDE, part), os.path.join(TREE, ".claude", part),

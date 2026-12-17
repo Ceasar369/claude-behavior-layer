@@ -1,11 +1,5 @@
 #!/usr/bin/env python3
-"""Check tool-tests.py says red when a test file it ran failed.
-
-Each test copies the tool into a made-up project of its own, with made-up
-tools, hooks, lib modules and tests, and runs it there.
-
-  python3 .claude/tools/tool-tests-test.py [-v]
-"""
+"""Check tool-tests.py says red when a test file it ran failed, in a made-up project of its own."""
 
 import os
 import shutil

@@ -1,6 +1,5 @@
 #!/usr/bin/env python3
-"""Check that the one wait never loses a finish its seat never read, on seats in a folder of their own, never a real
-seat."""
+"""Check that the one wait never loses a finish its seat never read, on seats in a folder of their own, never a real seat."""
 
 import importlib.util
 import io
@@ -12,13 +11,12 @@ import tempfile
 import threading
 import time
 import unittest
-from contextlib import redirect_stdout
+from contextlib import redirect_stderr, redirect_stdout
 from unittest.mock import patch
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 LIB = os.path.join(os.path.dirname(HERE), "lib")
 sys.path.insert(0, LIB)
-import context  # noqa: E402
 import drive  # noqa: E402
 import finish  # noqa: E402
 import follow  # noqa: E402
@@ -28,6 +26,7 @@ import registry  # noqa: E402
 import successor  # noqa: E402
 import transcripts  # noqa: E402
 import wake  # noqa: E402
+import waves  # noqa: E402
 
 spec = importlib.util.spec_from_file_location("transcript_tool_d3", os.path.join(HERE, "transcript.py"))
 wait_tool = importlib.util.module_from_spec(spec)
@@ -47,6 +46,12 @@ TOLD = "told before, never read"
 def utc(epoch: float) -> str:
     """A transcript record's time."""
     return time.strftime("%Y-%m-%dT%H:%M:%S.000Z", time.gmtime(epoch))
+
+
+def fresh(test: unittest.TestCase) -> None:
+    """A new made-up world for TEST, as its setUp builds it."""
+    test.doCleanups()
+    test.setUp()
 
 
 class Seat(unittest.TestCase):
@@ -74,8 +79,7 @@ class Seat(unittest.TestCase):
         self.out = OUT
 
     def run_wait(self, kinds: dict) -> str:
-        """The one wait of seat 01, each finish read off `kinds`, its output
-        sent to self.out, every hear answered at once."""
+        """The one wait of seat 01, each finish read off `kinds`, its output sent to self.out."""
         def read(n, mark=""):
             k = kinds.get(n, "working")
             return finish.found(k, "2026-10-29T17:10:00" if k == "done" else None,
@@ -102,11 +106,30 @@ class Seat(unittest.TestCase):
             return f.read()
 
 
+class WorkingTest(Seat):
+    # Guards: a session asked a Ruling to push while I decided pushing with another, and one drafted words
+    # for a session while I worked with it.
+    def test_a_session_i_typed_in_lately_is_held_and_a_typed_line_never_counts(self):
+        import typist
+        now = time.mktime((2026, 12, 9, 15, 0, 0, 0, 0, -1))
+        at = lambda minutes: time.strftime(transcripts.STAMP, time.localtime(now - minutes * 60))
+        said = {"11": [("User", "", ["remain idle, I deal with pushing here"], at(10)),
+                       ("Session 11", "", ["Holding."], at(9))],
+                "12": [("User", "", ["Session 03, my driver, reports E2 done."], at(5)),
+                       ("User", "", ["an old word of mine"], at(120))]}
+        kept = {"12": [{"at": at(6), "by": "03", "line": typist.digest("Session 03, my driver, reports E2 done.")}]}
+        with patch.object(registry, "claude_records", return_value={SID["11"]: {}, SID["12"]: {}}), \
+                patch.object(transcripts, "turns", side_effect=lambda path, n: said[n]), \
+                patch.object(typist, "into", side_effect=lambda n: [dict(e) for e in kept.get(n, [])]), \
+                patch.object(os.path, "isfile", return_value=True):
+            self.assertEqual(typist.working("01", now),
+                             [("11", "11-test", "remain idle, I deal with pushing here")])
+            self.assertEqual(typist.working("11", now), [])
+
+
 class UnreadTest(Seat):
-    # Guards: 30 November, seat 20's stray wait woke on 23's done at 18:19:42, nobody read it, and the next arm lost it.
-    def test_a_wait_armed_after_an_unread_wake_repeats_its_finish(self):
-        """Seat 20's stray wait woke on session 23's done at 18:19:42. Its
-        next wait, armed at 18:19:50, never told it, on 30 November."""
+    # Guards: a seat's stray wait woke on a done, nobody read it, and the next arm lost it.
+    def test_a_finish_is_told_again_until_its_wake_is_read(self):
         successor.take("01", ["11"])
         self.assertTrue(self.run_wait({"11": "done"}).startswith("Woke on 11."))
         # The seat named the file only before the wake: that read an older wake.
@@ -115,41 +138,32 @@ class UnreadTest(Seat):
         self.assertTrue(said.startswith("Woke on 11."), said)
         self.assertIn(f"11 · done · {TOLD}", said)
         self.assertIn(f"unread · 11 told in {OUT}", self.log())
-
-    def test_output_sent_nowhere_is_never_read(self):
-        self.out = "/dev/null"
-        successor.take("01", ["11"])
-        self.assertTrue(self.run_wait({"11": "done"}).startswith("Woke on 11."))
-        # Naming /dev/null for another command reads nothing.
-        self.seat_calls((5, "ls nothing 2>/dev/null; cat /dev/null"))
-        said = self.run_wait({"11": "done"})
-        self.assertTrue(said.startswith("Woke on 11."), said)
-        self.assertIn(TOLD, said)
-
-
-class ReadTest(Seat):
-    def test_a_wake_read_then_armed_again_never_repeats(self):
-        successor.take("01", ["11"])
-        self.assertTrue(self.run_wait({"11": "done"}).startswith("Woke on 11."))
-        # The seat named it without /private, as Claude Code's own line names it.
+        # The seat named it without /private, as Claude Code's own line names it: read, it never wakes twice.
         self.seat_calls((5, f"head -3 {SHORT}; grep -n State: {SHORT}"))
         said = self.run_wait({"11": "done"})
         self.assertTrue(said.startswith("Woke at its limit"), said)
         self.assertEqual(successor.taken("01")["11"]["bookmark"], "2026-10-29T17:10:00")
-        # Read once, it never wakes twice.
         self.assertTrue(self.run_wait({"11": "done"}).startswith("Woke at its limit"))
-
-    def test_one_finish_told_again_then_read_never_wakes_a_third_time(self):
+        # Output sent nowhere is never read; naming /dev/null for another command reads nothing.
+        fresh(self)
+        self.out = "/dev/null"
+        successor.take("01", ["11"])
+        self.assertTrue(self.run_wait({"11": "done"}).startswith("Woke on 11."))
+        self.seat_calls((5, "ls nothing 2>/dev/null; cat /dev/null"))
+        said = self.run_wait({"11": "done"})
+        self.assertTrue(said.startswith("Woke on 11."), said)
+        self.assertIn(TOLD, said)
+        # One finish told again goes to a second file, the one the seat then reads: never a third wake.
+        fresh(self)
         successor.take("01", ["11"])
         self.run_wait({"11": "done"})
-        # The repeat goes to a second file, the one the seat then reads.
         self.out = OUT.replace("b1wait", "b2wait")
         self.assertIn(TOLD, self.run_wait({"11": "done"}))
         self.seat_calls((5, f"cat {self.out}"))
         self.out = OUT.replace("b1wait", "b3wait")
         self.assertTrue(self.run_wait({"11": "done"}).startswith("Woke at its limit"))
-
-    def test_several_sessions_in_one_wake_follow_that_wakes_read(self):
+        # Several sessions in one wake follow that wake's read.
+        fresh(self)
         successor.take("01", ["11", "12"])
         self.assertTrue(self.run_wait({"11": "done", "12": "done"}).startswith("Woke on 11, 12."))
         said = self.run_wait({"11": "done", "12": "done"})
@@ -160,61 +174,90 @@ class ReadTest(Seat):
         self.assertTrue(self.run_wait({"11": "done", "12": "done"}).startswith("Woke at its limit"))
 
 
-class PastTest(Seat):
-    """Seat 01 leads the plan 11 is a mission of. 12 is no mission of it."""
+class SelfArmedTest(Seat):
+    """The wait hooks/unwatched.py arms: its exit 2 wakes its seat."""
 
-    def setUp(self):
-        super().setUp()
-        self.pct = {"11": 57, "12": 90}
-        with open(os.path.join(registry.folder("01"), "stages.json"), "w") as f:
-            json.dump({"stages": [{"name": "A", "missions": [
-                {"id": "A1", "name": "test", "session": "11", "title": "11-test"}]}]}, f)
-        for p in (patch.object(context, "percent", side_effect=lambda rec, live: self.pct[rec["number"]]),
-                  patch.object(wait_tool, "turns", return_value=TURNS)):
-            p.start()
-            self.addCleanup(p.stop)
-        successor.take("01", ["11", "12"])
+    def armed(self, kinds: dict, dead=None) -> tuple:
+        """What one self-armed wait exits on, and says to its seat."""
+        said = io.StringIO()
+        self.addCleanup(setattr, wake, "TO", "")
+        read = lambda n, mark="": finish.found(kinds.get(n, "working"), "2026-10-29T17:10:00", move="Wait: you move next.")
+        with patch.object(finish, "read", side_effect=read), patch.object(wait_tool, "LONGEST", 0), \
+                patch.object(wait_tool, "unwakeable", side_effect=lambda *a: dead or {}), \
+                patch.object(hear, "until", side_effect=lambda check, *a, **k: check()), redirect_stderr(said):
+            return wait_tool.self_armed("01", SID["01"], 0), said.getvalue()
 
-    # Guards: 3 December, wave 8 item 26: a mission drifting past half its context, told to nobody.
-    def test_a_working_mission_past_50_wakes_its_lead_once(self):
-        self.pct["11"] = 49
-        self.assertTrue(self.run_wait({}).startswith("Woke at its limit"))
-        self.pct["11"] = 50
-        said = self.run_wait({})
+    # Guards: a driver asleep on its team's finish, since it forgot to arm its wait again.
+    def test_a_finish_wakes_the_seat_and_names_the_file_to_read(self):
+        path = os.path.join(registry.folder("01"), wait_tool.WOKE)
+        self.assertEqual(self.armed({}), (0, ""))  # nothing driven: no wake
+        successor.take("01", ["11"])
+        code, said = self.armed({"11": "done"})
+        self.assertEqual(code, 2)
         self.assertTrue(said.startswith("Woke on 11."), said)
-        self.assertIn("11 · working, 50% of its context", said)
-        self.assertNotIn("Woke on 12", said)
-        # Its last turn alone, never its history.
-        self.assertIn("done it", said)
-        self.assertNotIn("## 1 ·", said)
-        # Read once, it never wakes twice, however full it grows.
-        self.seat_calls((5, f"cat {OUT}"))
-        self.pct["11"] = 69
-        self.assertTrue(self.run_wait({}).startswith("Woke at its limit"))
-        self.assertTrue(self.run_wait({}).startswith("Woke at its limit"))
+        self.assertIn(wait_tool.WOKE, said)
+        with open(path) as f:
+            self.assertIn("State: done", f.read())
+        # Never read, it is told again; read, its bookmark moves.
+        code, said = self.armed({"11": "done"})
+        self.assertIn(TOLD, said)
+        # Guards: one ask woke its seat four times in ten seconds: it answered each from the wake's own words.
+        waiting = {"type": "queue-operation", "operation": "enqueue", "timestamp": utc(time.time() + 5), "content": said}
+        reached = {"type": "attachment", "timestamp": utc(time.time() + 5),
+                   "attachment": {"type": "queued_command", "prompt": f"<task-notification>\n{said}"}}
+        for record, again in ((waiting, True), (reached, False)):
+            with open(self.held["01"]["transcript"], "w") as f:
+                f.write(json.dumps(record) + "\n")
+            self.assertEqual("Woke on 11" in self.armed({"11": "done"})[1], again, record["type"])
+        fresh(self)
+        successor.take("01", ["11"])
+        self.armed({"11": "done"})
+        self.seat_calls((5, f"cat {os.path.join(registry.folder('01'), wait_tool.WOKE)}"))
+        self.assertNotIn("Woke on 11", self.armed({"11": "done"})[1])
+        # A paused drive hears nothing.
+        with patch.object(drive, "state", return_value="paused"):
+            self.assertEqual(self.armed({"11": "asking"}), (0, ""))
 
-    def test_a_wake_past_50_never_read_is_told_again(self):
-        self.assertTrue(self.run_wait({}).startswith("Woke on 11."))
-        self.assertTrue(self.run_wait({}).startswith("Woke on 11."))
+    # Guards: a seat woken each time its turn ends, by sessions that wait on it and say nothing new.
+    def test_what_nothing_can_wake_is_told_once(self):
+        successor.take("01", ["11"])
+        dead = {"11": {"kind": "waits", "at": "2026-10-29T17:05:00", "move": "Wait: you move next."}}
+        code, said = self.armed({}, dead)
+        self.assertEqual((code, said.startswith("Nothing can wake this wait.")), (2, True), said)
+        self.assertTrue(self.armed({}, dead)[1].startswith("Woke at its limit"))
+        # Its move changed: told again.
+        dead["11"] = {**dead["11"], "move": "Wait: session 01 answers."}
+        self.assertTrue(self.armed({}, dead)[1].startswith("Nothing can wake this wait."))
 
-    def test_its_finish_wakes_as_its_finish(self):
-        said = self.run_wait({"11": "done"})
-        self.assertIn("11 · done · Action: stop this session.", said)
+    # Guards: an orphan holding its seat's one wait, so its successor's never starts.
+    def test_it_ends_with_the_claude_process_above_it(self):
+        child = (f"import importlib.util, os, sys, time; sys.path.insert(0, {LIB!r}); "
+                 f"s = importlib.util.spec_from_file_location('t', {os.path.join(HERE, 'transcript.py')!r}); "
+                 "t = importlib.util.module_from_spec(s); s.loader.exec_module(t); t.PULSE = 0.1; "
+                 "t.outlives(os.getppid()); print(os.getpid(), flush=True); time.sleep(30)")
+        above = subprocess.Popen([sys.executable, "-c", f"import subprocess, sys; subprocess.run([sys.executable, '-c', {child!r}])"],
+                                 stdout=subprocess.PIPE, text=True)
+        pid = int(above.stdout.readline())
+        above.kill()
+        above.wait()
+        self.assertTrue(ports.gone([pid], 5))
+        above.stdout.close()
 
-    def test_a_handed_over_missions_next_session_wakes_afresh(self):
-        self.run_wait({})
-        self.seat_calls((5, f"cat {OUT}"))
-        self.held["11"] = {**self.held["11"], "session_id": NEW}
-        with patch.object(follow, "same", return_value=True):
-            self.assertTrue(self.run_wait({}).startswith("Woke on 11."))
 
-    def test_a_session_i_drive_outside_a_plan_wakes_nobody(self):
-        os.remove(os.path.join(registry.folder("01"), "stages.json"))
-        self.assertTrue(self.run_wait({}).startswith("Woke at its limit"))
+class HandingOverTest(Seat):
+    # Guards: a driver woken by the report its own handover asks for.
+    def test_a_seat_writing_its_handovers_report_wakes_nobody(self):
+        import handover
+        successor.take("01", ["11"])
+        with patch.object(handover, "progress", return_value={"step": "saving", "by": "01"}):
+            self.assertTrue(self.run_wait({"11": "done"}).startswith("Woke at its limit"))
+        # A handover that failed leaves its finish to its driver.
+        with patch.object(handover, "progress", return_value={"step": "failed", "by": "01"}):
+            self.assertTrue(self.run_wait({"11": "done"}).startswith("Woke on 11."))
 
 
 class AsTodayTest(Seat):
-    def test_a_stopped_or_reused_session_is_released_as_today(self):
+    def test_a_stopped_reused_or_gone_session_or_no_path_found_reads_as_today(self):
         successor.take("01", ["11", "12"])
         del self.held["11"]
         self.held["12"] = {**self.held["12"], "session_id": NEW}
@@ -225,8 +268,8 @@ class AsTodayTest(Seat):
         self.assertIn("another session holds 12 now", said)
         self.assertEqual(successor.taken("01"), {})
         self.assertEqual(self.run_wait({}), "Following and driving nothing.\n")
-
-    def test_a_gone_session_wakes_once_as_today(self):
+        # A gone session wakes once.
+        fresh(self)
         successor.take("01", ["11"])
         with patch.object(wait_tool, "GRACE", 0):
             said = self.run_wait({"11": "gone"})
@@ -234,13 +277,74 @@ class AsTodayTest(Seat):
             said = self.run_wait({"11": "gone"})
         self.assertTrue(said.startswith("Woke at its limit"), said)
         self.assertNotIn(TOLD, said)
-
-    def test_no_path_found_behaves_as_today_and_says_so(self):
+        # No path found: as today, and it says so.
+        fresh(self)
         self.out = ""
         successor.take("01", ["11"])
         self.assertTrue(self.run_wait({"11": "done"}).startswith("Woke on 11."))
         self.assertTrue(self.run_wait({"11": "done"}).startswith("Woke at its limit"))
         self.assertIn("output · no path found, read as today", self.log())
+
+
+class DeadTest(Seat):
+    """Seat 01 drives 11 and 12; each finish is read as finish reads it, by its bookmark."""
+
+    # A session's turn ended on this. Its lead read it, then armed its wait on it. Nothing could wake it.
+    AT, MOVE = "2026-12-10T19:05:12", "Wait: you move next.\nI stay idle."
+
+    def wait(self, last: dict, settled: dict | None = None) -> str:
+        """The one wait of seat 01, each session's last finish (kind, at, move) counted after its bookmark alone."""
+        # `settled` replaces them once SETTLE passed. Each bookmark sits on its session's finish.
+        def read(n, mark=""):
+            kind, at, move = last[n]
+            if kind == "working" or kind in wait_tool.MOVED and at <= mark:
+                return finish.found("working" if kind == "working" else "idle")
+            return finish.found(kind, at, move=move)
+        successor.take("01", list(last))
+        follow.update("01", successor.path("01"), lambda d: [d[n].update({"bookmark": self.AT}) for n in last])
+        said = io.StringIO()
+        with patch.object(finish, "read", side_effect=read), \
+                patch.object(hear, "until", side_effect=lambda check, *a, **k: check()), \
+                patch.object(time, "sleep", side_effect=lambda s: last.update(settled or {})), \
+                patch.object(wake, "output", create=True, side_effect=lambda: self.out), redirect_stdout(said):
+            wait_tool.seat_main("01", SID["01"], 0)
+        return said.getvalue()
+
+    # Guards: a wait on a session idle since its turn ended could never end.
+    def test_a_wait_on_a_session_whose_read_turn_ended_ends_at_once(self):
+        said = self.wait({"11": ("waits", self.AT, self.MOVE)})
+        self.assertEqual(said, "Nothing can wake this wait.\n\n11 · waits since 19:05 · Wait: you move next. I stay idle.\n")
+        self.assertIn("nothing can wake this wait · 11 · waits since 19:05 · Wait: you move next. I stay idle.", self.log())
+        # The wait naming its sessions ends the same.
+        successor.take("01", ["11", "12"])
+        with patch.object(wait_tool, "SETTLE", 0), patch.object(finish, "read", side_effect=lambda n, mark="": finish.found(
+                "done", self.AT, move="Action: stop this session.") if not mark else finish.found("idle")):
+            self.assertEqual(wait_tool.wait(["11", "12"], dict.fromkeys(["11", "12"], self.AT), 0, "01")[2],
+                             dict.fromkeys(["11", "12"], finish.found("done", self.AT, move="Action: stop this session.")))
+
+    # Guards: a follower's wait quit while I still held the session's open wave, so it never heard the next one.
+    def test_a_followers_wait_outlives_its_idle_session(self):
+        follow.take("01", "11", "its waves", "I stop it", on_waves=True)
+        follow.update("01", follow.path("01"), lambda d: d["11"].update({"bookmark": self.AT}))
+        out = io.StringIO()
+
+        def idle(n, mark=""):
+            return finish.found("idle") if mark else finish.found("waits", self.AT, move=self.MOVE)
+        with patch.object(wait_tool, "SETTLE", 0), patch.object(finish, "read", side_effect=idle), \
+                patch.object(hear, "until", side_effect=lambda check, *a, **k: check()), redirect_stdout(out):
+            wait_tool.seat_main("01", SID["01"], 0)
+            self.assertEqual(wait_tool.wait(["11"], {"11": self.AT}, 0, "01")[2], {})
+        self.assertTrue(out.getvalue().startswith("Woke at its limit"), out.getvalue())
+
+    def test_a_wait_on_a_session_that_works_asks_or_starts_its_turn_runs(self):
+        for other in (("working", "", ""), ("asking", self.AT, "Ruling: keep it."), ("capped", self.AT, "")):
+            fresh(self)
+            said = self.wait({"11": ("waits", self.AT, self.MOVE), "12": other})
+            self.assertTrue(said.startswith("Woke at its limit"), f"{other[0]}: {said}")
+        # A line typed into it as the wait settles starts its turn.
+        fresh(self)
+        said = self.wait({"11": ("waits", self.AT, self.MOVE)}, {"11": ("working", "", "")})
+        self.assertTrue(said.startswith("Woke at its limit"), said)
 
 
 class AllTest(Seat):
@@ -270,25 +374,19 @@ class AllTest(Seat):
             got, who, late = wait_tool.wait_all(self.paths, self.marks, 0.2)
         return None if late else {who[p]: f["kind"] for p, f in got.items()}
 
-    def test_one_finish_of_two_wakes_nobody(self):
+    def test_the_last_finish_wakes_once_and_a_helper_that_cannot_go_on_at_once(self):
+        # One finish of two wakes nobody; a capped helper is waited for.
         self.assertIsNone(self.waits({"11": "waits"}))
-
-    def test_the_last_finish_wakes_once_whatever_kind_each_is(self):
+        self.assertIsNone(self.waits({"11": "waits", "12": "capped"}))
         for kinds in ({"11": "waits", "12": "asking"}, {"11": "done", "12": "stopped"}):
             self.assertEqual(self.waits(kinds), kinds)
-
-    def test_a_helper_that_cannot_go_on_wakes_at_once(self):
         for kind in ("blocked", "gone", "full", "error"):
             self.assertEqual(self.waits({"11": kind}), {"11": kind, "12": "working"}, kind)
-
-    def test_a_capped_helper_is_waited_for(self):
-        self.assertIsNone(self.waits({"11": "waits", "12": "capped"}))
-
-    def test_a_finish_already_read_is_not_counted_again(self):
+        # A finish already read is not counted again.
         self.marks[self.paths[0]] = "2026-10-29T17:10:00"
         self.assertIsNone(self.waits({"11": "waits", "12": "waits"}))
 
-    def test_a_helper_launched_after_the_wait_began_is_heard(self):
+    def test_a_helper_launched_after_the_wait_began_is_heard_and_its_words_name_each_helper(self):
         os.remove(self.paths[1])
         self.assertIsNone(self.waits({"11": "waits", "12": "waits"}))
         late = threading.Timer(0.3, self.names, ("11", "12"))
@@ -297,8 +395,9 @@ class AllTest(Seat):
         with self.read({"11": "waits", "12": "waits"}):
             got, who, timed_out = wait_tool.wait_all(self.paths, self.marks, 10)
         self.assertEqual((sorted(who.values()), timed_out), (["11", "12"], False))
-
-    def test_its_words_name_each_helper_and_carry_no_turn(self):
+        # Its words name each helper, and carry no turn.
+        late.join()
+        self.marks = dict.fromkeys(self.paths, "")
         said = io.StringIO()
         with self.read({"11": "waits"}), redirect_stdout(said):
             os.remove(self.paths[1])
@@ -354,8 +453,7 @@ class MissedTest(unittest.TestCase):
             f.write("".join(json.dumps({"timestamp": utc(time.time()), **d}) + "\n" for d in records))
 
     def waited(self, then) -> str:
-        """What the one wait of seat 01 says, `then` running once it waits,
-        and that it ended well before its limit."""
+        """What the one wait of seat 01 says, `then` running once it waits, ending well before its limit."""
         said, hand, start = io.StringIO(), threading.Timer(1.5, then), time.time()
         hand.start()
         with redirect_stdout(said):
@@ -364,8 +462,9 @@ class MissedTest(unittest.TestCase):
         self.assertLess(time.time() - start, 6, f"Unheard until the wait's limit: {said.getvalue()}")
         return said.getvalue()
 
-    # Guards: 3 December, session 45's ask of 16:49:02 unheard by session 40's wait until 16:53
-    def test_an_ask_closed_under_a_notice_its_session_never_answers_wakes_its_lead(self):
+    # Guards: a session's ask unheard by its lead's wait until minutes later
+    def test_an_ask_or_a_status_moved_wakes_its_lead_before_the_limit(self):
+        # An ask closed under a notice its session never answers.
         def ask():
             self.write({"type": "assistant", "uuid": "a2", "message": {"role": "assistant", "content": [
                 {"type": "text", "text": "# Search asks: one line needed\n\n**Your move**\n\n"
@@ -383,8 +482,21 @@ class MissedTest(unittest.TestCase):
         said = self.waited(ask)
         self.assertTrue(said.startswith("Woke on 11."), said)
         self.assertIn("11 · asking · Ruling: grant line 7 of that file.", said)
+        # Guards: a lead re-armed its wait over an ask it left open, and stalled five minutes.
+        # Its wave holding an item with neither my answer nor the lead's verdict wakes it again, at once.
+        os.makedirs(os.path.join(registry.folder("11"), "waves"), exist_ok=True)
+        wave = os.path.join(registry.folder("11"), "waves", "wave-1.md")
+        with open(wave, "w") as f:
+            f.write("# Wave 1\nsent:\n\n## 1 · Use port 1104\nquestion: Which port?\n")
+        said = self.waited(lambda: None)
+        self.assertTrue(said.startswith("Woke on 11."), said)
+        with open(wave, "a") as f:
+            f.write("proposed: agree\n  by: 01\n")
+        self.assertEqual(waves.unvoiced("11", "01"), [])
+        os.remove(wave)
+        # A status moved within a second of the last read.
+        fresh(self)
 
-    def test_a_status_moved_within_a_second_of_the_last_read_wakes_its_lead(self):
         def dialog():
             self.write({"type": "assistant", "uuid": "a2", "message": {"role": "assistant", "content": [
                 {"type": "tool_use", "id": "t2", "name": "Bash", "input": {"command": "ls"}}]}})
@@ -393,8 +505,8 @@ class MissedTest(unittest.TestCase):
         said = self.waited(dialog)
         self.assertTrue(said.startswith("Woke on 11."), said)
         self.assertIn("11 · blocked", said)
-
-    def test_a_record_unreadable_as_the_wait_arms_is_still_heard(self):
+        # A record unreadable as the wait arms is still heard.
+        fresh(self)
         read, calls = registry.claude_records, []
 
         def half(fresh=False):

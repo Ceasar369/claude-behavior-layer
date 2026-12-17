@@ -10,11 +10,12 @@ A teams protocol is a written way to run one kind of work through sessions.
 
 - [[protocol-sizing-a-stage|Sizing A Stage]] — planned work: when you place a plan's missions into stages, by what each needs.
 - [[protocol-planning-teams|Planning Teams]] — several teams: when I ask a thinker to plan teams that depend on each other, for a driver to run.
-- [[protocol-revising-a-plan|Revising A Plan]] — a written plan, revised: when a ruling of mine changes a plan a thinker wrote, before its drive.
-- [[protocol-condensing-a-plan|Condensing A Plan]] — a running plan, made faster: when I ask a drive to go faster, or to condense its team.
+- [[protocol-revising-a-plan|Revising A Plan]] — a written plan, revised: when a ruling of mine changes a plan, beside its running drive.
+- [[protocol-an-outside-ai|An Outside AI]] — work for another company's AI: when it goes out, and when its result comes back.
 - [[protocol-swarming|Swarming]] — known parallel work: when one big task splits into pieces, each on its own Haiku session.
-- [[driving-protocols-MOC|Driving Protocols]] — driven work: when I hand you sessions, until the last one stops.
-- [[autonomous-driving-protocols-MOC|Autonomous Driving Protocols]] — autonomously driven work: a drive prepared whole before it starts. In it, how to build never waits on me, and how a flow behaves is always mine to rule.
+- [[protocol-a-mission-goes-out|A Mission Goes Out]] — a running plan: while it runs, and when a mission is ready, once each mission it needs has stopped, checked by its lead.
+- [[protocol-closing-a-stage|Closing A Stage]] — a running plan: when every session of a stage has stopped, or I close it.
+- [[driving-protocols-MOC|Driving Protocols]] — a drive, of itself, a session, a team or several: one protocol per moment, until every target has ended.
 
 ## Admission rule
 

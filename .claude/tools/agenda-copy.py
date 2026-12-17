@@ -1,22 +1,13 @@
 #!/usr/bin/env python3
-"""agenda-copy.py — copies my agenda, .claude/state/agenda/, into agenda-copy/agenda/, which git keeps.
-
-hooks/8-ship.py runs it before each commit. git ignores .claude/state/, so
-one wrong delete there would lose every flow's rule. The copy, and git's
-history of it, keep them. Nothing reads the copy: my agenda stays the one home.
-
-The copy mirrors my agenda whole: a file gone from it goes from the copy.
-It is built beside the last one, then swapped in, so a copy failing half
-way keeps the last. An agenda missing or empty keeps the last copy too:
-an emptied copy is never committed. It always prints one line and exits
-0, so the ship commits everything else.
-"""
+"""agenda-copy.py — copies my agenda, .claude/state/agenda/, into agenda-copy/agenda/, which git keeps."""
 
 import os
 import shutil
 import sys
 
 ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+# git ignores .claude/state/, so one wrong delete there would lose every flow's rule. Nothing
+# reads the copy: my agenda stays the one home.
 AGENDA = os.path.join(ROOT, ".claude", "state", "agenda")
 COPY = os.path.join(ROOT, "agenda-copy", "agenda")
 SKIPPED = shutil.ignore_patterns(".DS_Store", "__pycache__")  # what .gitignore refuses anyway
@@ -38,9 +29,10 @@ def reason(e: Exception) -> str:
 
 def copy(agenda: str, target: str) -> str:
     """Mirrors `agenda` into `target`, and says what it did in one line."""
-    if not os.path.isdir(agenda) or not count(agenda):
+    if not os.path.isdir(agenda) or not count(agenda):  # an emptied copy is never committed
         state = "empty" if os.path.isdir(agenda) else "missing"
         return f"My agenda's folder is {state}: the ship kept its last copy."
+    # Built beside the last one, then swapped in, so a copy failing half way keeps the last.
     fresh, last = target + ".new", target + ".last"
     try:
         for leftover in (fresh, last):
@@ -61,4 +53,4 @@ def copy(agenda: str, target: str) -> str:
 
 if __name__ == "__main__":
     print(copy(AGENDA, COPY))
-    sys.exit(0)
+    sys.exit(0)  # so the ship commits everything else

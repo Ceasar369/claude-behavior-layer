@@ -13,8 +13,6 @@ every read, takes bits hashed from its source: the same source, the same id.
 
 Base58 drops the characters people confuse. Zero and O. Capital I and l.
 
-`<prefix>_7Fh2kQ...`
-
 ### The prefix names the kind
 
 It is never decoration. Read an id and you know what it is.
@@ -31,7 +29,7 @@ A short number a person reads may count up. It is never its id.
 
 ### A time-ordered id is not used
 
-UUIDv7 sorts by time, which keeps an index tidy.
+A time-ordered id keeps an index tidy.
 
 It also carries the moment of creation inside it.
 

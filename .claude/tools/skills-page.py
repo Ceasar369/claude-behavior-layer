@@ -1,22 +1,5 @@
 #!/usr/bin/env python3
-"""skills-page.py — every skill, as a cheat sheet, on 1100/skills.
-
-Each skill's name, description and arguments already sit in the head of
-its SKILL.md. The page reads every head each time it draws, so it is
-always current, stores nothing, and never spends a token.
-
-Skills group by family. A family is its router, D-name, then its
-children, name-*, in the order of their digits. Every other skill sits
-first, under No family, laid left to right across the page. The numbered
-families follow in as many columns as the width holds.
-
-A row leads with its command, copied on a click. Under it, its
-arguments, one choice a line. Under them, its intent, the description's
-first sentence, across the column. A small filter narrows every family
-to the rows holding each word typed; Enter copies the first.
-
-The dashboard's server serves it. Imported, never run.
-"""
+"""skills-page.py — every skill, as a cheat sheet, on 1100/skills; imported by the dashboard, never run."""
 
 import os
 import re
@@ -31,12 +14,17 @@ import registry  # noqa: E402
 SKILLS = os.path.join(registry.ROOT, ".claude", "skills")
 ROUTER = re.compile(r"(\d+)-(.+)")
 # The families whose pages wear an icon, beside their digit.
-ICONED = ("team", "clarify", "prototype", "agenda")
+ICONED = ("team", "clarify", "prototype")
+# Each SKILL.md's head, by path: its time written, (name, description, arguments), and a router's named skills.
+HEADS: dict = {}
+# Each router's named skills, by its name, as heads() last read them.
+KIDS: dict = {}
+# A skill a router's body names: its name in backticks, its slash optional.
+NAMED = re.compile(r"`/?([a-z0-9][a-z0-9-]*)`")
 
 
 def value(raw: str) -> str:
-    """A head's value as it reads: a double-quoted one drops its quotes, and
-    its \\" and \\\\ read as a quote and a backslash."""
+    """A head's value as it reads: a double-quoted one unquoted, its escapes read."""
     raw = raw.strip()
     if len(raw) > 1 and raw[0] == raw[-1] == '"':
         return re.sub(r'\\(["\\])', r"\1", raw[1:-1])
@@ -45,28 +33,37 @@ def value(raw: str) -> str:
 
 def heads() -> list:
     """Every SKILL.md's head, as (name, description, arguments), by name."""
+    # Read again only once its file is written: every transcript draw asks for all of them.
     out = []
     for name in sorted(registry.listing(SKILLS)):
+        path = os.path.join(SKILLS, name, "SKILL.md")
         try:
-            with open(os.path.join(SKILLS, name, "SKILL.md"), encoding="utf-8", errors="replace") as f:
-                text = f.read(4000)
+            at = os.stat(path).st_mtime_ns
+            kept = HEADS.get(path)
+            if kept is None or kept[0] != at:
+                with open(path, encoding="utf-8", errors="replace") as f:
+                    text = f.read() if ROUTER.fullmatch(name) else f.read(4000)
+                head = text.split("---", 2)[1] if text.startswith("---") else ""
+                field = lambda k: next((value(line.split(":", 1)[1]) for line in head.splitlines()
+                                        if line.startswith(f"{k}:")), "")
+                named = list(dict.fromkeys(NAMED.findall(text.split("---", 2)[-1]))) if ROUTER.fullmatch(name) else []
+                kept = HEADS[path] = (at, (field("name") or name, field("description"), field("argument-hint")), named)
         except OSError:
             continue
-        head = text.split("---", 2)[1] if text.startswith("---") else ""
-        field = lambda k: next((value(line.split(":", 1)[1]) for line in head.splitlines()
-                                if line.startswith(f"{k}:")), "")
-        out.append((field("name") or name, field("description"), field("argument-hint")))
+        out.append(kept[1])
+        KIDS[kept[1][0]] = kept[2]
     return out
 
 
 def families(found: list) -> list:
-    """(digit, family, [skills]) for every router, by digit, then No family."""
+    """(digit, family, [skills]) for every router, by digit, its children as its file names them, then No family."""
     routers = sorted(((m.group(1), m.group(2), s) for s in found if (m := ROUTER.fullmatch(s[0]))),
                      key=lambda r: (int(r[0]), len(r[0])))
+    by_name = {s[0]: s for s in found}
     taken = {r[2][0] for r in routers}
     groups = []
     for digit, fam, router in routers:
-        kids = [s for s in found if s[0] not in taken and s[0].startswith(f"{fam}-")]
+        kids = [by_name[n] for n in KIDS.get(router[0], []) if n in by_name and n not in taken]
         taken |= {s[0] for s in kids}
         groups.append((digit, fam, [router] + kids))
     return groups + [("", "no family", [s for s in found if s[0] not in taken])]
@@ -121,8 +118,7 @@ NO_MATCH = '<p class="nomatch">No skill\'s command or intent holds that.</p>'
 # copies and filters: lib/live.py.
 
 def drawn() -> str:
-    """The skills page, every skill drawn, its filter keeping no words past
-    a reload but its own."""
+    """The skills page, every skill drawn, with its filter."""
     found = heads()
     primary, groups = sections(found)
     body = (live.watch() + STYLE + f'<div class="first">{primary}</div><div class="sk">{"".join(groups)}</div>'
@@ -134,8 +130,8 @@ def drawn() -> str:
 
 
 def files() -> list:
-    """The skills folder, each skill's folder, and each SKILL.md: a skill
-    added later is heard by the folder."""
+    """The skills folder, each skill's folder, and each SKILL.md."""
+    # The folder itself is watched, so a skill added later is heard.
     names = registry.listing(SKILLS)
     return [SKILLS, *(os.path.join(SKILLS, n) for n in names), *(os.path.join(SKILLS, n, "SKILL.md") for n in names)]
 

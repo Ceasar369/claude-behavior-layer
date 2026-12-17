@@ -1,18 +1,8 @@
 #!/usr/bin/env python3
-"""cleared.py — a numbered session keeps its number through /clear.
+"""cleared.py — a numbered session keeps its number through /clear."""
 
-A SessionStart hook, matcher clear, with no skill behind it. /clear starts
-a new conversation in the same process, under a new id and a new
-transcript, and the session's record still names the old pair: 1100 would
-read it gone, and its page could type nothing. Its record moves to the
-new pair, so its number, its tab and its page stay.
-
-The process is the link. Claude Code's own record of it, found by its pid
-up this hook's parents, carries the session's name, and the name opens
-with its number.
-
-It prints nothing: what a SessionStart hook prints reaches the session.
-"""
+# /clear keeps the process but gives a new id and transcript: unmoved, 1100 would read the record gone.
+# It prints nothing: what a SessionStart hook prints reaches the session.
 
 import json
 import os

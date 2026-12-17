@@ -1,35 +1,5 @@
 #!/usr/bin/env python3
-"""app-door.py — my app chat's door to my sessions.
-
-My app chat is a Claude desktop app chat. The project's desktop extension,
-named for it, "<project> sessions", runs this door on my Mac, over a
-pipe only the app holds: no tunnel, no port, no key. The door speaks MCP,
-the language Claude's connectors speak. It reads my sessions, their clarify waves and explanations, my
-agenda, System, my skills, my library, the files git tracks and each
-session's own folder. It shows a page on 1100, drafts a reply in a
-session's box, unsent, answers a wave item, unsent, and marks a library
-item reviewed. It types a message into the sessions I click yes for. It writes and
-launches rows on a launch page, ends sessions, and sets System, nothing
-else. A session the app chat wants waits as a row on
-my own launch page, and it launches only the rows it wrote there. Each press
-is one 1100's own page makes. A long list reads in parts, by start and count.
-
-Once my rules change after the chat read them, its next call is refused
-until it reads them again. Once the tools change after its tool list, its
-next answer says so, once. The switch and the log are lib/door.py's.
-
-  app-door.py stdio          the door as the desktop extension runs it, on its pipe; refused to any other caller
-  app-door.py trial [DIR]    the same door on stand-in sessions, its acts kept in DIR, for tools/test-chat.py
-  app-door.py extension      the desktop extension, packed for one double-click
-  app-door.py keep           1100 kept up, as launchd runs it
-  app-door.py install        hand keep to launchd: up at login, back if it dies
-  app-door.py open | shut    the door's switch
-  app-door.py log [N]        the last N acts, 20 by default
-
-The app chat cannot restart 1100, so keep does: a minute after 1100 stops
-answering, it starts it again, as the bare /00-sessions-dashboard would,
-without band 00.
-"""
+"""app-door.py — my app chat's MCP door to my sessions, over a pipe only the desktop app holds."""
 
 import argparse
 import contextlib
@@ -68,11 +38,12 @@ import project  # noqa: E402
 import registry  # noqa: E402
 import serve  # noqa: E402
 import show  # noqa: E402
+import successor  # noqa: E402
 import transcripts  # noqa: E402
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 DASHBOARD = os.path.join(HERE, "sessions-dashboard.py")
-REAPER = os.path.join(os.path.dirname(HERE), "hooks", "reaper.py")
+STOP = os.path.join(os.path.dirname(HERE), "hooks", "9-stop.py")
 # One door per project, each on its own port, so one label per project.
 SLUG = re.sub(r"[^a-z0-9]+", "-", project.NAME.lower()).strip("-")
 LABEL = "com.behaviour-layer.app-door." + SLUG
@@ -82,12 +53,24 @@ OUT = os.path.join(door.STATE, "door.log")
 # an upgrade keeps it. 1100's lib needs 3.10 or newer, which /usr/bin's is not.
 BREW = shutil.which("python3")
 NN = re.compile(r"\d{2}")
+USAGE = """The door speaks MCP to my app chat, which reads my sessions and acts only as 1100's own page does.
+
+  app-door.py stdio          the door as the desktop extension runs it, on its pipe; refused to any other caller
+  app-door.py trial [DIR]    the same door on stand-in sessions, its acts kept in DIR, for tools/test-chat.py
+  app-door.py extension      the desktop extension, packed for one double-click
+  app-door.py keep           1100 kept up, as launchd runs it
+  app-door.py install        hand keep to launchd: up at login, back if it dies
+  app-door.py open | shut    the door's switch
+  app-door.py log [N]        the last N acts, 20 by default
+
+The app chat cannot restart 1100, so keep does: a minute after 1100 stops
+answering, it starts it again, as the bare /00-sessions-dashboard would,
+without band 00.
+"""
 
 
 def pressed(path: str, form: dict) -> tuple:
-    """A press on 1100, as its own page posts it, 1400's through /proto/.
-    (200, the line it answered, often none) once taken, or (409, its
-    refusal in one sentence)."""
+    """A press on 1100, as its page posts it: (200, its answer) or (409, its refusal)."""
     # Under the Claude app's 30 seconds, so a slow 1100 is an answer, not a dead call.
     conn = http.client.HTTPConnection("127.0.0.1", serve.PORT, timeout=25)
     # 1100 and 1400 check the Origin a page sends against its Host.
@@ -103,8 +86,8 @@ def pressed(path: str, form: dict) -> tuple:
 
 
 def fetched(path: str) -> str:
-    """What 1100 answers at `path`, asked for as a browser asks, or "" when
-    none came. Short, so the press after it still lands inside the app's 30 seconds."""
+    """What 1100 answers at `path` as a browser asks, or "" when none came."""
+    # Short, so the press after it still lands inside the app's 30 seconds.
     conn = http.client.HTTPConnection("127.0.0.1", serve.PORT, timeout=4)
     conn.request("GET", path, headers={"Host": f"127.0.0.1:{serve.PORT}"})
     r = conn.getresponse()
@@ -113,8 +96,7 @@ def fetched(path: str) -> str:
 
 
 def open_twice(view: str) -> str:
-    """"View 2 is already open." once more than one panel holds that view
-    right now, as 1100 counts them, or "". 1100 not answering says nothing."""
+    """"View 2 is already open." when several panels hold that view, else ""."""
     try:
         return show.already(view, int(json.loads(fetched("/views") or "{}").get(view, 0)))
     except (OSError, ValueError, AttributeError):
@@ -124,8 +106,7 @@ def open_twice(view: str) -> str:
 # ---- what the app chat reads and does -------------------------------------------------
 
 def home() -> str:
-    """Every session, one line each: its number, its name, and whether it
-    works or waits on me."""
+    """Every session, one line: number, name, working or waiting on me."""
     lines = []
     for nn, (colour, word, name) in sorted(page.colours().items()):
         state = {"green": "working", "red": "waits on you"}.get(colour, "gone")
@@ -134,10 +115,7 @@ def home() -> str:
 
 
 def last(nn: str, turn: str, start: str, count: str) -> tuple:
-    """Session NN. Bare: its state, its move and its last words since my
-    turn, as the Plan page reads them, then what its pane shows and
-    whether a handover is due. A turn, by the number its page wears, or
-    last: that turn whole. Start or count alone: its turns, one line each."""
+    """Session NN's state, move and last words; or one turn whole; or its turns listed."""
     path, title = transcripts.find(nn)
     if not path:
         return 409, f"Session {nn} has no transcript."
@@ -175,8 +153,7 @@ def turn_line(t: dict, n: int) -> str:
 
 
 def turn_text(t: dict, n: int) -> str:
-    """One turn whole, as its page draws it: my words, or the session's
-    notes, every skill, file, command, agent and call in order, its reply."""
+    """One turn whole, as its page draws it."""
     if t["who"] == "you":
         who = f"Session {t['from']}'s report" if t.get("from") else "You"
         return "\n".join([f"Turn {n}, {who}, {t['at']}:", t["text"].strip()]
@@ -206,8 +183,7 @@ def turn_text(t: dict, n: int) -> str:
 
 
 def paned(nn: str, tp) -> list:
-    """What only the pane shows: a dialog waiting, its words and choices,
-    else the reply Claude Code suggests, then its mode and status line."""
+    """What only the pane shows: a waiting dialog or suggested reply, mode and status."""
     try:
         lines = tp.screen(nn)
     except Exception:
@@ -235,7 +211,7 @@ def due(nn: str) -> list:
     held, running = registry.entries(), registry.claude_records()
     if nn not in held:
         return []
-    got = page.tool("handover-page").waiting(nn, held[nn], running, context.threshold())
+    got = page.tool("handover-page").waiting(nn, held[nn], running, successor.limit(nn, held))
     return [f"A handover waits: {got[0]}."] if got else []
 
 
@@ -251,8 +227,7 @@ WRITING = threading.Lock()
 
 
 def launch_rows(nn: str) -> tuple:
-    """Session NN's launch page, 00 being my own: each row as written, and
-    whether a stage's close launches it instead of my press."""
+    """Session NN's launch rows as written, and whether a stage's close launches them."""
     lp = page.tool("launch-page")
     rows = lp.load(nn)
     if not rows:
@@ -263,7 +238,7 @@ def launch_rows(nn: str) -> tuple:
         what = f"a browser on {r.get('site', '')}" if r.get("kind") == "browser" else (
             f"session {r.get('n', '')}, {r.get('name', '')}")
         pills = ", ".join(x for x in (r.get("account") and f"account {r['account']}", r.get("model"),
-                                      r.get("effort"), r.get("drive") and "self-drive",
+                                      r.get("effort"), r.get("drive") and "drive itself",
                                       r.get("by") == APP and "the app chat wrote it") if x)
         out.append(f"Row {i}: {what}" + (f", {pills}" if pills else "") + (f". {r['status']}" if r.get("status") else "")
                    + "." + (f" First message: {r['message']}" if r.get("message") else ""))
@@ -271,9 +246,8 @@ def launch_rows(nn: str) -> tuple:
 
 
 def launched_rows(nn: str) -> tuple:
-    """Launch, pressed on session NN's launch page: its rows as written. On
-    my own, only the rows the app chat wrote. The page is drawn first, so
-    1100 holds the layout it places them on."""
+    """Launch pressed on session NN's launch page; on my own, only the app chat's rows."""
+    # The page is drawn first, so 1100 holds the layout it places them on.
     lp = page.tool("launch-page")
     rows = lp.load(nn)
     if not rows:
@@ -299,14 +273,13 @@ def launched_rows(nn: str) -> tuple:
                  if lp.scheduled(nn) else f"Launching session {nn}'s page: {page.count(len(rows), 'row')}.")
 
 
-# A seat number a name was written with, "09 cache" or "session 09 - cache".
+# A seat number a name was written with, like "09 cache".
 # The page shows the number left of the name, so the name never holds it.
 SEATED = re.compile(r"(?i)\s*(?:session\s*)?(\d{2})\b[\s:.,_-]*")
 
 
 def spoken_model(said: str) -> str:
-    """A model as I say it, opus, Opus 5.5 or claude-opus-5-5, as the page's
-    pill holds it: a family is its newest model."""
+    """A model as I say it, as the page's pill holds it: a family is its newest model."""
     v = re.sub(r"[\s.]+", "-", said.strip().lower())
     if v == "system":
         return v
@@ -322,9 +295,7 @@ NEW = ("new tab", "new window")
 
 
 def placed(rows: list, target: dict, near: str, side: str) -> str:
-    """Place target as a drag on the map does: beside session NN's pane, or
-    a row before it, on one side, or in a new tab or window. Empty once
-    placed; else why not, and target stays as it was."""
+    """Place target as a map drag does; "" once placed, else why not."""
     side = re.sub(r"\s+", " ", side.strip().lower()) or "below"
     if side not in SIDES and side not in NEW:
         return f"A side is below, above, left, right, new tab or new window, never {side}."
@@ -363,12 +334,7 @@ def placed(rows: list, target: dict, near: str, side: str) -> str:
 
 def written(row: str, name: str, message: str, n: str, account: str, model: str, effort: str,
             drive: str, remove: str, near: str = "", side: str = "", clone: str = "") -> tuple:
-    """One row the app chat writes on my own launch page, saved as the page
-    saves, and bordered there, moving no page. It holds its name and first message, and
-    only what I named; system sets a pill back to System's. With row, a row
-    the app chat wrote changes, or goes. It never launches. A number written into the
-    name leaves it, for the number field when that is empty. Near and side
-    place it: placed(). Clone names the session it starts forked from."""
+    """Write, change or remove one app-chat row on my launch page; it never launches."""
     on = lambda v: v.lower() in ("true", "yes")
     if seat := SEATED.match(name):
         name, n = name[seat.end():].strip(), n or seat.group(1)
@@ -425,8 +391,7 @@ def written(row: str, name: str, message: str, n: str, account: str, model: str,
 
 
 def drafted(nn: str, text: str) -> tuple:
-    """My reply put in session NN's box on my own 1100, unsent, and bordered
-    there for a moment. It moves no page. I press Send myself."""
+    """My reply put in session NN's box, unsent; I press Send myself."""
     if not text.strip():
         return 409, "Nothing to draft."
     said = show.show(f"{nn}:transcript", "", text, mark="#words", stay=True)
@@ -435,10 +400,9 @@ def drafted(nn: str, text: str) -> tuple:
 
 
 def sent(sessions: str, text: str) -> tuple:
-    """My message typed into each session named and sent, as 1100's Send
-    types it. My click on the app's prompt, which shows the sessions and
-    the words, is my yes: no name and no seat guards it. Every session is
-    checked before any is typed into, so a refusal sends to none."""
+    """My message typed into each session named, as 1100's Send types it."""
+    # My click on the app's prompt is my yes, so no name or seat guards it.
+    # Every session is checked before any is typed into, so a refusal sends to none.
     if not text.strip():
         return 409, "Nothing to send."
     nns = list(dict.fromkeys(f"{int(n):02d}" for n in re.findall(r"\d+", sessions)))
@@ -450,7 +414,7 @@ def sent(sessions: str, text: str) -> tuple:
         if why:
             return 409, why.replace("typed", "sent") + (" No session got it." if len(nns) > 1 else "")
         found.append((nn, pane))
-    lost = [nn for nn, pane in found if not panes.say(pane, text)]
+    lost = [nn for nn, pane in found if not panes.say(pane, text, by="")]
     got = [nn for nn, _ in found if nn not in lost]
     named = lambda ns: ("session " + ns[0] if len(ns) == 1 else "sessions " + ", ".join(ns[:-1]) + " and " + ns[-1])
     if lost:
@@ -459,8 +423,7 @@ def sent(sessions: str, text: str) -> tuple:
 
 
 def answered_item(nn: str, item: str, answer: str, text: str) -> tuple:
-    """Agree, or my feedback, on one item of session NN's wave waiting on me,
-    pressed as its button on the Clarify tab presses it. Send stays mine."""
+    """Agree, or my feedback, on one wave item, as its Clarify button presses it."""
     if answer == "feedback" and not text.strip():
         return 409, "Feedback needs its words. Nothing was saved."
     if answer not in ("agree", "feedback"):
@@ -482,23 +445,39 @@ def hooked(path: str):
 
 
 def reaper():
-    """The /reaper hook: its end() and close()."""
-    return hooked(REAPER)
+    """The /9-stop hook's parts that end a named session: its pane, saved(), end() and close()."""
+    stop = hooked(STOP)
+
+    def end(nn: str, record: dict) -> tuple:
+        pid = registry.pid_of(record)
+        if pid:
+            stop.ports.end(pid)
+        _, aside = registry.end(nn, record.get("session_id") or "")
+        return pid, aside
+
+    def close(pids: list, shut: list) -> None:
+        stop.ports.gone(pids, stop.GONE)
+        for pane in shut:
+            stop.iterm.close(pane)
+    return type("Stop", (), {"panes": stop.panes, "saved": staticmethod(stop.successor.saved),
+                             "end": staticmethod(end), "close": staticmethod(close)})
 
 
 def reaped(nn: str) -> tuple:
-    """Session NN ended as /reaper ends it: its ports, its pid, its folder,
-    then its pane, closed off the call once it has gone."""
+    """Session NN ended as /9-stop NN ends it."""
     record = registry.entries().get(nn)
     if not record or not registry.pid_of(record):
         return 409, f"Session {nn} is not running. Nothing was ended."
     r = reaper()
+    said, held = r.saved(nn)
+    if held:
+        return 409, f"Session {nn} still runs: its files are not all saved.\n{said}"
     pane = r.panes.pane(record)
-    pid, winners, aside = r.end(nn, record)
+    pid, aside = r.end(nn, record)
     threading.Thread(target=r.close, args=([pid] if pid else [], [pane] if pane else []), daemon=True).start()
     return 200, (f"Session {nn} ended."
                  + (f" Its work was kept, in {os.path.relpath(aside, registry.ROOT)}." if aside else "")
-                 + (f" Winner {', '.join(winners)} removed." if winners else ""))
+                 + (f"\n{said}" if said else ""))
 
 
 # ---- clarify waves, clarify-page.py's ---------------------------------------------------
@@ -512,11 +491,7 @@ SAID = {"from": "From my words", "after": "After", "question": "Question", "deci
 
 
 def wave(nn: str, number: str, item: str) -> tuple:
-    """Session NN's newest wave, or the one numbered, sent or not, as plain
-    text: its state, then each item's number, title, question, decision, my
-    answer, any proposal, and each helper still silent on it, then my side
-    note and each one proposed. An item: every field it holds, from the wave
-    numbered, or with no wave, from whichever wave holds it."""
+    """Session NN's newest or numbered wave as plain text, or one item whole."""
     c = page.tool("clarify-page")
     found = c.waves(nn)
     if not found:
@@ -592,11 +567,7 @@ def mine(it: dict) -> bool:
 
 
 def agended(query: str, item: str, topic: str, order: str, start: str, count: str) -> tuple:
-    """Without a choice, each phase's counts and titles, those waiting on me
-    first, then the topics and orders. An item, by its title or file name:
-    it whole, with what it waits on and what waits on it. A topic, or an
-    order as the page's columns number them: its items. A query: each item
-    whose title or note holds every word, title hits first."""
+    """My agenda: phase counts, one item whole, a topic's or order's items, or a query's hits."""
     w, (raw, _) = agenda.world(), agenda.read()
     items, column = w["items"], agenda.columns(raw)
     title = lambda i: raw[i]["title"] if i in raw else i
@@ -688,8 +659,7 @@ def usage_part(short: bool) -> list:
 
 
 def ports_part(short: bool) -> list:
-    """Band 00, the database first, then this project's other ports, as
-    System shows them. Other apps' ports are only counted."""
+    """Band 00, then this project's other ports, as System shows them."""
     d = dash()
     state, listening = d.seen()
     titles = {nn: r.get("title", nn) for nn, r in registry.entries().items()}
@@ -731,8 +701,7 @@ def guard_part(short: bool) -> list:
 
 
 def settings_part(short: bool) -> list:
-    """System's defaults: the account order, effort and model, each
-    account's own and both thresholds."""
+    """System's defaults, each account's own, and the handover threshold."""
     o = accounts.read()
     order = (f"{' '.join(o['order'])}, the next launch takes {o['order'][o['next']]}" if o["order"]
              else f"none set, every launch takes account {accounts.FALLBACK}")
@@ -740,7 +709,7 @@ def settings_part(short: bool) -> list:
     own = "; ".join(f"claude-{a} " + ((models.name(m["model"]) if m["model"] else m["saved"])
                                       + (f", {m['effort']}" if m["effort"] else "") if m["saved"] else "nothing saved")
                     for a, m in ((a, accounts.own(a)) for a in accounts.KNOWN))
-    limits = f"handover at {context.threshold()}% of context, wrap-up at {context.wrapup()}%"
+    limits = f"handover at {context.threshold()}% of context"
     if short:
         return [f"Settings: order {order}; effort {effort}; model {model}; {limits}.",
                 f"Started by hand: {own}."]
@@ -763,13 +732,12 @@ def system(part: str) -> tuple:
 
 # A setting, as System's own field posts it, and what the answer names it.
 SETTINGS = {"order": "The account order", "effort": "The default effort", "model": "The default model",
-            "own_model": "own model", "own_effort": "own effort", "threshold": "The handover threshold", "wrapup": "The wrap-up threshold"}
+            "own_model": "own model", "own_effort": "own effort", "threshold": "The handover threshold"}
 
 
 def setting(name: str, value: str, account: str) -> tuple:
-    """One setting saved, as System's page posts it to /. 1100's refused()
-    answers a bad value. The door switch is never the app chat's: shut,
-    this chat could not open it again."""
+    """One setting saved, as System's page posts it."""
+    # The door switch is never the app chat's: shut, it could not open it again.
     name = name.lower().replace("-", "_")
     if name == "door":
         return 409, "I never set the app door: shut, it cannot be opened from this chat. Nothing was changed."
@@ -786,7 +754,7 @@ def setting(name: str, value: str, account: str) -> tuple:
     status, said = pressed("/", form)
     if status == 200:
         spot = (f'.own[data-a="{account}"]' if name.startswith("own_")
-                else {"wrapup": "#wrap"}.get(name, f"#{name}"))
+                else f"#{name}")
         show.show("system", mark=spot, stay=True)
     return status, (done if status == 200 else said)
 
@@ -815,8 +783,7 @@ def tracked() -> set:
 
 
 def where(path: str):
-    """A path as I name it, and where it really leads, both from the
-    project's root: "" for the root itself. None when either leaves it."""
+    """A path as named and as it really leads, from the root; None when either leaves it."""
     root = os.path.realpath(door.ROOT)
     rel = os.path.normpath(path.strip().strip("/") or ".")
     real = os.path.realpath(os.path.join(root, rel))
@@ -833,8 +800,7 @@ def kind(name: str) -> str:
 
 
 def folder(path: str, start: str, count: str) -> tuple:
-    """A tracked folder's folders, each its count of files, then its files,
-    each its kind and size, 60 at a time."""
+    """A tracked folder's folders and files, 60 at a time."""
     files, got = tracked(), where(path)
     holds = lambda rel: rel == "" or any(f.startswith(rel + "/") for f in files)
     if got is None or not all(map(holds, got)):
@@ -859,8 +825,7 @@ def folder(path: str, start: str, count: str) -> tuple:
 
 
 def filed(path: str, start: str, lines: str) -> tuple:
-    """A tracked file's lines, 200 from START by default. A picture or any
-    file that is no text says what it is."""
+    """A tracked file's lines, 200 from START by default."""
     files, got = tracked(), where(path)
     if got is None or not all(x in files for x in got) or not os.path.isfile(os.path.join(door.ROOT, got[1])):
         return 409, f"Git tracks no file {path.strip()}. Nothing was read."
@@ -868,8 +833,7 @@ def filed(path: str, start: str, lines: str) -> tuple:
 
 
 def text_lines(rel: str, full: str, start: str, lines: str) -> tuple:
-    """A file's lines, 200 from START by default, named REL. A picture or
-    any file that is no text says what it is."""
+    """A file's lines, 200 from START by default, named REL."""
     with open(full, "rb") as f:
         data = f.read()
     try:
@@ -893,8 +857,7 @@ def text_lines(rel: str, full: str, start: str, lines: str) -> tuple:
 # ---- a long list, read the same way everywhere ------------------------------------------
 
 def paged(lines: list, start: str, count: str, per: int = 20) -> list:
-    """A list's lines from START, COUNT of them, PER by default: where they
-    sit in it first, and the start that reads on last."""
+    """A list's lines from START, COUNT of them, with where they sit and the next start."""
     total = len(lines)
     first = max(int(start), 1) if start.isdigit() else 1
     many = min(max(int(count), 1), 200) if count.isdigit() else per
@@ -916,9 +879,7 @@ PAGING = {"start": START, "count": COUNT}
 # ---- Files, sessions-dashboard.py's: each session's own folder --------------------------
 
 def session_files(nn: str, path: str, start: str, count: str) -> tuple:
-    """Without a session, every session's folder and its count of files.
-    With one, a folder inside it in the Files page's order, or a file's
-    lines. Nothing outside a session's own folder, as the page."""
+    """Every session's folder, or one inside a session's own folder, or a file's lines."""
     d, held = dash(), registry.entries()
     if not nn:
         lines = [f"Session {n}, {r.get('title') or n}: {page.count(d.count(os.path.realpath(registry.folder(n))), 'file')}."
@@ -948,15 +909,13 @@ def session_files(nn: str, path: str, start: str, count: str) -> tuple:
 # ---- the library, library-page.py's ---------------------------------------------------
 
 def shelf_of_words() -> tuple:
-    """The library page, and its rail's every row, numbered as it numbers
-    them: chapters, subchapters, sections, graphs and words."""
+    """The library page and its rail's every row, numbered as it numbers them."""
     lib = page.tool("library-page")
     return lib, lib.numbered(lib.tree(lib.read(os.path.join(lib.LIBRARY, lib.MOC)) or ""))
 
 
 def named(row: dict) -> str:
-    """A row as the app chat names it: its number and its name, never where it
-    sits. A graph is lettered under its subchapter."""
+    """A row as the app chat names it: its number and name, never where it sits."""
     if row["kind"] == "graph":
         return f"Graph {row['n'].rsplit('.', 1)[1]} of subchapter {row['up']}, {row['name']}"
     held = f", {page.count(row['count'], 'item')}" if row["kind"] in ("chapter", "subchapter", "section") else ""
@@ -975,10 +934,7 @@ def row_of(rows: list, said: str, kinds=("word", "graph")):
 
 
 def library(at: str, start: str, count: str) -> tuple:
-    """The library's contents by its numbers. Nothing named: each chapter
-    and its subchapters. A chapter: its subchapters. A subchapter: its
-    graphs, then its words or sections. A section: its words. A word or a
-    graph: its page, as read_word and read_graph read it."""
+    """The library's contents at the numbered place, down to a word's or graph's page."""
     lib, rows = shelf_of_words()
     if not rows:
         return 409, "The library holds nothing."
@@ -999,8 +955,7 @@ def library(at: str, start: str, count: str) -> tuple:
 
 
 def library_marked(said: str, to: str) -> tuple:
-    """One word or graph marked reviewed or not, as its button on the
-    library page marks it."""
+    """One word or graph marked reviewed or not, as its library button marks it."""
     ok, line = page.tool("library-review").marked(said, to)
     if ok:
         show.show("library", mark=".rv-line", stay=True)
@@ -1025,8 +980,7 @@ def text_of(lib, row: dict):
 
 
 def library_found(query: str, start: str, count: str) -> tuple:
-    """Each word and graph whose name, slug or text holds every word of the
-    query, those whose name holds it first, each by its number."""
+    """Each word and graph holding every word of the query, name hits first."""
     words = query.lower().split()
     if not words:
         return 409, "Give the words to find."
@@ -1053,8 +1007,7 @@ def neighbours(rows: list, got: dict) -> list:
 
 
 def worded(said: str) -> tuple:
-    """One word's page, as plain text: its number, its sections, the graphs
-    explaining it, its source, then the words beside it."""
+    """One word's page as plain text."""
     lib, rows = shelf_of_words()
     got = row_of(rows, said, ("word",))
     if not got:
@@ -1078,9 +1031,7 @@ def boxed_as(rows: list, box: tuple) -> str:
 
 
 def graphed(said: str) -> tuple:
-    """One graph, as plain text: its text, then each lane's steps in order,
-    each branch beside its step and each box's word, then its figure and
-    sources, then what sits beside it."""
+    """One graph as plain text."""
     lib, rows = shelf_of_words()
     got = row_of(rows, said, ("graph",))
     text = text_of(lib, got) if got else None
@@ -1106,11 +1057,7 @@ def graphed(said: str) -> tuple:
 # ---- skills, skills-page.py's ---------------------------------------------------------
 
 def skilled(query: str, family: str, start: str, count: str) -> tuple:
-    """Without a query or a family, each family and its commands, No family
-    first as the page shows it. A family by its digit, or No family by
-    none: its skills whole. A query: each skill whose command, arguments or
-    intent holds every word. Each skill read whole is its command, its
-    arguments and its intent."""
+    """My skills: the families, one family's skills whole, or a query's hits."""
     sk = page.tool("skills-page")
     found = sk.heads()
     intent = lambda d: (re.match(r".*?[.!?](?=\s|$)", d) or [d])[0]
@@ -1140,10 +1087,7 @@ def skilled(query: str, family: str, start: str, count: str) -> tuple:
 # ---- a session's explanations, explanation-page.py's -------------------------------------
 
 def explained(nn: str, name: str, section: str) -> tuple:
-    """Without a name, session NN's documents, highest number first, each
-    its title, its lede and times. With a name or a number, that document's
-    title, lede and numbered sections, as its contents rail. With a section
-    too, that section's text, or all for the whole document."""
+    """Session NN's documents, one document's sections, or one section's text."""
     ep = page.tool("explanation-page")
     found = ep.numbered(nn)
     if not found:
@@ -1175,10 +1119,7 @@ def explained(nn: str, name: str, section: str) -> tuple:
 # ---- one item on show, show.py's place --------------------------------------------------
 
 def place_of(target: str, at: str) -> tuple:
-    """The end of a page's address naming one item in it, as (place, why
-    not). A library word or graph by number or name, a Files file as
-    NN/path, a document by name or number, a jury run, a screenshot by its
-    number, a prototype subject on 1400, or a variation in a session's."""
+    """The end of a page's address naming one item in it, as (place, why not)."""
     target, at = target.strip().lower(), at.strip()
     kind = target.partition(":")[2]
     nn = target.partition(":")[0]
@@ -1199,8 +1140,6 @@ def place_of(target: str, at: str) -> tuple:
         found = page.tool("explanation-page").numbered(nn)
         f = next((f for n, f, _, _ in found if at.lower().removesuffix(".md") in (f, str(n))), "")
         return ("/" + f, "") if f else ("", f"Session {nn} holds no document {at}.")
-    if kind == "jury":
-        return "?" + urllib.parse.urlencode({"run": at}), ""
     if kind == "shots":
         return (f"#{at}", "") if at.isdigit() else ("", "Name the screenshot by its number, like 4.")
     if kind == "clarify":
@@ -1297,7 +1236,7 @@ DEFINED = [
                     "skills, system, agenda, launch, prototypes, files, library, a session like 05, "
                     "or a tab like 05:clarify. With at, one item inside it: on library a word or graph by its "
                     "number, on files a file as 05/path, on prototypes a subject, on NN:prototype a variation "
-                    "like g2/v3, on NN:explanation a document, on NN:jury a run, on NN:shots a screenshot's "
+                    "like g2/v3, on NN:explanation a document, on NN:shots a screenshot's "
                     "number, on NN:clarify an item's number. Show at once, never saying it back first.",
      "inputSchema": {"type": "object", "required": ["target", "view"],
                      "properties": {"target": {"type": "string", "description": "A page, NN, or NN:tab."},
@@ -1348,7 +1287,7 @@ DEFINED += [
          {"part": {"type": "string", "enum": list(PARTS)}}),
     tool("set_system", "Set a System setting",
          "Saves one setting on my System page: order, effort, model, an account's own_model or own_effort, "
-         "threshold or wrapup. Never the app door. "
+         "or the handover threshold. Never the app door. "
          "Set at once, never saying it back first.",
          {"setting": {"type": "string", "enum": list(SETTINGS)}, "value": TEXT("The new value, like high, or 1 2 3."),
           "account": TEXT("The account, like 2, for own_model and own_effort.")},
@@ -1460,8 +1399,8 @@ READ_ONLY = 19
 
 
 def numbered(t: dict, n: int) -> dict:
-    """Tool t as the app lists it, number n: its title numbered, its group's hints.
-    Two digits, "01", so the app's sort by title keeps my order: "2" sorts after "19"."""
+    """Tool t as the app lists it, number n: its title numbered, its group's hints."""
+    # Two digits, "01", so the app's sort by title keeps my order: "2" sorts after "19".
     reads = n <= READ_ONLY
     marks = {k: v for k, v in t["annotations"].items() if k != "destructiveHint"}
     return {**t, "annotations": {**marks, "title": f"{n:02d} {marks['title']}", "readOnlyHint": reads,
@@ -1513,7 +1452,6 @@ PRESSES = {
     ("system", "model"): "set_system",
     ("system", "own"): "set_system",
     ("system", "threshold"): "set_system",
-    ("system", "wrapup"): "set_system",
     # The app chat no longer presses these.
     ("transcript", "send"): None, ("transcript", "hand"): None, ("transcript", "stop"): None,
     ("transcript", "answer"): None, ("transcript", "mode"): None, ("transcript", "close"): None,
@@ -1527,7 +1465,7 @@ PRESSES = {
     ("plan", "auto"): None, ("plan", "answers"): None, ("plan", "type"): None,
     ("plan", "drive"): None, ("plan", "stage"): None, ("plan", "plan"): None,
     ("plan", "pause"): None, ("plan", "resume"): None, ("plan", "paste"): None,
-    ("handover", "press"): None, ("jury", "plan"): None, ("jury", "launch"): None,
+    ("handover", "press"): None,
     ("system", "act"): None, ("prototype", "send"): None,
 }
 # Every page 1100 and 1400 draw, by its tab kind or rail tool, and the door's
@@ -1537,10 +1475,10 @@ PRESSES = {
 READS = {
     "transcript": "read_session", "handover": "read_session", "clarify": "read_wave", "decisions": "read_wave",
     "plan": None,
-    "jury": None, "launch": "read_launch", "prototype": None,
+    "launch": "read_launch", "prototype": None,
     "explanation": "read_explanation", "shots": None, "teams": None, "tests": None,
     "skills": "read_skills", "system": "read_system", "agenda": "read_agenda", "prototypes": None,
-    "files": "read_session_files", "library": "read_library",
+    "files": "read_session_files", "library": "read_library", "groups": None,
 }
 # Presses the door skips: each only keeps something on this Mac or the phone.
 DISPLAY_ONLY = {
@@ -1555,14 +1493,13 @@ VERSIONS = ["2025-11-25", "2025-06-18", "2025-03-26", "2024-11-05"]
 
 
 def call(name: str, args: dict) -> tuple:
-    """One tool call: (words, failed). Every call is logged. A call made on
-    rules older than app-rules.md is refused until read_rules; an answer
-    made after the tools changed says so, once."""
+    """One tool call: (words, failed), logged."""
+    # A call on rules older than app-rules.md is refused until read_rules.
     if door.shut():
         return "The door is shut. Open it with app-door.py open.", True
     nn = str(args.get("session", "")).strip()
     nn = f"{int(nn):02d}" if nn.isdigit() else nn
-    # A false boolean stays "false", so self_drive false turns self-drive off.
+    # A false boolean stays "false", so self_drive false turns "drive itself" off.
     get = lambda k: "false" if args.get(k) is False else str(args.get(k) or "").strip()
     try:
         if name == "read_rules":
@@ -1636,14 +1573,11 @@ def answer(msg) -> dict:
 
 
 def stdio() -> None:
-    """The desktop extension's door: one JSON-RPC message per line in, its
-    answer per line out. Only the app holds the pipe, so no key. A stray
-    print goes to stderr, never into the pipe.
-
-    A message arriving after my account list changed restarts the door
-    first, in the same process on the same pipe, handing it that message:
-    the app holds the door for days. The pipe is read unbuffered, so the
-    restart loses nothing behind it. Each message is answered alone."""
+    """The desktop extension's door: one JSON-RPC message per line in, one answer out."""
+    # Only the app holds the pipe, so no key. A stray print goes to stderr, never the pipe.
+    # A message after my account list changed restarts the door first, in the same
+    # process on the same pipe, because the app holds the door for days. The pipe
+    # is read unbuffered, so the restart loses nothing behind it.
     out, sys.stdout = sys.stdout, sys.stderr
     held = os.environ.pop(PENDING, "")
     for raw in itertools.chain([held.encode()] if held else [], iter(sys.stdin.buffer.raw.readline, b"")):
@@ -1665,17 +1599,13 @@ def stdio() -> None:
 
 
 def from_the_app() -> bool:
-    """Whether the Claude app's extension started this door: its parent is
-    the app's own helper, running the installed starter."""
+    """Whether the Claude app's own helper started this door."""
     r = subprocess.run(["/bin/ps", "-o", "command=", "-p", str(os.getppid())], capture_output=True, text=True)
     return "/Applications/Claude.app/" in r.stdout and "/Claude Extensions/" in r.stdout
 
 
 def trial_stdio(record: str) -> None:
-    """The door on stand-ins, for a test chat: lib/trial.py's made-up
-    sessions, and every act kept in `record`, never pressed on 1100, never
-    ending a process. Its log and its read marks stay in `record` too, and
-    so do calls to the Claude app's own tools, stood in for here."""
+    """The door on lib/trial.py's stand-in sessions, every act kept in `record`."""
     import trial
     os.makedirs(record, exist_ok=True)
     acts = os.path.join(record, "acts.jsonl")
@@ -1737,8 +1667,7 @@ def trial_stdio(record: str) -> None:
 
 
 def extension() -> str:
-    """The .mcpb the desktop app installs: a manifest, and a starter that
-    runs this file's stdio on this Mac's python3. Returns its path."""
+    """The .mcpb the desktop app installs; returns its path."""
     slug = SLUG + "-sessions"
     manifest = {
         "manifest_version": "0.3", "name": slug, "display_name": f"{project.NAME} sessions",
@@ -1781,7 +1710,7 @@ def install() -> None:
 
 
 def main() -> None:
-    ap = argparse.ArgumentParser()
+    ap = argparse.ArgumentParser(description=USAGE, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("verb", choices=["stdio", "trial", "extension", "keep", "install", "open", "shut", "log"])
     ap.add_argument("what", nargs="?", default="")
     a = ap.parse_args()

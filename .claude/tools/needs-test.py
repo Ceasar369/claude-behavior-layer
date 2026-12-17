@@ -1,13 +1,5 @@
 #!/usr/bin/env python3
-"""Check what the needs engine, lib/needs.py and tools/needs.py, keeps from
-launching, and what it never rewrites wrong in a plan.
-
-The commands run on lib/trial.py's made-up sessions folder, team lead 20's
-plan stood in it: a mission's session gone from the folder has stopped,
-and session 11 runs. No test reads a real session's folder.
-
-  needs-test.py
-"""
+"""Reason: a ruled flow. Checks what the needs engine, lib/needs.py and tools/needs.py, keeps from launching, on lib/trial.py's made-up folder."""
 
 import contextlib
 import importlib.util
@@ -64,8 +56,7 @@ def mission(k: str, *needs, **more) -> dict:
 
 
 def plan(*stages, **more) -> dict:
-    """Stages from lists of missions, lettered A, B, C. A stage given as
-    ("pause", [...]) carries a pause point."""
+    """Stages from lists of missions, lettered A, B, C; a stage given as ("pause", [...]) carries a pause point."""
     out = []
     for i, s in enumerate(stages):
         pause, ms = (True, s[1]) if isinstance(s, tuple) else (False, s)
@@ -73,8 +64,8 @@ def plan(*stages, **more) -> dict:
     return {**more, "stages": out}
 
 
-# A mission's session, as the made-up folder stands it. Session 41 has no
-# folder there, so a mission it ran has stopped. Session 11 runs.
+# A mission's session, as the made-up folder stands it. A session with no folder there
+# has stopped, so a mission it ran is stopped. A session with a folder runs.
 GONE = {"session": "41", "title": "41-gone", "queued": "2026-11-01T08:00:00"}
 RUNS = {"session": "11", "title": "11-trial-work", "queued": "2026-11-01T08:59:00"}
 
@@ -86,6 +77,26 @@ def ran(m: dict, how: dict) -> dict:
 
 def missions_of(p: dict) -> dict:
     return {m["id"]: m for s in p["stages"] for m in s["missions"]}
+
+
+def held() -> dict:
+    """An order of mine naming no need: B2 held behind A2 by my word."""
+    return plan([ran(mission("A1"), GONE), ran(mission("A2"), GONE)],
+                [mission("B1", {"on": "A1", "result": "r"}), mission("B2", {"on": "A2", "word": "after A2"}),
+                 mission("B3", {"on": "A1", "result": "r"})],
+                [mission("C1", {"on": "B3", "result": "r"})])
+
+
+def with_numbers(p: dict) -> dict:
+    """Plan P, each mission holding its number, 1 upward in the plan's order, and a name of its own."""
+    for no, m in enumerate((m for s in p["stages"] for m in s["missions"]), 1):
+        m.setdefault("no", no)
+        if m["name"] == f"work {m['id'].lower()}":
+            m["name"] = f"work {WORDS[no - 1]}"
+    return p
+
+
+WORDS = ("apple", "birch", "cedar", "delta", "ember", "fjord", "grove", "heron", "inlet", "jetty", "kelp", "larch")
 
 
 class World(unittest.TestCase):
@@ -106,71 +117,33 @@ class World(unittest.TestCase):
         return plans.plan(NN)
 
 
-class AnOrderOfMineNamingNoNeed(World):
-    def held(self) -> dict:
-        return plan([ran(mission("A1"), GONE), ran(mission("A2"), GONE)],
-                    [mission("B1", {"on": "A1", "result": "r"}), mission("B2", {"on": "A2", "word": "after A2"}),
-                     mission("B3", {"on": "A1", "result": "r"})],
-                    [mission("C1", {"on": "B3", "result": "r"})])
-
-    # Guards: a mission held by my word launching before I lift the hold
-    def test_a_hold_keeps_its_mission_until_lifted(self):
-        self.stand(self.held(), holds=["A1", "A2"])
+class Launching(World):
+    # Guards: a mission held by my word launching before I lift the hold; a faulty
+    # plan, a mission naming no need, handing its missions out to launch anyway;
+    # a mission launching past a pause point I have not passed; a mission
+    # launching on top of a needed mission whose check failed.
+    def test_ready_gives_only_what_its_needs_holds_and_pauses_allow(self):
+        # A hold by my word ends once its mission stopped, checked: B2 sat held after A2 had passed.
+        self.stand(held(), holds=["A1"])
         self.assertEqual(run("ready", NN), (0, "B1 B3\n"))
-        # Lifted, B2 never joins stage A, whose missions all stopped.
-        self.assertEqual(run("lift", NN, "B2", "A2"), (0, "B2's hold behind A2 lifted.\nB2 stays in stage B, its letter.\n"))
-        self.assertNotIn("needs", missions_of(self.disk())["B2"])
+        self.stand(held(), holds=["A1", "A2"])
         self.assertEqual(run("ready", NN), (0, "B1 B2 B3\n"))
+        # Lifted, B2 joins stage A, its count of waits, though its missions all stopped. Its id stays.
+        self.assertEqual(run("lift", NN, "B2", "A2"), (0, "B2's hold behind A2 lifted.\nmission B2 moves to stage A. Its id stays B2.\n"))
+        self.assertNotIn("needs", missions_of(self.disk())["B2"])
+        self.assertEqual(run("ready", NN), (0, "B2 B1 B3\n"))
 
-    # Guards: a renumbering of the saved plan losing a mission, or pointing a need at the wrong one
-    def test_moving_up_deletes_the_entry_and_renumbers(self):
-        p = self.held()
-        ran(p["stages"][0]["missions"][1], RUNS)
-        self.stand(p)
-        code, said = run("lift", NN, "B2", "A2")
-        self.assertEqual(code, 0, said)
-        p = self.disk()
-        self.assertEqual([[m["id"] for m in s["missions"]] for s in p["stages"]], [["A1", "A2", "A3"], ["B1", "B2"], ["C1"]])
-        up = missions_of(p)["A3"]
-        self.assertEqual(up["name"], "work b2")
-        self.assertNotIn("needs", up)
-        self.assertEqual(up["file"], ".claude/state/sessions/20/missions/A3-work.md")
-        self.assertEqual(missions_of(p)["B2"]["name"], "work b3")
-        self.assertEqual(missions_of(p)["C1"]["needs"], [{"on": "B2", "result": "r"}])
-        self.assertIn("B2 → A3", said)
-        self.assertIn("B3 → B2", said)
-
-
-class ALaunchedMission(World):
-    # Guards: a queued or launched mission renumbered, cut from its session and its answer
-    def test_a_launched_mission_never_moves(self):
-        p = plan([mission("A1")], [mission("B1", {"on": "A1", "result": "r"})], [ran(mission("C1"), RUNS)])
-        self.stand(p)
-        code, said = run("place", NN, "C1")
-        self.assertEqual(code, 1)
-        self.assertTrue(said.endswith(DONE + "\n"), said)
-        self.assertEqual(self.disk(), p)
-
-
-class TheOpenKindGoesToo(World):
-    def open_plan(self) -> dict:
-        return plan([ran(mission("A1"), RUNS)], [mission("B1"), mission("B2", {"on": "A1", "result": "r"})], kind="open")
-
-    # Guards: a faulty plan, a mission naming no need, handing its missions out to launch anyway
-    def test_ready_refuses_a_faulty_plan_and_writes_nothing(self):
-        self.stand(self.open_plan())
+        def open_plan():
+            return plan([ran(mission("A1"), RUNS)], [mission("B1"), mission("B2", {"on": "A1", "result": "r"})], kind="open")
+        self.stand(open_plan())
         code, said = run("ready", NN)
         self.assertEqual(code, 1)
         self.assertEqual(said.splitlines()[0], "Session 20's plan names a kind, open. Every plan runs by need. "
                                                "Remove the key.")
         self.assertEqual(said.splitlines()[-1], DONE)
-        self.assertNotIn("B2", engine().ready(self.open_plan(), set(), set(), []))
-        self.assertEqual(self.disk(), self.open_plan())
+        self.assertNotIn("B2", engine().ready(open_plan(), set(), set(), []))
+        self.assertEqual(self.disk(), open_plan())
 
-
-class PausePoints(unittest.TestCase):
-    # Guards: a mission launching past a pause point I have not passed
-    def test_a_stage_s_point_holds_every_later_letter_even_one_whose_needs_stopped(self):
         p = plan([ran(mission("A1"), GONE)], ("pause", [ran(mission("B1", {"on": "A1", "result": "r"}), GONE),
                                                         mission("B2", {"on": "A1", "result": "r"})]),
                  [ran(mission("C1", {"on": "B1", "result": "r"}), GONE)], [mission("D1", {"on": "C1", "result": "r"})])
@@ -179,10 +152,6 @@ class PausePoints(unittest.TestCase):
         self.assertEqual(engine().waits(p, "D1", done, done, []), ["stage B's pause point is not passed"])
         self.assertEqual(engine().ready(p, done, done, ["B"]), ["B2", "D1"])
 
-
-class EdgeAMissionNeedingAStoppedMissionWhoseCheckFailed(World):
-    # Guards: a mission launching on top of a needed mission whose check failed
-    def test_it_is_never_ready_and_show_says_so(self):
         p = plan([mission("A1")], [ran(mission("B1", {"on": "A1", "result": "r"}), GONE)],
                  [mission("C1", {"on": "B1", "result": "r"})])
         ran(p["stages"][0]["missions"][0], GONE)
@@ -191,63 +160,129 @@ class EdgeAMissionNeedingAStoppedMissionWhoseCheckFailed(World):
         self.assertEqual(run("ready", NN), (0, "None ready.\n"))
         self.assertIn("C1 waits: B1 stopped, unchecked.", run("show", NN)[1].splitlines())
 
-
-def numbered(p: dict) -> dict:
-    """Plan P, each mission holding its number, 1 upward in the plan's order, and a name of its own."""
-    for no, m in enumerate((m for s in p["stages"] for m in s["missions"]), 1):
-        m.setdefault("no", no)
-        if m["name"] == f"work {m['id'].lower()}":
-            m["name"] = f"work {WORDS[no - 1]}"
-    return p
-
-
-WORDS = ("apple", "birch", "cedar", "delta", "ember", "fjord", "grove", "heron", "inlet", "jetty", "kelp", "larch")
+        # Guards: a stage launched while its writer still writes the next: AB has no file yet.
+        p = plan([mission("AA", files=2), mission("AB", files=2)])
+        for k, m in missions_of(p).items():
+            m["file"] = os.path.join(self.w.work, NN, "missions", f"{k}-work.md")
+        self.stand(p)
+        self.w.put(NN, "missions/AA-work.md", "# AA\n")
+        self.assertEqual(run("ready", NN), (0, "AA\n"))
+        self.assertIn("AB waits: AB's mission file is not written yet.", run("show", NN)[1].splitlines())
 
 
-class APlanHoldingNumbers(World):
-    # Guards: the 2 December move, 90 missions renamed because seven sat one stage late by the cap
-    def test_a_stage_holds_every_mission_its_waits_give_with_no_cap(self):
-        eleven = [mission(f"A{i}") for i in range(1, 12)]
-        self.assertIn("A10 sits in stage A and names no need, and its first stage with room is B.",
-                      " ".join(engine().faults(plan(eleven), NN)))
-        self.assertEqual(engine().faults(numbered(plan([mission(f"A{i}") for i in range(1, 12)])), NN), [])
+class Rewriting(World):
+    # Guards: a queued or launched mission moved, cut from its session and its
+    # answer; a move renaming a mission, its file and every need naming it; a
+    # plan restaged by hand, one mission at a time.
+    def test_a_move_keeps_every_mission_id_file_and_need(self):
+        p = plan([mission("A1")], [mission("B1", {"on": "A1", "result": "r"})], [ran(mission("C1"), RUNS)])
+        self.stand(p)
+        code, said = run("place", NN, "C1")
+        self.assertEqual(code, 1)
+        self.assertTrue(said.endswith(DONE + "\n"), said)
+        self.assertEqual(self.disk(), p)
 
-    # Guards: a letter moving with no wait changed, as H2 came to sit under I
-    def test_a_letter_counts_from_the_plans_start_even_past_a_stopped_stage(self):
-        p = plan([ran(mission("A1"), GONE)], [mission("B1", {"on": "A1", "result": "r"}), mission("B2")])
-        self.assertEqual(engine().letters(p, {"A1"})["B2"], "B")
-        self.assertEqual(engine().letters(numbered(p), {"A1"})["B2"], "A")
-        self.assertEqual(engine().letter(26), "AA")
-
-    # Guards: a move renaming a mission, its file and every need naming it
-    def test_a_move_keeps_every_id_and_file(self):
-        p = numbered(plan([mission("A1")], [mission("B1", {"on": "A1", "result": "r"})],
+        p = with_numbers(plan([mission("A1")], [mission("B1", {"on": "A1", "result": "r"})],
                           [mission("C1", {"on": "A1", "result": "r"}), mission("C2", {"on": "C1", "result": "r"})]))
         self.stand(p)
-        self.assertEqual(run("place", NN, "C1"), (0, "mission 03 moves to stage B, its letter. Its id stays C1.\n"))
+        self.assertEqual(run("place", NN, "C1"), (0, "mission 03 moves to stage B. Its id stays C1.\n"))
         now = self.disk()
         self.assertEqual([[m["id"] for m in s["missions"]] for s in now["stages"]], [["A1"], ["B1", "C1"], ["C2"]])
         self.assertEqual(missions_of(now)["C1"]["file"], ".claude/state/sessions/20/missions/C1-work.md")
         self.assertEqual(missions_of(now)["C2"]["needs"], [{"on": "C1", "result": "r"}])
-        self.assertEqual(run("place", NN, "C1"), (0, "mission 03 stays in stage B, its letter.\n"))
+        self.assertEqual(run("place", NN, "C1"), (0, "mission 03 stays in stage B.\n"))
 
-    # Guards: a plan restaged by hand, one mission at a time
-    def test_place_with_no_id_restages_the_whole_plan_and_refuses_one_without_numbers(self):
         p = plan([mission("A1")], [], [mission("C1", {"on": "A1", "result": "r"}), mission("C2")],
                  [mission("D1", {"on": "C1", "result": "r"})])
         self.stand(p)
-        code, said = run("place", NN)
-        self.assertEqual((code, said.splitlines()[-1]), (1, DONE))
-        self.stand(numbered(p))
         code, said = run("place", NN)
         self.assertEqual(code, 0, said)
         self.assertEqual([[m["id"] for m in s["missions"]] for s in self.disk()["stages"]],
                          [["A1", "C2"], ["C1"], ["D1"]])
         self.assertEqual(run("check", NN), (0, "Session 20's plan names every need.\n"))
 
-    # Guards: two missions answering to one number, and a name that reads cut
-    def test_a_number_names_one_mission_and_a_name_reads_whole(self):
-        p = numbered(plan([mission("A1"), mission("A2"), mission("A3"), mission("A4"), mission("A5")]))
+
+class APlanHoldingNumbers(World):
+    # Guards: a move renaming 90 missions; a letter moving with no
+    # wait changed, as H2 came to sit under I; item 129: a stage past its team's
+    # nine seats, in a plan written before pairs.
+    def test_a_stage_follows_waits_and_holds_nine_at_most(self):
+        for p in (plan([mission(f"A{i}") for i in range(1, 12)]),
+                  with_numbers(plan([mission(f"A{i}") for i in range(1, 12)]))):
+            self.assertIn("A10 sits in stage A and names no need, and its first stage with room is B.",
+                          " ".join(engine().faults(p, NN)))
+
+        p = plan([ran(mission("A1"), GONE)], [mission("B1", {"on": "A1", "result": "r"}), mission("B2")])
+        self.assertEqual(engine().letters(p, {"A1"})["B2"], "A")
+        self.assertEqual(engine().letters(with_numbers(p), {"A1"})["B2"], "A")
+        self.assertEqual(engine().letter(26), "AA")
+
+    # Guards: item 125: a new plan's missions named by two letters, never
+    # handed out twice, and its stages by number; a plan written before
+    # pairs keeping its ids, A1, and its letters until it ends.
+    def test_a_new_plan_takes_aa_and_numbers_its_stages(self):
+        self.stand({"stages": []})
+        self.assertEqual(run("pair", NN), (0, "AA\n"))
+        p = plan([mission("AA")], [mission("AB", {"on": "AA", "result": "r"})])
+        self.stand(p)
+        self.assertEqual(run("pair", NN), (0, "AC\n"))
+        self.assertEqual(run("check", NN), (0, "Session 20's plan names every need.\n"))
+        self.assertEqual(engine().letters(p), {"AA": "1", "AB": "2"})
+        self.assertIn("mission AB · stage 2 · waiting", run("show", NN)[1].splitlines())
+        missions_of(p)["AA"]["folded"] = ["AC"]
+        self.assertEqual(engine().pair(p), "AD")
+        p["stages"][1]["missions"].append(mission("AC", {"on": "AA", "result": "r"}))
+        self.assertIn("Two missions hold AC. A pair names one mission, for life: the next free is BA.",
+                      engine().faults(p, NN))
+        self.stand(with_numbers(plan([mission("A1")])))
+        self.assertEqual(run("pair", NN), (0, "Session 20's plan was written before pairs: it keeps its ids until it ends.\n"))
+        self.assertEqual(engine().letters(with_numbers(plan([mission("A1")]))), {"A1": "A"})
+
+    # Guards: a first plan of twelve missions needing nothing, all in stage 1;
+    # a mission added once the plan runs, named as if planned; a move renaming a mission.
+    def test_a_first_plan_holds_nine_a_stage_and_an_added_mission_starts_at_j(self):
+        p = {"stages": []}
+        for _ in range(30):
+            k = engine().pair(p)
+            while len(p["stages"]) <= ord(k[0]) - 65:
+                p["stages"].append({"name": f"Stage {len(p['stages']) + 1}", "missions": []})
+            p["stages"][ord(k[0]) - 65]["missions"].append(mission(k, name=f"part {k.lower()} work"))
+        nine = lambda f: [f"{f}{chr(c)}" for c in range(65, 74)]
+        named = [[m["id"] for m in s["missions"]] for s in p["stages"]]
+        self.assertEqual(named, [nine("A"), nine("B"), nine("C"), ["DA", "DB", "DC"]])
+        self.assertEqual(engine().faults(p, NN), [])
+        self.stand(p)
+        # Stages 1 to 3 hold their nine: one needing nothing, or a stage 2 mission, takes stage 4's next.
+        self.assertEqual(run("pair", NN), (0, "DD\n"))
+        self.assertEqual(run("pair", NN, "BA"), (0, "DD\n"))
+        self.assertEqual(run("pair", NN, "ZZ"), (1, f"The plan holds no ZZ.\n{DONE}\n"))
+        # Once a mission launched, an added one starts at J, in the earliest stage its needs allow.
+        missions_of(p)["AA"]["session"] = "21"
+        self.assertEqual(engine().pair(p), "AJ")
+        self.assertEqual(engine().pair(p, ["AA"]), "BJ")
+        self.assertEqual(engine().pair(p, ["CA"]), "DJ")
+        p["stages"][0]["missions"].append(mission("AJ"))
+        p["stages"][1]["missions"].append(mission("BJ", {"on": "AA", "result": "r"}))
+        self.assertEqual(engine().faults(p, NN), [])
+        self.assertEqual(engine().pair(p), "AK")
+        # A mission moved keeps its first letter: CA, its need gone, sits in stage 2.
+        q = plan([mission(f"A{c}") for c in "ABCDEFGHI"], [mission("BA")], [mission("CA")])
+        self.stand(q)
+        self.assertEqual(run("place", NN, "CA"), (0, "mission CA moves to stage 2. Its id stays CA.\n"))
+        self.assertEqual(run("check", NN), (0, "Session 20's plan names every need.\n"))
+        # A plan written in one run of pairs keeps its names, and a new mission takes its stage's letter.
+        self.stand(plan([mission("AA")], [mission("AB", {"on": "AA", "result": "r"})]))
+        self.assertEqual(run("pair", NN, "AA"), (0, "BA\n"))
+        # Stage 26 is the last a letter names.
+        chain = plan(*[[mission(f"{chr(65 + i)}A", *([{"on": f"{chr(64 + i)}A", "result": "r"}] if i else []))]
+                       for i in range(26)])
+        self.assertEqual(engine().pair(chain, ["ZA"]), "")
+
+    # Guards: two missions answering to one number, and a name that reads cut; a fold
+    # of three offered a fourth check, and a folded mission's number handed out again;
+    # a wait by a shared file alone, hiding what the later mission really uses.
+    def test_faults_refuse_a_shared_number_a_cut_name_and_a_file_alone(self):
+        p = with_numbers(plan([mission("A1"), mission("A2"), mission("A3"), mission("A4"), mission("A5")]))
         ms = missions_of(p)
         ms["A2"]["no"] = 1
         del ms["A3"]["no"]
@@ -259,29 +294,14 @@ class APlanHoldingNumbers(World):
             "mission 04's name, “callers and the”, ends on “the”. A name reads whole.",
             "mission 05's name, “one two three four five six”, runs past five words.",
         ])
-        twin = numbered(plan([mission("A1", name="check open a door"), mission("A2", name="check open a file")]))
+        twin = with_numbers(plan([mission("A1", name="check open a door"), mission("A2", name="check open a file")]))
         self.assertEqual(engine().faults(twin, NN), [
             "mission 02 and mission 01 would both name their session check-open-a. "
             "Their names differ within their first three words."])
 
-    # Guards: three checks waiting alike, each paying a session's start
-    def test_checks_that_wait_alike_fold_by_threes(self):
-        checks = [mission(f"B{i}", {"on": "A1", "result": "r"}, name=f"check part {w}")
-                  for i, w in enumerate(("one", "two", "three", "four"), 1)]
-        apart = mission("B5", {"on": "A1", "result": "r"}, name="check part five")
-        builder = mission("B6", {"on": "A1", "result": "r"}, name="build part six")
-        p = numbered(plan([mission("A1")], checks + [apart, builder], [mission("C1", {"on": "B5", "result": "r"})]))
-        self.assertEqual(engine().folds(p), [["B1", "B2", "B3"]])
-        self.stand(p)
-        self.assertEqual(run("folds", NN), (0, "mission 02, mission 03 and mission 04 fold into one session: "
-                                               "each waits on mission 01, and nothing waits on them.\n"
-                                               "1 fold spares 2 sessions.\n"))
-
-    # Guards: a fold of three offered a fourth check, and a folded mission's number handed out again
-    def test_a_fold_keeps_the_numbers_it_took_and_takes_no_more(self):
         folded = mission("B1", {"on": "A1", "result": "r"}, name="check part one", folded=[3, 4])
         late = mission("B4", {"on": "A1", "result": "r"}, name="check part four", no=5)
-        p = numbered(plan([mission("A1")], [folded, late]))
+        p = with_numbers(plan([mission("A1")], [folded, late]))
         self.assertEqual(missions_of(p)["B1"]["no"], 2)
         self.assertEqual(engine().folds(p), [])
         self.assertEqual(engine().faults(p, NN), [])
@@ -290,9 +310,98 @@ class APlanHoldingNumbers(World):
         del missions_of(p)["B4"]["no"]
         self.assertIn("the next free is 05.", engine().faults(p, NN)[0])
 
-    # Guards: a plan judged by its count of missions, where two long ones outlast three short
-    def test_the_longest_chain_is_counted_in_minutes(self):
-        p = numbered(plan([mission("A1", effort="high"), mission("A2", effort="medium")],
+        p = plan([mission("A1")], [mission("B1", {"on": "A1", "file": ".claude/lib/needs.py"})])
+        self.assertEqual(engine().faults(p, NN), [])
+        p["seams"] = []
+        self.assertTrue(engine().faults(p, NN)[0].startswith("B1's need on A1 names a file alone."))
+        missions_of(p)["B1"]["needs"][0]["both"] = "the function `faults`"
+        self.assertEqual(engine().faults(p, NN), [])
+        p["seams"] = [{"file": "code/x.ts", "missions": ["A1", "Z9"], "split": "A1: its routes. Z9: its own."}]
+        self.assertEqual(engine().faults(p, NN), ["Seam 1 names Z9, and the plan holds no Z9."])
+        p["seams"] = [{"file": "code/x.ts", "missions": ["A1"], "sessions": ["06"], "split": "A1: its routes. 06: its press."}]
+        self.assertEqual(engine().faults(p, NN), [])
+        p["seams"] = [{"file": "code/x.ts", "missions": ["A1"], "split": ""}]
+        self.assertEqual(len(engine().faults(p, NN)), 2)
+        p["seams"] = []
+        missions_of(p)["A1"]["migration"] = missions_of(p)["B1"]["migration"] = 730
+        self.assertEqual(engine().faults(p, NN),
+                         ["B1 and A1 both hold migration 730. A migration number names one mission."])
+
+    # Guards: one mission of 131 files, timed 25 minutes by its effort, still at work past 50.
+    def test_a_mission_past_its_files_is_refused_until_it_is_cut(self):
+        big = "AA writes 41 files, past 40. Cut it: pieces sharing no file run side by side."
+        p = plan([mission("AA", files=41), mission("AB", files=40), mission("AC")])
+        self.assertEqual(engine().faults(p, NN), [big, "AC names no count of the files it writes, as `files`."])
+        # Once a mission launched, one added without a count still goes out; a launched one is never refused.
+        p["stages"][0]["missions"].append(ran(mission("AD", files=131), RUNS))
+        self.assertEqual(engine().faults(p, NN), [big])
+        # A plan counting none was written before counts: it runs to its end.
+        self.assertEqual(engine().faults(plan([mission("AA"), mission("AB")]), NN), [])
+
+    # Guards: a first stage of three missions, six others waiting on a piece one of them alone decided.
+    def test_a_first_stage_short_of_nine_says_what_holds_it(self):
+        on = {"on": "AA", "result": "Search totals"}
+        p = plan([mission("AA", files=32), mission("AB", files=20)],
+                 [mission("BA", on, files=4), mission("BB", on, files=8)])
+        self.assertEqual(engine().faults(p, NN), [
+            "Stage 1 holds 2 missions, and BA and BB wait on AA. Settle the piece they share in the plan, as a seam, "
+            "and drop their needs. Or say what truly holds them, as the plan's `narrow`."])
+        self.assertEqual(engine().faults({**p, "narrow": "BA and BB mend the tests AA breaks."}, NN), [])
+        # Once a mission launched, the plan runs as it was checked.
+        ran(missions_of(p)["AA"], RUNS)
+        self.assertEqual(engine().faults(p, NN), [])
+        # Nothing waits behind it, or nine start: nothing to settle.
+        self.assertEqual(engine().faults(plan([mission("AA", files=3)]), NN), [])
+        nine = [mission(f"A{c}", files=2) for c in "ABCDEFGHI"]
+        self.assertEqual(engine().faults(plan(nine, [mission("BA", on, files=4)]), NN), [])
+
+    # Guards: a plan waiting on shared files, no
+    # function both rewrote; a result naming a path alone hid the same wait.
+    def test_a_file_need_names_a_function_its_file_holds(self):
+        need = {"on": "A1", "file": ".claude/lib/needs.py", "both": "the function `never_held_here`"}
+        p = plan([mission("A1")], [mission("B1", need)], seams=[])
+        self.assertEqual(engine().faults(p, NN), [
+            "B1's need on A1 names never_held_here, and .claude/lib/needs.py never holds it. "
+            "Way through: a seam mission, as team-stages lays out, or no need."])
+        need["both"] = "the function `faults`"
+        self.assertEqual(engine().faults(p, NN), [])
+        missions_of(p)["B1"]["needs"] = [{"on": "A1", "result": "`code/api/src/search.ts`"}]
+        self.assertTrue(engine().faults(p, NN)[0].startswith("B1's need on A1 names a path alone as its result"))
+        missions_of(p)["B1"]["needs"] = [{"on": "A1", "result": "the Search route's answer shape"}]
+        self.assertEqual(engine().faults(p, NN), [])
+
+    # Guards: a plan redrawing the almanac three times,
+    # each redraw beside code missions still moving the files its flows cite.
+    def test_a_redraw_waits_on_every_mission_but_the_almanacs_own(self):
+        redraw = mission("B1", {"on": "A1", "result": "r"}, name="redraw almanac m5")
+        recheck = mission("C1", {"on": "B1", "result": "r"}, name="recheck almanac m5")
+        p = plan([mission("A1"), mission("A2")], [redraw], [recheck])
+        self.assertEqual(engine().faults(p, NN), [
+            "B1 redraws the almanac before A2. The almanac redraws once, after code stops moving: "
+            "name each as a need of B1."])
+        self.assertEqual(engine().faults(p, NN, {"A2"}), [])
+        redraw["needs"].append({"on": "A2", "result": "r"})
+        self.assertEqual(engine().faults(p, NN), [])
+        p = plan([mission("A1")], [mission("B1", {"on": "A1", "result": "r"})],
+                 [mission("C1", {"on": "B1", "result": "r"}, name="redraw almanac")])
+        self.assertEqual(engine().faults(p, NN), [])
+
+    # Guards: three checks waiting alike, each paying a session's start; a plan judged
+    # by its count of missions, where two long ones outlast three short; two small
+    # missions in line, each paying its own launch, check and read-in.
+    def test_folds_lines_and_the_longest_chain(self):
+        checks = [mission(f"B{i}", {"on": "A1", "result": "r"}, name=f"check part {w}")
+                  for i, w in enumerate(("one", "two", "three", "four"), 1)]
+        apart = mission("B5", {"on": "A1", "result": "r"}, name="check part five")
+        builder = mission("B6", {"on": "A1", "result": "r"}, name="build part six")
+        p = with_numbers(plan([mission("A1")], checks + [apart, builder], [mission("C1", {"on": "B5", "result": "r"})]))
+        self.assertEqual(engine().folds(p), [["B1", "B2", "B3"]])
+        self.stand(p)
+        self.assertEqual(run("folds", NN), (0, "mission 02, mission 03 and mission 04 fold into one session: "
+                                               "each waits on mission 01, and nothing waits on them.\n"
+                                               "1 fold spares 2 sessions.\n"))
+
+        p = with_numbers(plan([mission("A1", effort="high"), mission("A2", effort="medium")],
                           [mission("B1", {"on": "A1", "result": "r"}, effort="high"),
                            mission("B2", {"on": "A2", "result": "r"}, effort="medium")],
                           [mission("C1", {"on": "B2", "result": "r"}, effort="medium")]))
@@ -304,12 +413,25 @@ class APlanHoldingNumbers(World):
         self.assertEqual(out.splitlines(), ["Session 20's longest chain: 2 missions, about 50 minutes.",
                                             "mission 01 · A1 · high · 25 minutes",
                                             "mission 03 · B1 · high · 25 minutes",
-                                            "  needs mission 01, A1 · result: r"])
+                                            "  needs mission 01, A1 · result: r",
+                                            "Stage A holds 2 missions, short of nine:",
+                                            "  mission 03 needs mission 01, A1 · result: r",
+                                            "  mission 04 needs mission 02, A2 · result: r",
+                                            "Stage B holds 2 missions, short of nine:",
+                                            "  mission 05 needs mission 04, B2 · result: r",
+                                            "Stage C holds 1 mission, short of nine: no work is left past it."])
 
-    # Guards: two small missions in line, each paying its own launch, check and read-in
-    def test_two_small_missions_in_line_merge_and_no_other_pair(self):
+        # Two missions one result holds share its line. A full stage names nothing.
+        p = plan([mission(f"A{c}") for c in "ABCDEFGHI"], [mission(k, {"on": "AB", "result": "r"}) for k in ("BA", "BB")])
+        self.stand(p)
+        self.assertIn("Stage 1 holds 9 missions.\nStage 2 holds 2 missions, short of nine: no work", run("chain", NN)[1])
+        p["stages"][0]["missions"].pop()
+        self.stand(p)
+        self.assertIn("Stage 1 holds 8 missions, short of nine:\n"
+                      "  mission BA and mission BB need mission AB · result: r\n", run("chain", NN)[1])
+
         med = {"effort": "medium"}
-        p = numbered(plan([mission("A1", **med), mission("A2", **med), mission("A3", effort="high"), mission("A4", **med)],
+        p = with_numbers(plan([mission("A1", **med), mission("A2", **med), mission("A3", effort="high"), mission("A4", **med)],
                           [mission("B1", {"on": "A1", "result": "r"}, **med),
                            mission("B2", {"on": "A2", "result": "r"}, **med),
                            mission("B3", {"on": "A2", "result": "r"}, **med),
@@ -320,23 +442,6 @@ class APlanHoldingNumbers(World):
         self.assertEqual(run("folds", NN), (0, "No checks wait alike: nothing folds.\n"
                                                "mission 01 and mission 05 run in line, both small: "
                                                "they merge into one session.\n"))
-
-    # Guards: a wait by a shared file alone, hiding what the later mission really uses
-    def test_a_plan_holding_seams_refuses_a_file_need_naming_a_file_alone(self):
-        p = plan([mission("A1")], [mission("B1", {"on": "A1", "file": "code/x.ts"})])
-        self.assertEqual(engine().faults(p, NN), [])
-        p["seams"] = []
-        self.assertTrue(engine().faults(p, NN)[0].startswith("B1's need on A1 names a file alone."))
-        missions_of(p)["B1"]["needs"][0]["both"] = "the function `end`"
-        self.assertEqual(engine().faults(p, NN), [])
-        p["seams"] = [{"file": "code/x.ts", "missions": ["A1", "Z9"], "split": "A1: its routes. Z9: its own."}]
-        self.assertEqual(engine().faults(p, NN), ["Seam 1 names Z9, and the plan holds no Z9."])
-        p["seams"] = [{"file": "code/x.ts", "missions": ["A1"], "split": ""}]
-        self.assertEqual(len(engine().faults(p, NN)), 2)
-        p["seams"] = []
-        missions_of(p)["A1"]["migration"] = missions_of(p)["B1"]["migration"] = 730
-        self.assertEqual(engine().faults(p, NN),
-                         ["B1 and A1 both hold migration 730. A migration number names one mission."])
 
 
 if __name__ == "__main__":

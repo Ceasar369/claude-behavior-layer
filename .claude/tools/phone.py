@@ -1,63 +1,8 @@
 #!/usr/bin/env python3
-"""phone.py — a simulated iPhone on this Mac, which any session boots, taps and pictures, one at a time.
-
-A page proved in a desktop browser at my phone's size can still break on
-my iPhone. The iOS Simulator runs the real iOS Safari, home-screen app
-and Files. This drives it, with no window and no mouse of mine.
-
-  phone.py open NN <url>            the page, in Safari
-  phone.py tap NN <words> | <x y>   the first thing on screen labelled so, or a point, in points
-  phone.py type NN <text>           refused: not proven yet
-  phone.py scroll NN up|down|left|right
-                                    refused: not proven yet
-  phone.py turn NN upright|left|right
-  phone.py home NN                  the home button
-  phone.py tree NN                  each labelled thing on screen, to find what to tap
-  phone.py shot NN <area>/<section>/<journey>/<number>-<name>
-                                    a picture, in session NN's walk/ folder, as every picture is
-  phone.py files                    what Files holds on the phone, each file and its bytes
-  phone.py stop NN                  the phone shut down, and the turn given back
-  phone.py status                   who holds the phone, and since when
-
-One phone runs on this Mac at a time, whoever calls it. Two booted at
-once took this Mac's load past 100, on 25 November at 20:00. So the
-phone is one turn: a lock file every caller takes, as tool-tests.py's.
-Session NN's first command takes it and boots the phone. Another
-session's command finding it taken prints one line, "waits · behind
-session MM", and goes on once the turn is free. A phone booted outside
-the turn holds it too: before a boot, the keeper reads `xcrun simctl
-list devices`, and boots only once no other phone reads Booted, looking
-again each LOOK seconds.
-
-The phone costs this Mac little by itself. Its keeper, a program of its
-own, holds the turn while the phone runs:
-  it lowers the phone from its boot: every program under its launchd_sim
-      runs at the lowest priority, on the slow cores, as it appears;
-  it trims a new phone once: OFF, the services simslim turns off (MIT,
-      github.com/mobai-app/simslim), all but the web's and the Share
-      sheet's, then boots it again. 466 programs fell to 76. It never
-      erases: an erase undoes the trim and forces the costliest boot;
-  it waits for the phone to settle, under half a core for SETTLE
-      seconds, before any command reaches it;
-  it shuts the phone down IDLE seconds after the holder's last command,
-      or at its stop. The turn goes with it.
-Measured on this Mac on 25 November, three boots of the trimmed phone:
-over 2 cores for 24 to 30 s, settled by 48 to 52 s, then 0 to 0.1 cores.
-The one stock boot that trimmed it held over 2 cores near 3 minutes.
-
-Its hands are AXe, github.com/cameroncooke/AXe, installed by Homebrew: it
-reads the screen's accessibility tree and taps, types and swipes through
-Apple's own accessibility layer, with nothing added inside the phone. A
-tap by words reads the tree, takes the first enabled thing on screen
-labelled so, and taps its centre; an app icon on a later home-screen page
-is reached by paging. Only turning needs an iOS UI test, phone/Taps: AXe
-turns no iPhone 13. It runs once per turn, built once per version of its
-code, under HOME.
-
-The phone is one device, NAME: an iPhone 13, my phone's glass, on iOS 26.2.
-"""
+"""phone.py — a simulated iPhone on this Mac, which any session boots, taps and pictures, one at a time."""
 
 import argparse
+import ctypes
 import fcntl
 import hashlib
 import json
@@ -93,6 +38,48 @@ TURN, HOLDER, LAST = (os.path.join(HOME, n) for n in ("turn", "holder.json", "la
 SHOT = re.compile(r"[\w-]+/[\w-]+/[\w-]+/\d+-[\w-]+")
 # Seconds a tap by words looks for its element.
 LOOKING = float(os.environ.get("PHONE_LOOKING", "10"))
+
+USAGE = """\
+  phone.py open NN <url>            the page, in Safari
+  phone.py tap NN <words> | <x y>   the first thing on screen labelled so, or a point, in points
+  phone.py type NN <text>           refused: not proven yet
+  phone.py scroll NN up|down|left|right
+                                    refused: not proven yet
+  phone.py turn NN upright|left|right
+  phone.py home NN                  the home button
+  phone.py tree NN                  each labelled thing on screen, to find what to tap
+  phone.py shot NN <area>/<section>/<journey>/<number>-<name>
+                                    a picture, in session NN's walk/ folder, as every picture is
+  phone.py files                    what Files holds on the phone, each file and its bytes
+  phone.py stop NN                  the phone shut down, and the turn given back
+  phone.py status                   who holds the phone, and since when
+
+A page proved in a desktop browser at my phone's size can still break on my
+iPhone. The iOS Simulator runs the real iOS Safari, home-screen app and
+Files; this drives it, with no window and no mouse of mine. The phone is one
+device, NAME: an iPhone 13, my phone's glass, on iOS 26.2.
+
+One phone runs on this Mac at a time: two booted at once took its load past
+100. The phone is one turn, a lock file every caller takes. Another session's
+command finding it taken prints "waits · behind session MM", and goes on once
+the turn is free. A phone booted outside the turn holds it too: the keeper
+boots only once no other phone reads Booted, looking again each LOOK seconds.
+
+Its keeper holds the turn while the phone runs. It lowers every program
+under the phone's launchd_sim to the lowest priority, on the slow cores. It
+trims a new phone once: OFF, the services simslim turns off (MIT,
+github.com/mobai-app/simslim), all but the web's and the Share sheet's; 466
+programs fell to 76. It never erases: an erase undoes the trim and forces
+the costliest boot. It waits for the phone to settle, under half a core for
+SETTLE seconds, and shuts it down IDLE seconds after the last command, or
+at its stop. Measured on three boots of the trimmed phone: over 2 cores for
+24 to 30 s, settled by 48 to 52 s, then 0 to 0.1 cores.
+
+Its hands are AXe, github.com/cameroncooke/AXe, from Homebrew: it reads the
+accessibility tree and taps, types and swipes through Apple's accessibility
+layer, with nothing added inside the phone. Only turning needs an iOS UI
+test, phone/Taps: AXe turns no iPhone 13. It is built once per version of
+its code, under HOME."""
 
 
 def alive(pid: int) -> bool:
@@ -232,11 +219,31 @@ def trim(udid: str) -> None:
     write(mark, "")
 
 
+def unplugged(udid: str) -> bool:
+    """No Mac keyboard attached, so a field touched raises the phone's own; True once done."""
+    # Each boot attaches one. simctl has no word for it: only Apple's own library holds the switch.
+    objc, at = ctypes.CDLL("/usr/lib/libobjc.A.dylib"), ctypes.c_void_p
+    ctypes.CDLL("/Library/Developer/PrivateFrameworks/CoreSimulator.framework/CoreSimulator")
+    objc.objc_getClass.restype = objc.sel_registerName.restype = at
+
+    def send(to, name: str, *args, takes=(), gives=at):
+        return ctypes.CFUNCTYPE(gives, at, at, *takes)(("objc_msgSend", objc))(to, objc.sel_registerName(name.encode()), *args)
+
+    def words(said: str):
+        return send(objc.objc_getClass(b"NSString"), "stringWithUTF8String:", said.encode(), takes=(ctypes.c_char_p,))
+    xcode = subprocess.run(["xcode-select", "-p"], capture_output=True, text=True).stdout.strip()
+    service = send(objc.objc_getClass(b"SimServiceContext"), "sharedServiceContextForDeveloperDir:error:", words(xcode), None, takes=(at, at))
+    known = send(send(service, "defaultDeviceSetWithError:", None, takes=(at,)), "devicesByUDID")
+    mine = send(send(objc.objc_getClass(b"NSUUID"), "alloc"), "initWithUUIDString:", words(udid), takes=(at,))
+    found = mine and send(known, "objectForKey:", mine, takes=(at,))
+    return bool(found) and send(found, "setHardwareKeyboardEnabled:keyboardType:error:", False, 0, None,
+                                takes=(ctypes.c_bool, ctypes.c_ubyte, at), gives=ctypes.c_bool)
+
+
 # ---- the turn ------------------------------------------------------------------------
 
 def keep(nn: str) -> None:
-    """The keeper: takes the turn, boots the phone lowered and trimmed, waits for it to settle,
-    holds it while session NN uses it, and shuts it down on idle or stop."""
+    """The keeper: takes the turn, boots the phone lowered and trimmed, holds it, and shuts it down."""
     os.makedirs(HOME, exist_ok=True)
     turn = open(TURN, "a")
     fcntl.flock(turn, fcntl.LOCK_EX)
@@ -276,8 +283,7 @@ def keep(nn: str) -> None:
 
 
 def take(nn: str) -> None:
-    """Session NN holds the phone, booted and settled, once this returns.
-    A keeper is started when none of NN's runs; a wait is said once."""
+    """Session NN holds the phone, booted and settled, once this returns; a wait is said once."""
     os.makedirs(HOME, exist_ok=True)
     held = holder()
     if held.get("nn") == nn and held.get("ready"):
@@ -329,12 +335,11 @@ def used(nn: str, act):
 # ---- what the hands do ---------------------------------------------------------------
 
 def screen(deep: bool = False) -> list:
-    """Each thing on screen, flat: (label, identifier, type, enabled, x, y, w, h), from AXe's tree.
-    The front app's tree leaves out a sheet another program draws over it, as Safari's Share sheet.
-    DEEP adds what AXe reads at each point of a grid on the glass, 32 reads near 0.2 s each. A
-    point's frames are the sheet's own, not the glass's, so what it finds stands as a 2-point box
-    round the point read: a tap lands there. Only a hit no bigger than 160 by 160 is kept, with
-    what it holds, so every thing kept covers its point."""
+    """Each thing on screen, flat: (label, identifier, type, enabled, x, y, w, h), from AXe's tree."""
+    # The front app's tree leaves out a sheet another program draws over it, as Safari's Share
+    # sheet. DEEP adds what AXe reads at each point of a grid on the glass, 32 reads near 0.2 s
+    # each. A point's frames are the sheet's own, not the glass's, so a hit stands as a 2-point box
+    # round the point read: a tap lands there. Only a hit no bigger than 160 by 160 is kept.
     flat, seen = [], set()
 
     def add(node: dict, at=None) -> None:
@@ -371,8 +376,8 @@ def screen(deep: bool = False) -> list:
 
 
 def found(things: list, asked: str, loose: bool = True):
-    """The first enabled thing on the glass labelled ASKED, a button first; containing it only when LOOSE.
-    "More in actionGroupCell" also asks for that identifier. None when nothing on the glass matches."""
+    """The first enabled thing on the glass labelled ASKED, a button first, else None; containing it when LOOSE."""
+    # "More in actionGroupCell" also asks for that identifier.
     words, _, within = asked.partition(" in ")
     glass = things[0][6:8] if things and things[0][6] else (10000, 10000)
     for exact in (True, False) if loose else (True,):
@@ -386,9 +391,9 @@ def found(things: list, asked: str, loose: bool = True):
 
 
 def tap(nn: str, words: str) -> str:
-    """A point, or the first thing on screen labelled WORDS, looked for up to LOOKING seconds: its
-    exact label alone for the first 3 s, so "Share" never takes "Shared" while Share is still coming.
-    An app icon on a later home-screen page is reached by paging, three pages at most."""
+    """A point, or the first thing on screen labelled WORDS, looked for up to LOOKING seconds."""
+    # Its exact label alone for the first 3 s, so "Share" never takes "Shared" while Share is still
+    # coming. An app icon on a later home-screen page is reached by paging, three pages at most.
     xy = words.split()
     if len(xy) == 2 and all(re.fullmatch(r"\d+(\.\d+)?", v) for v in xy):
         used(nn, lambda: axe("tap", "-x", xy[0], "-y", xy[1]))
@@ -462,9 +467,9 @@ def turn(nn: str, way: str) -> None:
 
 
 def opened(nn: str, url: str) -> None:
-    """The page, in Safari, returning once Safari stands in front on two reads a second apart: every
-    tap after reads Safari's screen, and a home press still closing could send Safari back once.
-    Safari is launched first: a link it already holds, opened while it sits behind, leaves it there."""
+    """The page, in Safari, returning once Safari stands in front on two reads a second apart."""
+    # Two reads: a home press still closing could send Safari back once. Safari is launched
+    # first: a link it already holds, opened while it sits behind, leaves it there.
     used(nn, lambda: (run("simctl", "launch", device(), "com.apple.mobilesafari"),
                       run("simctl", "openurl", device(), url)))
     front = 0
@@ -534,7 +539,8 @@ def status() -> str:
 
 
 def main() -> None:
-    ap = argparse.ArgumentParser(description=__doc__.split("\n")[0])
+    ap = argparse.ArgumentParser(description=__doc__.split("\n")[0], epilog=USAGE,
+                                 formatter_class=argparse.RawDescriptionHelpFormatter)
     sub = ap.add_subparsers(dest="verb", required=True)
     for verb in ("open", "tap", "type", "scroll", "turn", "home", "tree", "shot", "stop", "keep"):
         p = sub.add_parser(verb)
@@ -571,7 +577,7 @@ def main() -> None:
         elif args.verb == "tap":
             print(f"tapped {tap(nn, words)} · {took()}")
         elif args.verb in ("type", "scroll"):
-            # Proved on 25 November: each answered ok, and the phone's picture showed no change.
+            # On its proof each answered ok, and the phone's picture showed no change.
             sys.exit(f"phone: {args.verb} is not built yet. On its proof it reported success, "
                      "and the page did not change.")
         elif args.verb == "turn":

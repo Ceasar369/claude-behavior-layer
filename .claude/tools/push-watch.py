@@ -1,51 +1,10 @@
 #!/usr/bin/env python3
-"""push-watch.py — GitHub's checks on one push, watched to their end, and told to the session each verdict is for.
-
-    push-watch.py <commit> <NN> <pane> <code|no-code>
-    push-watch.py wait <commit>     wait for that push's verdict, and print its line
-
-hooks/8-ship.py starts it, on its own, the moment a push lands: the push
-returns within a minute, and this waits for GitHub instead. It waits WAIT
-seconds at most, the longest job limit the workflows name, so a job past
-it has already failed. A project with no .github/workflows/ waits for
-nothing.
-
-1100's Tests tab shows the push under session NN while this runs: it
-reads this process's own words, tools/tests-page.py's watches().
-
-Its verdict reaches the session that pushed, typed into its pane, as my
-push watcher's report:
-  a red names each step that failed, with its job and its first error
-      line, then the rule that says what follows a failure, then where
-      each red goes. Unread, a failed check went unseen for weeks.
-      A red whose job's log names files other sessions on record wrote is
-      typed into each writer's pane instead, with its own files alone: a
-      push carries every session's files, and the pushing session once
-      handed me each such red to carry. The pushing session then hears
-      who was told. No written file named, a file the pushing session
-      wrote itself, or a writer with no pane → the pushing session hears
-      the red too;
-  a green on a push changing code, while the staging's target in
-      code/checks/targets.ts reads not open, says to deploy it now, by the
-      skill deploy: before the first launch opens, GitHub's green deploys. The
-      watch itself never deploys. An open staging adds no such line;
-  any other green types nothing: the tab shows it;
-  checks still unread, or still running, once WAIT ends are typed too.
-Each verdict is also kept as one line in LOG, typed or not.
-
-A watch can be gone: on 3 December e1f2a3b4's ended with no line, and four
-sessions waited three minutes on a signal nobody was going to send. So a
-watch holds its push's lock, LOCK, for as long as it runs, and the kernel
-frees it however it ends. Nobody holding it and no line kept → it is gone.
-`wait` then reads GitHub itself, and types and keeps the verdict in its
-place. So does 1100, in mend(), for every push of the last hours: a session
-idle on the watcher's typed line hears it without asking. A watch that
-fails says why in ERRORS, and its push reads gone.
-"""
+"""push-watch.py — GitHub's checks on one push, watched to their end, and told to the session each verdict is for."""
 
 import contextlib
 import datetime
 import fcntl
+import importlib.util
 import json
 import os
 import re
@@ -57,7 +16,9 @@ import traceback
 sys.path.insert(0, os.path.join(
     os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "lib"))
 import panes  # noqa: E402
+import roads  # noqa: E402
 import transcripts  # noqa: E402
+from commands import last_line  # noqa: E402
 
 ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 WORKFLOWS = os.path.join(ROOT, ".github", "workflows")
@@ -72,11 +33,47 @@ SHIP = re.compile(r"^(\S+ \S+) · pushed (\S+) · .*?session (\S+) ")
 SETTLE, BACK = 60, 2 * 3600
 # Where the staging says whether it is open.
 TARGETS = os.path.join("code", "checks", "targets.ts")
+USAGE = """\
+    push-watch.py <commit> <NN> <pane> <code|no-code>
+    push-watch.py wait <commit>     wait for that push's verdict, and print its line
+    push-watch.py night             read the newest night run, keep it, and print its line
+
+hooks/8-ship.py starts it the moment a push lands: the push returns within a
+minute, and this waits for GitHub instead, WAIT seconds at most, the longest
+job limit the workflows name. A project with no .github/workflows/ waits for
+nothing. 1100's Tests tab shows the push under session NN while this runs.
+
+While the run goes, each job ending red is typed into the pushing session's
+pane at once, as one line: the job, its failed step, its link, then HEARD.
+A job failing twice is typed once; one with no failed step is no red.
+
+Its verdict reaches the session that pushed, as my push watcher's report:
+  a red names each failed step, its job and first error line, then the rule
+      that says what follows a failure, then where each red goes. A red whose
+      log names files other sessions wrote is typed into each writer's pane
+      instead, with its own files alone; the pushing session hears who was
+      told, and the red too when no writer can hear it;
+  a green on a push changing code, while the staging's target in
+      code/checks/targets.ts reads not open, says to deploy it now, by the
+      skill deploy. The watch itself never deploys;
+  checks still unread, or still running, once WAIT ends are typed too.
+Each verdict is also kept as one line in LOG, typed or not.
+
+A watch holds its push's lock, LOCK, while it runs; the kernel frees it
+however it ends. Nobody holding it and no line kept → it is gone. `wait` then
+reads GitHub itself, and types and keeps the verdict in its place. So does
+1100, in mend(), for every push of the last hours. A watch that fails says
+why in ERRORS.
+
+The night run, nightly.yml's whole run of every lane, is read by `night`, and
+by mend() every NIGHT_EVERY seconds once 03:00 passed, until that day's word
+is kept in lib/roads.py's night.json. A red names its first failed test, is
+typed once into each session that wrote a file it names, and pauses every
+deploy until a push's green changes a file it names."""
 
 
 def longest_limit() -> int:
-    """The longest timeout-minutes any workflow names, in seconds, or
-    checks.yml's 20 minutes when none names one."""
+    """The longest timeout-minutes any workflow names, in seconds, else checks.yml's 20 minutes."""
     limits = [int(m) * 60 for name in (os.listdir(WORKFLOWS) if os.path.isdir(WORKFLOWS) else [])
               if name.endswith((".yml", ".yaml"))
               for m in re.findall(r"^\s*timeout-minutes:\s*(\d+)\s*$",
@@ -89,7 +86,7 @@ WAIT, EVERY = longest_limit(), 10  # seconds: the longest wait for the checks, a
 # then where each red goes, the moment it is read.
 WEIGH = ('Each is weighed before it is fixed: .claude/rules/thinking.md, '
          'under "Finish what was asked".')
-ROUTE = ("Each red goes back now, to the flow whose test failed: the agenda "
+ROUTE = ("Each red goes back now, to the flow whose test failed: the almanac "
          "flow or mission naming its file. Tell me in this turn: the flow, "
          "the test, its error line. Its session still runs → a hand-off, "
          '"Send to session NN.", above its copy. It stopped → ready a new '
@@ -101,14 +98,22 @@ TIMESTAMP = re.compile(r"^\S+Z ")
 COLOUR = re.compile(r"\x1b\[[0-9;]*m")
 # A file's path as a log names it: one folder at least, then its name.
 PATH = re.compile(r"[\w@.$\[\]-]+(?:/[\w@.$\[\]-]+)+\.\w+")
-# What a session hears after reds in files it wrote, on another's push.
-THEIRS = "Fix each before your next push: nothing deploys while GitHub reads red."
+# What a session hears after reds in files it wrote, on any push: my one
+# push word covers its fix, as hooks/8-ship.py's TRIES counts it.
+THEIRS = "Nothing deploys while GitHub reads red."
+FIX = ("Fix it at its cause, and never loosen a test to pass. Name each fix in your turn. "
+       "Then type /8-ship push: my push word covers it, {left}.")
 PASSED = "GitHub's checks successfully passed."
+# What follows a red job typed as it ends: the push still waits for the whole run.
+HEARD = ("Start its fix now. Push once, with every fix, once the run has ended. "
+         "A failed step skips its job's later steps: run that job's test files on this Mac "
+         "before you push. For a backend slice, run only the test files you changed, "
+         "and those reading the code you changed.")
 # The line after PASSED, for a push changing code, while the staging is not open.
 DEPLOY = ("The first launch is not open, so GitHub's green deploys: "
           "deploy it now, by the skill deploy.")
 # A commit's runs, read from the commit itself. GitHub's list of runs by
-# commit may never name one: on 2 December it missed a1b2c3d4's.
+# commit may never name one: it once missed a push's.
 QUERY = ("query($owner:String!,$name:String!,$sha:GitObjectID!){repository(owner:$owner,name:$name){"
          "object(oid:$sha){... on Commit{checkSuites(first:100){nodes{status conclusion "
          "workflowRun{databaseId url event}}}}}}}")
@@ -118,17 +123,9 @@ def gh(*args: str) -> subprocess.CompletedProcess:
     return subprocess.run(["gh", *args], cwd=ROOT, capture_output=True, text=True)
 
 
-def last_line(r: subprocess.CompletedProcess) -> str:
-    text = (r.stderr or r.stdout).strip().splitlines()
-    return text[-1] if text else "no reason given"
-
-
 def causes(log: str) -> list:
-    """Each failed step's first line naming its error, in the run's order.
-
-    The log names no step, so each "##[error]" line, which closes a failed
-    step, cuts it: the cause is the first CAUSE line since the cut before.
-    No such line → the last line before the cut."""
+    """Each failed step's first line naming its error, in the run's order."""
+    # The log names no step, so each "##[error]" line, which closes a failed step, cuts it.
     found, block = [], []
     for raw in log.splitlines():
         text = COLOUR.sub("", TIMESTAMP.sub("", raw.split("\t", 2)[-1])).strip()
@@ -148,9 +145,9 @@ def tracked() -> list:
 
 
 def files_named(log: str, names: dict) -> set:
-    """The project's files a log names. A log names a file from its own
-    package's folder, or from GitHub's machine's root, so a path counts
-    when exactly one file of that name ends it, or ends with it."""
+    """The project's files a log names."""
+    # A log names a file from its package's folder, or GitHub's machine's root, so a path counts
+    # when exactly one file of that name ends it, or ends with it.
     found = set()
     for token in set(PATH.findall(log)):
         token = token.removeprefix("./")
@@ -162,19 +159,30 @@ def files_named(log: str, names: dict) -> set:
 
 
 def push_run(answer: str) -> dict:
-    """The newest run a push started, in QUERY's answer, or {} for none yet:
-    GitHub's word, its conclusion, its number and its address. Another
-    app's suite holds no run."""
+    """The newest run a push started, in QUERY's answer, or {} for none yet."""
+    # Another app's suite holds no run.
     commit = json.loads(answer)["data"]["repository"]["object"] or {"checkSuites": {"nodes": []}}
     found = [{**s["workflowRun"], "status": s["status"], "conclusion": s["conclusion"]}
              for s in commit["checkSuites"]["nodes"] if (s["workflowRun"] or {}).get("event") == "push"]
     return max(found, key=lambda run: run["databaseId"], default={})
 
 
-def checks(sha: str) -> tuple:
-    """What GitHub's checks said of `sha`, or why they were not read, then
-    each red: its line, and the project's files its job's log names."""
-    end = time.monotonic() + WAIT
+def red_jobs(run: dict, heard: set) -> list:
+    """Each job of a running run that ended red since the last look, as its line."""
+    # `heard` keeps the names already told, so a job failing twice is told once.
+    got = json.loads(gh("run", "view", str(run["databaseId"]), "--json", "jobs").stdout or "{}")
+    out = []
+    for j in got.get("jobs", []):
+        failed = [s["name"] for s in j.get("steps") or [] if s.get("conclusion") == "failure"]
+        if j.get("conclusion") == "failure" and failed and j["name"] not in heard:
+            heard.add(j["name"])
+            out.append(f"{j['name']}, {' and '.join(failed)}: {j.get('url') or run['url']}")
+    return out
+
+
+def checks(sha: str, hear=None) -> tuple:
+    """What GitHub's checks said of `sha`, or why unread, then each red and its files; `hear` takes each as it ends."""
+    end, heard, sent = time.monotonic() + WAIT, set(), ""
     while True:
         try:
             r = gh("api", "graphql", "-F", "owner={owner}", "-F", "name={repo}", "-F", f"sha={sha}",
@@ -197,6 +205,16 @@ def checks(sha: str) -> tuple:
             continue
         if run.get("status") == "COMPLETED":
             break
+        if run and hear:
+            try:
+                before = set(heard)
+                if lines := red_jobs(run, heard):
+                    # Only the first red is typed at once: the run's verdict names every other red.
+                    sent = max((n for n in heard - before if lines[0].startswith(f"{n}, ")), key=len, default="")
+                    hear(lines[0])
+                    hear = None
+            except (ValueError, KeyError, TypeError):
+                pass  # a look of no known shape: the next one reads again
         if time.monotonic() + EVERY > end:
             if not run:
                 return f"GitHub started no check on it within {WAIT // 60} minutes.", []
@@ -221,13 +239,103 @@ def checks(sha: str) -> tuple:
         lines, files = causes(own), files_named(own, names)
         reds += [(f"- {j['name']}, {step}: {lines[i]}" if i < len(lines)
                   else f"- {j['name']}, {step}", files) for i, step in enumerate(failed)]
+    # The red typed at once is not told again.
+    reds = [(line, files) for line, files in reds if not (sent and line.startswith(f"- {sent}, "))]
     return f"GitHub's checks failed: {run['url']}", reds
 
 
+# A failed node test, as a run's log names it, then the line naming where it sits.
+NOT_OK = re.compile(r"^\s*not ok \d+ - (.+)$")
+WHERE = re.compile(r"^\s*location: '(.+?):\d+:\d+'$")
+# Seconds between two reads of the night run by mend(), and the hour it starts.
+NIGHT_EVERY, NIGHT_HOUR = 600, 3
+
+
+def failed_tests(log: str, names: dict) -> list:
+    """Each failed test a log names, "its file · its name", in order."""
+    # A test file's own line, named by its path, is no test.
+    out, name = [], None
+    for raw in log.splitlines():
+        text = COLOUR.sub("", TIMESTAMP.sub("", raw.split("\t", 2)[-1]))
+        if found := NOT_OK.match(text):
+            name = found.group(1)
+        elif name and (found := WHERE.match(text)):
+            files = files_named(found.group(1), names)
+            if not name.endswith(".ts") and files:
+                line = f"{min(files)} · {name}"
+                if line not in out:
+                    out.append(line)
+            name = None
+    return out
+
+
+def changed(old: str, new: str) -> list:
+    """The files a commit changed since another, by git."""
+    return subprocess.run(["git", "diff", "--name-only", old, new], cwd=ROOT, capture_output=True,
+                          text=True).stdout.splitlines()
+
+
+def night() -> str:
+    """The newest finished night run's line, kept once, its red typed into each writer it names."""
+    listed = json.loads(gh("run", "list", "--workflow", "nightly.yml", "--limit", "1", "--json",
+                           "databaseId,createdAt,status,conclusion").stdout or "[]")
+    if not listed or listed[0]["status"] != "completed":
+        return roads.night_line()
+    start = listed[0]
+    if roads.night().get("run") == start["databaseId"]:
+        return roads.night_line()
+    # A line opening on the word: the log also prints the step's own script, which holds it.
+    log = gh("run", "view", str(start["databaseId"]), "--log").stdout or ""
+    if any(COLOUR.sub("", TIMESTAMP.sub("", raw.split("\t", 2)[-1])).startswith("Skipped:")
+           for raw in log.splitlines()):
+        word = {"state": "skipped"}
+    else:
+        whole = json.loads(gh("run", "list", "--workflow", "checks.yml", "--branch", "work", "--event",
+                              "workflow_dispatch", "--limit", "1", "--json",
+                              "databaseId,createdAt,status,conclusion,headSha,url").stdout or "[]")
+        run = whole[0] if whole and whole[0]["createdAt"] >= start["createdAt"] else None
+        if not run or run["status"] != "completed":
+            return roads.night_line()
+        word = {"state": "green", "commit": run["headSha"]}
+        if run["conclusion"] != "success":
+            names = {}
+            for path in tracked():
+                names.setdefault(os.path.basename(path), []).append(path)
+            log = gh("run", "view", str(run["databaseId"]), "--log-failed").stdout or ""
+            tests = failed_tests(log, names)
+            word = {"state": "red", "commit": run["headSha"], "said": tests[0] if tests else run["url"],
+                    "files": sorted({t.split(" · ")[0] for t in tests}), "url": run["url"]}
+            reds = [(f"- {t}", {t.split(' · ')[0]}) for t in tests]
+            for owner, got in sorted(night_owners(reds).items()):
+                if pane := panes.pane_of(owner):
+                    # One line: a newline in a pane presses Return.
+                    panes.say(pane, " ".join([f"{transcripts.WATCH}the night run on {run['headSha'][:8]}: "
+                                              f"red: {run['url']}", *got, WEIGH,
+                                              "Deploys pause until a fix reads green."]))
+    roads.keep_night({**word, "run": start["databaseId"]})
+    return roads.night_line()
+
+
+def night_owners(reds: list) -> dict:
+    """Each session on record that wrote a red's file, to its red lines."""
+    whose = transcripts.writers({file for _, files in reds for file in files}, "")
+    out = {}
+    for line, files in reds:
+        for owner in {whose[f] for f in files if f in whose}:
+            out.setdefault(owner, []).append(line)
+    return out
+
+
+def cleared(sha: str) -> None:
+    """A red night run cleared by a push whose green changed a file it names."""
+    was = roads.night()
+    if was.get("state") == "red" and set(changed(was.get("commit", ""), sha)) & set(was.get("files", [])):
+        roads.keep_night({**was, "state": "green", "said": f"fixed by {sha[:8]}"})
+
+
 def staging_open() -> bool:
-    """Whether the staging's target reads open, as targets.ts's isOpen
-    says. A project without it, or a target that cannot be read, counts as
-    open: a deploy then takes my word."""
+    """Whether the staging's target reads open, as targets.ts's isOpen says."""
+    # Unreadable counts as open: a deploy then takes my word.
     if not os.path.isfile(os.path.join(ROOT, TARGETS)):
         return True
     try:
@@ -240,37 +348,44 @@ def staging_open() -> bool:
     return r.stdout.strip() != "false"
 
 
-def report(sha: str, code: bool) -> tuple:
-    """GitHub's verdict on `sha`, as the pushing session hears it, its reds,
-    and whether it is typed: a plain green is not."""
-    said, reds = checks(sha)
+def report(sha: str, code: bool, hear=None) -> tuple:
+    """GitHub's verdict on `sha`, as the pushing session hears it, its reds, and whether it is typed."""
+    said, reds = checks(sha, hear)
     if said != PASSED:
         return said, reds, True
     if code and not staging_open():
         return f"{said}\n{DEPLOY}", reds, True
-    return said, reds, False
+    return said, reds, True
 
 
 def sessions(numbers: list) -> str:
-    """"Session 21", or "Sessions 21 and 22"."""
+    """The sessions, named in words: one, or a list joined by "and"."""
     return ("Session " if len(numbers) == 1 else "Sessions ") + " and ".join(numbers)
 
 
-def tell(sha: str, nn: str, said: str, reds: list) -> tuple:
-    """Types each red into every other session on record that wrote a file
-    of it and holds a pane, with its own files alone. Returns what is left
-    for the pushing session to hear, and the sessions told: a red no
-    running session wrote a file of, one it wrote a file of itself, and one
-    a writer could not hear."""
-    whose = transcripts.writers({file for _, files in reds for file in files}, nn)
-    theirs, mine = {}, []
-    for line, files in reds:
-        # A log also names the scripts its job ran: a file no session wrote says nothing.
-        owners = {whose[file] for file in files if file in whose}
-        for owner in owners - {nn}:
-            theirs.setdefault(owner, []).append((line, {file for file in files if whose.get(file) == owner}))
-        if nn in owners or not owners:
-            mine.append(line)
+def ship():
+    """hooks/8-ship.py, loaded: its TRIES, counted by each red and cleared by a green."""
+    here = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+    spec = importlib.util.spec_from_file_location("ship", os.path.join(here, "hooks", "8-ship.py"))
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    return module
+
+
+def fix(nn: str, s) -> str:
+    """What follows a red for session NN, its try counted: my push word covers its fix."""
+    n = s.counted(nn, True)
+    return FIX.format(left="this was its last try" if n >= s.MOST else f"try {n + 1} of {s.MOST}")
+
+
+def tell(sha: str, nn: str, said: str, reds: list, s=None) -> tuple:
+    """Types each red into each other writer holding a pane; returns what the pusher hears, and who was told."""
+    # A push carries every session's files: each red goes to whoever wrote it, and one nobody running wrote, to me.
+    s = s or ship()
+    # A log also names the scripts its job ran: a file no session wrote says nothing.
+    theirs, own, nobody = transcripts.owned(reds, nn)
+    mine = [line for line, _ in reds if line in own]
+    unowned = [line for line, _ in reds if line in nobody]
     told = []
     for owner, got in sorted(theirs.items()):
         named = ", ".join(sorted({file for _, files in got for file in files}))
@@ -278,23 +393,24 @@ def tell(sha: str, nn: str, said: str, reds: list) -> tuple:
         # One line: a newline in a pane presses Return.
         if pane and panes.say(pane, " ".join([
                 f"{transcripts.WATCH}{sha[:8]}, session {nn}'s push: {said}",
-                *(line for line, _ in got), f"Each is in a file you wrote: {named}.", WEIGH, THEIRS])):
+                *(line for line, _ in got), f"Each is in a file you wrote: {named}.", THEIRS, fix(owner, s)])):
             told.append(owner)
         else:
             mine += [line for line, _ in got if line not in mine]
-    if not told:
-        return "\n".join([said, *mine, WEIGH, ROUTE]), told
-    were = "was" if len(told) == 1 else "were"
-    if not mine:
-        return "\n".join([said, f"{sessions(told)} wrote every red's file, and {were} told.",
-                          "Nothing deploys while GitHub reads red."]), told
-    return "\n".join([said, *mine, WEIGH, ROUTE,
-                      f"{sessions(told)} wrote the other reds' files, and {were} told."]), told
+    lines = [said]
+    if mine:
+        lines += [*mine, WEIGH, fix(nn, s)]
+    if unowned:
+        lines += [*unowned, ROUTE]
+    if told:
+        were = "was" if len(told) == 1 else "were"
+        whose = "the other reds' files" if mine or unowned else "every red's file"
+        lines.append(f"{sessions(told)} wrote {whose}, and {were} told. Nothing deploys while GitHub reads red.")
+    return "\n".join(lines), told
 
 
 def keep(sha: str, nn: str, said: str, typed: bool, told: list) -> None:
-    """One line in LOG: when, the commit, the session, the verdict, and
-    each other session a red was typed into."""
+    """One line in LOG: when, the commit, the session, the verdict, and each session told."""
     os.makedirs(os.path.dirname(LOG), exist_ok=True)
     first = said.splitlines()[0] + (f" · told {' '.join(told)}" if told else "")
     stamp = datetime.datetime.now().strftime("%Y-%m-%d %H:%M:%S")
@@ -349,16 +465,25 @@ def pushes() -> list:
 
 
 def run_watch(sha: str, nn: str, pane: str, code: bool, again: bool = False) -> bool:
-    """One push watched to its verdict, typed and kept. False while another
-    watch holds it, or once its line is kept, unless it is asked again."""
+    """One push watched to its verdict, typed and kept; False when another watch holds it, or it is kept."""
     with lock(sha) as mine:
         if not mine or (verdict(sha) and not again):
             return False
         try:
-            said, reds, typed = report(sha, code)
+            def hear(job: str) -> None:
+                # One line: a newline in a pane presses Return.
+                panes.say(pane, f"{transcripts.WATCH}{sha[:8]}, your push: a job failed as it ended: {job} {HEARD}")
+
+            said, reds, typed = report(sha, code, hear)
             told = []
-            if reds:
+            if said.startswith(PASSED):
+                cleared(sha)
+                # GitHub's green ends the fixes my one push word covered.
+                ship().counted(nn or "--", False)
+            elif reds:
                 said, told = tell(sha, nn, said, reds)
+            elif said.startswith("GitHub's checks failed"):
+                said = f"{said}\n{fix(nn or '--', ship())}"
             if typed:
                 # One line: a newline in a pane presses Return.
                 line = f"{transcripts.WATCH}{sha[:8]}, your push: " + " ".join(said.splitlines())
@@ -372,14 +497,12 @@ def run_watch(sha: str, nn: str, pane: str, code: bool, again: bool = False) -> 
 
 
 def start(sha: str, nn: str) -> tuple:
-    """The words a push's own watch was started with, read again: its pane
-    by its session, and whether it changes code by the proof it started."""
+    """The words a push's own watch was started with, read again from its session and its proof."""
     return panes.pane_of(nn) or "", os.path.isfile(os.path.join(PROOFS, sha[:8] + ".log"))
 
 
 def wait(sha: str) -> str:
-    """The line a push's verdict is kept as, waited for. The watch gone, this
-    reads GitHub itself."""
+    """The line a push's verdict is kept as, waited for; the watch gone, read from GitHub itself."""
     seen = 0
     while not (line := verdict(sha)):
         seen = seen + 1 if gone(sha) else 0
@@ -394,9 +517,16 @@ def wait(sha: str) -> str:
 
 
 def mend(every: int = 60) -> None:
-    """1100's timer, for good: each push of the last hours whose watch is gone is watched again."""
+    """1100's timer: each recent push whose watch is gone is watched again, and the night run read."""
+    # A session idle on the watcher's typed line then hears it without asking.
+    read_at = 0.0
     while True:
         try:
+            today = time.strftime("%Y-%m-%d")
+            if (time.localtime().tm_hour >= NIGHT_HOUR and not roads.night().get("at", "").startswith(today)
+                    and time.time() - read_at >= NIGHT_EVERY):
+                read_at = time.time()
+                night()
             for sha, nn, age in pushes():
                 if age > SETTLE and gone(sha):
                     pane, code = start(sha, nn)
@@ -415,6 +545,13 @@ def full(sha: str) -> str:
 
 
 def main(argv: list) -> int:
+    if argv[:1] in (["-h"], ["--help"]):
+        import argparse
+        argparse.ArgumentParser(prog="push-watch.py", description=__doc__, epilog=USAGE,
+                                formatter_class=argparse.RawDescriptionHelpFormatter).parse_args(argv)
+    if argv == ["night"]:
+        print(night())
+        return 0
     if len(argv) == 2 and argv[0] == "wait":
         print(wait(full(argv[1])))
         return 0

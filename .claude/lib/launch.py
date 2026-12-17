@@ -1,48 +1,5 @@
 #!/usr/bin/env python3
-"""launch.py — opening a launched pane, and starting what runs in it.
-
-The launch page and tools/launch.py both come here, so a row placed on the
-page and one passed as flags open the same way.
-
-A row is one pane. Its kind is a session, or a browser.
-
-  session   n, name, message, account, model, effort, drive, clone, and mission
-  browser   site, and name. A bare port is a page on this machine.
-
-A row a plan's mission launches names it, as "mission": "B2". Its stage
-is its mission's in the plan: stage(). A page holding mission rows launches its ready
-missions, in the plan's order, as many as seats are free, with every row
-naming none: going(). Each mission row takes its own seat then, its
-team's ten plus its number, B9 in team 10 as 19, or the team's lowest
-free seat while its own is held. An account past its limit or logged out
-gives way to the order's next one that is not: renumber() and start(),
-each saying so in SAID. A mission's session is named by its id too:
-named().
-
-A browser pane is named NN-browser-K: the launching session's number, then
-the next K not already open. One of this layer's own pages, on 1000 to
-1999 with the shift taken off, names itself by its title, so it is never
-renamed.
-
-Where each row lands is decided here once, by fill and settle: the launch
-page draws by them, and tools/schedule.py fires by them.
-
-Both take a place. `at` is one side of a pane: {"anchor": "p:<pane id>" or
-"r:<uid>", "side": "right", "left", "down" or "up"}. A row with no `at`
-fills a new tab or window. Its `win` is "L:<window id>" for a new tab in a
-live window. Anything else is a new window, opened once, by its first row.
-
-A launch page's file, launch.json, is read and written here too, one
-writer at a time on this Mac: LOCK. So is the page's launch itself, go():
-its moves, its panes, its log. A press on the page starts it as a program
-of its own, tools/launch.py page NN, through begin(), so it never dies
-with 1100. One launch of a page runs at a time: claim() holds its lock
-for as long as that program runs, and a fresh 1100 leaves a page alone
-while it is held. tools/schedule.py's fire runs the same go() in its own
-program: run().
-
-Imported, never run.
-"""
+"""launch.py — a launch page's rows, each opened as a pane and started, the one way for page and flags alike."""
 
 import fcntl
 import glob
@@ -55,15 +12,21 @@ import sys
 import threading
 import time
 import traceback
+import uuid
 
 import accounts
+import advising
+import ais
+import chart as models_chart
 import hear
 import iterm
-import needs
+
 import panes
 import plans
 import ports
+import prototypes
 import registry
+import ties
 import typist
 
 # Every launched session holds this file in its folder: the model and
@@ -75,16 +38,12 @@ NAMED = "named.json"
 
 
 def default() -> dict:
-    """What a session row I left unset starts at: the model and effort set
-    on System as its pane opens. A row left unset never holds them: it
-    follows System until it launches. Its account is the order's next,
-    taken then too: start()."""
+    """The model and effort set on System now, which an unset session row takes as its pane opens."""
     return {"model": accounts.model(), "effort": accounts.effort()}
 
 
 def named_of(number: str) -> dict | None:
-    """The model and effort session NUMBER's launch named, or None when its
-    folder holds no NAMED file: it launched before launches kept one."""
+    """The model and effort session NUMBER's launch named, or None when its folder holds no NAMED file."""
     try:
         with open(os.path.join(registry.folder(number), NAMED)) as f:
             got = json.load(f)
@@ -114,8 +73,7 @@ WATCHED: dict = {}
 
 
 def note(row: dict, pane: str, step: str, answer="") -> None:
-    """Write one step to the row's log. A log that cannot be written never
-    stops a launch."""
+    """Write one step to the row's log, never stopping a launch when it cannot."""
     if not row.get("log"):
         return
     try:
@@ -139,6 +97,54 @@ def browser(row: dict) -> bool:
     return row.get("kind") == "browser"
 
 
+def outside(row: dict) -> str:
+    """The company behind a row another company's AI runs, or "" for Claude's and a browser's."""
+    co = "" if browser(row) else ais.company(row)
+    return "" if co == "claude" else co
+
+
+def mission_file(row: dict) -> str:
+    """The mission file a row's first message names, as told() writes it, or ""."""
+    m = re.search(r"\.claude/state/sessions/\d{2}/missions/[\w-]+\.md", str(row.get("message", "")))
+    return m.group() if m and row.get("mission") else ""
+
+
+def codes(row: dict) -> bool:
+    """Whether a mission's file has its session code: its reads then end on /5-coder, as team-mission writes them."""
+    try:
+        with open(os.path.join(panes.ROOT, mission_file(row)), encoding="utf-8") as f:
+            return "/5-coder" in f.read()
+    except OSError:
+        return False
+
+
+def outside_wrong(row: dict) -> str:
+    """Why an outside AI's row cannot launch, or ""."""
+    co, word = outside(row), str(row["ai"])
+    for k, what in (("drive", "drives nothing"), ("clone", "clones no session")):
+        if row.get(k):
+            return f"{ais.COMPANIES[co]} {what}."
+    # Codex builds in its own copy, which a Claude session reviews: protocol-an-outside-ai.md, "When it builds".
+    if co != "codex" and row.get("mission") and codes(row):
+        return f"{ais.COMPANIES[co]} codes nothing, and mission {row['mission']} runs /5-coder. Claude takes it."
+    if word != co and word not in ais.words(co):
+        return f"{word} is not on this Mac. Pick one of {', '.join(ais.words(co))}."
+    offered = ais.offers(co)
+    model = str(row.get("model") or offered["model"])
+    efforts = next((e for m, _, e in offered["models"] if m == model), None)
+    if row.get("model") and efforts is None:
+        return f"{ais.COMPANIES[co]} offers no model {model}. Pick one of {', '.join(m for m, *_ in offered['models'])}."
+    if row.get("effort") and row["effort"] not in (efforts or []):
+        return f"{model} takes no effort {row['effort']}."
+    room = ais.left()
+    takes = word if word != co else ais.roomiest(co, room)
+    if not takes or room.get(takes, (1, 0))[0] <= 0:
+        back = room.get(takes, (0, 0))[1]
+        when = time.strftime(" It is back %A %-d at %H:%M.", time.localtime(back)) if back else ""
+        return f"{takes or ais.COMPANIES[co]} has nothing left this week.{when}"
+    return ""
+
+
 def browser_number(nn: str, name: str) -> int:
     """K, when a pane's name is NN-browser-K. Otherwise 0."""
     m = re.fullmatch(rf"{nn}-browser-(\d+)", name or "")
@@ -146,8 +152,7 @@ def browser_number(nn: str, name: str) -> int:
 
 
 def browsers_named(nn: str, tree=None) -> list:
-    """Every K already open as a pane named NN-browser-K. `tree` is iTerm's
-    layout, for a caller already holding it."""
+    """Every K already open as a pane named NN-browser-K, from iTerm's layout `tree` when given."""
     found = set()
 
     def walk(n):
@@ -164,14 +169,12 @@ def browsers_named(nn: str, tree=None) -> list:
 
 
 def own_page(row: dict) -> bool:
-    """Whether a browser row shows one of this layer's own pages: a port
-    of layer 1, the shift taken off."""
+    """Whether a browser row shows one of this layer's own pages, which names itself by its title."""
     return 1000 <= ports.plain(ports.of(address(row))) <= 1999
 
 
 def browser_name(nn: str, taken=(), opened=None) -> str:
-    """The next NN-browser-K, past every one open and every one in `taken`.
-    `opened` is browsers_named's, for a caller already holding it."""
+    """The next NN-browser-K, past every one open, or `opened`, and every one in `taken`."""
     used = set(browsers_named(nn) if opened is None else opened) | set(taken)
     k = next(k for k in range(1, 1000) if k not in used)
     return f"{nn}-browser-{k}"
@@ -196,9 +199,7 @@ def teams(held: dict) -> set:
 
 
 def team_work(seat: str, name: str) -> bool:
-    """Whether a launch named `name` is team lead `seat`'s team work: one of
-    its plan's missions, under the mission's name, or a mission's helper,
-    named as helper-session names it, "C1 helper frontend"."""
+    """Whether a launch named `name` is team lead `seat`'s team work: a plan's mission, or its helper."""
     words = registry.kebab(name)
     missions = [m for s in plans.plan(seat).get("stages", []) for m in s.get("missions", [])]
     return bool(words) and any(words == registry.kebab(m.get("name", ""))
@@ -207,38 +208,24 @@ def team_work(seat: str, name: str) -> bool:
 
 
 def driver(n: str) -> bool:
-    """Whether session N is my driver now: its autonomous drive names a
-    thinker. The drive's end removes that record. A seat holding a row of
-    teams with no driver, "chain" there, is none: my advisor's."""
+    """Whether session N is my driver now: its drive's record names a thinker, and no "chain"."""
     import drive  # it loads page, which loads this module, so only a pick loads it
-    d = drive.autonomous(str(n)) if re.fullmatch(r"\d{2}", str(n)) else {}
+    d = drive.record(str(n)) if re.fullmatch(r"\d{2}", str(n)) else {}
     return bool(d.get("thinker")) and not d.get("chain")
 
 
+def lead_of(row: dict) -> str:
+    """The lead whose plan a launch row works for, its mission, a mission's helper or its writer, or ""."""
+    name, said = str(row.get("name", "")), str(row.get("message", ""))
+    if registry.kebab(name).endswith(plans.WRITER):
+        got = re.search(r"/team-mission (\d{2})\b", said)
+        return got[1] if got else ""
+    return next((nn for nn in dict.fromkeys(re.findall(r"\.claude/state/sessions/(\d{2})/", said))
+                 if team_work(nn, name)), "")
+
+
 def free(taken=(), by: str = "", name: str = "") -> list:
-    """The numbers a launch by session `by`, named `name`, may take, in the
-    order it tries them.
-
-    Only missions and helpers take a team's ten, past its seat: team lead
-    10's missions and their helpers take 11 to 19, launched by 10 or a
-    session in its ten. Every other launch is a side session's, whoever
-    launches it: 02 to 09, then on past 09, around every team lead's ten.
-    A side launch my driver makes tries the numbers above the driver
-    first: driver 12's takes 13, then 14. None above is free, it takes the
-    lowest free. A team's lead keeps the seat its row names.
-    knowledge/0010-playbook/0019-targeted/the-map/running-locally.md rules it.
-    01 is the advisor's seat: none is given it unless it names it, as
-    my-advisor does.
-
-    A mission tries its own seat first, its team's ten plus its number: B9
-    in team 10 takes 19, and one launching again the seat it held. Held, it
-    takes the team's lowest free seat, and never waits. A helper takes the
-    lowest free seat.
-
-    A number is free when no live session holds it, its folder holds no
-    work, and no other launch holds it. A session that died without stopping
-    leaves its work there, and claiming its number would sweep it.
-    """
+    """The numbers a launch by session `by`, named `name`, may take, in order, as running-locally.md rules."""
     held, taken, running = registry.entries(), set(taken), registry.claude_records()
     led = teams(held)
     ten = str(by)[:1] if re.fullmatch(r"\d{2}", str(by)) else ""
@@ -247,16 +234,17 @@ def free(taken=(), by: str = "", name: str = "") -> list:
         pool = [own] * bool(own) + [f"{ten}{i}" for i in range(1, 10) if f"{ten}{i}" != own]
     else:
         pool = [n for n in (f"{i:02d}" for i in range(2, 100)) if n[0] not in led]
-        if driver(by):
+        if ten in led and registry.kebab(name).endswith(plans.WRITER):
+            pass  # it writes while the team's nine seats build
+        elif ten in led:
+            pool = [f"{ten}{i}" for i in range(1, 10)] + pool
+        elif driver(by):
             pool = [n for n in pool if n > by] + [n for n in pool if n < by]
     return [n for n in pool if n not in taken and registry.free(n, held, running)]
 
 
 def own_seat(lead: str, name: str) -> str:
-    """The seat team lead LEAD's mission named `name` matches: its ten plus
-    the mission's number, "19" for B9 in team 10. One launching again keeps
-    the seat its session held, lib/needs.py's again(). Empty for a helper,
-    or a number past 9."""
+    """The seat team lead LEAD's mission named `name` matches, its ten plus its number, or empty."""
     words = registry.kebab(name)
     for s in plans.plan(lead).get("stages", []):
         for m in s.get("missions", []):
@@ -272,17 +260,15 @@ def own_seat(lead: str, name: str) -> str:
 
 
 def named(row: dict) -> str:
-    """The words a session row boots under. A mission's open with its id, so
-    seat 13 running C2 reads 13-c2-close-out."""
+    """The words a session row boots under, a mission's opening with its id."""
     words, k, n = row.get("name", ""), str(row.get("mission") or ""), str(row.get("n", ""))
-    if k and re.fullmatch(r"\d[1-9]", n):
+    if k and (re.fullmatch(r"[A-Z]{2}", k) or re.fullmatch(r"\d[1-9]", n)):
         return f"{k} {words}"
     return words
 
 
 def seat() -> str:
-    """The seat a new team lead takes: the zero of the lowest ten no session
-    holds. Side sessions on 10 to 12 make it 20. Empty when no ten is free."""
+    """The seat a new team lead takes: the zero of the lowest ten no session holds, or empty."""
     held, running = registry.entries(), registry.claude_records()
     return next((f"{d}0" for d in range(1, 10)
                  if all(registry.free(f"{d}{i}", held, running) for i in range(10))), "")
@@ -303,13 +289,18 @@ def problems(rows: list) -> list:
             out.append(f"Row {i}: a number is 01 to 99.")
         elif n in held:
             out.append(f"Row {i}: {n} is held by a live session.")
-        elif (by := registry.planned(n)) and str(r.get("message", "")).strip() != f"/autonomous-drive take {by}":
+        elif (by := registry.planned(n)) and str(r.get("message", "")).strip() != f"/team-drive take {by}":
             # A team's plan waits in its own seat: its team alone launches there.
             out.append(f"Row {i}: {n}'s folder holds its team's plan, for session {by}'s row of teams alone.")
         elif not registry.planned(n) and registry.files(n):
             out.append(f"Row {i}: {n}'s folder holds a stopped session's work.")
         elif n in seen:
             out.append(f"Row {i}: {n} is on another row too.")
+        elif outside(r):
+            if why := outside_wrong(r):
+                out.append(f"Row {i}: {why}")
+            elif taken := prototypes.held(str(r.get("message", "")), n, lead_of(r)):
+                out.append(f"Row {i}: {prototypes.held_refusal(*taken[0], n)}")
         elif r.get("clone") and not cloned(str(r["clone"])):
             out.append(f"Row {i}: {refuse_clone(str(r['clone']))}")
         elif r.get("account") and str(r["account"]) not in panes.CONFIG:
@@ -318,26 +309,118 @@ def problems(rows: list) -> list:
         # An account left unnamed is taken at launch, so a stand-in checks the rest.
         elif not line({**r, "account": r.get("account") or accounts.FALLBACK}):
             out.append(f"Row {i}: its account, model or effort is refused.")
+        elif r.get("work") and (off := charted(r)):
+            out.append(f"Row {i}: {off}")
+        elif why := ban_refusal(r):
+            out.append(f"Row {i}: {why}")
+        elif taken := prototypes.held(str(r.get("message", "")), n, lead_of(r)):
+            out.append(f"Row {i}: {prototypes.held_refusal(*taken[0], n)}")
         seen.add(n)
     return out
 
 
+# A successor taking its seat, as lib/handover.py's message() opens: it keeps its own model.
+TAKES_SEAT = re.compile(r"^First, run the skill `0-session` with exactly `\d{2} keep`")
+NO_ROW = ("Refused: name its row of System's chart, which `launch.py chart` prints: --work \"<its work, whole>\". "
+          "Or, when my words set its model, --mine \"<my words, quoted from my message>\".")
+
+
+def chart() -> dict:
+    """Each row of System's chart, lib/chart.py's, by its work."""
+    return models_chart.rows()
+
+
+class Banned(Exception):
+    """A launch whose model and backup are both banned where they would run."""
+
+
+def weighed(row: dict, account: str) -> dict:
+    """ROW's chart backup when its model is banned on ACCOUNT, {} when not, or Banned with none."""
+    import models
+    model = str(row.get("model") or default()["model"])
+    if not accounts.banned(model, account):
+        return {}
+    name = models.family(model) or model
+    got = chart().get(str(row.get("work") or ""))
+    if not got:
+        raise Banned(f"{name} is banned on account {account}, and this launch names no chart row, "
+                     "so it has no backup. Lift the ban on System, or launch another model.")
+    b = got["backup"]
+    effort = b["effort"] or str(row.get("effort") or "")
+    then = str(row.get("account") or accounts.ruled(b["model"], effort or "medium") or account)
+    said = f"{b['model']} {b['effort'] or 'default'}"
+    if accounts.banned(b["model"], then):
+        raise Banned(f"{name} is banned on account {account}, and its backup, {said}, "
+                     f"is banned on account {then}. Lift a ban on System.")
+    return {"model": b["model"], "effort": effort, "account": then,
+            "said": f"{name} is banned on account {account}, so its backup, {said}, runs on account {then}"}
+
+
+def ban_refusal(row: dict) -> str:
+    """Why a session row's bans refuse it before its pane opens, or ""."""
+    # An account the order would give is weighed only at its start, once taken.
+    if keeps_own(row):
+        return ""
+    now = default()
+    account = row.get("account") or accounts.ruled(row.get("model") or now["model"], row.get("effort") or now["effort"])
+    try:
+        weighed(row, account) if account else None
+    except Banned as e:
+        return f"Refused: {e}"
+    return ""
+
+
+def swap(row: dict, account: str) -> str:
+    """The account ROW launches on, its weighed() backup taken and said when its model is banned."""
+    got = {} if keeps_own(row) else weighed(row, account)
+    if not got:
+        return account
+    gave(row, got["said"])
+    row["model"], row["effort"] = got["model"], got["effort"]
+    return got["account"]
+
+
+def keeps_own(row: dict) -> bool:
+    """Whether a session row keeps its own model, naming no row: a clone, or a successor taking its seat."""
+    return bool(row.get("clone")) or bool(TAKES_SEAT.match(str(row.get("message") or "")))
+
+
+def take_row(row: dict) -> None:
+    """A row naming its work takes the model and effort its row sets, where it named none."""
+    got = chart().get(str(row.get("work") or ""))
+    for k in ("model", "effort") if got else ():
+        if got[k] and not row.get(k):
+            row[k] = got[k]
+
+
+def charted(row: dict) -> str:
+    """Why a row naming its work leaves its chart row, or "" when it follows it."""
+    import models
+    rows = chart()
+    got = rows.get(str(row.get("work") or ""))
+    if not got:
+        return (f"no row of System's chart reads \"{row.get('work')}\". "
+                f"Name one whole: {'; '.join(rows)}.")
+    model = str(row.get("model") or "")
+    if got["model"] not in (model.lower(), models.family(model)):
+        return f"its row launches {got['model']}, not {model or 'the model on System'}."
+    if got["effort"] and str(row.get("effort") or "") != got["effort"]:
+        return f"its row launches at {got['effort']}, not {row.get('effort') or 'the effort on System'}."
+    return ""
+
+
 def stage(row: dict, plan: dict | None = None) -> str:
-    """The stage the mission ROW launches sits in, in PLAN. Its id's letter,
-    B for B2, when PLAN holds no such mission. Empty for none."""
+    """The stage mission ROW sits in, in PLAN, else its id's letter, else empty."""
     k = str(row.get("mission") or "")
     for i, s in enumerate((plan or {}).get("stages") or []):
         if k and any(m.get("id") == k for m in s.get("missions") or []):
-            return needs._letter(i)
-    m = re.match(r"[A-Za-z]+", k)
-    return m[0].upper() if m else ""
+            return plans.stage(plan, i)
+    m = re.fullmatch(r"([A-Za-z]+)\d+", k)
+    return m[1].upper() if m else ""
 
 
 def going(rows: list, ready=(), seats: int = 9) -> list:
-    """The rows a launch of this page takes: with mission rows on it, those
-    of the ready missions, `ready` in the plan's order, as many as `seats`
-    are free, and every row naming none. Otherwise every row. The caller
-    reads which are ready, through lib/needs.py."""
+    """The rows a launch takes: the `ready` missions' up to `seats`, and every row naming none."""
     if not any(r.get("mission") for r in rows):
         return rows
     ready = list(ready)
@@ -352,15 +435,7 @@ def told(file: str) -> str:
 
 
 def staged(rows: list, plan: dict) -> list:
-    """The rows of team SEAT's launch page once PLAN is on it: one per
-    mission not launched yet. A mission with no row gets one: its name, its
-    first message, and the model and effort its entry names. One launching
-    again takes the account its lead named, lib/needs.py's again(), unless
-    its row already names one. Its seat is
-    given at launch: renumber(). A row already there keeps
-    all I set, and follows a renumbered mission: its id, and its message
-    while it is the old mission's own. A row whose mission left the plan
-    goes, unless it is booting. Every row naming no mission stays."""
+    """A launch page's rows once PLAN is on it: one per mission not launched yet, what I set kept."""
     waiting = [m for s in plan.get("stages", []) for m in s.get("missions", []) if not m.get("session")]
     by_name = {registry.kebab(m.get("name", "")): m for m in waiting}
     out, seen = [], set()
@@ -382,7 +457,7 @@ def staged(rows: list, plan: dict) -> list:
         if m["id"] in seen:
             continue
         row = {"mission": m["id"], "name": m["name"], "message": told(m["file"])}
-        row.update({k: m[k] for k in ("model", "effort") if m.get(k)})
+        row.update({k: m[k] for k in ("ai", "model", "effort") if m.get(k)})
         if (m.get("again") or {}).get("account"):
             row["account"] = m["again"]["account"]
         out.append(row)
@@ -390,10 +465,7 @@ def staged(rows: list, plan: dict) -> list:
 
 
 def renumber(launching: list, free) -> None:
-    """Each launching mission row takes the first seat `free` gives its
-    name, in row order, past the seats the rows before it took: its own,
-    or the lowest free while its own is held. It says so when that is not the number it showed. None free → it
-    keeps its own, and problems() names it."""
+    """Each launching mission row takes the first seat `free` gives it, in row order; none free, it keeps its own."""
     took = {str(o.get("n")) for o in launching if not browser(o) and not o.get("mission")}
     for r in launching:
         if browser(r) or not r.get("mission"):
@@ -412,10 +484,12 @@ def renumber(launching: list, free) -> None:
 
 
 def line(row: dict) -> str:
-    """A session row's boot line. A model or an effort it leaves unset is
-    the one set on System now. A row with a clone starts forked from that
-    session's conversation. Empty when its clone has nothing to fork. Its
-    words are named()'s."""
+    """A session row's boot line, empty when its clone has nothing to fork."""
+    if outside(row):
+        first = os.path.relpath(os.path.join(registry.folder(row["n"]), registry.FIRST), panes.ROOT)
+        return (f"{panes.UNSET}cd {panes.ROOT} && python3 .claude/tools/outside-ai.py open {row['ai']} --seat {row['n']}"
+                + (f" --model {row['model']}" if row.get("model") else "")
+                + (f" --effort {row['effort']}" if row.get("effort") else "") + f' "$(<{first})"')
     now = default()
     fork = ""
     if row.get("clone"):
@@ -427,8 +501,7 @@ def line(row: dict) -> str:
 
 
 def cloned(nn: str) -> dict:
-    """What a row cloning session NN forks from, its record's session_id,
-    account and transcript. {} when NN has no record, or no session_id."""
+    """What a row cloning session NN forks from, its record's session_id, account and transcript, or {}."""
     if not str(nn).isdigit():
         return {}
     try:
@@ -447,11 +520,7 @@ def refuse_clone(nn: str) -> str:
 
 
 def carry(target: dict, acct: str, folders: dict | None = None) -> str:
-    """Copy a clone's transcript into account ACCT's own projects folder,
-    under the same name, so --resume finds it there. The original is never
-    moved or changed. The same account copies nothing. `folders` is each
-    account's config folder, lib/accounts.py's by default. The path the
-    fork reads, or "" when there is no transcript to carry."""
+    """Copy a clone's transcript into account ACCT's projects folder, so --resume finds it; returns its path, or ""."""
     src = target.get("transcript", "")
     folders = folders or {a: v["folder"] for a, v in accounts.ACCOUNTS.items()}
     if not (src and os.path.isfile(src)):
@@ -475,23 +544,16 @@ def leaves(n: dict) -> list:
 
 
 def home(tree: list, starter: str) -> tuple:
-    """Where a row with no place lands, as (window, tab): the starter's tab,
-    else the first live tab, else a new window."""
+    """Where a row with no place lands, as (window, tab): the starter's tab, the first live one, or a new window."""
     tabs = [(f"L:{w['window']}", f"L:{t['tab']}", leaves(t["root"])) for w in tree for t in w["tabs"]]
     return next(((w, t) for w, t, ps in tabs if starter in ps),
                 next(((w, t) for w, t, _ in tabs), ("N1", "N1")))
 
 
 def fill(rows: list, free, place: tuple, opened, nn: str) -> None:
-    """What a row left unset takes: its place, `place`; the lowest number
-    `free` gives its name; a browser's next name, past those `opened`; a
-    card's pos, past every other. It never sets an account, model or
-    effort: default() says when each is given.
-
-    A number a session wrote as a JSON number, 91, becomes "91", as every
-    record is keyed. Left a number, its claim was never seen."""
+    """What a row left unset takes: its place, number, browser name and card pos, never its account or model."""
     for r in rows:
-        if not browser(r) and type(r.get("n")) is int:
+        if not browser(r) and type(r.get("n")) is int:  # left a number, its claim would never be seen
             r["n"] = f"{r['n']:02d}"
     taken = {r.get("n") for r in rows if not browser(r) and r.get("n")}
     ks = {browser_number(nn, r.get("name")) for r in rows if browser(r)}
@@ -514,17 +576,7 @@ def fill(rows: list, free, place: tuple, opened, nn: str) -> None:
 
 
 def settle(rows: list, tree: list, starter: str) -> None:
-    """Give each row, in launch order, a place standing in `tree`, the layout
-    as iTerm gives it.
-
-    A window is "L:<id>", a tab too, and an anchor "p:<pane id>" or a row
-    before it, "r:<uid>". A new window or tab, "N1", stands until it opens,
-    and a new window holds only new tabs. A window or tab gone lands in the
-    starter's tab. An anchor gone, or a side iTerm has not, takes the
-    default: below the last row before it in that tab, else below the
-    starter, else below the tab's last pane. The first row in an empty
-    tab fills it.
-    """
+    """Give each row, in launch order, a place standing in `tree`, iTerm's layout, a gone one falling back."""
     live = {f"L:{w['window']}": {f"L:{t['tab']}": leaves(t["root"]) for t in w["tabs"]} for w in tree}
     place = home(tree, starter)
     new = lambda k: str(k or "").startswith("N")
@@ -546,11 +598,7 @@ def settle(rows: list, tree: list, starter: str) -> None:
 
 
 def place(row: dict, made: dict, windows: dict) -> str:
-    """Open one row's pane where it was placed. Its id, or empty.
-
-    `made` maps each earlier row's uid to its pane, so a row can land beside
-    one opened moments before. `windows` maps each new window to its id.
-    """
+    """Open one row's pane where it was placed, beside earlier rows' `made` panes; its id, or empty."""
     pane = open_pane(row, made, windows)
     note(row, pane, "pane opened", True if pane else iterm.why() or False)
     return pane
@@ -585,8 +633,7 @@ SAID: dict = {}
 
 
 def why_not(account: str) -> str:
-    """Why ACCOUNT cannot take a launch now: logged out, or past a window's
-    limit until its reset. Empty when it can."""
+    """Why ACCOUNT cannot take a launch now, logged out or past a limit, or empty."""
     import finish  # it imports half of lib/, so only a launch loads it
     if not (accounts.login(account).get("oauthAccount") or {}).get("accountUuid"):
         return "logged out"
@@ -594,14 +641,12 @@ def why_not(account: str) -> str:
 
 
 def settled(row: dict, account: str) -> str:
-    """The account ROW launches on: ACCOUNT, or, when it cannot take a launch,
-    the order's next turn that can, each turn tried once. None can → ACCOUNT,
-    as it was. Either way a give-way is said in SAID."""
+    """The account ROW launches on: ACCOUNT, or the next that can take it, the give-way said in SAID."""
     why = why_not(account)
     if not why:
         return account
-    for _ in range(len(accounts.read()["order"])):
-        other = accounts.take()
+    order = accounts.read()["order"]
+    for other in (accounts.take() for _ in order) if order else accounts.KNOWN:
         if other != account and not why_not(other):
             gave(row, f"account {account} is {why}, so it runs on account {other}")
             return other
@@ -616,23 +661,19 @@ def gave(row: dict, line: str) -> None:
 
 
 def start(row: dict, pane: str) -> None:
-    """Start what runs in a new pane. A session has its boot line typed.
-
-    A browser pane is named, once its page has loaded. One of this layer's
-    own pages already names itself, so it is left alone.
-
-    A session with no account named takes the order's next turn here, once
-    its pane is open, so a launch that never opens takes none. Its line
-    reads an unnamed model and effort here too. An account past its limit
-    or logged out gives way to the order's next usable one: usable().
-
-    A clone's transcript is carried into its account's folder first: carry().
-    """
+    """Start what runs in a new pane: a browser named, a session's boot line typed."""
+    # A session's account is given here, once its pane is open, so a launch that never opens takes no turn.
     if browser(row):
         if row.get("name") and not own_page(row):
             iterm.name(pane, row["name"], wait=True)
         return
-    row["account"] = settled(row, row.get("account") or accounts.take())
+    if outside(row):
+        seated(row, pane)
+        WATCHED[pane] = row
+        panes.settle(pane)
+        note(row, pane, "boot line typed", panes.say(pane, line(row)))
+        return
+    row["account"] = settled(row, swap(row, row.get("account") or given(row)))
     if row.get("clone"):
         note(row, pane, "transcript carried", carry(cloned(str(row["clone"])), row["account"]))
     WATCHED[pane] = row
@@ -640,17 +681,45 @@ def start(row: dict, pane: str) -> None:
     note(row, pane, "boot line typed", panes.say(pane, line(row)))
 
 
+def seated(row: dict, pane: str) -> None:
+    """An outside AI's seat, its account, record and first message, made before its pane starts it."""
+    # Here, since no outside AI claims a number itself.
+    n, co = row["n"], outside(row)
+    if row["ai"] == co:
+        row["ai"] = ais.roomiest(co)
+    # What the page shows picked is what starts: its own settings may hold another.
+    offered = ais.offers(co)
+    row["model"] = row.get("model") or offered["model"]
+    if offered["effort"] in next((e for m, _, e in offered["models"] if m == row["model"]), []):
+        row["effort"] = row.get("effort") or offered["effort"]
+    words = registry.kebab(named(row))
+    title = f"{n}-{words}" if words else n
+    # A mission's objectives sit in its lead's folder: its lock opens that one file, tools/outside-ai.py's lock().
+    file = mission_file(row)
+    marks = os.path.join(os.path.dirname(file), f"{row['mission']}-objectives.md") if file else ""
+    registry.write({"number": n, "title": title, "session_id": str(uuid.uuid4()), "pid": 0, "pane": pane,
+                    "cwd": panes.ROOT, "account": "", "ai": row["ai"], "transcript": "",
+                    **({"objectives": marks} if marks else {}),
+                    "claimed": time.strftime("%Y-%m-%dT%H:%M:%S")})
+    message = str(row.get("message", "")).strip() or "Wait for my first message. Until then, change nothing."
+    registry.write_whole(os.path.join(registry.folder(n), registry.FIRST),
+                         f"{registry.OPENS}{n}, named {title}. You read everything here, and write only "
+                         f".claude/state/sessions/{n}/{', library/' if co == 'codex' else ''} and code/prototypes/"
+                         f"{f', and mark {marks}' if marks else ''}"
+                         f"{f'. You build code only in your copy, {ais.build_copy(n)}' if co == 'codex' else ''}. "
+                         f"My Mac refuses the rest. A change "
+                         f"you would make elsewhere goes in your folder, as a proposal.\n\n{message}\n")
+
+
 def reusable(row: dict) -> bool:
-    """Whether a failed row's pane stands open with only its shell running,
-    so Launch again types there. A pane running anything else is left alone."""
+    """Whether a failed row's pane stands open with only its shell running, for Launch again to type there."""
     pane = row.get("pane")
     return bool(pane) and pane in (panes.terminals() or {}) and panes.programs(pane) == []
 
 
 def kept(row: dict, pane: str, made: dict) -> dict:
-    """What a failed row keeps for Launch again: its pane and the live tab
-    holding it, and its neighbour as a pane, since that neighbour's row
-    leaves the file once its session is live. `made` is launch.place's."""
+    """What a failed row keeps for Launch again: its pane, its tab, and its neighbour as a pane."""
+    # The neighbour as a pane, since its row leaves the file once its session is live.
     keep = {"pane": pane}
     at = row.get("at")
     if isinstance(at, dict) and str(at.get("anchor", "")).startswith("r:") and made.get(at["anchor"][2:]):
@@ -663,8 +732,7 @@ def kept(row: dict, pane: str, made: dict) -> dict:
 
 
 def renamed(session_id: str, title: str) -> bool:
-    """Whether Claude Code's own record already carries the new title. Each
-    listed account's sessions folder is read: registry.LIVE."""
+    """Whether Claude Code's own record, in any listed account, already carries the new title."""
     for base in registry.LIVE:
         for f in glob.glob(os.path.join(base, "sessions", "*.json")):
             try:
@@ -678,29 +746,10 @@ def renamed(session_id: str, title: str) -> bool:
 
 
 def arrive(row: dict, pane: str, by: str = "") -> bool:
-    """Wait for the session to claim its number, then hand it its message.
-
-    Once it claims, its record takes `by`: the session that launched it.
-    Each launch records who launched it. It makes no team. Its folder
-    takes its NAMED file then, before anything is typed.
-
-    Claiming types /rename into its own pane, once. A message typed before
-    that rename lands joins onto it, so the rename is waited for first. One
-    lost on the way is typed again, onto a cleared prompt.
-
-    A boot line can be lost too, so STARTED seconds after it is typed, the
-    pane is read. No Claude there, the line is typed again: RETYPES. Claude
-    there, the session has the rest of CLAIM to claim.
-
-    False means the row failed, and row["why"] says why.
-
-    Both waits are heard. A claim counts once its record stands and Claude
-    Code's own records show it running, so the claim wait hears both, and
-    reads Claude Code's fresh: one a second old can miss a session that
-    just started, and nothing else would ask again. A claim empties the
-    number's folder by deleting and making it again, so each time a watched
-    path comes or goes, the watch is set anew on what stands.
-    """
+    """Wait for the session to claim its number, then hand it its message; False, with row["why"], when it failed."""
+    # The claim's /rename is waited for first: a message typed before it lands joins onto it.
+    # A boot line can be lost too: STARTED seconds on, no Claude in the pane, it is typed again.
+    # Claude Code's records are read fresh: one a second old can miss a session just started.
     end = time.time() + registry.CLAIM
     own = registry.folder(row["n"])
 
@@ -726,7 +775,7 @@ def arrive(row: dict, pane: str, by: str = "") -> bool:
         note(row, pane, "programs in its pane", running)
         if running is None:
             check = time.time() + 1
-        elif any(c.split()[0].rsplit("/", 1)[-1] == "claude" for c in running):
+        elif running if outside(row) else any(c.split()[0].rsplit("/", 1)[-1] == "claude" for c in running):
             check = end
         elif typed < RETYPES:
             typed += 1
@@ -734,7 +783,7 @@ def arrive(row: dict, pane: str, by: str = "") -> bool:
             note(row, pane, "boot line typed again", panes.say(pane, line(row)))
             check = time.time() + STARTED
         else:
-            row["why"] = "Claude never started in its pane."
+            row["why"] = f"{ais.COMPANIES[ais.company(row)]} never started in its pane."
             note(row, pane, "failed", row["why"])
             return False
     if not rec:
@@ -744,9 +793,21 @@ def arrive(row: dict, pane: str, by: str = "") -> bool:
     note(row, pane, "claimed", rec.get("session_id", ""))
     if by and by != row["n"]:
         with open(os.path.join(registry.folder(row["n"]), registry.RECORD)) as f:
-            registry.write({**json.load(f), "by": by})
+            registry.write({**json.load(f), **ties.tie(by, registry.entries())})
+        # Launched by my advisor, or a session on its list: it joins that list.
+        advising.adopt(by, row["n"])
     registry.write_whole(os.path.join(registry.folder(row["n"]), NAMED),
                          json.dumps({k: row[k] for k in ("model", "effort") if row.get(k)}) + "\n")
+    if outside(row):
+        # Its first message rode its boot line, and its name its record. Only the launch's hold is left to drop.
+        try:
+            os.remove(os.path.join(registry.folder(row["n"]), registry.RESERVED))
+        except OSError:
+            pass
+        # A Claude session writes itself into its plan as it claims: hooks/0-session.py. This one claims nothing.
+        plans.claim(row["n"])
+        note(row, pane, "first message typed", True)
+        return True
     named = lambda: renamed(rec.get("session_id"), rec.get("title"))
     if not hear.until(named, files=registry.watched(()),
                       seconds=min(RENAME, max(0.0, end - time.time()))):
@@ -759,10 +820,9 @@ def arrive(row: dict, pane: str, by: str = "") -> bool:
     time.sleep(1)
     message = " ".join(str(row.get("message", "")).split())
     if row.get("drive") is True:
-        message = f"/self-drive {message}".strip()
+        message = f"/team-drive itself {message}".strip()
     if message:
-        typist.note(row["n"], message, by or typist.LAUNCH)
-        typed = panes.say(pane, message)
+        typed = panes.say(pane, message, by=by or typist.LAUNCH, to=row["n"])
         note(row, pane, "first message typed", typed)
         if not typed:
             row["why"] = f"{row['n']} started, but its first message did not reach it."
@@ -776,11 +836,8 @@ FILE = "launch.json"
 
 
 class Locked:
-    """One writer at a time on every launch page's file: one thread in this
-    process, and one process on this Mac, by a lock on the sessions folder
-    itself, as lib/follow.py's editing() takes a seat's. 1100, a launch, a
-    scheduled fire and the app door each run in a process of their own,
-    and each marks rows."""
+    """One writer at a time on every launch page's file, across threads and processes, by a folder lock."""
+    # 1100, a launch, a scheduled fire and the app door each run apart, and each marks rows.
 
     def __init__(self):
         self.one, self.fd = threading.Lock(), -1
@@ -815,7 +872,7 @@ ALONE = "alone"
 MINE = "00"
 
 # What a row may carry. Anything else in the file is dropped on save.
-KEYS = ("uid", "kind", "n", "name", "message", "account", "model", "effort", "drive", "clone", "mission",
+KEYS = ("uid", "kind", "n", "name", "message", "ai", "account", "model", "effort", "drive", "clone", "mission",
         "site", "win", "tab", "at", "pos", "status", "pane", "by")
 
 
@@ -833,10 +890,8 @@ class Unreadable(ValueError):
 
 
 def whole(nn: str) -> dict:
-    """The page's whole file, {} with none. One caught half-written, as a
-    session's own write leaves it for a moment, is read again, for a fifth
-    of a second. One that never reads raises Unreadable."""
-    for _ in range(10):
+    """The page's whole file, {} with none, or Unreadable."""
+    for _ in range(10):  # a session's own write can leave it half-written for a moment
         try:
             with open(path(nn)) as f:
                 got = json.load(f)
@@ -859,9 +914,10 @@ def standing(nn: str) -> dict:
 
 
 def read(nn: str) -> list:
-    """Every row, as the file holds it. Reading never writes, so 1100's model reads here."""
+    """Every row, as the file holds it, its account as text, never writing."""
     rows = standing(nn).get("rows", [])
-    return [r for r in rows if isinstance(r, dict)] if isinstance(rows, list) else []
+    rows = [r for r in rows if isinstance(r, dict)] if isinstance(rows, list) else []
+    return [{**r, "account": str(r["account"])} if r.get("account") not in (None, "") else r for r in rows]
 
 
 def moves(nn: str) -> list:
@@ -888,8 +944,7 @@ def alone(nn: str) -> bool:
 
 
 def numbered(rows: list) -> list:
-    """Each row a uid, past the highest one held, in file order: the rows the
-    session wrote with none. Returns those it gave one."""
+    """Give each row lacking one a uid, past the highest held; returns those it gave one."""
     top = max([r["uid"] for r in rows if isinstance(r.get("uid"), int)], default=0)
     fresh = []
     for r in rows:
@@ -901,9 +956,7 @@ def numbered(rows: list) -> list:
 
 
 def load(nn: str) -> list:
-    """Every row, each with a uid. A row the session just wrote gets one
-    here. An account, model or effort it left unnamed stays unnamed: it
-    follows System until it launches, as default() and start() give it."""
+    """Every row, each with a uid; what a row left unnamed stays so, following System until it launches."""
     rows = read(nn)
     if not rows:
         return []
@@ -912,22 +965,22 @@ def load(nn: str) -> list:
     return rows
 
 
+def given(row: dict) -> str:
+    """The account System gives a session row naming none: my rule's, else the order's next, its turn taken."""
+    now = default()
+    return accounts.ruled(row.get("model") or now["model"], row.get("effort") or now["effort"]) or accounts.take()
+
+
 def system(row: dict, key: str) -> str:
-    """What System gives a session row's account, model or effort: the
-    order's next account, its turn taken now; the model and effort set on
-    1100/system."""
+    """What System gives a session row's account, model or effort."""
     if key == "account":
-        return accounts.take()
+        return given(row)
     return default()[key]
 
 
 def save(nn: str, rows: list, planned=None, shapes=None) -> None:
-    """Write the rows, whole at once, so no reader meets half a file. No
-    row left means no file and no launch log. My own page's folder holds
-    nothing else, so it comes with the file and goes with it. A scheduled
-    page stays scheduled, and a page alone stays alone. A file that stands
-    and cannot be read is never written over, nor removed: Unreadable."""
-    whole(nn)
+    """Write the rows whole at once; no row left, no file and no log."""
+    whole(nn)  # raises on a file that stands unreadable, so it is never written over
     if not rows:
         for gone in (logfile(nn), path(nn)):
             try:
@@ -951,24 +1004,24 @@ def save(nn: str, rows: list, planned=None, shapes=None) -> None:
 
 
 def put(nn: str, d: dict) -> None:
-    """The page's whole file, swapped in at once, so no reader meets half
-    of it, and keeping its birth: registry.rewrite."""
+    """The page's whole file, swapped in at once, keeping its birth."""
     registry.rewrite(path(nn), json.dumps(d, indent=2) + "\n")
 
 
 def launcher(nn: str) -> str:
-    """The session this page's rows name as the one that launched them: its
-    own, unless its page is alone. My own page names none."""
+    """The session this page's rows name as their launcher: its own, unless alone or mine."""
     return "" if nn == MINE or alone(nn) else nn
 
 
 def mark(nn: str, uid: int, status, keep: dict | None = None) -> None:
-    """Set one row's status and what it keeps, or remove the row once its
-    session is live."""
+    """Set one row's status and what it keeps, or remove the row once live, a row beside it now beside its pane."""
     with LOCK:
         rows = load(nn)
         if status is None:
             rows = [r for r in rows if r["uid"] != uid]
+            for r in rows:
+                if keep and (r.get("at") or {}).get("anchor") == f"r:{uid}":
+                    r["at"]["anchor"] = f"p:{keep['pane']}"
         else:
             for r in rows:
                 if r["uid"] == uid:
@@ -977,9 +1030,7 @@ def mark(nn: str, uid: int, status, keep: dict | None = None) -> None:
 
 
 def unboot(nn: str, why: str = "its launch was cut short", spared=()) -> None:
-    """A row left booting with nothing running it would lock the page, so it
-    fails instead, unless its uid is spared. A launch stopped by an error
-    calls this, and so does one picked up after its program died."""
+    """Fail each row left booting with nothing running it, which would lock the page, but `spared`."""
     with LOCK:
         rows = load(nn)
         cut = lambda r: r.get("status") == "booting" and r["uid"] not in spared
@@ -1005,12 +1056,15 @@ def typed(nn: str) -> set:
 # ---- a launch page's launch ---------------------------------------------------------
 
 def follow(nn: str, row: dict, pane: str, by: str, made: dict) -> None:
-    """A session row leaves the file once its session is live. Its record
-    names `by`, the page's launcher, as the one that launched it. A row that
-    fails keeps its pane and its place for Launch again: kept."""
+    """A session row leaves the file once its session is live, or keeps its pane for Launch again."""
     try:
         if arrive(row, pane, by):
-            mark(nn, row["uid"], None)
+            mark(nn, row["uid"], None, {"pane": pane})
+            try:
+                import successor  # it loads this module
+                successor.say_back(by, row["n"], str(row.get("message") or ""))
+            except Exception:
+                traceback.print_exc()
             return
         why = row["why"]
     except Exception as e:
@@ -1098,9 +1152,7 @@ def layout_matches(spec: dict, wins: list, exact: bool = False) -> bool:
 
 
 def go(nn: str) -> None:
-    """Open every booting row's pane, in row order, and start what runs in
-    it. An error ends only its row. A row still booting once nothing runs
-    it fails: unboot."""
+    """Open every booting row's pane, in row order, and start it; an error ends only its row."""
     waits: list = []
     try:
         opening(nn, waits)
@@ -1112,9 +1164,8 @@ def go(nn: str) -> None:
 
 
 def opening(nn: str, waits: list) -> None:
-    """go's work. Each session's wait, on a thread of its own, joins `waits`.
-    The launcher is read first: the file goes with its last row."""
-    with LOCK:
+    """go's work, each session's wait joining `waits` on a thread of its own."""
+    with LOCK:  # the launcher is read first: the file goes with its last row
         rows = [dict(r, log=logfile(nn)) for r in load(nn) if r.get("status") == "booting"]
         by, planned, shapes = launcher(nn), moves(nn), layouts(nn)
     if planned:
@@ -1135,12 +1186,13 @@ def opening(nn: str, waits: list) -> None:
     def start_one(r, pane):
         try:
             if browser(r):
-                mark(nn, r["uid"], None)
+                mark(nn, r["uid"], None, {"pane": pane})
                 threading.Thread(target=start, args=(r, pane)).start()
             else:
                 start(r, pane)
                 # Its pane and account are saved, so a launch picked up resumes it.
-                mark(nn, r["uid"], "booting", {"pane": pane, "account": r.get("account", "")})
+                mark(nn, r["uid"], "booting", {"pane": pane, **({"ai": r["ai"]} if outside(r) else
+                                                                {"account": r.get("account", "")})})
                 t = threading.Thread(target=follow, args=(nn, r, pane, by, made))
                 t.start()
                 waits.append(t)
@@ -1214,10 +1266,7 @@ def opening(nn: str, waits: list) -> None:
 
 
 def picked_up(nn: str) -> None:
-    """A launch whose program died, picked up by a new one. A session row
-    whose message the log shows typed is live, and leaves the file. One
-    whose pane stands goes on from its claim: arrive, then its first
-    message. Every other row booting fails: unboot."""
+    """A launch whose program died, picked up by a new one, each row going on from where its log stops."""
     with LOCK:
         rows = [dict(r, log=logfile(nn)) for r in load(nn) if r.get("status") == "booting"]
     if not rows:
@@ -1251,15 +1300,12 @@ PROGRAM = [sys.executable, os.path.join(os.path.dirname(os.path.dirname(os.path.
 
 
 def held_at(nn: str) -> str:
-    """The file whose lock a launch of session NN's page holds while it
-    runs, in this module's own state folder, beside the sessions folder."""
+    """The file whose lock a launch of session NN's page holds while it runs."""
     return os.path.join(os.path.dirname(registry.WORK), "launches", f"{nn}.lock")
 
 
 def claim(nn: str) -> int:
-    """The lock of session NN's page's launch, taken: its descriptor, or -1
-    while another launch of the page holds it. Held until it is closed, or
-    its process ends, however it ends."""
+    """The lock of session NN's page's launch, taken, held till closed or its process ends; -1 while held elsewhere."""
     os.makedirs(os.path.dirname(held_at(nn)), exist_ok=True)
     fd = os.open(held_at(nn), os.O_RDWR | os.O_CREAT, 0o644)
     try:
@@ -1280,10 +1326,7 @@ def running(nn: str) -> bool:
 
 
 def run(nn: str, fd: int = -1, resume: bool = False) -> None:
-    """Session NN's page's launch, in this process, holding its lock: `fd`,
-    handed over by the press that marked its rows, or taken now. While
-    another launch holds it, nothing runs. `resume` picks up a launch whose
-    program died."""
+    """Session NN's page's launch, in this process, holding its lock `fd`, or none while another holds it."""
     if fd < 0:
         fd = claim(nn)
         if fd < 0:
@@ -1295,10 +1338,8 @@ def run(nn: str, fd: int = -1, resume: bool = False) -> None:
 
 
 def begin(nn: str, fd: int, resume: bool = False) -> None:
-    """Session NN's page's launch, started as its own program, PROGRAM,
-    which takes over the lock `fd`: this process lets go of it. The program
-    runs on in a session of its own, so 1100 stopping never stops it. What
-    it prints goes to a log beside its lock."""
+    """Session NN's page's launch, started as its own program taking over lock `fd`, logged beside it."""
+    # Its own session, so 1100 stopping never stops it.
     try:
         with open(os.path.join(os.path.dirname(held_at(nn)), f"{nn}.log"), "ab") as log:
             subprocess.Popen([*PROGRAM, nn, "--held", str(fd)] + (["--resume"] if resume else []),

@@ -1,16 +1,5 @@
 #!/usr/bin/env python3
-"""files-page.py — Files, 1100's page at /files.
-
-Every session's folder as a tree, a team's together, and the file I pick,
-its text or itself, at /tree/NN/REL, /text/NN/REL and /raw/NN/REL. Nothing
-outside a session's own folder is ever listed, read or sent.
-
-drawn() draws it on the contract, lib/live.py's: it loads once, and only
-what moved is put in place. Its own script is .claude/pages/scripts/files.js. sessions-dashboard.py answers every name another
-file calls here, and routes each address.
-
-Imported, never run.
-"""
+"""files-page.py — Files, 1100's page at /files; imported, never run."""
 
 import base64
 import codecs
@@ -85,9 +74,7 @@ def count(root: str) -> int:
 
 
 def listed(d: str) -> list:
-    """One folder's paths in the tree's order: pictures first, then other
-    files, then folders, each by name, its numbers counted as numbers.
-    Hidden ones aside. The app door reads Files in this order too."""
+    """One folder's paths in the tree's order, hidden ones aside."""
     try:
         names = [n for n in os.listdir(d) if not n.startswith(".")]
     except OSError:
@@ -99,10 +86,7 @@ def listed(d: str) -> list:
 
 
 def level(number: str, root: str, d: str) -> str:
-    """The files and folders right under one folder, as tree rows. Pictures
-    first, then other files, then folders, each by name. A folder comes
-    closed, counting the files under it, and its rows load once it opens.
-    """
+    """The files and folders right under one folder, as tree rows."""
     full = listed(d)
     depth = 1 if d == root else os.path.relpath(d, root).count(os.sep) + 2
     pad = f' style="padding-left:{6 + depth * 14}px"'
@@ -127,8 +111,7 @@ def level(number: str, root: str, d: str) -> str:
 
 
 def tree(nn: str, rel: str) -> str:
-    """One folder's rows, asked the first time it opens. Nothing outside a
-    session's own folder is ever listed, whatever the address says."""
+    """One folder's rows, asked the first time it opens."""
     root = os.path.realpath(registry.folder(nn))
     want = os.path.realpath(os.path.join(root, rel)) if rel else root
     if not ((want == root or want.startswith(root + os.sep)) and os.path.isdir(want)):
@@ -140,12 +123,7 @@ FILES_STYLE = "<style>\n" + page.shared("files.css") + "</style>\n"
 
 
 def sessions_part() -> str:
-    """Every session's folder, lowest number first. A team's sit together,
-    under its head's, and only a team wears a header: a team lead with a
-    plan, and its sessions, as its hub has a team tab. Then the file I
-    pick's side, its text left to the page's script. Each folder carries
-    an id, so the rows I opened stay with it wherever 1100 moves it, and a
-    folder whose record cannot be read still shows, last, saying so."""
+    """Every session's folder, lowest number first, a team's together under its head's."""
     held, live, open_ids = registry.entries(), registry.claude_records(), workstation.panes.ids(workstation.panes.FRESH)
     owned = workstation.plans.owners(held)
     states = {nn: page.shown(nn, r, live.get(r.get("session_id")), open_ids)[:4] for nn, r in held.items()}
@@ -183,9 +161,7 @@ def sessions_part() -> str:
 
 
 def inside(nn: str, rel: str) -> str:
-    """The file REL names inside session NN's own folder, as its real path,
-    or "" when it is no file there. Nothing outside a session's own folder
-    is ever read or sent, whatever the address says."""
+    """The file REL names inside session NN's own folder, or "" when none."""
     root = os.path.realpath(registry.folder(nn))
     want = os.path.realpath(os.path.join(root, rel))
     return want if want.startswith(root + os.sep) and os.path.isfile(want) else ""
@@ -198,8 +174,7 @@ def raw(path: str):
 
 
 def mark(path: str) -> str:
-    """A picked file's mark: its size and time, so a session rewriting it
-    moves it."""
+    """A picked file's mark: its size and time."""
     try:
         st = os.stat(path)
     except OSError:
@@ -208,8 +183,7 @@ def mark(path: str) -> str:
 
 
 def text(nn: str, rel: str) -> str:
-    """One picked file, as the right side shows it: its path, size and mark,
-    then its text, or itself when it is a picture or a clip."""
+    """One picked file, as the right side shows it."""
     want = inside(nn, rel)
     if not want:
         return '<p class="cut">This file is gone.</p>'
@@ -255,8 +229,7 @@ def text(nn: str, rel: str) -> str:
 # open one again.
 
 def unread() -> list:
-    """Each session folder whose record is there and cannot be read, which
-    registry.entries() leaves out."""
+    """Each session folder whose record cannot be read."""
     try:
         names = sorted(n for n in os.listdir(registry.WORK) if re.fullmatch(r"\d{2}", n))
     except OSError:
@@ -266,8 +239,7 @@ def unread() -> list:
 
 
 def named(query: str) -> str:
-    """The file a query picks, f=NN/REL, as its real path inside session
-    NN's own folder, there or gone, or "" when it names none."""
+    """The file a query picks, f=NN/REL, as its real path, or "" when none."""
     m = re.fullmatch(r"(\d{2})/(.+)", (urllib.parse.parse_qs(query).get("f") or [""])[0])
     if not m:
         return ""
@@ -277,8 +249,7 @@ def named(query: str) -> str:
 
 
 def drawn(query: str = "") -> str:
-    """Files on the contract: sessions_part(), its watch first, and the picked
-    file's mark as data. A file gone, or no file, marks none."""
+    """Files on the contract: its watch first, and the picked file's mark as data."""
     path = named(query)
     data = json.dumps({"mark": mark(path) if path and os.path.isfile(path) else "none"})
     body = (live.watch() + sessions_part() + f'<script type="application/json" id="picked">{data}</script>\n'
@@ -287,10 +258,8 @@ def drawn(query: str = "") -> str:
 
 
 def files(query: str = "") -> list:
-    """Every file and folder whose write can move Files: each session's
-    folder, its record and Claude Code's, registry.watched()'s, each plan,
-    each record that cannot be read, and the picked file with its folder. A file deep in a session's folder
-    moves only its count, which the 25-second check brings in line."""
+    """Every file and folder whose write can move Files."""
+    # A file deep in a session's folder moves only its count, which the 25-second check brings in line.
     held = list(registry.entries())
     out = registry.watched(held) + [os.path.join(registry.folder(n), plans.PLAN) for n in held]
     out += [os.path.join(registry.folder(n), registry.RECORD) for n in unread()]
@@ -299,8 +268,8 @@ def files(query: str = "") -> list:
 
 
 def opened() -> tuple:
-    """The panes open now, as home's refresher last read them: a pane
-    closing greys its chip, and writes no file."""
+    """The panes open now, as home's refresher last read them."""
+    # A pane closing greys its chip and writes no file.
     return tuple(sorted(workstation.panes.ids(workstation.panes.FRESH)))
 
 

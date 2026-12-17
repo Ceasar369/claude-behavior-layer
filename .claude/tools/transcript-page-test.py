@@ -1,21 +1,7 @@
 #!/usr/bin/env python3
-"""Check the transcript page: its refusals, and its page in WebKit and Chromium.
+"""Check the transcript page: its refusals, and its page in WebKit and Chromium."""
 
-Presses: a .env file never copied, a dialog's plain Send and an empty Send
-refused.
-
-Browser: a server on this session's port, 11NN, draws the made-up
-transcript on the contract, as a program of its own. Each engine checks:
-
-  My unsent words come back after 1100 dies mid-word, show under no other
-  session on the same number, and are gone once sent.
-
-  transcript-page-test.py [NN] [Browser]
-
-NN is this session's number, 12 when none is given. advisor-page-test.py
-serves its own page through this file's server.
-"""
-
+import argparse
 import importlib.util
 import json
 import os
@@ -38,6 +24,23 @@ import serve  # noqa: E402
 import successor  # noqa: E402
 import trial  # noqa: E402
 
+HELP = """
+Presses: a .env file never copied, a dialog's plain Send and an empty Send refused.
+
+Browser: a server on this session's port, 11NN, draws the made-up transcript on the contract, as a program of
+its own. Each engine checks:
+
+  My unsent words come back after 1100 dies mid-word, show under no other session on the same number, and are
+  gone once sent.
+
+  transcript-page-test.py [NN] [Browser]
+
+NN is this session's number, 12 when none is given. advisor-page-test.py serves its own page through this
+file's server.
+"""
+if {"-h", "--help"} & set(sys.argv[1:]):
+    argparse.ArgumentParser(prog="transcript-page-test.py", description=__doc__, epilog=HELP,
+                            formatter_class=argparse.RawDescriptionHelpFormatter).parse_args(["-h"])
 NN = next((a for a in sys.argv[1:] if re.fullmatch(r"\d{2}", a)), "12")
 PORT = 1100 + int(NN) + serve.ports.SHIFT
 SKILL = f"transcript-page-test-{NN}"
@@ -65,8 +68,22 @@ class CopyFileTest(unittest.TestCase):
         self.assertIsNone(tool.filed("code/plain.txt"))
 
 
-class DialogTest(unittest.TestCase):
-    """Send while a dialog waits: plain=yes is refused."""
+class WarningTest(unittest.TestCase):
+    # Guards: a warning drew Copy, Type and Send under "Never type" and its command; one press could run it.
+    def test_no_button_after_a_warning(self):
+        for lead in ("Never type", "never type", "Do not type", "do not type", "Don't type", "Don\u2019t type",
+                     "Not type", "I never type", "You must not type"):
+            self.assertEqual(tool.handed(f"{lead} `/9-stop` in session 10."), [], lead)
+            self.assertEqual(tool.handed(f"{lead} `/9-stop`."), [], lead)
+
+    def test_the_same_buttons_after_a_true_hand_off(self):
+        self.assertEqual(tool.handed("Type `/9-stop`."), [("type", "", "/9-stop")])
+        self.assertEqual(tool.handed("Type `/9-stop` in session 20."), [("type", "20", "/9-stop")])
+        self.assertEqual(tool.handed("Never type it. Then type `/9-stop` here."), [("type", "", "/9-stop")])
+
+
+class RefusedTest(unittest.TestCase):
+    """Send while a dialog waits, plain=yes, or with no words: refused."""
 
     def send(self, **extra):
         form = {"act": ["send"], "text": ["Go on"], **{k: [v] for k, v in extra.items()}}
@@ -79,21 +96,17 @@ class DialogTest(unittest.TestCase):
                 said = said()
         return said, typable.called, typing.called, amend.called
 
-    # Guards: words typed into a session's waiting question by a sender that cannot see it.
-    def test_plain_is_refused_and_types_nothing(self):
-        self.assertEqual(self.send(plain="yes"),
-                         ("Session 05 has a question open; answer it first.", False, False, False))
-
-
-class RefusedTest(unittest.TestCase):
     def press(self, form):
         with patch.object(tool.page, "typable") as typable:
             said = tool.take("05", {k: [v] for k, v in form.items()})
         self.assertFalse(typable.called)
         return said
 
-    # Guards: a bare Return typed into a session's pane by an empty Send.
-    def test_an_empty_send_is_refused(self):
+    # Guards: words typed into a session's waiting question by a sender that cannot see it;
+    # a bare Return typed into a session's pane by an empty Send.
+    def test_a_plain_send_at_a_question_or_an_empty_send_types_nothing(self):
+        self.assertEqual(self.send(plain="yes"),
+                         ("Session 05 has a question open; answer it first.", False, False, False))
         self.assertEqual(self.press({"act": "send", "text": "  "}),
                          "There were no words or files to send. Nothing was typed.")
 
@@ -112,12 +125,10 @@ def lines(sid: str, title: str, working: bool = False, cut: int = 0) -> str:
 
 
 def stand(w, name: str) -> None:
-    """Session 05, and the advisor 01, as state `name` holds them.
-
-    a: its first turns; b: its whole transcript; c: working again, a line
-    of mine unanswered; d: whole, with its status line; n: another session
-    on its number, newly started. Then the advisor's own: f, 01 follows 05;
-    g, 01 also drives 11; l, 01's list names 05 alone."""
+    """Stand-in 05, and the advisor 01, as state `name` holds them."""
+    # a: its first turns; b: its whole transcript; c: working again, a line of mine unanswered; d: whole, with
+    # its status line; n: another session on its number, newly started. The advisor's own: f, 01 follows 05;
+    # g, 01 also drives 11; l, 01's list names 05 alone.
     if name == "n":
         rec = w.session("05", "trial")
         heard = os.path.join(os.path.dirname(rec["transcript"]), OTHER + ".jsonl")
@@ -236,9 +247,8 @@ NAMES = {"fresh": "A changed page, put in place, equals the page drawn fresh",
 
 
 def serving(tmp: str) -> None:
-    """The made-up folder on the contract, its parts, and the test's own
-    presses. An advisor, 01, sits beside session 05. Each line typed into a
-    pane is kept for /trial/said."""
+    """The made-up folder on the contract, its parts, and the test's own presses, beside an advisor, 01."""
+    # Each line typed into a pane is kept for /trial/said.
     typed = []
     with trial.world() as w, patch.object(panes, "say", lambda pane, line, **more: typed.append(line) or True):
         tool.ENDED.clear()
@@ -268,9 +278,7 @@ def serving(tmp: str) -> None:
 
 
 def run_browsers(script: str, here: str, names: dict) -> tuple:
-    """`script` in both engines against this file's server, as a program of
-    its own: each check seen, how the run ended, any engine missing, and the
-    server's log."""
+    """`script` in both engines against this file's server: each check seen, how the run ended, any engine missing, the server's log."""
     tmp = tempfile.mkdtemp(prefix="transcript-page-test-")
     try:
         with trial.kept_up([sys.executable, os.path.abspath(__file__), NN, "serve", tmp], PORT, tmp):

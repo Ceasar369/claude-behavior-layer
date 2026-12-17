@@ -1,0 +1,3 @@
+#!/bin/sh
+# gemini, typed in this project, runs agy: opened inside the one lock, by outside-ai.py.
+exec python3 "$(dirname "$0")/../outside-ai.py" open gemini "$@"

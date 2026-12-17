@@ -1,11 +1,5 @@
 #!/usr/bin/env python3
-"""Check what a team's launch page never loses or sweeps, on a made-up
-sessions folder of its own, never a real seat, pane or account.
-
-Team 70's plan holds stages A, B and C, each later mission naming the one
-it needs: B1 needs A1, C1 needs B1. A launch never takes a seat holding a
-stopped session's work, and neither my save nor a changed plan drops a
-row or what I set on it. Every boot line is caught, never typed."""
+"""Checks what a team's launch page never loses or sweeps, on a made-up sessions folder."""
 
 import importlib.util
 import json
@@ -72,7 +66,7 @@ class StagesTest(unittest.TestCase):
                   patch.object(launch, "follow", follow),
                   patch.object(panes, "settle"), patch.dict(panes.CONFIG, config, clear=True),
                   patch.object(panes, "say", lambda pane, line: self.typed.append(line) or True),
-                  patch.object(accounts, "take", take), patch.object(accounts, "pinned", lambda a: ""),
+                  patch.object(accounts, "take", take), patch.object(accounts, "bans", lambda: {}),
                   patch.object(accounts, "read", lambda: {"order": list(self.order), "next": 0}),
                   patch.object(launch, "default", lambda: {"model": "claude-opus-5-5", "effort": "max"}),
                   patch.object(launch, "why_not", lambda a: "")):
@@ -108,7 +102,7 @@ class StagesTest(unittest.TestCase):
                                           "seen": [json.dumps([r["uid"] for r in rows])]})
 
     def booted(self, n: str) -> str:
-        line = next(line for line in self.typed if f"/0-session-start {n} " in line)
+        line = next(line for line in self.typed if f"/0-session {n} " in line)
         return line
 
     def queue(self, *ids) -> None:
@@ -125,10 +119,11 @@ class StagesTest(unittest.TestCase):
             f.write("left\n")
         schedule.fire("70", page)
         self.assertIn("A2 search routes", self.booted("73"))
-        self.assertFalse(any("/0-session-start 72 " in line for line in self.typed))
+        self.assertFalse(any("/0-session 72 " in line for line in self.typed))
 
-    # Guards: a save from the page dropping the rows it never showed
-    def test_a_save_keeps_the_rows_the_page_never_showed(self):
+    # Guards: a save from the page dropping the rows it never showed; planning again
+    # overwriting what I set on a row, or leaving it pointed at the wrong mission file.
+    def test_a_save_or_a_changed_plan_keeps_every_row_and_what_i_set(self):
         schedule.plan("70")
         rows = self.page_file()["rows"]
         launch.numbered(rows)
@@ -136,9 +131,9 @@ class StagesTest(unittest.TestCase):
         self.assertEqual([r["mission"] for r in shown], ["A1", "A2"])
         self.assertEqual(self.press(shown), "")
         self.assertEqual(sorted(self.rows()), ["A1", "A2", "B1", "C1"])
-
-    # Guards: planning again overwriting what I set on a row, or leaving it pointed at the wrong mission file
-    def test_a_plan_changed_keeps_my_rows_and_follows_a_renumbered_mission(self):
+        # A fresh folder: my set row survives a changed plan.
+        self.doCleanups()
+        self.setUp()
         schedule.plan("70")
         mine = [dict(r) for r in self.page_file()["rows"]]
         next(r for r in mine if r["mission"] == "A2").update(effort="low")

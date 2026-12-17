@@ -1,13 +1,7 @@
 #!/usr/bin/env python3
-"""items.py — the item numbers a turn names, and whether it lays each out.
-
-Two Stop hooks read a turn's item numbers: hooks/plain.py holds a bare
-number, hooks/shown.py a move asking an item it never shows. One reading
-serves both, so a range counts each item in it: "items 15 to 21" is seven,
-and passes only when all seven are laid out.
-
-Imported, never run.
-"""
+"""items.py — the item numbers a turn names, and whether it lays each out."""
+# One reading serves a body naming an item and a move asking one, so a range counts each item in it:
+# "items 15 to 21" is seven, and passes only when all seven are laid out.
 
 import re
 
@@ -41,3 +35,24 @@ HEADING = re.compile(r"^[\s>*#-]*(?:item\s+)?(\d+)\s*·", re.I | re.M)
 def laid_out(n: int, text: str) -> bool:
     """The text lays item n out, under its heading: "55 · its title"."""
     return any(int(m.group(1)) == n for m in HEADING.finditer(text))
+
+
+# Words in quotes are quoted, never named: "item 6" talks about the words.
+# sentences.py reads it from here: it imports this module, never the reverse.
+QUOTE = re.compile(r"\"[^\"\n]*\"|“[^”\n]*”")
+# What opens an item's own words, right after its number: "item 55, Release …".
+TITLED = (",", "·", ":", "(", "—", "–")
+
+
+def bare(text: str, whole: str) -> list:
+    """Each item TEXT names with no title, as "items 61 and 62", that WHOLE, the turn, never lays out."""
+    out = []
+    for line in text.split("\n"):
+        line = QUOTE.sub("", line)
+        for m in NAMED.finditer(line):
+            if line[m.end():m.end() + 3].lstrip()[:1] in TITLED:
+                continue
+            nums = numbers(m.group(1))
+            if not all(laid_out(n, whole) for n in nums):
+                out.append(f"item{'s' if len(nums) > 1 else ''} {m.group(1)}")
+    return list(dict.fromkeys(out))

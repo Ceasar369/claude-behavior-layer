@@ -1,10 +1,5 @@
 #!/usr/bin/env python3
-"""Check lib/plans.py's writes: twenty writers at once lose no change, and no reader meets a plan half written.
-
-On 20 November, twenty writers saving at once lost 61 of 200 changes, and
-35 reads met an empty plan. Each writer here is its own process, as a team
-lead's queue and its sessions' claims are.
-"""
+"""Check lib/plans.py's writes: twenty writers at once lose no change, and no reader meets a plan half written."""
 
 import os
 import subprocess
@@ -33,7 +28,8 @@ plans.change("10", stamp)
 
 
 class Writes(unittest.TestCase):
-    # Guards: the 20 November lost changes, writers at once overwriting a plan
+    # Guards: writers at once overwriting a plan lost 61 of 200 changes. Each writer is its own
+    # process, as a team lead's queue and its sessions' claims are.
     def test_twenty_writers_at_once_lose_nothing(self):
         with tempfile.TemporaryDirectory() as work:
             registry.WORK = work
@@ -51,9 +47,12 @@ class Writes(unittest.TestCase):
 
 
 class Names(unittest.TestCase):
-    # Guards: a mission's number read as a seat's, and an id shown where its plan holds numbers
-    def test_a_mission_reads_by_its_number_only_where_its_plan_holds_one(self):
-        self.assertEqual(plans.tag({"id": "B5", "name": "search asks"}), "B5")
+    # Guards: a mission's number read as a seat's, and an id shown where its plan holds numbers;
+    # "our page's review" never matched its seat, 52-c2-our-pages, so the
+    # scheduler launched mission C2 a second time.
+    def test_a_mission_reads_by_its_number_and_its_name_finds_its_seat(self):
+        self.assertEqual(plans.tag({"id": "B5", "name": "search asks"}), "mission B5")
+        self.assertEqual(plans.tag({"id": "AC", "name": "search account"}), "mission AC")
         self.assertEqual(plans.tag({"id": "B5", "no": 5, "name": "search asks"}), "mission 05")
         self.assertEqual(plans.tag({"id": "Q2", "no": 103, "name": "sign up step"}), "mission 103")
         with tempfile.TemporaryDirectory() as work:
@@ -62,10 +61,25 @@ class Names(unittest.TestCase):
                 os.makedirs(registry.folder(nn))
                 plans.save(nn, {"stages": [{"name": "Stage A", "missions": [{"id": "B5", "name": "search asks", **more}]}]})
             owned = {"13": ("10", "B5"), "45": ("40", "B5")}
-            self.assertEqual([plans.label(n, owned) for n in ("13", "45", "07")], ["13-B5", "45 · mission 05", "07"])
-            self.assertEqual(plans.called("13", "10", owned), "B5")
+            self.assertEqual([plans.label(n, owned) for n in ("13", "45", "07")], ["13 · mission B5", "45 · mission 05", "07"])
+            self.assertEqual(plans.called("13", "10", owned), "mission B5")
             self.assertEqual(plans.called("45", "40", owned), "mission 05")
             self.assertEqual(plans.called("45", "10", owned), "team 40's mission 05")
+
+        queued = "2026-12-04T13:00:00"
+        held = {"50": {"title": "50-night-three", "claimed": queued},
+                "52": {"title": "52-c2-our-pages", "claimed": "2026-12-04T13:01:00"},
+                "57": {"title": "57-b7-holders-link", "claimed": "2026-12-04T13:02:00"}}
+        for k, name, seat in (("C2", "our page's review", "52"), ("B7", "holder’s link page", "57")):
+            m = {"id": k, "name": name, "queued": queued}
+            self.assertEqual(plans.found(m, held, "50"), {"session": seat, "title": held[seat]["title"]})
+        with tempfile.TemporaryDirectory() as work:
+            registry.WORK = work
+            os.makedirs(registry.folder("50"))
+            plans.save("50", {"stages": [{"name": "Stage C", "missions": [
+                {"id": "C2", "name": "our page's review", "queued": queued}]}]})
+            # Its session holds its title: the scheduler takes it, and launches no second.
+            self.assertEqual(plans.owners(held), {"52": ("50", "C2")})
 
 
 if __name__ == "__main__":

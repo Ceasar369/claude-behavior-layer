@@ -32,33 +32,30 @@ def call(command: str, background: bool = True, raw: str = "") -> str:
 
 
 class StrayWaitTest(unittest.TestCase):
-    # Guards: S37, 30 November 18:33: a stray wait woke on session 23's done, into /dev/null, and its seat never woke.
-    def test_a_foreground_wait_is_refused(self):
+    # Guards: a stray wait woke on a session's done, into /dev/null, and its seat never woke.
+    # A wait beside anything is refused too.
+    def test_a_foreground_wait_or_one_beside_anything_is_refused(self):
         said = call(WAIT, background=False)
         self.assertIn("Refused", said)
         self.assertIn("run_in_background: true", said)
-
-    def test_a_wait_beside_anything_is_refused(self):
         for command in (WAIT + " > /dev/null", "cd /tmp && " + WAIT, WAIT + "; echo done",
                         WAIT + " | tail -5", WAIT + "\necho done", "sleep 5; " + WAIT,
                         "python3 .claude/tools/transcript.py wait 11 --since 2026-11-30T18:00:00 2>&1 &"):
             with self.subTest(command):
                 self.assertIn("Refused", call(command))
 
-    def test_the_wait_alone_in_the_background_passes(self):
+    # Guards: the wait alone in the background, a command only naming the wait, or a broken
+    # event refused.
+    def test_the_wait_alone_and_everything_else_pass(self):
         for command in (WAIT, "python3 .claude/tools/transcript.py wait 23 --since 2026-11-30T18:00:00",
                         "python3 /Users/me/Projects/p/.claude/tools/transcript.py wait --awake --timeout 3000"):
             with self.subTest(command):
                 self.assertEqual(call(command), "")
-
-    def test_a_command_only_naming_the_wait_passes(self):
         for command in ('grep -n "transcript.py wait" .claude/skills/follow/SKILL.md',
                         "python3 .claude/tools/transcript.py new 11 --since 2026-11-30T18:00:00",
                         "python3 .claude/tools/transcript.py copy 11 --into 01"):
             with self.subTest(command):
                 self.assertEqual(call(command, background=False), "")
-
-    def test_a_broken_event_passes_silently(self):
         for raw in ("", "{not json", "null", "[]", json.dumps({"tool_input": None})):
             with self.subTest(raw):
                 self.assertEqual(call("", raw=raw or " "), "")

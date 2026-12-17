@@ -7,8 +7,6 @@ argument-hint: "[NN] [waves, as 5-8] — omit NN to recap this session; omit the
 
 # Clarify Recap Items
 
-Read `knowledge/0010-playbook/0012-clarifying/the-clarifying-axioms.md` first. Its axioms hold here.
-
 ## Step 1 — Take the scope
 
 NN names the session to recap. None → this session, its number as `CLAUDE.md` defines it.
@@ -18,8 +16,6 @@ A range names the waves. None → every wave.
 ## Step 2 — Read the waves
 
 Read each wave file in scope, oldest first, from session NN's waves folder. `.claude/tools/clarify-page.py` names it.
-
-Never write a wave file.
 
 ## Step 3 — Read what was said
 
@@ -54,8 +50,6 @@ Each answer speaks to me: "your", never "my".
 
 Write `recap-NN-wave-X-wave-Y.md` into this session's folder, X and Y the first and last waves in scope. A run over the same waves replaces it.
 
-Example: session 10 recapping its waves 1 to 8 writes `.claude/state/sessions/10/recap-10-wave-1-wave-8.md`.
-
 Its first line names session NN's title, the waves in scope, and the items shown.
 
 ```
@@ -82,6 +76,4 @@ One line in chat: the file's path, and how many items it holds.
 
 ## Never
 
-Never reopen an item, or weigh one.
-
-Never add a word I did not rule. Never drop one I did.
+`.claude/rules/thinking.md`, under "Scope", holds each never.

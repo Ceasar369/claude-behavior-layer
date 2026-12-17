@@ -1,18 +1,8 @@
 #!/usr/bin/env python3
-"""waves.py — a clarify wave's file, read and written.
-
-A wave is .claude/state/sessions/NN/waves/wave-K.md: a head, then each
-item, one field a line. tools/clarify-page.py draws it and takes my
-answers. Two hooks read it on every message and at every stop, and what
-every session loads stays small: so the file's own reading sits here,
-apart from the page.
-
-open_wave() is the wave still open, for the hooks that warn of it:
-hooks/wave-open.py on each message of mine, hooks/9-session-stop.py at a
-stop. typed() is the line its Send types: then()'s, and my side note.
-
-Imported, never run.
-"""
+"""waves.py — a clarify wave's file, read and written."""
+# A wave is .claude/state/sessions/NN/waves/wave-K.md: a head, then each item, one field a line.
+# Two hooks read it on every message and at every stop, and what every session loads stays small,
+# so the file's reading sits here, apart from the page.
 
 import os
 import re
@@ -31,9 +21,10 @@ NUMBERED = re.compile(r"^## (\d+) ·", re.M)
 # from chat closed, and answered says I answered it there, so it replaces
 # nothing. replaces opens the next wave: the wave it replaces, and why. row
 # holds each launch row a session addresses to my advisor, one JSON line
-# each, never my side note.
+# each, never my side note. whole is a taken proposal that changes what the
+# items rest on: it answers the wave whole, so no item holds Send.
 HEAD = ("sent", "then", "closed", "reason", "answered", "replaces", "row",
-        "note", "proposed", "skipped", "next")
+        "whole", "note", "proposed", "skipped", "next")
 
 # What a session writes on an item. out is what agree leaves out. kind is
 # "explaining" on an explaining item, which shows me what exists and rules
@@ -67,14 +58,11 @@ def waves(nn: str) -> list:
 
 
 def parse(text: str) -> tuple:
-    """A wave as (head, items).
-
-    A line that names no field continues the one above it. A wave indents
-    those lines, so a line of mine starting "why:" stays mine. A line keeps
-    whatever indentation it carries past the wave's own two spaces, so a
-    tree or a chart keeps its shape. A blank line inside a field, between
-    two of its lines, stays, so my words read back as I typed them.
-    """
+    """A wave as (head, items)."""
+    # A line that names no field continues the one above it. A wave indents those lines,
+    # so a line of mine starting "why:" stays mine.
+    # A line keeps indentation past the wave's own two spaces, so a tree or chart keeps its shape.
+    # A blank line inside a field stays, so my words read back as I typed them.
     head, items, last, blanks = {"sent": "", "then": "", "closed": ""}, [], None, 0
     for line in text.splitlines():
         if line.startswith("## "):
@@ -104,7 +92,7 @@ def dump(wave: int, head: dict, items: list) -> str:
         return [f"{k}: {first}".rstrip()] + [f"  {r}".rstrip() for r in rest]
     out = [f"# Wave {wave}", f"sent: {head.get('sent', '')}".rstrip()]
     out += [f"{k}: {head[k]}" for k in ("then", "closed", "reason", "answered", "replaces") if head.get(k)]
-    for k in ("row", "note", "proposed", "skipped", "next"):
+    for k in ("row", "whole", "note", "proposed", "skipped", "next"):
         out += field(k, head[k]) if head.get(k) else []
     out.append("")
     for it in items:
@@ -133,25 +121,31 @@ def answered(it: dict) -> bool:
 
 
 def open_wave(nn: str) -> tuple:
-    """The newest wave not closed, as (number, head, the items I left
-    unanswered, each "N · title"). Waiting on me, or sent and never folded.
-    Number 0 when none is open."""
+    """The newest wave not closed, as (number, head, unanswered items "N · title"); number 0 when none."""
     wave, _, head, items = newest(nn)
     if not wave or head.get("closed"):
         return 0, {}, []
     return wave, head, [f"{it['n']} · {it['title']}" for it in items if not answered(it)]
 
 
+def unvoiced(nn: str, by: str) -> list:
+    """Each item of NN's wave waiting on me that holds no answer, nor a verdict session BY proposed."""
+    wave, _, head, items = newest(nn)
+    if not wave or head.get("closed") or head.get("sent"):
+        return []
+    mine = re.compile(rf"^\s*by:\s*{re.escape(by)}\s*$", re.M)
+    return [it["n"] for it in items if not answered(it) and not mine.search(it.get("proposed") or "")]
+
+
 def then(head: dict) -> str:
-    """The command Send types: the wave's own slash command, when that skill
-    still exists, or /clarify-items. A skill renamed since never types."""
+    """The command Send types: the wave's own slash command while that skill exists, else /clarify-items."""
     line = " ".join(head.get("then", "").split())
     name = line[1:].split(" ", 1)[0] if line.startswith("/") else ""
     return line if name and os.path.isfile(os.path.join(SKILLS, name, "SKILL.md")) else "/clarify-items"
 
 
 def typed(head: dict) -> str:
-    """What Send types, on one line: then's line, and my side note after
-    it. With no note, then's line alone."""
-    note = " ".join(head.get("note", "").split())
-    return f"{then(head)} Side note: {note}" if note else then(head)
+    """What Send types, on one line: then's line, my whole answer if any, and my side note after it."""
+    note, whole = (" ".join(head.get(k, "").split()) for k in ("note", "whole"))
+    line = f"{then(head)} I answer your whole wave. This is where we stand: {whole}" if whole else then(head)
+    return f"{line} Side note: {note}" if note else line

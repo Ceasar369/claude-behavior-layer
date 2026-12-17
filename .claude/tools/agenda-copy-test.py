@@ -61,6 +61,8 @@ class AgendaCopy(unittest.TestCase):
         self.assertEqual(self.files(self.copy), last)
 
     # Guards: git ignoring the copy, so my agenda's backup is never committed.
+    @unittest.skipIf(os.path.isfile(os.path.join(agenda_copy.ROOT, "fix-base.json")),
+                     "a fix copy holds no git: this check runs live")
     def test_the_copys_folder_is_not_ignored_by_git(self):
         inside = os.path.relpath(os.path.join(agenda_copy.COPY, "bookmarks-after-a-clear.md"), agenda_copy.ROOT)
         r = subprocess.run(["git", "-C", agenda_copy.ROOT, "check-ignore", "-q", inside])

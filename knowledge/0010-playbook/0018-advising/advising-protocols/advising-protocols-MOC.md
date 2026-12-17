@@ -9,8 +9,8 @@ An advising protocol is a written way to advise me on one kind of matter.
 ## Children
 
 - [[protocol-a-press-on-a-session|A Press On A Session]] — a press on a session: when Send on your Transcript tab's Advise panel, or my words, send you to a session.
-- [[protocol-a-flow-thinkers-wave|A Flow Thinker's Wave]] — a flow thinker's wave: when a thinker on a group of my flows writes a wave.
-- [[protocol-starting-a-group-of-flows|Starting A Group Of Flows]] — starting a flow: when I say I want to start a flow, or the next one.
+- [[protocol-advising-a-group-of-flows|Advising A Group Of Flows]] — a group of my flows: when I start a flow, a thinker writes a wave, a change reaches the group, or its chain breaks.
+
 ## Admission rule
 
 A protocol enters here when I agree to it.

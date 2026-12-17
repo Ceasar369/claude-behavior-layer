@@ -1,22 +1,14 @@
-"""ending.py — the words that may end another session, and the rest refused.
-
-In words for another session, only /9-session-stop and /reaper end it. Its
-reader takes any other stopping word as mine, and ends itself: its folder
-goes, with every document inside. On 27 November session 99's side note
-told session 98 "Then stop", meaning no further wave. Session 98 ended,
-and its document went. Holding off is said one way: "Stay idle."
-
-refused(words) names each stopping word found, as written. The two
-commands pass, and so does code inside backticks, which names and asks
-nothing. Exit passes as a process's status: "exit 0", "exit code". Close
-and end pass said of anything but the session or its turn: "close wave 2",
-"its end state".
-"""
+"""ending.py — the words that may end another session, and the rest refused."""
+# In words for another session, only /9-stop ends it. Its reader takes any other stopping word as mine
+# and ends itself: its folder goes, with every document inside. Holding off is said one way: "Stay idle."
+# The command passes, and so does code inside backticks, which names and asks nothing.
+# Exit passes as a process's status ("exit 0", "exit code"); close and end pass said of anything but
+# the session or its turn ("close wave 2", "its end state").
 
 import re
 
-# The two commands that end a session, taken out before the words are read.
-COMMANDS = re.compile(r"/?9-session-stop(?: now)?|/reaper\b[\d ,]*", re.I)
+# The command that ends a session, taken out before the words are read.
+COMMANDS = re.compile(r"/?9-stop(?: now|[\d ,]*)", re.I)
 # Code inside backticks: a file, a command, a name.
 CODE = re.compile(r"`[^`\n]*`")
 # A stopping word, whatever it is said of.
@@ -33,8 +25,7 @@ OF_SESSION = re.compile(
 
 
 def refused(words: str) -> list:
-    """Each stopping word in `words` that may read as ending its reader, as
-    written, once each, in order."""
+    """Each stopping word in `words` that may read as ending its reader, once each, in order."""
     plain = CODE.sub(" ", COMMANDS.sub(" ", words))
     found = sorted((m.start(), m.group(0).strip(" .!")) for pattern in (ALWAYS, EXIT, OF_SESSION)
                    for m in pattern.finditer(plain))
@@ -44,6 +35,6 @@ def refused(words: str) -> list:
 def refusal(found: list) -> str:
     """Why words for another session are refused, and what to write instead."""
     said = ", ".join(f'"{w}"' for w in found)
-    return (f"Refused: {said} may read as ending its reader. Only `/9-session-stop` and `/reaper` "
-            "end a session. To hold it off, write \"Stay idle.\" Name anything else that ends for "
+    return (f"Refused: {said} may read as ending its reader. Only `/9-stop` "
+            "ends a session. To hold it off, write \"Stay idle.\" Name anything else that ends for "
             "itself: a wave, a wait, a drive.")

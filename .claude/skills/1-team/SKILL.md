@@ -7,27 +7,21 @@ argument-hint: "[nothing — plan the work we hold, or move the plan on · A1 or
 
 # 1 — Team
 
-A router. This session holds context with me. From now on, it runs other sessions for me.
+A router. This session holds context with me.
 
 Only this router combines the children. A child never calls another.
 
 ## Step 1 — Know my number
 
-Your number, NN, as `CLAUDE.md` defines it. Your folder is `.claude/state/sessions/NN/`.
-
-No `record.json` there → run the skill `0-session-start` first.
+No `record.json` in `.claude/state/sessions/NN/` → run the skill `0-session` first.
 
 ## Step 2 — Read the teams folder
 
 Read `knowledge/0010-playbook/0011-teams/teams-MOC.md`, `knowledge/0010-playbook/0011-teams/the-teams-axioms.md` and `knowledge/0010-playbook/0011-teams/the-stages.md`.
 
-The axioms hold for every run.
-
 Read `knowledge/0010-playbook/0011-teams/teams-protocols/teams-protocols-MOC.md`.
 
 A line matching this work → read what it names, one MOC per tier, down to its protocol. Follow that protocol.
-
-Work holding a walk with me that I asked for → read `knowledge/0010-playbook/0017-walking/walking-protocols/protocol-my-walk.md`. Each mission holds one walk, as its axiom 1 rules.
 
 ## Step 3 — Read each session's need
 
@@ -41,21 +35,21 @@ Send means its answer waits, unsent, on 1100. Waiting on you means a wave waits 
 
 A mission with no need prints its state instead: not started, stopped, working or idle.
 
-Every turn naming one of my sessions runs it first, my plain words too. A need shown in an earlier turn is never repeated from memory.
+Every turn naming one of my sessions runs it first, my plain words too.
 
 ## Step 4 — Route
 
-Once this session is my team lead, my plain words route here too. "Help me answer 05" and "A1 is done" name a session.
+Once this session is my team lead, my plain words route here too.
 
-"Hand over" → TaskStop your wait, if one runs: your successor arms its own. Then `session-handover`, with any words after it, and stop.
+"Hand over" → `session-handover`, with any words after it, and stop.
 
-"This is for another session" → `another-session`, with my words, and stop.
+"This is for another session" → `session-new`, with my words, and stop.
 
-My words handing you the drive say "autonomously" → `autonomous-drive`, with my words, and stop. `knowledge/0010-playbook/0011-teams/the-drives.md` rules which drive a team runs.
+"Drive", then `plan`, mission ids or a stage → Step 8. So do "Drive the plan.", "Pause the drive." and "Resume the drive.".
 
-"Drive", then `plan`, mission ids or a stage's letter → Step 8. So do "Drive the plan.", "Pause the drive." and "Resume the drive.".
+A mission id, a session number or a stage → Step 5.
 
-A mission id, a session number or a stage's letter → Step 5.
+My order holding a mission, my lift of it, or a need I drop → `team-stages` Step 7.
 
 My words name new work, and `stages.json` exists → `team-stages`, with my words. Then Step 7.
 
@@ -63,18 +57,18 @@ No `stages.json` in my folder → Step 6.
 
 Otherwise → Step 7.
 
-While your wait runs, my words reach you at once. Answer me, move my ruling first, and leave the wait running. My ask to clarify runs `2-clarify`, with my words.
+While your wait runs, my words reach you at once. My ask to clarify runs `2-clarify`, with my words.
 
 ## Step 5 — See to each session
 
-A mission id finds its line in the states. A number finds the line its session is on.
+A mission id, or a session's number, finds its line in the states.
 
-A stage's letter takes each of its missions whose need is answer, send, waiting on you or check, one after another, each as one mission.
+A stage takes each of its missions whose need is answer, send, waiting on you or check, one after another, each as one mission.
 
 - Its need is answer, send or waiting on you → `team-answer`, with the mission id. On a send or waiting on you, it weighs my drafts.
-- Its need is check → `team-check`, with the mission id. It holds → stop it as axiom 3 of `knowledge/0010-playbook/0011-teams/the-teams-axioms.md` rules, through `close-session`, which keeps its work.
-- Its need is working → say so in one line, and stop.
-- Its need is gone → keep its work, then ask me: resume it, or end it. Step 7 says how.
+- Its need is check → `team-check`, with the mission id. It holds → stop it as axiom 3 of `knowledge/0010-playbook/0011-teams/the-teams-axioms.md` rules, through `9-stop`. It answers that a flow leaves its fold → join that flow to the plan, through `team-stages`.
+- Its need is working → say so, and stop.
+- Its need is gone → Step 7 says how.
 - Anything else → say its line in one line, and ask me.
 
 ## Step 6 — Plan
@@ -83,7 +77,7 @@ Invoke `team-stages`, with my words, or with none.
 
 Stop. The plan is mine to rule.
 
-Once I rule it → keep each pause point I named, after a stage or a mission: `python3 .claude/tools/drive.py point NN <letters and ids>`. A pause after a stage holds every later letter. Unsure where a point I named sits → ask me before keeping it. Then keep each finish line I agreed, then Step 7. Each starts red:
+Once I rule it → keep each pause point I named, after a stage or a mission: `python3 .claude/tools/drive.py point NN <stages and ids>`. A pause after a stage holds every later stage. Unsure where a point I named sits → ask me before keeping it. Then keep each finish line I agreed, then Step 7. Each starts red:
 
 ```
 python3 .claude/tools/drive.py finish NN <<'EOF'
@@ -93,13 +87,15 @@ EOF
 
 ## Step 7 — Move the plan on
 
-Every plan runs by need. A mission goes out once each mission it needs has stopped, checked by you.
+`knowledge/0010-playbook/0011-teams/teams-protocols/protocol-a-mission-goes-out.md` rules a mission going out, and `knowledge/0010-playbook/0011-teams/teams-protocols/protocol-closing-a-stage.md` a stage's close.
+
+A mission goes out as `knowledge/0010-playbook/0011-teams/the-stages.md` rules, under Every plan runs by need.
 
 ```
 python3 .claude/tools/needs.py show NN
 ```
 
-It prints each mission, its letter, each of its needs, and ready, running, stopped, or what it waits on.
+It prints each mission, its stage, each of its needs, and ready, running, stopped, or what it waits on.
 
 Some missions launched → name each one whose need is answer, send, waiting on you, check or gone, by its mission id, one line each.
 
@@ -109,28 +105,24 @@ A gone session's process ended with no stop, and its folder stands. Keep its wor
 python3 .claude/tools/drive.py keep NN <id>
 ```
 
-Then I rule: resume it, or end it. Ended → the skill `reaper`, with its session's number. Its folder and pane go, and it reads stopped. Until I rule, each mission needing it waits.
-
-A mission needing a stopped mission whose check failed never goes out by itself. It reaches me, as a blocked session does.
+Then I rule: resume it, or end it. Ended → the skill `9-stop`, with its session's number. Its folder and pane go, and it reads stopped. Until I rule, each mission needing it waits.
 
 Some missions stopped, and none runs → invoke `team-stages`, with `then: /1-team`. It proposes new missions from what they surfaced.
 
 It proposed or planned new work → judge it against my goal. It fits → it joins the plan, placed by its needs, as `team-stages` Step 6 says. It does not → it reaches me.
 
-I say "hold" → it pauses the drive as "Pause the drive." does: `team-drive` Step 8, by `knowledge/0010-playbook/0011-teams/teams-protocols/driving-protocols/protocol-pause-and-resume.md`. No hold draws a press on the plan page.
-
-An order of mine naming no need → a `word` need, as `team-stages` Step 7 rules. I lift it in chat → `python3 .claude/tools/needs.py lift NN <id> <on>`, once per word it carries. It deletes each entry and places the mission. Rewrite its words through `team-mission`.
-
-I tell you a mission no longer needs another → delete that entry, then `python3 .claude/tools/needs.py place NN <id>`.
+I say "hold" → it pauses the drive as "Pause the drive." does: `team-drive` Step 7, by `knowledge/0010-playbook/0011-teams/teams-protocols/driving-protocols/protocol-taking-the-drive.md`. No hold draws a press on the plan page.
 
 Then each ready mission goes out, in the plan's order, as many as seats are free. Who launches it: `knowledge/0010-playbook/0011-teams/the-stages.md`, under Every plan runs by need.
 
-A mission written for an autonomous drive stays as written.
+A mission written for a drive over teams stays as written.
 
-1. `team-mission` for each ready mission.
-2. `team-mission` for each other mission with no file yet. It starts as notes.
+1. Any mission with no file yet → write `.claude/state/sessions/NN/rulings.md`: every ruling of mine the plan stands on, in my words, one a line. Then launch one writer for them all: `python3 .claude/tools/launch.py session --name "NN mission writer" --work "Writing missions" --for help --message "Run /team-mission NN. It drafts every mission of my plan in .claude/state/sessions/NN/stages.json, stage by stage, from my rulings in .claude/state/sessions/NN/rulings.md. Done when: every mission there has its file and its objectives file · <N> minutes. List each stage's as you finish it."`. Keep its name: it seats the writer outside your nine. Go on below with what is ready.
+
+   It lists a stage → first type "Go on with the next stage." into it, through `panes.py say`. Then read that stage's missions against the rulings file, and mend what is wrong. An objective failing `team-mission` Step 3b goes back to it, its letter named. All hold → steps 2 to 4 send that stage out, while it writes the next. Every stage written, each holding → `/9-stop` it.
+2. A ready mission an earlier mission's finish changed → revise it yourself: `team-mission NN <id>`.
 3. `python3 .claude/tools/plan-page.py queue NN` with the ready missions' ids. It refuses a mission not ready, and names what it waits on.
-4. `python3 .claude/tools/schedule.py plan NN`. Your page holds every mission's row, as I left them. Each takes its own seat, or the team's lowest free one while its own is held.
+4. `python3 .claude/tools/schedule.py plan NN`. Each takes its own seat, or the team's lowest free one while its own is held.
 
 A plan ruled, never handed → fire nothing. Your move is "Action: press Launch on 1100."
 
@@ -140,7 +132,7 @@ Any other → fire your launch page:
 python3 .claude/tools/schedule.py fire NN
 ```
 
-Run it with the Bash tool, `run_in_background: true`: its notice brings its lines. Each line reading "NN launched" adds that session to your wait. Any other line reaches me, as `team-drive` Step 4 says.
+Run it with the Bash tool, `run_in_background: true`: its notice brings its lines. Each line reading "NN launched" adds that session to your wait. Any other line reaches me, as `team-drive` Step 3 says.
 
 ## Step 8 — Drive what I hand you
 
@@ -149,17 +141,14 @@ Invoke `team-drive`, with my words.
 Each finish its wait brings, by its state:
 
 - Asking → `team-answer`, with its mission id. Send its answer as its Step 7 says.
-- Done → `team-check`, with its mission id. It holds → stop it as axiom 3 of `knowledge/0010-playbook/0011-teams/the-teams-axioms.md` rules, through `close-session`, which keeps its work. Not done → send it the fixes.
-- Capped, an error, full, blocked or gone → `session-control` Step 2.
+- Stopped by itself → Step 7 first, then `team-check`, with its mission id.
+- Done → `team-check`, with its mission id. It holds → stop it as axiom 3 of `knowledge/0010-playbook/0011-teams/the-teams-axioms.md` rules, through `9-stop`. Not done → send it the fixes.
+- Capped, an error, full, blocked or gone → `team-drive` Step 4.
 
-A session past the threshold is handed over while you answer it: `session-control` Step 3. Once `hand` succeeds, send the answer you wrote at once, until `say` prints its pane. Its successor's first turn ends on a Wait, which wakes nothing.
+A session past the threshold is handed over while you answer it: `team-drive` Step 6. Once `hand` succeeds, send the answer you wrote at once, until `say` prints its pane. Its successor's first turn ends on a Wait, which wakes nothing.
 
-Then go on in `team-drive`, at Step 5.
+Then go on in `team-drive`, at Step 6.
 
 ## Never
 
-Never build. Work goes out as a mission.
-
-Never type into a session I did not hand you, but your own mission's stop. Its words show in chat and on the page, and I send them.
-
-Never fire a plan I ruled, never handed. Never queue a mission not ready. Never stop a session I did not hand you, but your own missions, once checked.
+`knowledge/0010-playbook/0011-teams/the-teams-axioms.md` holds each never.

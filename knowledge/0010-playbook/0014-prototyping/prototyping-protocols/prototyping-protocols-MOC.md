@@ -6,7 +6,7 @@ Every prototyping protocol.
 
 ## Children
 
-- [[protocol-prototype-levels|Prototype Levels]] — the levels table: Glance, Compare and Full, Glance the default.
+- [[protocol-prototype-levels|Prototype Levels]] — the levels table.
 
 ## Admission rule
 

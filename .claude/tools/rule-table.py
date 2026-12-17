@@ -1,23 +1,7 @@
 #!/usr/bin/env python3
-"""rule-table.py — prints every enforced rule beside what enforces it.
+"""rule-table.py — prints every enforced rule beside what enforces it."""
 
-An enforcer is a hook .claude/settings.json runs, a lint rule in biome.json
-carrying a message, or a setting in .claude/settings.json. A hook names its
-rule in its docstring's first line, one whole sentence. A lint rule names it
-in its message. A setting cannot carry a line, so SETTINGS below names its
-rule, keyed by its value: a changed value names no rule until one is written.
-
-Left out: a hook whose first line reads "the hook behind" a skill, a lint
-rule with no message, and the settings in SETUP, which refuse nothing.
-
-    rule-table.py                         every row, <enforcer> · <its rule>
-    rule-table.py check                   names each enforcer with no rule line
-    rule-table.py code/backend  only the rows for the code there
-
-A lint row is for the files its includes reach. A hook's or a setting's row
-is for code under .claude/, since it governs a session, not a file.
-"""
-
+import argparse
 import ast
 import json
 import os
@@ -28,7 +12,24 @@ import sys
 ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 SEP = " · "
 SESSION_SCOPE = ".claude"
+USAGE = """\
+    rule-table.py                         every row, <enforcer> · <its rule>
+    rule-table.py check                   names each enforcer with no rule line
+    rule-table.py code/backend  only the rows for the code there
 
+An enforcer is a hook .claude/settings.json runs, a lint rule in biome.json
+carrying a message, or a setting in .claude/settings.json. A hook names its
+rule in its docstring's first line, one whole sentence; a lint rule, in its
+message; a setting, in SETTINGS, keyed by its value.
+
+Left out: a hook whose first line reads "the hook behind" a skill, a lint
+rule with no message, and the settings in SETUP, which refuse nothing.
+
+A lint row is for the files its includes reach. A hook's or a setting's row
+is for code under .claude/, since it governs a session, not a file."""
+
+# A setting cannot carry a line, so its rule is named here, keyed by its value:
+# a changed value names no rule until one is written.
 SETTINGS = {
     ("env", "CLAUDE_CODE_MAX_CONCURRENT_SUBAGENTS", "6"): "Six agents run at once, at most.",
     ("env", "CLAUDE_CODE_DISABLE_BG_SHELL_PRESSURE_REAP", "1"):
@@ -206,6 +207,9 @@ def table(root, path=None):
 
 
 def main(argv, root=ROOT):
+    if argv[:1] in (["-h"], ["--help"]):
+        argparse.ArgumentParser(prog="rule-table.py", description=__doc__, epilog=USAGE,
+                                formatter_class=argparse.RawDescriptionHelpFormatter).parse_args(argv)
     word = argv[0] if argv else None
     rows = table(root, None if word in (None, "check") else word)
     if word == "check":

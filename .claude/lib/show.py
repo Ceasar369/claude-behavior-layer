@@ -1,25 +1,11 @@
 #!/usr/bin/env python3
-"""show.py — the orders telling each open app home what to show.
-
-An app home is 1100 opened as /?app, view 1, or /?app=2, view 2, up to 99:
-one per app chat. 1100 counts the homes asking for each view right now,
-homes(), so a chat hears when another panel already holds its view. A tool, as the app door, calls show(target, view=N).
-Each view has its own order file, which 1100 hears: order.json for view
-1, order-N.json past it. A home asks /show?view=N, and acts once its
-order is newer than the last it acted on, or than its own load. So one
-chat's order never moves another chat's view.
-
-An order that stays switches no page: it only fills or borders a spot in
-its page, where that page stands. It names no view. It is one file,
-stay.json, every view reads: a box belongs to its session. Both the
-caller and 1100 read this module, so each order is a file both know.
-
-A target is a rail tool, a session's number, or a number and one of its
-tab kinds: "agenda", "05", "05:clarify". A place, when given, opens one
-item inside that page.
-
-Imported, never run.
-"""
+"""show.py — the orders telling each open app home what to show."""
+# An app home is 1100 opened as /?app (view 1) or /?app=N (view N, up to 99): one per app chat.
+# Each view has its own order file, order.json for view 1, order-N.json past it, so one chat's order never
+# moves another chat's view. A home acts once its order is newer than the last it acted on, or than its own load.
+# An order that stays switches no page: it only fills or borders a spot in its page. It names no view.
+# It is one file, stay.json, every view reads: a box belongs to its session.
+# A target is a rail tool, a session's number, or a number and a tab kind: "agenda", "05", "05:clarify".
 
 import glob
 import json
@@ -35,7 +21,7 @@ ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)
 FOLDER = os.path.join(ROOT, ".claude", "state", "show")
 ORDER = os.path.join(FOLDER, "order.json")
 # The rail's tools, as home's TOOLS names them.
-TOOLS = ("skills", "system", "agenda", "launch", "prototypes", "files", "library")
+TOOLS = ("skills", "system", "agenda", "launch", "prototypes", "files", "library", "almanac", "groups")
 # A session's tab kinds, and its team tab.
 KINDS = (*page.TAB_KINDS, "plan")
 TARGET = re.compile(r"(\d{2})(?::([a-z]+))?")
@@ -57,8 +43,8 @@ def viewed(view) -> str:
 
 
 def asked(view, home: str) -> None:
-    """One app home, by the name it gave itself at load, asks for its
-    view's order: 1100 says so each time it reads that home's key."""
+    """One app home, by the name it gave itself at load, asks for its view's order."""
+    # 1100 counts the homes asking per view, so a chat hears when another panel already holds its view.
     if viewed(view) and home:
         HOMES[(viewed(view), home)] = time.time()
 
@@ -106,8 +92,7 @@ def _at(order: dict) -> int:
 
 
 def read(view="1") -> dict:
-    """The last order one view acts on: its own, or the one that stays,
-    whichever is newer. An empty one before any, or for no view."""
+    """The last order one view acts on: its own or the one that stays, whichever is newer."""
     view = viewed(view)
     return max(_order(path(view)), _order(stays()), key=_at) if view else {}
 
@@ -141,15 +126,11 @@ def refused(target: str) -> str:
 
 
 def show(target: str, place: str = "", draft: str = "", mark: str = "", stay: bool = False, view="") -> str:
-    """Order the home of `view` to show `target`, and inside it `place`, the
-    end of the page's address naming one item: "#api-key", "?run=…",
-    "/name". The caller makes it. A draft, on a session's transcript tab,
-    fills its box, unsent. A mark, a CSS selector inside the page, is the
-    spot the app chat just changed: frame.js borders it for a moment. With
-    `stay`, no home moves and no view is named: the draft and the mark
-    wait in that page, in every view, seen whenever I open it. One
-    sentence: what it shows, or why it cannot. Each order's stamp, in
-    milliseconds, is past every other's."""
+    """Order the home of `view` to show `target`, and inside it `place`; one sentence: what it shows, or why not."""
+    # `place` is the end of the page's address naming one item: "#api-key", "?run=…", "/name".
+    # A draft, on a transcript tab, fills its box unsent. A mark, a CSS selector, is the spot the app chat changed.
+    # With `stay`, no home moves: the draft and mark wait in that page, in every view.
+    # Each order's stamp, in milliseconds, is past every other's.
     target = str(target).strip().lower()
     view = viewed(view)
     if not stay and not view:

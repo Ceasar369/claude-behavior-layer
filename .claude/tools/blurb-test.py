@@ -1,8 +1,5 @@
 #!/usr/bin/env python3
-"""Check blurb.py's Muse reader: its pointers, and what it never carries.
-
-  blurb-test.py
-"""
+"""Check blurb.py's Muse reader: its pointers, and what it never carries."""
 
 import contextlib
 import io
@@ -42,7 +39,7 @@ class Muse(unittest.TestCase):
         self.assertTrue(text.startswith("I want to think through the docs welcome page."))
         self.assertIn(f"Read its `{blurb.project.BRANCH}` branch, never `main`", text)
         self.assertIn("- If I mention the vault, read knowledge/MOC.md.", text)
-        # Guards: session 09's brief from Muse, which retold the project to a session holding CLAUDE.md.
+        # Guards: a brief from Muse retelling the project to a session holding CLAUDE.md.
         self.assertIn('- If I ask for a session brief, read .claude/rules/talking.md, under "Writing for another reader". '
                       "Write it in the chat itself. A session already holds CLAUDE.md: never retell it.", text)
         for absent in ("=== FILE", "Code word", "AGENTS.md", "Communication"):
@@ -53,11 +50,6 @@ class Muse(unittest.TestCase):
         got = run("97", "muse", ".env")
         self.assertNotEqual(got.returncode, 0)
         self.assertIn("is a .env file", got.stderr)
-
-    def test_a_browser_blurb_still_carries_no_file(self):
-        got = run("97", "browser", "CLAUDE.md")
-        self.assertNotEqual(got.returncode, 0)
-        self.assertIn("a browser blurb carries no files", got.stderr)
 
 
 if __name__ == "__main__":

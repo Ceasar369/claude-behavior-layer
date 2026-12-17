@@ -1,25 +1,5 @@
 #!/usr/bin/env python3
-"""decisions-page.py — a session's Decisions tab: its own answered clarify items, read in place.
-
-1100 draws it at /p/decisions/NN, a tab of every session, after its
-Transcript. It is the locked prototype items-ledger g2/v1: one reading
-column, every wave the session sent, oldest first. Each wave folds to its
-head, its session, its number and its file's last change. Every wave is
-folded each time the tab shows; a click on a head opens that wave alone:
-.claude/pages/scripts/decisions.js. Each item shows
-its question, what the session proposed, its title then its decision, each
-session's opinion, and my answer: Agreed, my feedback whole, or
-Unanswered when I gave none.
-
-It reads the session's own waves/ in place, through lib/waves.py. Nothing
-is copied, and nothing writes for it: a stopped session's decisions go
-with its folder. A wave not yet sent is the Clarify tab's alone, and shows
-here once sent. A session with none sent says so, in one line.
-
-It only reads: nothing on it takes a press, and a fold opened changes no
-file. On the contract, lib/live.py's, 1100 imports this file for drawn(),
-files() and LIVE. Imported, never run.
-"""
+"""decisions-page.py — a session's Decisions tab: its own answered clarify items, read in place; imported, never run."""
 
 import os
 import sys
@@ -93,8 +73,7 @@ def item(it: dict) -> str:
 
 
 def column(nn: str, found: list) -> str:
-    """The reading column: each wave folded to its head, its items inside.
-    Every wave starts folded; a click on its head opens it."""
+    """The reading column: each wave folded to its head, its items inside."""
     return '<div class="frame">' + "".join(
         f'<details class="wave" id="w-{k}"><summary class="whead"><b>Session {page.esc(nn)} · Wave {k}</b>'
         f'<span>{page.esc(when(path))}</span></summary>'
@@ -114,8 +93,7 @@ def drawn(nn: str) -> str:
 
 
 def files(nn: str) -> list:
-    """Every file whose write can move session NN's tab: its folder, its
-    waves/ and each wave in it."""
+    """Every file whose write can move session NN's tab: its folder, waves/ and each wave."""
     return list(dict.fromkeys(registry.watched([nn]) + [path for _, path in waves.waves(nn)]))
 
 

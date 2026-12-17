@@ -7,9 +7,7 @@ argument-hint: "[the scope] — omit for the work in hand"
 
 # Clarify Steps
 
-Read `knowledge/0010-playbook/0012-clarifying/the-clarifying-axioms.md` first. Its axioms hold here.
-
-Every step answers what, who, when, how and why. You decide them. Only the step shows.
+Every step answers the five Ws of the thinking axioms.
 
 ## Step 1 — Ground it
 
@@ -19,7 +17,7 @@ Read the state the steps come from. The conversation, my folder, the code.
 
 A step is one action someone takes. Never a choice.
 
-An item I have not ruled on is a step of mine: "Rule on item 2, Cap every job at three tries."
+An item I have not ruled on is a step of mine.
 
 ## Step 3 — Give each step one owner
 
@@ -30,11 +28,11 @@ Four owners, labelled as you speak to me. Never a fifth.
 - **Session NN** — another running session, by its number.
 - **New session** — one not started yet.
 
-Me only when this holds: "This seat did the work with me, uncompacted since." Otherwise a new session.
+Me when this seat holds the work, uncompacted since, or its skill keeps that work in its seat. Otherwise a new session.
 
 Never "we". Never blank. An agent is never an owner.
 
-A session's number comes from its record, `.claude/state/sessions/NN/record.json`. Never invent one.
+A session's number comes from its record, `.claude/state/sessions/NN/record.json`.
 
 ## Step 4 — Say why, or say how it is checked
 
@@ -44,44 +42,42 @@ A ruling, a fact only I hold, or an act only my hands can take.
 
 None applies → the step is not mine.
 
-Every other step says how it is checked. "Done when the test passes."
-
-Never "done when it works".
+Every other step says how it is checked.
 
 ## Step 5 — Order by real dependency
 
 A step sits after what it needs. Never invent an order.
 
-A step that waits follows `.claude/skills/clarify-items/SKILL.md` Step 2's wait rule: `after step 2 · result: …`.
+A step that waits names what it waits on, as `.claude/skills/clarify-items/SKILL.md` Step 2's wait rule says. It goes on the last line.
 
 A step waiting on another session, or on something missing, is checked now, as `.claude/rules/thinking.md` says, under "A neighbour is not a block".
 
-A step that can wait for my choice is marked later.
+A step waits only on a named step or session. Never on later.
 
-## Step 6 — How follows who and when
+## Step 6 — What I type follows its owner
 
 Never ask me how. It follows from the owner.
 
 - **Me** → you do it. Nothing to type.
-- **Session NN** → yours to send. Its words, as a hand-off, "Send to session NN.", when you ask.
-- **New session** → as `.claude/rules/talking.md` rules it, under "A hand-off takes one of five shapes".
+- **Session NN** → mine to send. Its words sit under its step, as a hand-off, "Send to session NN."
+- **New session** → its row on my launch page, as `session-launch` Step 4 writes it. My press launches it.
 - **You** → a ruling, or an act for my hands. Nothing to type.
 
-## Step 7 — Render one list
+## Step 7 — Render what I do now, then one line of what comes later
 
-One line per step, plus its why or its check.
+A step that can start now is one line, plus its why or its check. Five at most, the ones that free the most work first.
+
+Each session shows once. All I send it now is one message.
+
+Every other step folds into one last line, opening "Later:", in order, with no message and no check. Each comes back as a step once it can start.
 
 ```
 1. **You** — Rule how slice one splits.
    A ruling is yours alone.
 2. **Me** — Think the building blocks through with you.
    Done when every block has agreed items.
-3. **New session** — Write the agreed vault changes.
-   After step 2 · result: the agreed blocks.
-   Done when a search finds no stale line.
+Later: a new session writes the agreed vault changes, after step 2.
 ```
-
-A step that waits carries its need on its own line, before its check.
 
 A step with something I type or paste carries it right under it, between markers.
 
@@ -97,14 +93,10 @@ Nothing blocked → no **Blocked**.
 
 Never show the five questions. Only their answers, inside the step.
 
-Never hand me a line to run in this session. You run it.
-
-Never explain here. Which shape explains follows `.claude/skills/2-clarify/SKILL.md` Step 2.
+Never explain here. Which shape explains follows `.claude/skills/2-clarify/SKILL.md`, under "Read what I asked for".
 
 Open rulings it meets follow `.claude/skills/2-clarify/SKILL.md`, under "Open rulings a shape meets".
 
-Never split the list by owner. One list, always.
-
-Never give yourself a step that messages another session.
+Never split the list by owner.
 
 Never invent a step to fill the list.

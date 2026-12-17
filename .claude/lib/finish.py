@@ -1,63 +1,7 @@
-"""finish.py — how a session I drive finished, read one way for all who ask.
-
-A driven session ends each turn one of eight ways, and each asks its own
-act of the team lead driving it:
-
-  done      its move proposes its own stop, hands its team lead its
-            report, or waits on its team lead to check it.
-  asking    its move asks me something.
-  waits     its move is a Wait, nothing it sent to the background running.
-            It names who moves next, its driver often.
-  capped    its account hit a usage limit. It goes on once the limit resets.
-  error     an API error that is not a usage limit ended its turn. A minute
-            later it gets one more try, so a busy server has time to
-            clear, three tries in all, as .claude/rules/thinking.md gives
-            a failing step. A third error in a row reaches me.
-  full      its context filled its window: the request was too long.
-            Automatic compaction is off, so it is handed over instead.
-  blocked   a permission prompt or a dialog holds it. A Return there picks
-            option 1, so only my hand answers it.
-  gone      its process ended, and nothing stopped it. Its record stays.
-
-Between finishes it is working, or idle with nothing new. Stopped is a
-session /9-session-stop ended: its record went with it.
-
-A cap whose reset has come, and an error whose one more try falls due,
-say "due now": the session goes on at once.
-
-Every kind is read live, from what Claude Code already writes, so no mark
-is left behind to outlive what it marked.
-
-  Its record      Claude Code's own, sessions/<pid>.json. None, while the
-                  registry's record stays, is gone. Waiting is a dialog
-                  open: blocked. Busy is working, and so is a turn ended
-                  on its own background work, its move a Wait naming no
-                  session, or no move at all. A report, a Wait naming a
-                  session, a Ruling, an Action or an Answer is told
-                  whatever still runs: lib/told.py.
-  Its transcript  An API error is written there as a record of its own,
-                  isApiErrorMessage, with the error StopFailure carries, and
-                  before that hook fires. A usage limit is rate_limit, and
-                  its quotaLimits say when it resets. A request too long
-                  for the window, invalid_request saying "Prompt is too
-                  long", is full. Any other error is an error finish.
-                  Anything said since means the session went on.
-  Its move        transcripts.last_said, as the Plan page reads it.
-
-A wait's timeout is never a finish. Only what the session shows is.
-
-Each account's two windows are kept here too, from the status line, for
-a cap whose record names no reset. tools/statusline.py hands them over.
-1100 also asks each account for them itself, every ten minutes: ask().
-So use none of my sessions made, on claude.ai or by another person on a
-shared account, shows too. The file's time says when they were last
-handed over, to the minute, so 1100/system shows how old they are.
-
-1100 resumes a driving team lead capped on its own account, and any other
-seat that drives or follows a session: watch().
-
-Imported, never run.
-"""
+"""finish.py — how a session I drive finished, read one way for all who ask."""
+# A driven session ends each turn one of: done, asking, waits, capped, error, full, blocked, gone.
+# Every kind is read live from what Claude Code already writes, so no mark outlives what it marked.
+# A wait's timeout is never a finish. Only what the session shows is.
 
 import datetime
 import json
@@ -83,7 +27,7 @@ import wake
 # A move proposing its own stop, handing its team lead its report, or
 # waiting on its team lead to check it, as session-report sets: its work is
 # reported done.
-DONE = re.compile(r"^action: stop this session|/9-session-stop|^action: .*tell session \d+ .*report\.md"
+DONE = re.compile(r"^action: stop this session|/9-(?:session-)?stop|^action: .*tell session \d+ .*report\.md"
                   r"|^wait: session \d+, my team.s lead, checks", re.I)
 # A move that waits. Naming a session, it finishes as waits, whatever the
 # session left running. Naming nobody, with work it sent to the background
@@ -121,18 +65,9 @@ def found(kind: str, at=None, reset: int = 0, move: str = "") -> dict:
 
 
 def read(number: str, since: str = "") -> dict:
-    """Session NN's finish, as {"kind", "at", "reset", "move"}.
-
-    `at` is when it finished, written as a bookmark is: a turn's last
-    words, a cap, a cap's reset once it is past, an error, its one more
-    try once that is due, a dialog opening. Gone and stopped carry none,
-    so every wait hears them. `reset` is a cap's reset, or when an
-    error's one more try falls due, in epoch seconds. 0 when nothing
-    names one, or when an error already had its last try.
-
-    Done, asking and waits count only a turn ending after `since`. Every other
-    kind holds whatever the bookmark.
-    """
+    """Session NN's finish, as {"kind", "at", "reset", "move"}."""
+    # Gone and stopped carry no `at`, so every wait hears them.
+    # Done, asking and waits count only a turn ending after `since`; every other kind holds whatever the bookmark.
     rec = registry.entries().get(number)
     if not rec:
         return found("stopped")
@@ -143,6 +78,17 @@ def read(number: str, since: str = "") -> dict:
     if status == "waiting":
         moved = live.get("statusUpdatedAt") or live.get("updatedAt") or 0
         return found("blocked", clock(moved / 1000))
+    # Another company's AI keeps no transcript here. Idle, its report.md is its finish; with none, its last words ask.
+    if rec.get("ai"):
+        if status == "busy":
+            return found("working")
+        for kind, name in (("done", "report.md"), ("asking", registry.SAID)):
+            path = os.path.join(registry.folder(number), name)
+            if os.path.isfile(path):
+                at = clock(os.path.getmtime(path))
+                said = transcripts.last_kept(number)
+                return found(kind, at, move=transcripts.move("\n".join(said[0][2])) if said else "") if at > since else found("idle")
+        return found("idle")
     # Busy only on an agent it sent to the background, its turn is over.
     if status == "busy" and not wake.over(live, rec):
         return found("working")
@@ -176,9 +122,7 @@ def read(number: str, since: str = "") -> dict:
 
 
 def word(f: dict) -> str:
-    """A finish as the states and the wait print it. A cap says until when,
-    and an error when its one more try falls due, or that it had its last.
-    Each adds "due now" once that time has come."""
+    """A finish as the states and the wait print it, with "due now" once its time has come."""
     now = ", due now" if f["reset"] and not due(f) else ""
     if f["kind"] == "capped" and f["reset"]:
         return f"capped until {drive.hour(f['reset'])}{now}"
@@ -193,21 +137,15 @@ def new(f: dict, since: str) -> bool:
 
 
 def due(f: dict) -> float:
-    """When a wait wakes by the clock, in epoch seconds: at a cap's reset,
-    or at an error's one more try. 0 when nothing lies ahead, because only
-    a write can wake it then."""
+    """When a wait wakes by the clock, in epoch seconds; 0 when only a write can wake it."""
     go = (f["reset"] + AFTER if f["kind"] == "capped" and f["reset"]
           else f["reset"] if f["kind"] == "error" else 0)
     return go if go > time.time() else 0
 
 
 def failed(tail: list) -> dict:
-    """The API error a transcript ends on, or {} once anything was said
-    after it.
-
-    A meta record says nothing: a rename's reminder, or the line Claude
-    Code types to resume a cap, which its answer or its next error follows.
-    """
+    """The API error a transcript ends on, or {} once anything was said after it."""
+    # A meta record says nothing: a rename's reminder, or the line Claude Code types to resume a cap.
     for d in reversed(tail):
         if d.get("type") not in ("user", "assistant") or d.get("isMeta"):
             continue
@@ -222,9 +160,8 @@ def cap(tail: list) -> dict:
 
 
 def in_a_row(tail: list) -> int:
-    """How many API errors, none a usage limit, a transcript ends on, with
-    only words typed to the session between them. A turn that did any
-    work between two errors breaks the row."""
+    """How many API errors, none a usage limit, a transcript ends on in a row."""
+    # A turn that did any work between two errors breaks the row.
     n = 0
     for d in reversed(tail):
         if d.get("type") != "assistant" or d.get("isMeta"):
@@ -236,9 +173,7 @@ def in_a_row(tail: list) -> int:
 
 
 def reset_of(hit: dict, account: str) -> int:
-    """When a cap lifts, in epoch seconds: the reset its record names, else
-    its window's, as last kept for the account. 0 when
-    neither names one."""
+    """When a cap lifts, in epoch seconds: its record's reset, else its window's; 0 when neither."""
     quota = hit.get("quotaLimits") or {}
     if isinstance(quota.get("resetsAt"), (int, float)):
         return int(quota["resetsAt"])
@@ -254,14 +189,9 @@ def clock(epoch: float) -> str:
 # ---- each account's windows ---------------------------------------------------
 
 def keep(account: str, rate_limits, into: str = STATE) -> bool:
-    """Keep one account's two windows, as the status line hands them over.
-
-    Written only when they moved, and whole at once, so a reader never
-    sees half. Every session of an account hands over the same values, so
-    most calls write nothing. Unmoved, the file's time is touched instead,
-    at most once a minute, so it says when they were last handed over.
-    True when it wrote.
-    """
+    """Keep one account's two windows, as the status line hands them over; True when it wrote."""
+    # Written only when they moved, and whole at once, so a reader never sees half.
+    # Unmoved, the file's time is touched instead, at most once a minute, so it says when last handed over.
     if account not in accounts.KNOWN or not isinstance(rate_limits, dict) or not rate_limits:
         return False
     path = os.path.join(into, f"limits-{account}.json")
@@ -279,8 +209,7 @@ def keep(account: str, rate_limits, into: str = STATE) -> bool:
 
 
 def limits(account: str) -> dict:
-    """One account's two windows, as last kept: five_hour and seven_day,
-    each with used_percentage and resets_at. {} when none were."""
+    """One account's two windows, as last kept: five_hour and seven_day; {} when none were."""
     try:
         with open(os.path.join(STATE, f"limits-{account}.json")) as f:
             got = json.load(f)
@@ -317,8 +246,8 @@ NAMED = {"session": "five_hour", "week (all models)": "seven_day"}
 
 
 def reset_at(month: str, day: str, hour: str, minute: str, half: str, zone: str, now: float) -> int:
-    """A reset as /usage prints it, in epoch seconds. It names no year, so
-    the year putting it nearest now is its own."""
+    """A reset as /usage prints it, in epoch seconds."""
+    # It names no year, so the year putting it nearest now is its own.
     try:
         tz = zoneinfo.ZoneInfo(zone)
     except (zoneinfo.ZoneInfoNotFoundError, ValueError):
@@ -331,10 +260,7 @@ def reset_at(month: str, day: str, hour: str, minute: str, half: str, zone: str,
 
 
 def read_usage(text: str, now: float) -> dict:
-    """/usage's printout as the status line hands the windows over:
-    {"five_hour": {"used_percentage": 4, "resets_at": 1791583800},
-    "seven_day": {...}}. A window it prints no line for is left out, as
-    the status line leaves it. {} unless the week reads."""
+    """/usage's printout as the status line hands the windows over; {} unless the week reads."""
     out = {}
     for name, pct, *reset in USED.findall(text):
         used = float(pct)
@@ -344,8 +270,7 @@ def read_usage(text: str, now: float) -> dict:
 
 
 def ask(account: str) -> dict:
-    """Ask one account for its two windows, and keep them. {} when the
-    account is no known one, or /usage could not be read."""
+    """Ask one account for its two windows, and keep them; {} when /usage could not be read."""
     if account not in accounts.KNOWN:
         return {}
     env = dict(os.environ)
@@ -365,10 +290,8 @@ def ask(account: str) -> dict:
 
 
 def asking() -> None:
-    """1100's asking, on a thread of its own, for as long as 1100 runs:
-    every account at once on start, then every ten minutes. An account
-    whose windows a session's status line kept within those ten minutes is
-    fresh already, and is not asked: each ask starts a whole claude."""
+    """1100's asking, on its own thread: every account on start, then every ten minutes."""
+    # An account whose windows a status line kept within ten minutes is not asked: each ask starts a whole claude.
     while True:
         for account in accounts.KNOWN:
             try:
@@ -387,10 +310,8 @@ def asking() -> None:
 # ---- 1100's resume --------------------------------------------------------------
 
 def driving() -> dict:
-    """Every team lead whose drive runs, and every other seat that drives
-    or follows a session, with the reset of the cap its own last turn ended
-    on, or 0: {"90": 1790913000}. A paused drive is left out, so nothing is
-    ever typed into it."""
+    """Every seat that drives or follows a session, with the reset of its last cap, or 0."""
+    # A paused drive is left out, so nothing is ever typed into it.
     out, held = {}, registry.entries()
     for nn, rec in held.items():
         state = drive.state(nn)
@@ -401,21 +322,14 @@ def driving() -> dict:
 
 
 def line(nn: str) -> str:
-    """What a capped seat is typed at its reset: a team lead's Resume
-    button's line, or any other seat's call back to its one wait."""
+    """What a capped seat is typed at its reset."""
     return drive.RESUME if drive.state(nn) == "running" else LIFTED
 
 
 def resume(typed: set, now: float) -> dict:
-    """Type line() into each seat driving() names whose cap's reset is
-    past: drive.RESUME, the line a team lead's Resume button types.
-
-    It is still capped at that moment: never blocked, gone or working
-    again, by read's order. Each reset is typed once, so a line the
-    server refuses at the reset never repeats: Claude Code's own resume
-    follows it. A line iTerm never typed counts for nothing, and is tried
-    again on the next pass. Returns the picture it acted on.
-    """
+    """Type line() into each seat driving() names whose cap's reset is past; returns the picture it acted on."""
+    # Each reset is typed once, so a line the server refuses never repeats: Claude Code's own resume follows it.
+    # A line iTerm never typed counts for nothing, and is tried again on the next pass.
     seen = driving()
     for nn, reset in seen.items():
         if reset and reset + AFTER <= now and (nn, reset) not in typed \
@@ -426,14 +340,9 @@ def resume(typed: set, now: float) -> dict:
 
 
 def watch(hold: float = 900) -> None:
-    """1100's resume, on a thread of its own, for as long as 1100 runs.
-
-    Between resets it sleeps until a drive, a record or a driver's
-    transcript is written, or until the next reset falls due. A seat
-    claimed or gone wakes it too, so a new seat's folder is heard from
-    then on. `hold` is the safety net: the picture is read again after
-    that long, heard or not.
-    """
+    """1100's resume, on its own thread, for as long as 1100 runs."""
+    # A seat claimed or gone wakes it, so a new seat's folder is heard from then on.
+    # `hold` is the safety net: the picture is read again after that long, heard or not.
     typed: set = set()
     while True:
         try:

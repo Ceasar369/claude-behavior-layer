@@ -1,86 +1,31 @@
 #!/usr/bin/env python3
-"""needs.py — a plan's needs: each mission's letter, what refuses it, and when it is ready.
+"""needs.py — a plan's needs: each mission's stage, what refuses it, and when it is ready."""
 
-Every plan runs by need. A mission carries `needs`, a list. Each entry
-names one mission of the same plan, `on`, and exactly one of three keys
-beside it: `file`, the path both rewrite; `result`, what of that mission's
-work this one uses; or `word`, an order of mine naming no need, held until
-I lift it in chat and the lead runs lift().
-
-    {"id": "C1", "needs": [{"on": "B1", "result": "the needs engine"},
-                           {"on": "C2", "word": "after the look"}]}
-
-A letter is a count of waits, never a choice: a mission naming none is A,
-any other one letter past the latest it names. A letter whose missions all
-stopped takes no new mission, so one joining mid-drive takes the first
-letter not stopped at or past it. A stage never holds more than nine
-missions, CAP, stopped ones counted: a mission its letter has no room for
-takes the next letter with room, in the plan's order. A launched mission,
-queued, with its session, or launching again, keeps the letter it holds,
-and is never refused or moved.
-
-A plan holding numbers reads another way. Each of its missions keeps a
-number of its own for life, `no`, 1 upward and never handed out twice:
-lib/plans.py's tag() names it by it, mission 05. Its id never changes, so
-no file is renamed and no need rewritten when it moves: on 2 December a
-move renamed 90 missions, because seven sat one stage late by the cap.
-Its letter is its count of waits alone, from the plan's start: no cap,
-and a stopped stage still takes the mission whose waits give it, so a
-letter moves only when a wait changes. A 27th stage reads AA. Its names
-read whole: five words at most, never ending on a joining word, and no
-two naming their sessions alike. A plan holding no number keeps every
-rule above, cap and ids.
-
-Checks that wait alike fold by threes, folds(): missions with check in
-their name, naming the same missions and waited on by the same ones, run
-as one session, three at most. A builder never folds, nor does work whose
-needs differ: the later would hold the earlier. Two small missions in line
-merge the same way, lines(): the second waits on the first alone, nothing
-else waits on the first, and both run on medium effort.
-
-A plan holding seams, its top key `seams`, reads a `file` need another
-way: it carries `both`, the function both missions rewrite, and one
-naming a file alone is refused. Two missions writing their own lines of
-one file wait on nothing: a seam holds their split, `file`, `missions`
-and `split`. A mission's `migration` is its number alone. A plan with no
-`seams` key keeps the rules it was written under.
-
-A plan is judged by its longest chain, in minutes, chain(): the missions
-left that run one after another, each counted by its effort, MINUTES.
-
-So a letter groups missions, and never orders them. A mission is ready
-once it has no session, each mission it names stopped and was checked by
-its lead, it holds no word, and every pause point of an earlier stage was
-passed: a pause after a stage holds every later letter.
-
-A mission whose session is gone, unchecked, launches again on its lead's
-word: again(). Its session leaves it, and it carries `again`, the seat
-it held and the account its lead names. It is then a mission with no
-session, so its row comes back, it waits on its needs as before, and a
-mission needing it waits until it stops again, checked.
-
-Session 20's design/shape.md is the design, and each refusal's words are
-its own. Every plan is read as a dict. Nothing here touches the disk but
-through plans.change().
-
-Imported, never run.
-"""
-
+import os
 import re
 
 import plans
 
 KEYS = ("file", "result", "word")
 PLACE = "python3 .claude/tools/needs.py place {nn} {k}"
-# A stage never holds more missions than a team has seats, 11 to 19.
+# A team's seats, 11 to 19: a stage holding fewer missions is narrow. One written before pairs never holds more.
 CAP = 9
+# A mission's id in a plan written since pairs: AA, AB, … ZZ.
+PAIR = re.compile(r"[A-Z]{2}")
 # A name's most words, and the words it never ends on, in a plan holding numbers.
 WORDS = 5
 JOINING = ("a", "an", "and", "as", "at", "by", "for", "from", "in", "of", "on", "or", "the", "to", "with")
 # Checks folded into one session, at most.
 FOLD = 3
-# A mission's forecast, in minutes, by its effort: team 40's averages, 3 December.
+# A mission's forecast, in minutes, by its effort.
 MINUTES = {"high": 25, "medium": 15}
+# The files one mission writes, at most. Past it, its session fills before its work ends.
+FILES = 40
+# A name in backticks, as `both` names its function.
+TICKED = re.compile(r"`([^`\s]+)`")
+# A `result` that is a path alone: one token holding a slash or an extension.
+PATH = re.compile(r"[`'\"]?[\w./-]*(/[\w.-]+|\.[a-z]{1,5})[`'\"]?")
+SEAM = "Way through: a seam mission, as team-stages lays out, or no need."
 
 
 def of(m: dict) -> list:
@@ -102,17 +47,50 @@ def _launched(m: dict) -> bool:
     return bool(m.get("session") or m.get("queued") or m.get("again"))
 
 
-def letter(i: int) -> str:
-    """Stage I's letter, from 0: A to Z, then AA."""
-    return (letter(i // 26 - 1) if i > 25 else "") + chr(ord("A") + i % 26)
+# lib/plans.py names a plan's stages; read here as its own.
+letter, stage, written_before_pairs = plans.letter, plans.stage, plans.written_before_pairs
 
 
-_letter = letter
+def _taken(p: dict) -> set:
+    """Every pair plan P handed out: its missions' ids, and each one a fold took."""
+    ms = [m for stage in _stages(p) for m in stage]
+    return {str(k) for m in ms for k in [m.get("id")] + _folded(m)}
 
 
-def numbered(p: dict) -> bool:
-    """Whether plan P holds numbers: one mission of it carries `no`."""
-    return any("no" in m for ms in _stages(p) for m in ms)
+def _last(p: dict) -> dict:
+    """Each first letter plan P handed out: the last second letter under it."""
+    out: dict = {}
+    for k in _taken(p):
+        if PAIR.fullmatch(k):
+            out[k[0]] = max(out.get(k[0], ""), k[1])
+    return out
+
+
+# A team has nine seats; a letter past I shows a mission was never planned.
+PLANNED = "I"
+
+
+def _out(last: dict, i: int, upto: str = "Z") -> bool:
+    """Whether stage I, from 0, has no name left up to UPTO, by _last(), or sits past Z."""
+    return i > 25 or last.get(chr(65 + i), "@") >= upto
+
+
+def _upto(k: str) -> str:
+    """The last letter mission k's stage could hand it: I for a planned name, Z for an added one."""
+    return PLANNED if str(k)[1:2] <= PLANNED else "Z"
+
+
+def pair(p: dict, ons=()) -> str:
+    """The pair plan P hands a new mission needing `ons`; empty past stage 26."""
+    places, last = _places(p, frozenset()), _last(p)
+    added = any(_launched(m) for ms in _stages(p) for m in ms)
+    at = max((places[on] + 1 for on in ons if places.get(on) is not None), default=0)
+    while at < 26 and _out(last, at, "Z" if added else PLANNED):
+        at += 1
+    if at > 25:
+        return ""
+    got = last.get(chr(65 + at), "@")
+    return chr(65 + at) + chr(ord(max(got, PLANNED) if added else got) + 1)
 
 
 def _on(m: dict, where: dict) -> list:
@@ -126,13 +104,10 @@ def _on(m: dict, where: dict) -> list:
 
 
 def _places(p: dict, stopped) -> dict:
-    """Each mission's letter as a stage's place, or None inside or behind a
-    loop. Launched missions hold their places first, then the rest take
-    theirs in the plan's order, each stage filling to CAP. A plan holding
-    numbers has no cap, and skips no stopped stage."""
-    where, stages, stopped = _where(p), _stages(p), set(stopped)
-    capped = not numbered(p)
-    done = [capped and bool(ms) and all(m.get("id") in stopped for m in ms) for ms in stages]
+    """Each mission's stage, as its place, or None inside or behind a loop."""
+    # Launched missions hold their places first, then the rest take theirs in the plan's order.
+    where = _where(p)
+    old, last = written_before_pairs(p), _last(p)
     got: dict = {}
     count: dict = {}
     for k, (i, m) in where.items():
@@ -156,7 +131,7 @@ def _places(p: dict, stopped) -> dict:
                 got[k] = None
                 return None
             at = max(at, j + 1)
-        while (at < len(done) and done[at]) or (capped and count.get(at, 0) >= CAP):
+        while count.get(at, 0) >= CAP if old else _out(last, at, _upto(k)) and ord(k[0]) - 65 > at:
             at += 1
         got[k] = at
         count[at] = count.get(at, 0) + 1
@@ -168,14 +143,12 @@ def _places(p: dict, stopped) -> dict:
 
 
 def letters(p: dict, stopped=frozenset()) -> dict:
-    """Each mission's letter worked out, by id. `stopped` is the set of ids
-    stopped, for a mission joining mid-drive. None inside or behind a loop."""
-    return {k: None if i is None else _letter(i) for k, i in _places(p, stopped).items()}
+    """Each mission's stage worked out, by id; None inside or behind a loop."""
+    return {k: None if i is None else stage(p, i) for k, i in _places(p, stopped).items()}
 
 
 def _loops(p: dict) -> list:
-    """Each loop of needs, as the ids walked from its first in the plan's
-    order back to it, and every mission it holds."""
+    """Each loop of needs, as the ids walked around it, and every mission it holds."""
     where = _where(p)
     order = list(where)
     edges = {k: _on(where[k][1], where) for k in order}
@@ -225,17 +198,30 @@ def _listed(ids: list) -> str:
     return " and ".join(ids) if len(ids) < 3 else ", ".join(ids[:-1]) + f" and {ids[-1]}"
 
 
+def _paired(ms: list, p: dict) -> list:
+    """What refuses the ids of a plan written since pairs: a pair held twice, or one a fold took."""
+    out, seen, where = [], {k for m in ms for k in _folded(m)}, _where(p)
+    for m in ms:
+        k = str(m.get("id"))
+        if k in seen:
+            out.append(f"Two missions hold {k}. A pair names one mission, for life: "
+                       f"the next free is {pair(p, _on(m, where))}.")
+        seen.add(k)
+    return out
+
+
 def _named(p: dict) -> list:
-    """What refuses a plan holding numbers, in its order: a number held
-    twice or missing, then each name not launched that reads cut, runs
-    long, or names its session as another's does."""
+    """What refuses a plan's names: an id or number held twice or missing, a name cut, long, or alike."""
     out, held, titles = [], {}, {}
     ms = [m for stage in _stages(p) for m in stage]
+    # A plan written before pairs is checked by its numbers, when it holds them; any other by its pairs.
+    ms_numbered = ms if any("no" in m for m in ms) else []
+    out += [] if written_before_pairs(p) else _paired(ms, p)
     # A number a fold took stays its fold's: it is never handed out again.
-    for m in ms:
+    for m in ms_numbered:
         held.update({no: m.get("id") for no in _folded(m)})
-    free = max([m["no"] for m in ms if isinstance(m.get("no"), int)] + list(held), default=0) + 1
-    for m in ms:
+    free = max([m["no"] for m in ms_numbered if isinstance(m.get("no"), int)] + list(held), default=0) + 1
+    for m in ms_numbered:
         no = m.get("no")
         if not isinstance(no, int) or isinstance(no, bool) or no < 1:
             out.append(f"{m.get('id')} holds no number. Each mission of a plan holding numbers keeps one, "
@@ -260,14 +246,68 @@ def _named(p: dict) -> list:
 
 
 def _folded(m: dict) -> list:
-    """The numbers of the missions mission m folded into itself, `folded`: [] when it folded none."""
+    """The missions mission m folded into itself, `folded`, by number or pair: [] when it folded none."""
     got = m.get("folded")
-    return [no for no in got if isinstance(no, int) and not isinstance(no, bool)] if isinstance(got, list) else []
+    return [no for no in got if isinstance(no, int) and not isinstance(no, bool)
+            or isinstance(no, str) and PAIR.fullmatch(no)] if isinstance(got, list) else []
 
 
 def _check(m: dict) -> bool:
     """Whether mission m is a check, by its name."""
     return "check" in str(m.get("name", "")).lower().split()
+
+
+def _redrawn(p: dict, where: dict, stopped) -> list:
+    """Each redraw not yet launched that runs before a mission it does not wait on."""
+    # The almanac redraws once, after code stops moving: 152 of 176 flows cite the regenerated openapi.json.
+    out = []
+    for k, (_, m) in where.items():
+        if _launched(m) or "redraw" not in str(m.get("name", "")).lower().split():
+            continue
+        seen, todo = set(), _on(m, where)
+        while todo:
+            on = todo.pop()
+            if on not in seen:
+                seen.add(on)
+                todo += _on(where[on][1], where)
+        left = [j for j, (_, n) in where.items() if j != k and j not in seen and j not in stopped
+                and not {"redraw", "recheck", "almanac"} & set(str(n.get("name", "")).lower().split())]
+        if left:
+            out.append(f"{k} redraws the almanac before {_listed(left)}. The almanac redraws once, after code "
+                       f"stops moving: name each as a need of {k}.")
+    return out
+
+
+def _sized(where: dict) -> list:
+    """Each mission not launched past FILES files, or counting none while others do, before the plan's first launch."""
+    # A plan already running was checked under the rules it was written by: a missing count never stops it.
+    fresh = not any(_launched(m) for _, m in where.values()) and any("files" in m for _, m in where.values())
+    out = []
+    for k, (_, m) in where.items():
+        if _launched(m):
+            continue
+        n = m.get("files")
+        if not isinstance(n, int):
+            if fresh:
+                out.append(f"{k} names no count of the files it writes, as `files`.")
+        elif n > FILES:
+            out.append(f"{k} writes {n} files, past {FILES}. Cut it: pieces sharing no file run side by side.")
+    return out
+
+
+def _narrow(p: dict, where: dict) -> list:
+    """What refuses plan P's first stage, short of CAP before its first launch, with no word on what holds the rest."""
+    # A plan counting no files was written before this rule, or runs already: it keeps going as checked.
+    if any(_launched(m) for _, m in where.values()) or not any("files" in m for _, m in where.values()):
+        return []
+    first = [k for k, (i, _) in where.items() if i == 0]
+    behind = [k for k, (_, m) in where.items() if k not in first and set(_on(m, where)) & set(first)]
+    if len(first) >= CAP or not behind or str(p.get("narrow") or "").strip():
+        return []
+    ons = [k for k in first if any(k in _on(where[b][1], where) for b in behind)]
+    return [f"Stage 1 holds {len(first)} mission{'' if len(first) == 1 else 's'}, and {_listed(behind)} "
+            f"wait{'s' if len(behind) == 1 else ''} on {_listed(ons)}. Settle the piece they share in the plan, "
+            f"as a seam, and drop their needs. Or say what truly holds them, as the plan's `narrow`."]
 
 
 def minutes(m: dict) -> int:
@@ -276,8 +316,7 @@ def minutes(m: dict) -> int:
 
 
 def chain(p: dict, stopped=frozenset()) -> tuple:
-    """Plan P's longest chain among the missions not stopped: its minutes,
-    then its ids, first to last. (0, []) for a plan holding a loop."""
+    """Plan P's longest chain among the missions not stopped: its minutes, then its ids."""
     where = _where(p)
     if _loops(p):
         return 0, []
@@ -293,11 +332,23 @@ def chain(p: dict, stopped=frozenset()) -> tuple:
     return max((go(k) for k in where if k not in stopped), key=lambda b: b[0], default=(0, []))
 
 
+def widths(p: dict) -> list:
+    """Each stage of plan P holding missions: its place, its count, and what holds the next stage's missions behind it."""
+    held = [(i, ms) for i, ms in enumerate(_stages(p)) if ms]
+    out = []
+    for (i, ms), (_, after) in zip(held, held[1:] + [(0, [])]):
+        here, by = {m.get("id") for m in ms}, {}
+        for m in after:
+            for e in of(m):
+                if e.get("on") in here:
+                    by.setdefault(tuple(str(e.get(key, "")) for key in ("on",) + KEYS), (e, []))[1].append(m)
+        out.append((i, len(ms), list(by.values())))
+    return out
+
+
 def lines(p: dict) -> list:
-    """Each pair of plan P that merges in line, first then second: the
-    second waits on the first alone, nothing else waits on the first, and
-    both run on medium effort. A mission launched, one holding a fold, a
-    builder with its own check, or one already in a pair, is in none."""
+    """Each pair of plan P that merges in line, first then second."""
+    # The second waits on the first alone, nothing else waits on the first, both run on medium effort.
     where = _where(p)
     waited = {k: [] for k in where}
     for k, (_, m) in where.items():
@@ -329,7 +380,8 @@ def _seamed(p: dict, where: dict) -> list:
         ids = s.get("missions") if isinstance(s.get("missions"), list) else []
         if not str(s.get("file") or "").strip() or not str(s.get("split") or "").strip():
             out.append(f"Seam {n} names no file, or no split. A seam says the file, and whose lines are whose.")
-        if len(ids) < 2:
+        # A session outside the plan writing the file too is named by its number, under `sessions`.
+        if len(ids) < (1 if s.get("sessions") else 2):
             out.append(f"Seam {n} names fewer than two missions.")
         out += [f"Seam {n} names {k}, and the plan holds no {k}." for k in ids if k not in where]
     held: dict = {}
@@ -342,11 +394,30 @@ def _seamed(p: dict, where: dict) -> list:
     return out
 
 
+def _shared(k: str, e: dict) -> str:
+    """What refuses mission k's need E in a plan holding seams; empty when it holds."""
+    on = e.get("on")
+    if "result" in e and PATH.fullmatch(str(e["result"]).strip()):
+        return (f"{k}'s need on {on} names a path alone as its result, {e['result']}. "
+                f"Name what of {on}'s work {k} uses. {SEAM}")
+    if "file" not in e or not str(e.get("both") or "").strip():
+        return ""
+    path, names = str(e["file"]), TICKED.findall(str(e["both"]))
+    try:
+        with open(os.path.join(plans.registry.ROOT, path)) as f:
+            text = f.read()
+    except OSError:
+        return f"{k}'s need on {on} names {path}, and no such file stands. {SEAM}"
+    if not names:
+        return f"{k}'s need on {on} names no function in backticks as `both`. {SEAM}"
+    gone = [n for n in names if not re.search(rf"(?<![\w$]){re.escape(n)}(?![\w$])", text)]
+    if gone:
+        return f"{k}'s need on {on} names {_listed(gone)}, and {path} never holds it. {SEAM}"
+    return ""
+
+
 def folds(p: dict) -> list:
-    """Each fold of plan P, as its missions' ids, in the plan's order:
-    checks naming the same missions and waited on by the same ones, FOLD
-    to a session. A mission launched, one already holding a fold, or one
-    left alone, is in none: a fold never grows past FOLD unseen."""
+    """Each fold of plan P: checks naming and waited on by the same missions, FOLD to a session."""
     where = _where(p)
     waited = {k: [] for k in where}
     for k, (_, m) in where.items():
@@ -361,16 +432,18 @@ def folds(p: dict) -> list:
 
 
 def faults(p: dict, nn: str, stopped=frozenset()) -> list:
-    """Every refusal of plan P, team lead NN's, in the plan's order, in
-    shape.md's own words. Empty when the plan is sound. Only a mission not
-    yet launched is refused: a launched one is past."""
+    """Every refusal of plan P, team lead NN's; empty when the plan is sound."""
+    # Only a mission not yet launched is refused.
     out = []
     if "kind" in p:
         out.append(f"Session {nn}'s plan names a kind, {p['kind']}. Every plan runs by need. Remove the key.")
-    if numbered(p):
-        out += _named(p)
+    out += _named(p)
     where, places = _where(p), _places(p, stopped)
+    named = lambda i: stage(p, i)
     out += _seamed(p, where)
+    out += _redrawn(p, where, stopped)
+    out += _sized(where)
+    out += _narrow(p, where)
     loops = {walk[0]: (walk, part) for walk, part in _loops(p)
              if any(not _launched(where[k][1]) for k in part)}
     for k, (i, m) in where.items():
@@ -393,6 +466,8 @@ def faults(p: dict, nn: str, stopped=frozenset()) -> list:
             elif "seams" in p and "file" in e and not str(e.get("both") or "").strip():
                 out.append(f"{k}'s need on {on} names a file alone. Say the function both rewrite, as `both`, "
                            f"or name the result {k} uses. Each writing its own lines waits on nothing: a seam.")
+            elif "seams" in p and _shared(k, e):
+                out.append(_shared(k, e))
         if k in loops:
             walk, part = loops[k]
             out.append(f"{_listed(part)} need each other: {' → '.join(walk)}. "
@@ -402,33 +477,31 @@ def faults(p: dict, nn: str, stopped=frozenset()) -> list:
             continue
         ons = _on(m, where)
         if not ons and at > i:
-            out.append(f"{k} sits in stage {_letter(i)} and names no need, and its first stage with room is "
-                       f"{_letter(at)}. Place it: {PLACE.format(nn=nn, k=k)}")
+            out.append(f"{k} sits in stage {named(i)} and names no need, and its first stage with room is "
+                       f"{named(at)}. Place it: {PLACE.format(nn=nn, k=k)}")
             continue
         if not ons:
-            out.append(f"{k} sits in stage {_letter(i)} and names no need. Name the mission it waits on, with the "
+            out.append(f"{k} sits in stage {named(i)} and names no need. Name the mission it waits on, with the "
                        f"result used or the function both rewrite. Or move it up: {PLACE.format(nn=nn, k=k)}")
             continue
         last = max(ons, key=lambda on: places[on])
         if at < i:
-            out.append(f"{k} sits in stage {_letter(i)}, and its needs end in stage {_letter(places[last])}. "
-                       f"It belongs in stage {_letter(at)}. Move it up: {PLACE.format(nn=nn, k=k)}")
+            out.append(f"{k} sits in stage {named(i)}, and its needs end in stage {named(places[last])}. "
+                       f"It belongs in stage {named(at)}. Move it up: {PLACE.format(nn=nn, k=k)}")
         else:
-            out.append(f"{k} sits in stage {_letter(i)} and needs {last}, of stage {_letter(places[last])}. "
-                       f"It belongs in stage {_letter(at)}. Place it: {PLACE.format(nn=nn, k=k)}")
+            out.append(f"{k} sits in stage {named(i)} and needs {last}, of stage {named(places[last])}. "
+                       f"It belongs in stage {named(at)}. Place it: {PLACE.format(nn=nn, k=k)}")
     return out
 
 
 def holds(p: dict) -> list:
-    """Each `word` entry, with its mission. Each holds until lifted."""
+    """Each `word` entry, with its mission. Each holds until its mission stopped, checked, or my lift."""
     return [{"id": k, "on": e.get("on"), "word": e["word"]}
             for k, (_, m) in _where(p).items() for e in of(m) if "word" in e]
 
 
 def waits(p: dict, k: str, stopped, checked, passed) -> list:
-    """Why mission k is not ready, one line per cause. Empty when it is.
-    `stopped` and `checked` are sets of ids, `passed` the drive's pause
-    points passed."""
+    """Why mission k is not ready, one line per cause; empty when it is."""
     where = _where(p)
     if k not in where:
         return [f"the plan holds no {k}"]
@@ -448,12 +521,12 @@ def waits(p: dict, k: str, stopped, checked, passed) -> list:
             out.append(f"{on} still runs" if where[on][1].get("session") else f"{on} has not started")
         elif on not in checked:
             out.append(f"{on} stopped, unchecked")
-    for e in of(m):
-        if "word" in e:
-            out.append(f"held by your word alone, behind {e.get('on')}")
     for j, s in enumerate((p.get("stages") or [])[:i]):
-        if s.get("pause") and _letter(j) not in passed:
-            out.append(f"stage {_letter(j)}'s pause point is not passed")
+        if s.get("pause") and stage(p, j) not in passed:
+            out.append(f"stage {stage(p, j)}'s pause point is not passed")
+    # Its writer writes stage by stage; a plan counting no files was written whole before it ran.
+    if "files" in m and m.get("file") and not os.path.isfile(os.path.join(plans.registry.ROOT, m["file"])):
+        out.append(f"{k}'s mission file is not written yet")
     return out
 
 
@@ -467,10 +540,8 @@ def _entry(m: dict, on: str) -> dict:
 
 
 def _moved(p: dict, k: str, stopped) -> dict:
-    """Mission k moved to its letter in plan P, in place: its new id, the
-    missions left behind closing the gap, every entry and file following.
-    Returns each id changed, old to new. In a plan holding numbers, k
-    moves alone and keeps its id: it returns k to k."""
+    """Mission k moved to its stage in plan P, id kept; {} when it already sits there."""
+    # A stage left empty between two others stays, so no stage shifts; the last ones go.
     where = _where(p)
     if k not in where:
         raise ValueError(f"The plan holds no {k}.")
@@ -479,63 +550,21 @@ def _moved(p: dict, k: str, stopped) -> dict:
         raise ValueError(f"{k} is already queued or launched, and never moves.")
     at = _places(p, stopped)[k]
     if at is None:
-        raise ValueError(f"{k} sits inside a loop of needs, or behind one, so it has no letter. Break the loop first.")
+        raise ValueError(f"{k} sits inside a loop of needs, or behind one, so it has no stage. Break the loop first.")
     if at == i:
         return {}
     stages = p["stages"]
-    old = stages[i]["missions"]
-    old.remove(m)
+    stages[i]["missions"].remove(m)
     while len(stages) <= at:
-        stages.append({"name": f"Stage {_letter(len(stages))}", "missions": []})
-    target = stages[at]["missions"]
-    if numbered(p):
-        # Its id is for life: it moves, and nothing is renamed. A stage left
-        # empty between two others stays, so no letter shifts; the last ones go.
-        target.append(m)
-        while stages and not stages[-1].get("missions"):
-            stages.pop()
-        return {k: k}
-    here = re.compile(rf"^{_letter(at)}(\d+)$")
-    used = {int(g.group(1)) for x in target if (g := here.match(str(x.get("id", ""))))}
-    # A capped stage numbers 1 to 9, each number a seat: it takes the lowest free.
-    new = min(set(range(1, len(used) + 2)) - used)
-    names = {k: f"{_letter(at)}{new}"}
-    target.append(m)
-    gap = re.fullmatch(rf"{_letter(i)}(\d+)", k)
-    if gap:
-        free, mine = int(gap.group(1)), re.compile(rf"^{_letter(i)}(\d+)$")
-        for x in sorted((x for x in old if mine.match(str(x.get("id", ""))) and
-                         int(mine.match(x["id"]).group(1)) > free), key=lambda x: int(x["id"][1:])):
-            if _launched(x):
-                break
-            names[x["id"]] = f"{_letter(i)}{free}"
-            free = int(x["id"][1:])
-    for s in stages:
-        for x in s.get("missions") or []:
-            was = x.get("id")
-            if was in names:
-                x["id"] = names[was]
-                if isinstance(x.get("file"), str):
-                    head, _, base = x["file"].rpartition("/")
-                    if base.startswith(f"{was}-"):
-                        x["file"] = (f"{head}/" if head else "") + names[was] + base[len(was):]
-            for e in of(x):
-                if e.get("on") in names:
-                    e["on"] = names[e["on"]]
-    for seam in p.get("seams") or []:
-        if isinstance(seam, dict) and isinstance(seam.get("missions"), list):
-            seam["missions"] = [names.get(x, x) for x in seam["missions"]]
+        stages.append({"name": f"Stage {stage(p, len(stages))}", "missions": []})
+    stages[at]["missions"].append(m)
     while stages and not stages[-1].get("missions"):
         stages.pop()
-    return names
+    return {k: k}
 
 
 def place(nn: str, k: str, stopped=frozenset()) -> dict:
-    """Mission k of team lead NN's plan, moved to its letter and renumbered.
-    `stopped`, the ids stopped, places a mission joining mid-drive. Returns
-    each id it changed, old to new: empty when k already sits at its
-    letter. Raises ValueError, writing nothing, for a mission launched or
-    with no letter."""
+    """Mission k of team lead NN's plan, moved to its stage; raises ValueError for one launched or with no stage."""
     got: dict = {}
 
     def edit(p: dict):
@@ -547,15 +576,10 @@ def place(nn: str, k: str, stopped=frozenset()) -> dict:
 
 
 def restage(nn: str, stopped=frozenset()) -> list:
-    """Every mission of team lead NN's plan not launched, moved to its
-    letter, ids kept. Returns the ids moved. Raises ValueError, writing
-    nothing, for a plan holding no number: a move there renames."""
+    """Every mission of team lead NN's plan not launched, moved to its stage; returns the ids moved."""
     got: list = []
 
     def edit(p: dict):
-        if not numbered(p):
-            raise ValueError(f"Session {nn}'s plan holds no number, so a move renames its missions. "
-                             f"Name the one to place: {PLACE.format(nn=nn, k='<id>')}")
         for k, at in _places(p, stopped).items():
             if at is not None and not _launched(_where(p)[k][1]) and _where(p)[k][0] != at:
                 _moved(p, k, stopped)
@@ -567,9 +591,7 @@ def restage(nn: str, stopped=frozenset()) -> list:
 
 
 def lift(nn: str, k: str, on: str, stopped=frozenset()) -> dict:
-    """Mission k's word behind `on` deleted, then k placed, as place().
-    Returns each id changed, old to new. Raises ValueError, writing
-    nothing, when k holds no such word."""
+    """Mission k's word behind `on` deleted, then k placed; raises ValueError when k holds no such word."""
     got: dict = {}
 
     def edit(p: dict):
@@ -589,12 +611,7 @@ def lift(nn: str, k: str, on: str, stopped=frozenset()) -> dict:
 
 
 def again(nn: str, k: str, account: str, stopped, checked) -> str:
-    """Mission k of team lead NN's plan, made ready to launch again on
-    ACCOUNT: its session's number kept as `again`'s seat, its session,
-    title and queue stamp taken off. `stopped` and `checked` are sets of
-    ids. Returns the seat it held. Raises ValueError, writing nothing, for
-    a mission never launched, checked, or whose session still holds its
-    seat."""
+    """Mission k of team lead NN's plan, made ready to launch again on ACCOUNT; returns the seat it held."""
     got: list = []
 
     def edit(p: dict):
@@ -608,7 +625,7 @@ def again(nn: str, k: str, account: str, stopped, checked) -> str:
             raise ValueError(f"{k} stopped and was checked. It never launches again.")
         if k not in stopped:
             raise ValueError(f"{k}'s session {n} still holds its seat. Keep its work, "
-                             f"python3 .claude/tools/drive.py keep {nn} {k}, then end it, /reaper {n}.")
+                             f"python3 .claude/tools/drive.py keep {nn} {k}, then end it, /9-stop {n}.")
         m["again"] = {"n": n, "account": account}
         for key in ("session", "title", "queued"):
             m.pop(key, None)

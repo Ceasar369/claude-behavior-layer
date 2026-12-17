@@ -1,43 +1,5 @@
 #!/usr/bin/env python3
-"""serve.py — one page server on one port, and how any server starts and stops.
-
-1100 is the only page server. It draws every page itself, each at its own
-address, through `route`. A prototype's variations are 1400's: 1100 passes
-/proto/ through to 1400, `through`, so each shows from 1100's own origin.
-Before the contract, 1400 draws the prototype page too. A session may
-serve its own copy on 11NN to try new code:
-session 08 tries 1100 on 1108.
-
-A server is then a render function and one call. Nothing about HTTP, pid
-files or stopping is written twice. keep() keeps one up: back within ten
-seconds of dying or of freezing.
-
-A page is told when it moves, never asks on a clock. Its watch asks
-/heard, and the server holds the answer until the page's key changes.
-One thread per server hears the writes to the files its pages name, and
-a burst of them is one beat. A recheck is a beat too, the safety net for
-what no file carries: a pane closing, a port going down. A page's key is
-drawn once per beat, however many requests hold it. A page drawn only to
-read its key is kept a moment: told it moved, its page asks for itself at
-once, and gets that same draw, never a second. A page's key is read before
-its draw, so a write landing during the draw is told. A watch whose asker
-hung up, as home does to ask anew, is drawn for no more, and neither is a
-page whose asker gave up its load. A server serves MOST requests at once,
-presses apart, and tells the rest busy. Typing into a
-pane, slow by its own delays, runs off the queue: Typing. Its checks and
-the write a typed line earns stay on it. So does a draw's read of what
-only iTerm holds, a pane's screen or its layout, so no page waits on iTerm.
-One such read runs per address at a time, and an ask landing meanwhile is
-answered with its page.
-
-A browser holds six requests to one host at once, and each held watch is
-one. So one /heard carries any number of pages, and 1100's home holds one
-for itself and every page of its own inside it.
-
-Whether a port is answering is the port scheme's, and ports.py holds it.
-
-Imported, never run.
-"""
+"""serve.py — one page server on one port, told of each move, and how any server starts and stops."""
 
 import collections
 import contextlib
@@ -64,7 +26,9 @@ import traceback
 import urllib.parse
 
 import hear
+import panes
 import ports
+import pressed_by
 import reader
 
 ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
@@ -84,18 +48,17 @@ BEATS = [0]
 HOLD = 25
 # How long a page drawn for its key is kept for the ask that follows.
 KEPT = 2
-# Who goes first in the line, Turns: a press, then a page I act on, then one
-# I only read, which gives way this many seconds at most.
-PRESS, ACT, READ = 0, 1, 2
+# Who goes first in the line, Turns: a press, then a page I just opened, then
+# one I act on, then one I only read, which gives way this many seconds at most.
+PRESS, OPEN, ACT, READ = 0, 1, 2, 3
 GIVES = 1.0
 # A burst of draws is named in the log, once a minute at most: each address
 # drawn, the page that asked and its browser, and how many watches are held
-# then. At 12:16 on 6 November a launch page was drawn 48 times in ten
-# seconds, and no line said which, or for whom.
+# then, so a flood says which page, and for whom.
 BURST, BURST_SECONDS = 30, 10
 # The most requests one server serves at once, presses apart: a press always
-# lands. Past it, a request is told busy at once, and asks again. At 09:22
-# on 10 November, with no ceiling, 1100 could start no new thread.
+# lands. Past it, a request is told busy at once, and asks again. With no
+# ceiling, 1100 can run out of threads.
 MOST = 128
 # An answer past this many bytes, of a kind made of words, goes gzipped.
 SQUEEZE, WORDS = 1024, ("text/", "application/json", "application/javascript", "image/svg+xml")
@@ -113,15 +76,12 @@ PORT = 1100 + ports.SHIFT
 
 
 def hashed(page: str) -> str:
-    """The key of a page that wears none: a hash of the whole answer. Home
-    starts its watch from the one its own model gets."""
+    """The key of a page that wears none: a hash of the whole answer."""
     return hashlib.sha1(page.encode()).hexdigest()[:12]
 
 
 def worn(page) -> str:
-    """The key a page wears, as its browser reads it: unescaped, as
-    dataset.key hands it over. A hash of the whole page when it wears none,
-    and of its bytes when it is no page. lib/live.py keys its pictures by it."""
+    """The key a page wears, unescaped as its browser's dataset.key reads it, else a hash of it."""
     if isinstance(page, tuple):
         body = page[0] if isinstance(page[0], bytes) else str(page[0]).encode()
         return hashlib.sha1(body).hexdigest()[:12]
@@ -135,9 +95,7 @@ def stamp() -> str:
 
 
 def address(kind: str, nn: str) -> str:
-    """Where 1100 draws session NN's page of KIND: /p/clarify/07.
-
-    1100's router parses what this builds, so the two never drift."""
+    """Where 1100 draws session NN's page of KIND, as its router parses it back."""
     return f"/p/{kind}/{nn}"
 
 
@@ -153,10 +111,7 @@ class Server(socketserver.ThreadingMixIn, socketserver.TCPServer):
 
 
 class Turns:
-    """One draw at a time, by rank, and by arrival within one: a press,
-    PRESS, then a page I act on, ACT, opened or checked alike, then a page
-    I only read, READ, which gives way GIVES seconds at most. So a press
-    waits for the one draw already running, and no page waits forever."""
+    """One draw at a time, by rank, then by arrival: a press waits only on the draw running."""
 
     def __init__(self):
         self.cond = threading.Condition()
@@ -166,6 +121,7 @@ class Turns:
     def first(self):
         """Who goes next, of those waiting."""
         now = time.monotonic()
+        # A page I only read gives way GIVES seconds at most, so none waits forever.
         return min(self.waiting, key=lambda w: (ACT if w[0] == READ and now - w[1] >= GIVES else w[0], w[1]))
 
     @contextlib.contextmanager
@@ -187,19 +143,7 @@ class Turns:
 
 
 class Typing:
-    """What a take answers when it types into a pane, or does anything else
-    slow, and what a route answers when its draw waits on iTerm.
-
-    `outside` types, off the draw queue, so no draw waits on the typing,
-    and answers the one sentence a refusal says, "" once typed. `inside`,
-    when given, runs back on the queue with that answer, and answers in its
-    place: the write a typed line earns, as a wave's sent line. The take
-    ran its checks on the queue before handing this back.
-
-    A route's `outside` reads what only iTerm holds, as a pane's screen or
-    its layout, off the queue too, and answers what is sent. The route read
-    everything else on the queue first.
-    """
+    """Slow work a take or route hands back: `outside` runs off the draw queue, `inside` back on it."""
 
     def __init__(self, outside, inside=None):
         self.outside, self.inside = outside, inside
@@ -211,31 +155,27 @@ class Typing:
 
 
 class Said(str):
-    """What a take answers when it did what was asked and has one line to
-    show for it: a 200, the line its body. A plain sentence is a refusal."""
+    """A take's one line when it did what was asked, sent as a 200; a plain sentence is a refusal."""
 
 
 class Pulse:
-    """Every write a server's pages hear, heard once for the whole server.
-
-    One thread watches the files `hears` names. A burst of writes is one
-    beat, and so is each recheck. Every held /heard wakes on a beat, and
-    asks its pages' keys again. renew() sets the watch again at once, for
-    a page just opened, whose files `hears` names from now on.
-    """
+    """Every write a server's pages hear, heard once on one thread; a burst, or a recheck, is one beat."""
 
     def __init__(self, hears, recheck: float):
+        # The recheck is the safety net for what no file carries: a pane closing, a port going down.
         self.beat = 0
         self.cond = threading.Condition()
         # A byte written here ends the wait for a write: renew().
         self.renewed = os.pipe()
         for fd in self.renewed:
             os.set_blocking(fd, False)
+        # The watch, and each file it is set on, by its path: kept from one
+        # beat to the next, so a beat opens only what it was not set on yet.
+        self.kq, self.held = None, {}
         threading.Thread(target=self.listen, args=(hears, recheck), daemon=True).start()
 
     def renew(self) -> None:
-        """End the wait now, so the watch is set again on what `hears`
-        names now, and a beat follows."""
+        """End the wait now, so the watch is set again on what `hears` names now, and a beat follows."""
         with contextlib.suppress(OSError):
             os.write(self.renewed[1], b"1")
 
@@ -255,43 +195,64 @@ class Pulse:
             try:
                 self.once(hears, recheck)
             except Exception:
+                self.unset()
                 time.sleep(recheck)
 
-    def once(self, hears, recheck: float) -> None:
-        """Set the watch, beat, then wait for a write or the recheck.
+    def unset(self) -> None:
+        """The watch, taken off every file: the next beat sets it whole."""
+        for fd in self.held.values():
+            with contextlib.suppress(OSError):
+                os.close(fd)
+        self.held = {}
+        if self.kq is not None:
+            with contextlib.suppress(OSError):
+                self.kq.close()
+        self.kq = None
 
-        The watch is set before the beat, so a write landing while it is
-        set is already seen by whatever the beat wakes, and a file made
-        since the last beat is heard from this one on.
-        """
-        kq, fds = select.kqueue(), []
-        try:
-            try:
-                # A path named twice is opened once.
-                paths = list(dict.fromkeys(hears())) if hears else []
-            except Exception:
-                paths = []
-            for path in paths:
-                try:
-                    fd = os.open(path, hear.EVENTS)
-                except OSError:
-                    continue
-                fds.append(fd)
-                kq.control([select.kevent(fd, select.KQ_FILTER_VNODE,
-                                          select.KQ_EV_ADD | select.KQ_EV_CLEAR, hear.WRITTEN)], 0)
-            kq.control([select.kevent(self.renewed[0], select.KQ_FILTER_READ, select.KQ_EV_ADD)], 0)
-            self.bump()
-            got = kq.control(None, 8, recheck)
-            # A renew alone sets the watch again at once. A write waits
-            # out its burst first.
-            if any(e.ident != self.renewed[0] for e in got):
-                time.sleep(GAP)
+    def heard(self, got: list) -> bool:
+        """Whether `got` holds a file's write, a renew apart."""
+        # A file swapped whole is a new file under its old name: the next beat sets the watch on it.
+        gone ={e.ident for e in got if e.filter == select.KQ_FILTER_VNODE and e.fflags & hear.GONE}
+        for path in [p for p, fd in self.held.items() if fd in gone]:
+            os.close(self.held.pop(path))
+        return any(e.ident != self.renewed[0] for e in got)
+
+    def once(self, hears, recheck: float) -> None:
+        """Set the watch, beat, then wait for a write or the recheck."""
+        # Set before the beat, so a write landing meanwhile is seen by whatever the beat wakes.
+        # Kept between beats: reopening every file each beat cost tens of milliseconds.
+        if self.kq is None:
+            self.kq = select.kqueue()
+            self.kq.control([select.kevent(self.renewed[0], select.KQ_FILTER_READ, select.KQ_EV_ADD)], 0)
+        # What was written while the burst was waited out is seen by
+        # whatever this beat wakes: it is no beat of its own. A renew asked
+        # from here on finds `hears` already read, and ends the next wait.
+        while got := self.kq.control(None, 64, 0):
+            self.heard(got)
             with contextlib.suppress(OSError):
                 os.read(self.renewed[0], 4096)
-        finally:
-            for fd in fds:
-                os.close(fd)
-            kq.close()
+        try:
+            # A path named twice is opened once.
+            paths = dict.fromkeys(hears()) if hears else {}
+        except Exception:
+            paths = {}
+        for path in [p for p in self.held if p not in paths]:
+            os.close(self.held.pop(path))
+        for path in paths:
+            if path in self.held:
+                continue
+            try:
+                fd = os.open(path, hear.EVENTS)
+            except OSError:
+                continue
+            self.held[path] = fd
+            self.kq.control([select.kevent(fd, select.KQ_FILTER_VNODE,
+                                           select.KQ_EV_ADD | select.KQ_EV_CLEAR, hear.WRITTEN)], 0)
+        self.bump()
+        # A renew alone sets the watch again at once. A write waits out
+        # its burst first.
+        if self.heard(self.kq.control(None, 8, recheck)):
+            time.sleep(GAP)
 
 
 def pidfile(skill: str) -> str:
@@ -316,6 +277,54 @@ def held(skill: str) -> str:
         return ""
 
 
+# 1100's own files: the code it runs, and what its pages load. A test
+# file is none of them.
+OWN = [os.path.join(ROOT, ".claude", "tools", "*.py"), os.path.join(ROOT, ".claude", "lib", "*.py"),
+       os.path.join(ROOT, ".claude", "pages", "**", "*")]
+
+
+def newest(patterns: list) -> tuple:
+    """The newest file `patterns` match, test files aside, as (time written, path)."""
+    best = (0.0, "")
+    for pattern in patterns:
+        for f in glob.iglob(pattern, recursive=True):
+            if f.endswith("-test.py"):
+                continue
+            with contextlib.suppress(OSError):
+                s = os.stat(f)
+                if s.st_mtime > best[0] and not os.path.isdir(f):
+                    best = (s.st_mtime, f)
+    return best
+
+
+def runsfile(skill: str) -> str:
+    """The files a server runs, one a line, as it last wrote them."""
+    return os.path.join(SERVERS, skill, "runs.txt")
+
+
+def runs(skill: str) -> list:
+    """The files runsfile() names, or OWN while there is none."""
+    try:
+        with open(runsfile(skill)) as f:
+            return f.read().splitlines() or OWN
+    except OSError:
+        return OWN
+
+
+def behind(skill: str, patterns: list | None = None) -> str:
+    """The line saying a running server serves code older than a file it runs, or ""."""
+    # The pid file is written once the port is bound: a file newer than it was never loaded.
+    try:
+        born = os.path.getmtime(pidfile(skill))
+    except OSError:
+        return ""
+    at, f = newest(patterns or runs(skill))
+    if at <= born:
+        return ""
+    return (f"It still serves code older than {os.path.relpath(f, ROOT)}, written "
+            f"{time.strftime('%H:%M:%S', time.localtime(at))}: it swaps once the new code loads.")
+
+
 # A log past LONG keeps only its newest KEEP, about a day of band 00's
 # lines. A walk reads each email the stubs send from them.
 LONG = 200 * 1024 * 1024
@@ -323,10 +332,7 @@ KEEP = 100 * 1024 * 1024
 
 
 def trim(path: str) -> None:
-    """Cut one log past LONG down to its newest KEEP, from a line's start.
-
-    Its server writes in append mode, so each write lands at the new end.
-    A line written during the cut can be lost."""
+    """Cut one log past LONG down to its newest KEEP, from a line's start; a line written meanwhile can be lost."""
     try:
         if os.path.getsize(path) <= LONG:
             return
@@ -342,8 +348,7 @@ def trim(path: str) -> None:
 
 
 def keep_short(skill: str) -> None:
-    """One server's log, kept short on a thread of its own, for as long as
-    1100 runs. It sleeps until the log or its folder is written."""
+    """One server's log, kept short on a thread of its own while 1100 runs, woken by its writes."""
     log = logfile(skill)
     while True:
         try:
@@ -355,26 +360,17 @@ def keep_short(skill: str) -> None:
 
 
 def forget(number: str) -> None:
-    """Delete every server folder one session left. Its ports are already stopped.
-
-    Band 00's folder ends in 00 too. No session holds 00, so it is never touched.
-    """
-    if number == "00":
+    """Delete every server folder one session left, its ports already stopped."""
+    if number == "00":  # band 00's folders end in 00 too
         return
     for d in glob.glob(os.path.join(SERVERS, f"*-{number}")):
         shutil.rmtree(d, ignore_errors=True)
 
 
 def tunnel(h, port: int) -> None:
-    """One request, passed whole to `port` on this Mac, and its answer back
-    as it comes: a held watch, a post, a websocket alike.
-
-    The far server sees itself asked by its own name, Host and Origin both,
-    since this server already welcomed the caller. "localhost", never
-    127.0.0.1: a Vite server binds [::1] alone. The connection closes once
-    the answer ends, or, upgraded, once either end hangs up."""
+    """One request, passed whole to `port` on this Mac, and its answer back as it comes, websockets too."""
     try:
-        far = socket.create_connection(("localhost", port), timeout=5)
+        far = socket.create_connection(("localhost", port), timeout=5)  # a Vite server binds [::1] alone
     except OSError:
         h.send(f"{port} is not answering.".encode(), "text/plain; charset=utf-8", status=502)
         return
@@ -384,6 +380,7 @@ def tunnel(h, port: int) -> None:
     lines = [f"{h.command} {h.path} HTTP/1.1"]
     lines += [f"{k}: {v}" for k, v in h.headers.items()
               if k.lower() not in ("host", "origin", "connection", "keep-alive")]
+    # The far server is asked by its own name: this server already welcomed the caller.
     lines.append(f"Host: localhost:{port}")
     if h.headers.get("Origin"):
         lines.append(f"Origin: http://localhost:{port}")
@@ -411,60 +408,18 @@ def tunnel(h, port: int) -> None:
         far.close()
 
 
+def passing(through, path: str, upgrade: bool) -> int | None:
+    """The port a request at `path` goes whole to, by `through`'s (prefix, port, own…) passes, or None."""
+    for prefix, port, *own in through or ():
+        # An upgrade always goes: Vite's socket connects at the bare prefix, where the prototype page lives.
+        if path.startswith(prefix) and (upgrade or not any(o(path) for o in own)):
+            return port
+    return None
+
+
 def run(skill: str, port: int, render, take=None, route=None,
-        hears=None, recheck: float = 3, keyof=None, raw=None, through=None, rank=None) -> None:
-    """Serve one page until killed. `render` returns the HTML, per request.
-
-    `rank` is given a path, and answers its place in the line, ACT or READ,
-    for its draws and its key alike. With none, a draw is ACT, a key READ.
-
-    `through` is (prefix, port): every address under the prefix, any method,
-    goes whole to that port, through `tunnel`. 1100 passes /proto/ to 1400.
-    A third part is asked each such address, and one it says is this
-    server's own stays here: on the contract, the prototype page itself.
-    A request asking to upgrade, a websocket's, goes through all the same.
-
-    `raw` is for a file too big to draw into a page, as a clip. It is given
-    the path, and returns the file on disk to send, or None. The file goes
-    in pieces, as a player asks for them by Range, off the queue, so no
-    page waits on it.
-
-    `take` is for a page I act on. It is given the posted form, already
-    parsed into a dict of lists, and the page is drawn again afterwards.
-    A page that only shows things passes nothing, and answers no POST.
-    A take that could not do what was asked returns one sentence saying
-    why, and the POST answers with it, status 409, in place of the
-    redirect: a page typing into a pane that is gone says so this way. One
-    that did it, with a line to show, returns a Said: a 200, the line its
-    body. A take that types into a pane returns a Typing: its typing runs off the
-    queue, its checks and writes on it.
-
-    `route` is for a page with more than one address. It is given the path,
-    and returns the HTML for it, or None to draw the page itself. A file
-    that is no page, as a picture, it returns as its bytes and their type,
-    sent as they are. A draw waiting on iTerm returns a Typing, finished
-    off the queue. A server with routes hands `take` the path posted to
-    as well, and redirects back to it, since each of its pages takes its
-    own posts.
-
-    `keyof` is given a path, and returns a cheap key for that page, or None
-    to draw it and read the key it wears.
-
-    `hears` is for a page that can be told. It returns the files and folders
-    whose writes can move the page. /heard?path=P&key=K holds its answer
-    until the page's key at P is no longer K, and answers with the new one.
-    It takes any number of path and key pairs, and answers each page's key,
-    one per line, in the order asked, once any one has moved. The key is
-    keyof's, or the one the page's HTML wears, or a hash of the whole answer.
-    `recheck` is the safety net, in seconds: a beat comes then, whatever
-    was heard. With no `hears`, only it wakes /heard.
-
-    Every draw and every take runs one at a time, as when the server took
-    one request at a time. Only the waiting runs beside, by rank: Turns. A
-    take is a beat, so no key drawn before it is answered after it.
-
-    The answer to a POST is a redirect, so a refresh never posts twice.
-    """
+        hears=None, recheck: float = 3, keyof=None, raw=None, through=None, rank=None, still=None) -> None:
+    """Serve one page, or a route's many, until killed, each told of its moves through /heard."""
     turns = Turns()
     pulse = Pulse(hears, recheck)
     # A pane or a process read in the background writes no file: the
@@ -487,9 +442,7 @@ def run(skill: str, port: int, render, take=None, route=None,
     watched = {}
 
     def weigh() -> None:
-        """Count threads and open files, every ten seconds at most. Past
-        MANY_THREADS or MANY_FILES, one line says both, once a minute at
-        most. Never raises."""
+        """Count threads and open files every ten seconds at most, logging a flood once a minute."""
         try:
             now = time.time()
             if now < weighed[0]:
@@ -532,14 +485,11 @@ def run(skill: str, port: int, render, take=None, route=None,
         """The page's key without drawing it, or None when only a draw tells."""
         return keyof(path) if keyof else None
 
-    def drawn(path: str, left=None):
-        """A page, drawn now, or the draw its key was read from this beat, a
-        moment ago. The key it wears is its key for this beat, so a watch
-        asking the moment it loads is never told of an older one. None once
-        its asker hung up, `left`, while it waited its turn: a load given up
-        is drawn for nobody."""
+    def drawn(path: str, left=None, opened: bool = False):
+        """A page drawn now, or the draw its key was read from this beat; None once its asker hung up."""
+        # Its key is this beat's, so a watch asking the moment it loads is never told of an older one.
         beat = pulse.beat
-        with turns.take(rank(path) if rank else ACT):
+        with turns.take(OPEN if opened else rank(path) if rank else ACT):
             if left and left():
                 return None
             got = kept.pop(path, None)
@@ -553,8 +503,7 @@ def run(skill: str, port: int, render, take=None, route=None,
             # A draw finished off the queue wears this key too, and it
             # becomes this beat's. Otherwise a pane opening, which writes no
             # file, leaves the beat's older key, and every fresh draw is told
-            # it moved until the recheck: at 09:24 on 10 November, a launch
-            # page reloaded 353 times in ten seconds.
+            # it moved until the recheck, reloading the page in a loop.
             if isinstance(page, Typing) and now is not None:
                 keys[path] = (beat, now)
                 finish = page.outside
@@ -596,10 +545,8 @@ def run(skill: str, port: int, render, take=None, route=None,
               "text/plain; charset=utf-8", 500)
 
     def finished(path: str, page: Typing, left):
-        """A draw finished off the queue, one per address at a time. An ask
-        landing meanwhile waits for that same page, and leaves once its
-        asker hung up, `left`: None. At 09:19 on 10 November each load given
-        up still waited on iTerm, and 1100 ran out of open files."""
+        """A draw finished off the queue, one per address at a time, shared with asks landing meanwhile."""
+        # An ask whose asker hung up leaves at once: loads given up waiting on iTerm exhaust open files.
         with tally:
             flight = flights.get(path)
             first = flight is None
@@ -623,9 +570,8 @@ def run(skill: str, port: int, render, take=None, route=None,
         return flight[1]
 
     def hung_up(sock) -> bool:
-        """Whether the asker closed its end: its socket reads end of file.
-        Asked by poll, never select, which refuses a socket numbered 1024
-        or more: past that, every held watch broke."""
+        """Whether the asker closed its end: its socket reads end of file."""
+        # By poll, never select, which refuses a socket numbered 1024 or more.
         try:
             ready = select.poll()
             ready.register(sock, select.POLLIN)
@@ -634,10 +580,7 @@ def run(skill: str, port: int, render, take=None, route=None,
             return True
 
     def heard(asked: list, left) -> list | None:
-        """Each page's key once one is no longer the key it was asked
-        with, or once the hold is up. None once the asker hung up, `left`:
-        a page that let go of its watch, as home does to ask anew, has its
-        pages drawn for no more."""
+        """Each page's key once one moved or the hold is up; None once the asker hung up."""
         end = time.time() + HOLD
         # A page no watch asked about in the last beats was just opened, or
         # shown again. `hears` names its files only once its key is read,
@@ -669,35 +612,40 @@ def run(skill: str, port: int, render, take=None, route=None,
     # never drives a pane.
     local = {f"127.0.0.1:{port}", f"localhost:{port}"}
 
-    def passed(h) -> bool:
-        """Whether request `h` goes whole to `through`'s port: under its
-        prefix, and not this server's own. One asking to upgrade always
-        goes: Vite's socket connects at the bare prefix, where the
-        prototype page lives."""
-        return (bool(through) and h.path.startswith(through[0])
-                and (bool(h.headers.get("Upgrade")) or not any(own(h.path) for own in through[2:])))
+    def passed(h) -> int | None:
+        """The port request `h` goes whole to, or None: `passing`."""
+        return passing(through, h.path, bool(h.headers.get("Upgrade")))
 
     def welcome(h) -> bool:
         host = h.headers.get("Host", "")
         name = host.rsplit(":", 1)[0]
         mine = host in local or (name.endswith(".ts.net") and h.headers.get("Tailscale-User-Login"))
         origin = h.headers.get("Origin")
-        return bool(mine) and (not origin or urllib.parse.urlsplit(origin).netloc == host)
+        return bool(mine) and (not origin or urllib.parse.urlsplit(origin).netloc == host or watches(h))
+
+    def watches(h) -> bool:
+        """Whether a page of this server's own asks for its watch at this Mac's other name, shell.js's watchAt."""
+        # The other name, since a browser holds six requests per host and each held watch is one.
+        return (h.command == "GET" and h.path.startswith("/heard?") and h.headers.get("Host") in local
+                and h.headers.get("Origin") in {f"http://{name}" for name in local})
 
     class Handler(http.server.BaseHTTPRequestHandler):
         def send(self, page: bytes, kind: str = "text/html; charset=utf-8",
-                 told: bool = False, status: int = 200, save: str = "") -> None:
+                 told: bool = False, status: int = 200, save: str = "", lasts: bool = False) -> None:
             self.answered = True
             self.send_response(status)
             self.send_header("Content-Type", kind)
+            # Its address names its mark, so a changed file is asked for anew:
+            # a browser keeps this one, and asks no more.
+            if lasts:
+                self.send_header("Cache-Control", "max-age=31536000, immutable")
             # A file to save goes as one, named `save`. A link's download
             # name alone saves it in Chrome only: Safari on my phone, and
             # the browser iTerm shows, open it in the page instead.
             if save:
                 self.send_header("Content-Disposition", f'attachment; filename="{save}"')
             # Words go gzipped to a browser that takes it, a picture as it
-            # is: my phone, through Tailscale, waited 3.3 seconds for each
-            # move of a 621,865-byte Transcript tab.
+            # is: through Tailscale, a large tab otherwise takes seconds a move.
             if (len(page) > SQUEEZE and kind.startswith(WORDS)
                     and "gzip" in self.headers.get("Accept-Encoding", "")):
                 page = gzip.compress(page, 5)
@@ -707,6 +655,9 @@ def run(skill: str, port: int, render, take=None, route=None,
             # on a server that cannot hold, and asks on a clock instead.
             if told:
                 self.send_header("X-Heard", "1")
+            if watches(self):
+                self.send_header("Access-Control-Allow-Origin", self.headers["Origin"])
+                self.send_header("Access-Control-Expose-Headers", "X-Heard")
             # A page that let go of its watch, as home does to ask anew,
             # is gone before its answer. Nothing is owed to it.
             try:
@@ -754,8 +705,8 @@ def run(skill: str, port: int, render, take=None, route=None,
             if not welcome(self):
                 self.send_error(403)
                 return
-            if passed(self):
-                return tunnel(self, through[1])
+            if far := passed(self):
+                return tunnel(self, far)
             # Answered apart from the ceiling and the queue, so a keeper
             # learns at once whether this server still answers: keep().
             if self.path == "/health":
@@ -782,6 +733,9 @@ def run(skill: str, port: int, render, take=None, route=None,
             bare, _, query = self.path.partition("?")
             if raw and (file := raw(bare)):
                 return self.stream(file)
+            # A page's own scripts are in hand. Behind the draws in line, they left a page blank for seconds.
+            if still and (got := still(self.path)):
+                return self.send(*got[:2], lasts=got[2])
             if bare == "/heard":
                 # Blanks are kept, so a page asking with no key yet keeps
                 # its place in the pairs.
@@ -802,7 +756,8 @@ def run(skill: str, port: int, render, take=None, route=None,
                 return
             counted(self)
             left = lambda: hung_up(self.connection)
-            got = drawn(self.path, left)
+            # A browser says so when it opens a page, its own frame or tab.
+            got = drawn(self.path, left, self.headers.get("Sec-Fetch-Mode") == "navigate")
             # A draw waiting on iTerm finishes off the queue: Typing.
             if isinstance(got, Typing):
                 got = finished(self.path, got, left)
@@ -822,8 +777,8 @@ def run(skill: str, port: int, render, take=None, route=None,
             if not welcome(self):
                 self.send_error(403)
                 return
-            if passed(self):
-                return tunnel(self, through[1])
+            if far := passed(self):
+                return tunnel(self, far)
             if take is None:
                 self.send_error(405)
                 return
@@ -833,20 +788,25 @@ def run(skill: str, port: int, render, take=None, route=None,
             form = urllib.parse.parse_qs(body, keep_blank_values=True)
             # A take that raises answers in one sentence, as a refusal does,
             # never with a dropped connection, and its error goes to the log.
+            # A line a press types is mine: lib/panes.py's pressed().
+            # One from inside an outside AI's lock is refused: lib/pressed_by.py.
             try:
-                with turns.take(PRESS):
-                    why = take(form, bare) if route else take(form)
-                if isinstance(why, Typing):
-                    said = why.outside()
-                    if why.inside:
+                with panes.pressed():
+                    why = pressed_by.refusal(self.client_address[1], self.headers.get("X-Forwarded-For", ""))
+                    if not why:
                         with turns.take(PRESS):
-                            said = why.inside(said)
-                    why = said
+                            why = take(form, bare) if route else take(form)
+                    if isinstance(why, Typing):
+                        said = why.outside()
+                        if why.inside:
+                            with turns.take(PRESS):
+                                said = why.inside(said)
+                        why = said
             except Exception:
                 print(f"{stamp()} serve: {port} failed on a press at {bare}", file=sys.stderr)
                 traceback.print_exc()
                 why = f"{port} failed on this press. Its log holds the whole error."
-            pulse.bump()
+            pulse.bump()  # a take is a beat, so no key drawn before it is answered after it
             # A page gone before its answer is owed nothing, as send() says.
             try:
                 if isinstance(why, Said):
@@ -865,7 +825,7 @@ def run(skill: str, port: int, render, take=None, route=None,
                     self.end_headers()
                     self.wfile.write(said)
                     return
-                self.send_response(303)
+                self.send_response(303)  # a redirect, so a refresh never posts twice
                 self.send_header("Location", bare if route else "/")
                 self.send_header("Content-Length", "0")
                 self.end_headers()
@@ -882,33 +842,39 @@ def run(skill: str, port: int, render, take=None, route=None,
     resource.setrlimit(resource.RLIMIT_NOFILE, (max(soft, min(hard, 4096)), hard))
     with Server(("127.0.0.1", port), Handler) as httpd:
         os.makedirs(os.path.dirname(pidfile(skill)), exist_ok=True)
-        with open(pidfile(skill), "w") as f:
+        # Swapped in whole: start() hears it land, and reads it once.
+        with open(pidfile(skill) + ".new", "w") as f:
             f.write(str(os.getpid()))
+        os.replace(pidfile(skill) + ".new", pidfile(skill))
         httpd.serve_forever()
 
 
-def start(skill: str, port: int, tool: str) -> str:
-    """Bring a page up. A port already answering is left alone.
+# How long a server may take to draw its pages, then take the port of the one it replaces.
+TAKES = 90
 
-    No browser is opened: 1100 already shows in its own pane. The call
-    waits for the port to answer, so that pane's watch finds it up.
-    Restarting a live page would drop the one I am looking at.
-    """
-    if ports.answering(port):
+
+def start(skill: str, port: int, tool: str, over: int = 0) -> str:
+    """Bring a page up and wait for its port, leaving one already answering alone, unless it replaces that one, pid `over`."""
+    if not over and ports.answering(port):
+        return ""  # restarting a live page would drop the one I am looking at
+    cmd = [sys.executable, tool, "serve", "--port", str(port)]
+    if not over:
+        _, up = spawn(skill, port, cmd)
+        return "" if up else f"could not bind {port}. See {logfile(skill)}"
+    pid, _ = spawn(skill, port, [*cmd, "--over", str(over)])
+    # The port answers throughout: the pid file alone says who holds it.
+    hear.until(lambda: kept(skill) == pid or not ports.alive(pid), files=[os.path.dirname(pidfile(skill))],
+               pids=[pid], seconds=TAKES)
+    if kept(skill) == pid:
         return ""
-    _, up = spawn(skill, port, [sys.executable, tool, "serve", "--port", str(port)])
-    return "" if up else f"could not bind {port}. See {logfile(skill)}"
+    with contextlib.suppress(OSError):
+        os.kill(pid, signal.SIGTERM)
+    return f"the new server never took {port}. See {logfile(skill)}"
 
 
 def spawn(skill: str, port: int, cmd: list, cwd: str | None = None,
           env: dict | None = None, seconds: float = 4) -> tuple:
-    """Start one server detached, its output in its log, then wait up to
-    `seconds` for its port to answer. Its pid, and whether it answered.
-
-    The wait is heard. A page of this band writes its pid file the moment
-    its port is bound, and any other server writes its log. A server that
-    dies ends the wait at once.
-    """
+    """Start one server detached, logged, and hear up to `seconds` for its port; returns (pid, answered)."""
     folder = os.path.dirname(logfile(skill))
     os.makedirs(folder, exist_ok=True)
     with open(logfile(skill), "ab") as f:
@@ -920,11 +886,7 @@ def spawn(skill: str, port: int, cmd: list, cwd: str | None = None,
 
 
 def holder(port: int) -> int:
-    """The pid listening on one port, or 0.
-
-    A pidfile can be lost while its server lives on. The port itself is the
-    second record, and it cannot go stale. Bounded to the port passed in.
-    """
+    """The pid listening on one port, or 0: the record that cannot go stale, unlike a pid file."""
     r = subprocess.run(
         ["/usr/sbin/lsof", "-nP", f"-iTCP:{port}", "-sTCP:LISTEN", "-t"],
         capture_output=True, text=True)
@@ -933,12 +895,8 @@ def holder(port: int) -> int:
 
 
 def stop(skill: str, port: int) -> bool:
-    """Stop this skill's page. True when something was running.
-
-    The port's listener is the page, and it cannot go stale. A pidfile can:
-    its process may be long gone, and its pid handed to another program. So
-    a pidfile is only asked when there is no port, as for band 00's starter.
-    """
+    """Stop this skill's page; True when something was running."""
+    # A pid file can go stale, its pid handed on: it is asked only with no port, as for band 00's starter.
     saved, p = kept(skill), pidfile(skill)
     if os.path.isfile(p):
         os.remove(p)
@@ -958,9 +916,7 @@ LEFT_DOWN = 60
 
 
 def healthy(port: int, seconds: float = 1.5) -> bool:
-    """Whether the server on `port` answers /health within `seconds`, with
-    anything at all: a server from before /health answers not found, and
-    still answers. A frozen one answers nothing."""
+    """Whether the server on `port` answers /health within `seconds`, with anything at all."""
     asked = http.client.HTTPConnection("127.0.0.1", port, timeout=seconds)
     try:
         asked.request("GET", "/health")
@@ -973,26 +929,17 @@ def healthy(port: int, seconds: float = 1.5) -> bool:
 
 
 def keep(skill: str, port: int, tool: str, every: float = 1.5) -> None:
-    """One server kept up for as long as the caller runs: back within ten
-    seconds of dying or of freezing. A timer, since neither writes a file.
-
-    Nothing listening and its pid file standing, it died: it starts again
-    at once. Its pid file gone, it was stopped on purpose, or a restart is
-    under way: it is left LEFT_DOWN seconds, then started. Listening, and
-    /health unanswered three asks running, it froze: it is killed, then
-    started, when its pid file names the listener. Any other program on
-    its port is left alone. A frozen server's port can refuse a connection
-    once asks pile up on it, so who listens is lsof's to say, holder().
-    A start that fails is tried again ever later, to a minute apart.
-    """
+    """One server kept up while the caller runs: back within ten seconds of dying or freezing."""
+    # A timer, since neither dying nor freezing writes a file.
     missed, down, failed = 0, 0.0, 0
     while True:
         try:
             if healthy(port):
                 missed, down, failed = 0, 0.0, 0
+            # A frozen port can refuse connections once asks pile up, so lsof says who listens.
             elif pid := holder(port):
                 down, missed = 0.0, missed + 1
-                if missed >= 3 and pid == kept(skill):
+                if missed >= 3 and pid == kept(skill):  # another program on its port is left alone
                     missed = 0
                     os.kill(pid, signal.SIGKILL)
                     ports.gone([pid], 3)
@@ -1001,6 +948,7 @@ def keep(skill: str, port: int, tool: str, every: float = 1.5) -> None:
                     failed = failed + 1 if start(skill, port, tool) else 0
             else:
                 missed, down = 0, down or time.time()
+                # No pid file: stopped on purpose, or restarting, so it is left LEFT_DOWN seconds.
                 if os.path.isfile(pidfile(skill)) or time.time() - down >= LEFT_DOWN:
                     failed = failed + 1 if start(skill, port, tool) else 0
         except Exception:

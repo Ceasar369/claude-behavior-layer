@@ -1,56 +1,13 @@
 #!/usr/bin/env python3
-"""walk-shots-page.py — a session's Screenshots tab: every screenshot its walk keeps, in order.
+"""walk-shots-page.py — a session's Screenshots tab: each step it pictured, Mac beside phone, and my notes on them."""
 
-A walker saves each check's screenshots beside the page's text, in its
-own folder: walk/<area>/<section>/<journey>/<number>.png, the number its
-checklist's # column, like 14. A check saved more than once ends each
-save -1, -2, and on. Its time is the file's own. Any session saving a
-picture it took to verify or test there shows it too: a deploy's windows,
-a Chrome task's screens. The tab shows the
-session's own walk/ alone, a driver's after its drive's pictures. A walker clears its walk/ before it walks a
-journey, so the tab holds that journey alone.
-
-The rail names each journey by its file's title, then holds one box per
-screenshot, one under the other, in walked order, by time, each reading
-its file's name: 19, or 40-1, 40-2, or 4-distribution-groups. It is as
-wide as its widest name, six characters at least, never past half the
-glass; a name too long for it slides the rail sideways, never breaks.
-The box in view wears an outline. A screenshot the lead's case names
-under its Issues, the case written after it, wears red, the page's only
-colour. Back, Play, Next and Speed walk them; left and
-right step, space plays. The screenshot fills the width beside the rail,
-its shape kept, and a taller one scrolls down, from its top on each new
-one. On my phone held upright, it takes three quarters of the glass under
-the top rail, and the journeys the rest, each scrolling on its own. Its
-name and place show in the top rail.
-
-The lead's cases are .claude/state/walk-case/<walker>-….md, outside every
-session's folder. The lead is walk.json's "main".
-
-1100 imports this file for answer, tab and heard: the tab shows once a
-session holds a screenshot, and never waits on me. On the contract,
-lib/live.py's, it draws through drawn, files and LIVE.
-
-Each screenshot is {j, journey, name, time, at, file, rep}: j its folder
-under walk/, journey that journey's title, name the file's without .png,
-file an absolute path.
-
-A driver's tab, a session whose autonomous drive names its thinker, draws
-its drive's looks pictures instead, each kept by a lead's keep:
-reports/<mission>/looks/<flow>/<look>/<ending>-<width>.png in the lead's
-folder. It reads each team of the driver's teams.json, in its order, and
-draws each under its seat and name, then each flow, then each picture by
-its look, its ending and its width, the wider first. A flow two missions
-kept shows once, the newest copy of each picture. Its j is <seat>/<flow>,
-journey the flow, team the team's line. A drive with no picture yet says
-so in one line. A lead's stop hands its pictures to the driver, in its own
-looks/<seat>/<mission>/, registry.remove's, and the tab reads them there.
-"""
-
+import functools
 import glob
+import hashlib
 import json
 import os
 import re
+import struct
 import sys
 import time
 
@@ -59,23 +16,28 @@ sys.path.insert(0, os.path.join(
 import drive  # noqa: E402
 import live  # noqa: E402
 import page  # noqa: E402
+import panes  # noqa: E402
 import plans  # noqa: E402
 import registry  # noqa: E402
 import serve  # noqa: E402
+import shot_labels  # noqa: E402
 
 WALK = "walk"
-CASES = os.path.join(registry.ROOT, ".claude", "state", "walk-case")
-SHOT = re.compile(r"\d+[A-Z]*(?:-[\w-]+)?\.png")
-# A screenshot a case names, its path under the walker's walk/ folder.
-NAMED = re.compile(r"[\w-]+/[\w-]+/[\w-]+/\d+[A-Z]*(?:-[\w-]+)?\.png")
+SHOT = re.compile(r"(\d+)([A-Z]*)(?:-[\w-]+)?\.png")
+# A numbered name, read: its step, its size said first, its title, its language, its width.
+NAMED = re.compile(r"(\d+[A-Z]*)(?:-((?i:mac|phone))(?=-|$))?(?:-(.+?))??(?:-(en|fr))?(?:-(\d{3,4}))?")
+# A picture narrower than this is a phone's: no Mac window of ours is.
+PHONE = 600
 SPEEDS = [1, 1.5, 2, 3]
 BASE = 1500
 # A driver's plan of teams, tools/teams.py's, and a looks picture's name.
 TEAMS = "teams.json"
 PICTURE = re.compile(r"([a-z0-9]+(?:-[a-z0-9]+)*)-(\d+)\.png")
 NO_PICTURE = "No picture of this drive yet"
-# The rail's heading over a driver's own walk/ pictures, after its teams'.
+# The rail's heading over a session's own walk/ pictures, beside its teams' or missions'.
 OWN = "This session"
+# The heading of each picture whose name SHOT refuses.
+UNNAMED = "Not labelled"
 
 
 # ---- what the walk left -----------------------------------------------------------
@@ -89,51 +51,33 @@ def read(path: str) -> dict:
 
 
 def sources(nn: str) -> list:
-    """The walk session NN's tab draws, as [(walker, its walk folder, its
-    main)], or [] with none."""
-    mine = registry.folder(nn)
-    if not os.path.isdir(os.path.join(mine, WALK)):
-        return []
-    return [(nn, os.path.join(mine, WALK), read(os.path.join(mine, "walk.json")).get("main", ""))]
-
-
-def reported(walker: str) -> dict:
-    """Each screenshot the cases about this walker name under Issues, with
-    the newest such case's time: a case older than a screenshot judged an
-    earlier pass, and dots nothing."""
-    out = {}
-    for name in registry.listing(CASES):
-        if not (name.startswith(f"{walker}-") and name.endswith(".md")):
-            continue
-        path = os.path.join(CASES, name)
-        try:
-            at = os.path.getmtime(path)
-            with open(path) as f:
-                text = f.read()
-        except OSError:
-            continue
-        for part in re.split(r"(?m)^## ", text):
-            if part.startswith("Issues"):
-                for shot in NAMED.findall(part):
-                    out[shot] = max(at, out.get(shot, 0))
+    """Each walk folder session NN's tab draws, under its heading: its own, then its plan's missions', or its one mission's."""
+    lead, k = plans.owners(registry.entries()).get(nn, (nn, "*"))
+    out = [(os.path.join(registry.folder(nn), WALK), OWN)]
+    for base in missions(lead, k):
+        k = os.path.basename(base)[:-len("-walk")]
+        out.append((base, " · ".join(filter(None, (f"{lead}-{k}", plans.mission(lead, k).get("name"))))))
     return out
 
 
-def title(area: str, section: str, journey: str) -> str:
-    """A journey's title, its file's first line, walks/<area>/<section>/<journey>.md.
-    No such file, its folder's name."""
-    try:
-        with open(os.path.join(registry.ROOT, "walks", area, section, journey + ".md")) as f:
-            first = f.readline()
-    except OSError:
-        first = ""
-    return first[2:].strip() if first.startswith("# ") else journey.replace("-", " ").capitalize()
+def missions(lead: str, k: str = "*") -> list:
+    """The walk folder of mission K in LEAD's plan, or of each."""
+    return sorted(glob.glob(os.path.join(registry.folder(lead), "missions", f"{k}-walk")))
+
+
+def folders(base: str) -> list:
+    """A walk folder and every folder inside it."""
+    return [here for here, _, _ in os.walk(base)]
+
+
+def title(journey: str) -> str:
+    """A journey's title: its folder's name, in plain words."""
+    return journey.replace("-", " ").capitalize()
 
 
 def teams(nn: str) -> list:
-    """Each team driver NN drives, as [(seat, its line)], in its plan's
-    order. Any session but a driver drives none."""
-    if not drive.autonomous(nn).get("thinker"):
+    """Each team driver NN drives, as [(seat, its line)]; any session but a driver drives none."""
+    if not drive.record(nn).get("thinker"):
         return []
     got = read(os.path.join(registry.folder(nn), TEAMS)).get("teams")
     return [(t["seat"], f"{t['seat']} · {t['name']}" if t.get("name") else t["seat"])
@@ -141,9 +85,7 @@ def teams(nn: str) -> list:
 
 
 def looks(nn: str, seat: str) -> list:
-    """Every looks folder of lead SEAT's keeps: reports/<mission>/looks/ in
-    its folder while it runs, looks/<seat>/<mission>/ in driver NN's once
-    it has stopped."""
+    """Every looks folder of lead SEAT: in its own while it runs, in driver NN's once it has stopped."""
     base = os.path.join(registry.folder(seat), drive.REPORTS)
     handed = os.path.join(registry.folder(nn), drive.LOOKS, seat)
     return ([os.path.join(base, k, drive.LOOKS) for k in sorted(registry.listing(base))]
@@ -151,67 +93,83 @@ def looks(nn: str, seat: str) -> list:
 
 
 def pictures(nn: str) -> list:
-    """Every looks picture driver NN's tab draws: team by team, each team's
-    flows by name, each flow's pictures by look, ending, then width, wider first."""
+    """Every looks picture driver NN's tab draws, by team, flow, look, ending, then width, wider first."""
     out = []
     for seat, line in teams(nn):
-        flows = {}
-        for base in looks(nn, seat):
-            for flow in registry.listing(base):
-                for look in registry.listing(os.path.join(base, flow)):
-                    here = os.path.join(base, flow, look)
-                    for name in registry.listing(here):
-                        if not (m := PICTURE.fullmatch(name)):
-                            continue
-                        file = os.path.join(here, name)
-                        try:
-                            at = os.path.getmtime(file)
-                        except OSError:
-                            continue
-                        key = (look, m.group(1), -int(m.group(2)))
-                        if at >= flows.setdefault(flow, {}).get(key, {}).get("at", -1):
-                            flows[flow][key] = {
-                                "j": f"{seat}/{flow}", "team": line, "journey": flow,
-                                "name": f"{look} · {m.group(1)} · {m.group(2)}",
-                                "time": time.strftime("%H:%M:%S", time.localtime(at)),
-                                "at": at, "file": file, "rep": False}
-        for flow in sorted(flows):
-            out += [flows[flow][k] for k in sorted(flows[flow])]
+        newest = {}
+        for file in (f for base in looks(nn, seat) for f in glob.glob(os.path.join(base, "*", "*", "*.png"))):
+            flow, look, name = file.split(os.sep)[-3:]
+            if m := PICTURE.fullmatch(name):
+                got = shot(file, j=f"{seat}/{flow}", team=line, journey=flow, name=f"{look} · {m[1]} · {m[2]}",
+                           step=("", f"{look} · {m[1]}", "", "Phone" if int(m[2]) < PHONE else "Mac"), label={})
+                key = (flow, look, m[1], -int(m[2]))
+                if got and got["at"] >= newest.get(key, got)["at"]:
+                    newest[key] = got
+        out += [newest[k] for k in sorted(newest)]
     return out
 
 
+def shot(file: str, **said) -> dict:
+    """One picture as the tab draws it, with what is SAID of it, or nothing once its file is gone."""
+    try:
+        st = os.stat(file)
+    except OSError:
+        return {}
+    at = st.st_mtime
+    return {**said, "time": time.strftime("%H:%M", time.localtime(at)), "at": at, "file": file,
+            "size": measured(file, st.st_mtime_ns),
+            # Its own address: a picture taken again is another one, so no browser shows the older.
+            "id": str(int(hashlib.sha1(f"{file}|{st.st_mtime_ns}".encode()).hexdigest()[:12], 16))}
+
+
+@functools.lru_cache(maxsize=8192)
+def measured(file: str, _written: int) -> tuple:
+    """A PNG's width and height, from its first bytes; (0, 0) for a file that is none."""
+    try:
+        with open(file, "rb") as f:
+            head = f.read(24)
+        return struct.unpack(">II", head[16:24]) if head[:8] == b"\x89PNG\r\n\x1a\n" else (0, 0)
+    except (OSError, struct.error):
+        return 0, 0
+
+
+def read_name(name: str, width: int) -> tuple:
+    """A numbered picture's step, as (its number, title, language, "Mac" or "Phone"); WIDTH is its own."""
+    n, size, words, lang, wide = NAMED.fullmatch(name).groups()
+    phone = size.lower() == "phone" if size else int(wide or width) < PHONE
+    return n, title(words or ""), lang or "", "Phone" if phone else "Mac"
+
+
 def shots(nn: str) -> list:
-    """Every screenshot session NN's tab draws: the ones its own walk/
-    keeps, after its drive's pictures when it is a driver."""
-    own = walked(nn)
-    return pictures(nn) + [{**s, "team": OWN} for s in own] if teams(nn) else own
+    """Every screenshot session NN's tab draws: its walks', after its drive's pictures when a driver."""
+    return (pictures(nn) if teams(nn) else []) + walked(nn)
 
 
 def walked(nn: str) -> list:
-    """Every screenshot session NN's walk keeps, journey by journey, each
-    journey's in walked order, journeys by their first screenshot."""
+    """Every screenshot session NN's walks keep, walk by walk, each journey in step order, the unnamed last."""
+    # Each screenshot is {j, team, journey, name, step, label, time, at, file, size, id}: j its group, file an
+    # absolute path, step read_name()'s, size in pixels.
     out = []
-    for walker, base, main in sources(nn):
-        dots = reported(walker) if main else {}
-        for here in glob.glob(os.path.join(base, "*", "*", "*", "")):
-            j = os.path.relpath(here, base)
-            journey, got = title(*j.split(os.sep)), []
-            for name in registry.listing(here):
-                if SHOT.fullmatch(name):
-                    file = os.path.join(here, name)
-                    try:
-                        at = os.path.getmtime(file)
-                    except OSError:
-                        continue
-                    got.append({"j": j, "journey": journey, "name": name[:-4],
-                                "time": time.strftime("%H:%M:%S", time.localtime(at)),
-                                "at": at, "file": file,
-                                "rep": dots.get(os.path.relpath(file, base), 0) > at})
-            got.sort(key=lambda s: (s["at"], s["file"]))
-            if got:
-                out.append(got)
-    out.sort(key=lambda g: g[0]["at"])
-    return [s for g in out for s in g]
+    for base, team in sources(nn):
+        groups = {}
+        for here in folders(base):
+            inside = os.path.relpath(here, base)
+            # Its section leads: a peer's research files each peer as one section, so the peer's name shows.
+            where = " · ".join(title(p) for p in inside.split(os.sep)[-2:] if p != ".")
+            labels = shot_labels.read(here)
+            for file in glob.glob(os.path.join(here, "*.png")):
+                name = os.path.basename(file)
+                m = SHOT.fullmatch(name)
+                journey = where or "Pictures" if m else " · ".join(filter(None, (UNNAMED, where)))
+                if got := shot(file, j=f"{base}/{inside}/{not m}", team=team, journey=journey, name=name[:-4],
+                               label=shot_labels.of(labels, name)):
+                    wide = got["size"][0]
+                    got["step"] = read_name(name[:-4], wide) if m else ("", name[:-4], "", "Phone" if wide < PHONE else "Mac")
+                    order = (int(m[1]), m[2], name) if m else (got["at"], "", name)
+                    groups.setdefault((not m, inside), []).append((order, got))
+        for k in sorted(groups, key=lambda k: (k[0], min(s["at"] for _, s in groups[k]))):
+            out += [s for _, s in sorted(groups[k], key=lambda g: g[0])]
+    return out
 
 
 def world(nn: str) -> dict:
@@ -221,106 +179,165 @@ def world(nn: str) -> dict:
 
 # ---- the page -----------------------------------------------------------------------
 
-# The prototype's own rules, after the shell's: screenshots-tab g5/v1.
-CSS = "<style>\n" + page.shared("walk-shots.css") + "</style>"
-
-def picture(d: dict, k: str):
-    """Screenshot K of the tab, as its bytes and their type."""
-    s = d["shots"]
-    if not k.isdigit() or int(k) >= len(s):
-        return b"", "text/plain; charset=utf-8"
-    try:
-        with open(s[int(k)]["file"], "rb") as f:
-            return f.read(), "image/png"
-    except OSError:
-        return b"", "text/plain; charset=utf-8"
+# The Prototype tab's own frame, then what a still picture adds to it.
+CSS = "<style>\n" + page.shared("prototype.css") + page.shared("walk-shots.css") + "</style>"
+# Each tab's pictures as last drawn, by id, so a picture's fetch never reads every folder again.
+DRAWN: dict = {}
 
 
 def answer(nn: str, rest: str):
-    """One screenshot of the tab: /pic/K."""
-    if m := re.fullmatch(r"/pic/(\d+)", rest):
-        return picture(world(nn), m.group(1))
-    return None
+    """One screenshot of the tab, /pic/ID, as its bytes and their type, or None once it is gone."""
+    if not (m := re.fullmatch(r"/pic/(\d+)", rest)):
+        return None
+    file = DRAWN.get(nn, {}).get(m[1]) or next((s["file"] for s in shots(nn) if s["id"] == m[1]), "")
+    try:
+        with open(file, "rb") as f:
+            return f.read(), "image/png"
+    except OSError:
+        return None
+
+
+def sheet(nn: str, s: list) -> list:
+    """Session NN's screenshots, S, as the tab shows them: each journey, its steps, then each step's pictures."""
+    # A step is {n, title, label, pics}; pics is {language: {"Mac" or "Phone": a picture}}. Two pictures of one
+    # step, language and size are two steps: none hides behind another.
+    out, was, places = [], None, {}
+    for x in s:
+        if x["j"] != was:
+            was, places = x["j"], {}
+            out.append({"team": x["team"], "who": f"{nn} · {OWN}" if x["team"] == OWN else x["team"],
+                        "journey": x["journey"], "site": "", "steps": []})
+        n, name, lang, size = x["step"]
+        j = out[-1]
+        j["site"] = j["site"] or x["label"].get("site", "")
+        step = next((p for p in places.get((n, name), []) if size not in p["pics"].get(lang, {})), None)
+        if not step:
+            step = {"n": n, "title": name, "label": x["label"], "pics": {}}
+            j["steps"].append(step)
+            places.setdefault((n, name), []).append(step)
+        step["label"] = step["label"] or x["label"]
+        step["pics"].setdefault(lang, {})[size] = {
+            "id": x["id"], "file": os.path.relpath(x["file"], registry.ROOT), "w": x["size"][0], "h": x["size"][1], "time": x["time"]}
+    for j in out:
+        # A peer's folder is named for it, so its journey opens on the same word its label does.
+        j["journey"] = j["journey"].removeprefix(f"{j['site']} · ")
+    return out
+
+
+# ---- my notes, sent -----------------------------------------------------------------
+
+# What a pane may be doing as my notes are typed: a working session queues them.
+OK = ("idle", "shell", "busy")
+# The most characters one note is typed with.
+LONGEST = 4000
+
+
+def ours(file: str) -> bool:
+    """Whether a note's FILE, from the project's root, is a picture in a session's folder."""
+    path = os.path.normpath(os.path.join(registry.ROOT, file))
+    return path.startswith(registry.WORK + os.sep) and path.endswith(".png") and "\n" not in path
+
+
+def take(nn: str, form: dict):
+    """Send, pressed: my notes typed into session NN's pane, each after its picture's path, or why not."""
+    try:
+        notes = [(n["file"], panes.flat(n["text"])) for n in json.loads((form.get("notes") or ["[]"])[0])]
+    except (ValueError, KeyError, TypeError, AttributeError):
+        return "Those notes could not be read. Nothing was typed."
+    if not notes or not all(ours(f) and 0 < len(t) <= LONGEST for f, t in notes):
+        return "A note names no picture, or holds no words. Nothing was typed."
+    why, _, pane = page.typable(nn, OK)
+    if why:
+        return why
+    line = "My notes on your screenshots: " + " ".join(f"{i}. {f}: {t}" for i, (f, t) in enumerate(notes, 1))
+    return serve.Typing(lambda: "" if panes.say(pane, line) else page.gone(nn))
 
 
 def tab(nn: str):
-    """Session NN's tab, as (its line, the file it began with), or None
-    with no screenshot. Its line is the newest journey and the count. A
-    driver's tab shows from its drive's start, its line the picture count."""
+    """Session NN's tab, as (its line, the file it began with), or None with no screenshot."""
     s = shots(nn)
     if teams(nn):
         return (f"{len(s)} picture{'s' if len(s) != 1 else ''}" if s else NO_PICTURE,
                 os.path.join(registry.folder(nn), TEAMS))
     if not s:
         return None
-    first = min(s, key=lambda x: os.path.getmtime(x["file"]) if os.path.exists(x["file"]) else 0)
-    return f"{s[-1]['journey']} · {len(s)}", first["file"]
+    s.sort(key=lambda x: x["at"])
+    return f"{s[-1]['journey']} · {len(s)}", s[0]["file"]
 
 
 def heard() -> list:
-    """What 1100 hears for every session's tab: each walk folder, down to
-    its journeys, the cases folder once a walk names its main, and each
-    driver's leads' kept looks, down to each look."""
-    out, mains = [], False
+    """What 1100 hears for every session's tab: each walk folder and each driver's kept looks."""
+    out = []
     for nn in registry.listing(registry.WORK):
         if not re.fullmatch(r"\d{2}", nn):
             continue
         out += kept(nn)
-        for _, base, main in sources(nn):
-            out.append(base)
-            for section in registry.listing(base):
-                out.append(os.path.join(base, section))
-                out += [os.path.join(base, section, j) for j in registry.listing(os.path.join(base, section))]
-            mains = mains or bool(main)
-    return out + [CASES] if mains else out
+        out.append(os.path.join(registry.folder(nn), "missions"))
+        for base in [os.path.join(registry.folder(nn), WALK), *missions(nn)]:
+            out += folders(base)
+    return out
 
 
 # ---- the page on the contract --------------------------------------------------
 #
-# 1100 draws the rail itself, so a new screenshot lands part by part:
-# lib/live.py. The screenshots go as
-# data beside it, and the page's own script, .claude/pages/scripts/walk-shots.js,
-# walks them. Each screenshot's bytes still ride on answer()'s /pic/K.
+# 1100 draws the frame, empty. The screenshots go as data beside it, and the
+# page's own script, .claude/pages/scripts/walk-shots.js, fills each part from
+# them, so a new screenshot moves nothing I look at. Each screenshot's bytes
+# ride on answer()'s /pic/ID.
+
+def menu(mid: str, name: str, rows: str) -> str:
+    """One dropdown of the rail: its name, the value picked, and its list."""
+    return (f'<details class="pp-size" id="{mid}"><summary><span class="menu-name">{name}</span>'
+            f'<span id="{mid}-now"></span></summary><div class="pp-size-list">{rows}</div></details>')
+
+
+def rail() -> str:
+    """The top rail: the step in view, each button, then Send."""
+    proto = page.tool("prototype-page")
+    choose = lambda names: "".join(f'<button data-v="{v}"><span class="tick"></span>{w}</button>' for v, w in names)
+    zoom = (f'<input type="range" id="zoom-at" min="{proto.ZOOMS[0]}" max="{proto.ZOOMS[-1]}" value="100" '
+            'aria-label="Zoom, in percent"><div class="pp-stops">'
+            + "".join(f'<button data-zoom="{z}">{z}</button>' for z in proto.ZOOMS) + "</div>")
+    return ('<header class="top fam prototype screens"><div class="crumb" id="crumb"></div><div class="controls">'
+            '<div class="playback">' + proto.toggle("pane-tog", "l", "Tray", bare=True)
+            + proto.toggle("gallery-tog", "b", "Gallery", bare=True)
+            + '<span class="group"><button class="btn" id="back">Back</button>'
+            '<button class="btn" id="play">Play</button><button class="btn" id="next">Next</button>'
+            '<button class="btn" id="speed" title="Speed">1×</button></span></div><div class="menus">'
+            + menu("show", "Show", choose((v, v) for v in ("Both", "Mac", "Phone")))
+            + menu("language", "Language", choose((("en", "English"), ("fr", "French"))))
+            + menu("zoom", "Zoom", zoom) + menu("layout", "Layout", choose((v, v) for v in ("Row", "Column")))
+            + '</div></div><button id="send" disabled>Send</button></header>\n')
+
+
+TRAY = ('<aside id="rail" class="pk-pane"><div class="pk-tabs"><button data-tab="steps">Steps</button>'
+        '<button data-tab="notes">Notes</button></div>'
+        '<div class="pk-tab shot-list" id="steps" tabindex="0" aria-label="Journeys"></div>'
+        '<div class="pk-tab notes" id="notes" hidden></div></aside>\n')
+STAGE = ('<div class="shot-info" id="info"></div><div class="pp-stage pictures" id="view"></div>'
+         '<div class="pp-gallery" id="gallery"></div>')
+
 
 def drawn(nn: str) -> str:
     """Session NN's Screenshots tab, on the contract."""
-    d, e = world(nn), page.esc
+    d = world(nn)
     s = d["shots"]
     watch = live.watch((registry.entries().get(nn) or {}).get("session_id", ""))
     # The same script with no screenshot at all, so the first one arriving reloads nothing.
     script = f'<script src="{live.src("walk-shots.js")}"></script>\n'
-    driver = bool(teams(nn))
     if not s:
         top = page.head("shots", d["tag"], "0 of 0")
-        return page.render(f"{nn}-shots", [("", watch + page.blank(NO_PICTURE if driver else "No screenshot yet")
+        return page.render(f"{nn}-shots", [("", watch + page.blank(NO_PICTURE if teams(nn) else "No screenshot yet")
                                             + script)], top + "<aside></aside>\n", refresh=0)
-    acts = ('<span class="group"><button class="btn" id="back">Back</button>'
-            '<button class="btn" id="play">Play</button>'
-            '<button class="btn" id="next">Next</button>'
-            '<button class="btn" id="speed" title="Speed">1×</button></span>')
-    top = page.head("shots", d["tag"], '<span id="mid"></span>', acts)
-    rail = ""
-    for i, x in enumerate(s):
-        if driver and (not i or s[i - 1]["team"] != x["team"]):
-            rail += f'<h2 class="ws-t">{e(x["team"])}</h2>'
-        if not i or s[i - 1]["j"] != x["j"]:
-            rail += f'<h2 class="ws-j">{e(x["journey"])}</h2>'
-        rail += (f'<div class="tab ws-row" data-i="{i}"' + (' style="--c:var(--red)"' if x["rep"] else "")
-                 + f'>{e(x["name"])}</div>')
-    data = json.dumps({"shots": [{k: x[k] for k in ("j", "journey", "name", "time")} for x in s],
-                       "speeds": SPEEDS, "base": BASE, "pic": serve.address("shots", nn) + "/pic"}).replace("</", "<\\/")
-    body = (watch + CSS + '<div class="ws-view" id="view"><img class="ws-shot" id="shot" alt=""></div>'
-            + f'<script type="application/json" id="shots">{data}</script>\n' + script)
-    # The rail is as wide as its widest name, rule 39's, six characters at least.
-    wide = max(6, *(len(x["name"]) for x in s))
-    return page.render(f"{nn}-shots", [("", body)], top + f'<aside id="rail" style="--w:{wide}ch">{rail}</aside>\n',
-                       refresh=0)
+    DRAWN[nn] = {x["id"]: x["file"] for x in s}
+    data = json.dumps({"journeys": sheet(nn, s), "speeds": SPEEDS, "base": BASE, "nn": nn,
+                       "pic": serve.address("shots", nn) + "/pic"}).replace("</", "<\\/")
+    body = watch + CSS + STAGE + f'<script type="application/json" id="shots">{data}</script>\n' + script
+    return page.render(f"{nn}-shots", [("", body)], rail() + TRAY, refresh=0)
 
 
 def kept(nn: str) -> list:
-    """Every folder a driver NN's picture lands in: each lead's folder, its
-    reports/, each mission's, its looks/, each flow and each look, then the
-    driver's own looks/, each stopped lead's, and each mission's under it."""
+    """Every folder a picture of driver NN lands in, down to each look."""
     own = os.path.join(registry.folder(nn), drive.LOOKS)
     out = [own]
     for seat, _ in teams(nn):
@@ -334,30 +351,20 @@ def kept(nn: str) -> list:
 
 
 def files(nn: str) -> list:
-    """Every file and folder whose write can move session NN's tab: its
-    folder, where walk/ and walk.json come later, walk.json itself, walk/
-    down to each journey's folder, the journeys' own files in walks/, which
-    title them, the cases folder, and each session's record and plan,
-    which name the tag. A driver's adds its drive's record, its plan of
-    teams, and every folder a picture lands in."""
+    """Every file and folder whose write can move session NN's tab."""
     mine = registry.folder(nn)
-    out = [registry.WORK, mine, os.path.join(mine, "walk.json"), CASES,
-           os.path.join(mine, drive.AUTONOMOUS), os.path.join(mine, drive.AUTONOMOUS, drive.FILE),
+    out = [registry.WORK, mine, drive.home(nn), os.path.join(drive.home(nn), drive.FILE),
            os.path.join(mine, TEAMS)] + kept(nn)
-    for _, base, _ in sources(nn):
-        out.append(base)
-        for area in registry.listing(base):
-            out.append(os.path.join(base, area))
-            for section in registry.listing(os.path.join(base, area)):
-                out += [os.path.join(base, area, section), os.path.join(registry.ROOT, "walks", area, section)]
-                out += [os.path.join(base, area, section, j) for j in registry.listing(os.path.join(base, area, section))]
+    for base, _ in sources(nn):
+        walks = folders(base)
+        out += [os.path.dirname(base), *walks, *(os.path.join(here, shot_labels.FILE) for here in walks)]
     for n in registry.entries():
         own = registry.folder(n)
         out += [os.path.join(own, registry.RECORD), os.path.join(own, plans.PLAN)]
     return list(dict.fromkeys(out))
 
 
-# The tab's contract, lib/live.py's: its address, its draw, its files. It
-# takes no press. /pic/K is no Page: each screenshot's bytes would be kept
+# The tab's contract, lib/live.py's: its address, its draw, its files, and
+# Send's take(). /pic/ID is no Page: each screenshot's bytes would be kept
 # in the table's memory, so it rides on answer().
-LIVE = live.Page(serve.address("shots", r"(\d{2})"), drawn, files=files)
+LIVE = live.Page(serve.address("shots", r"(\d{2})"), drawn, files=files, take=take, acts=False)

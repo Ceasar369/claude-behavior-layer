@@ -1,30 +1,8 @@
 #!/usr/bin/env python3
-"""unwatched.py — a seat ending its turn with no wait on what it drives or follows is held.
+"""unwatched.py — a seat ending its turn with no wait on what it drives or follows gets one, armed for it."""
 
-A Stop hook, on every turn's end, with no skill behind it. A seat drives
-the sessions it took, lib/successor.py's taken(), and follows those
-lib/follow.py records. While one of them still runs, the seat's turn
-ends on its one wait, or nothing would wake it when they finish or sit
-idle. A turn ending with none of them left unwatched passes. Otherwise it
-is held, and the seat told to arm it. A turn held once ends the second
-time, so it never loops.
-
-A wait runs when a process running tools/transcript.py wait descends from
-the seat's own Claude Code process. One naming no session covers all the
-seat drives and follows. One naming sessions covers those alone. A
-session gone, its process ended, needs no wait: the one wait already
-told it.
-
-A turn ending on a Wait for a session the seat neither drives nor follows
-passes: a seat follows another only on my words, and the one it waits
-on types into its pane. Helpers launched together never type: their own
-wait, transcript.py wait --all, wakes the seat.
-
-A paused drive arms no wait, and neither does a seat handing itself over:
-its successor waits instead. Both pass. A seat hands itself over by a
-press, or by session-handover, whose copy for its successor is saved in
-the same turn.
-"""
+# Without its one wait, nothing wakes the seat when what it drives finishes or sits idle.
+# `arm` is settings.json's. Bare, a session started on older settings is held once instead.
 
 import json
 import os
@@ -34,18 +12,19 @@ import sys
 sys.path.insert(0, os.path.join(
     os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "lib"))
 import drive  # noqa: E402
+import follow  # noqa: E402
 import handover  # noqa: E402
 import ports  # noqa: E402
 import registry  # noqa: E402
 import successor  # noqa: E402
 import transcripts  # noqa: E402
+from sentences import UNSEEN  # noqa: E402
 
 WAIT = "transcript.py wait"
 
 
 def waits(pid: int) -> list:
-    """What each wait under the Claude Code process `pid` covers: the
-    numbers it names, or None for the one wait, which covers all."""
+    """What each wait under Claude Code process `pid` covers: the numbers it names, or None for all."""
     procs, found = ports.table(), []
     for p, (parent, command) in procs.items():
         # A wait for helpers, --all, covers no drive and no follow.
@@ -63,9 +42,7 @@ def waits(pid: int) -> list:
 
 
 def began(transcript: str):
-    """When the transcript's last turn began: its last record that starts
-    one, transcripts.opener's. The tail is read first, the whole file only
-    when the turn began before it. None when no turn is found."""
+    """When the transcript's last turn began, or None; the whole file is read only past its tail."""
     if not os.path.isfile(transcript):
         return None
     for records in (registry.tail(transcript), transcripts.records(transcript)):
@@ -91,14 +68,22 @@ def handing_over(me: str, transcript: str) -> bool:
     return at is not None and saved >= at.timestamp()
 
 
+def arm(session_id: str) -> None:
+    """Becomes the seat's one wait, under the same Claude process: its exit 2 wakes the seat, asyncRewake's way."""
+    os.environ["CLAUDE_CODE_SESSION_ID"] = session_id
+    tool = os.path.join(registry.ROOT, ".claude", "tools", "transcript.py")
+    os.execv(sys.executable, [sys.executable, tool, "wait", "--awake", "--rewake"])
+
+
 def main() -> None:
+    arms = sys.argv[1:] == ["arm"]
     try:
         event = json.load(sys.stdin)
     except Exception:
         sys.exit(0)
     if not isinstance(event, dict):
         sys.exit(0)
-    if event.get("stop_hook_active"):
+    if not arms and event.get("stop_hook_active"):
         sys.exit(0)
     held = registry.entries()
     me = registry.number_of(event.get("session_id") or "", held)
@@ -107,6 +92,9 @@ def main() -> None:
     live = registry.claude_records()
     watched = successor.watching(me, held)
     running = [n for n in watched if held[n].get("session_id") in live]
+    # One driven that stopped while this turn ran, its last wait already over: only the next wait tells it.
+    running += [n for n, r in sorted(successor.taken(me).items())
+                if n != me and n not in watched and not follow.same(r, held.get(n), n)]
     if not running:
         sys.exit(0)
     mine = live.get(held[me].get("session_id")) or {}
@@ -117,11 +105,13 @@ def main() -> None:
     uncovered = [] if None in covers else [n for n in running if n not in named]
     if not uncovered or handing_over(me, event.get("transcript_path") or held[me].get("transcript", "")):
         sys.exit(0)
+    if arms:
+        arm(event["session_id"])
     them = " and ".join(uncovered)
     print(json.dumps({"decision": "block", "reason":
                       f"You drive or follow session{'s' if len(uncovered) > 1 else ''} {them}, and no wait covers "
                       f"{'them' if len(uncovered) > 1 else 'it'}. Arm your one wait now, in the background: "
-                      f"`{successor.WAIT}`. Then end your turn."}))
+                      f"`{successor.WAIT}`. {UNSEEN}"}))
 
 
 if __name__ == "__main__":

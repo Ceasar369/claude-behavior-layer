@@ -1,13 +1,13 @@
 #!/usr/bin/env python3
-"""coder-check.py — the files one session wrote since its last check.
+"""coder-check.py — the files one session wrote since its last check."""
 
-coder-check reads them against the vault. A file counts when git shows it
+USAGE = """verify-docs reads them against the vault. A file counts when git shows it
 changed since the last check closed, in a commit or not yet committed, and
 the session or its agents wrote, moved or deleted it after then: with a
 Write or an Edit, or with the shell, as transcripts.touched() reads a
 command. Only `code/`, the vault and the docs folder .claude/project.json
 names count, and of the playbook only its stack, which describes the
-code: behaviour-doctor checks `.claude/` and the rest of the playbook. No
+code: 7-behaviour checks `.claude/` and the rest of the playbook. No
 check closed yet, the whole transcript counts.
 
   coder-check.py open 04    every file session 04 wrote since its last check
@@ -15,8 +15,7 @@ check closed yet, the whole transcript counts.
 
 open prints one path per line, from the project's root. A path no longer
 on disk carries "gone". close keeps the time in
-.claude/state/sessions/NN/coder-check.
-"""
+.claude/state/sessions/NN/coder-check."""
 
 import argparse
 import datetime
@@ -51,8 +50,7 @@ def last_check(nn: str):
 
 
 def changed(since: datetime.datetime) -> set:
-    """Every counted path git shows changed since `since`: in a commit since
-    then, or not yet committed, untracked files included."""
+    """Every counted path git shows changed since `since`, committed or not, untracked included."""
     log = subprocess.run(["git", "log", f"--since={since.isoformat()}", "--no-renames", "--name-only", "--format="],
                          cwd=ROOT, capture_output=True, text=True).stdout.splitlines()
     status = subprocess.run(["git", "status", "--porcelain", "--no-renames", "--untracked-files=all"],
@@ -77,7 +75,7 @@ def written(nn: str) -> list:
 
 
 def main() -> None:
-    ap = argparse.ArgumentParser()
+    ap = argparse.ArgumentParser(description=__doc__, epilog=USAGE, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("verb", choices=["open", "close"])
     ap.add_argument("nn")
     args = ap.parse_args()

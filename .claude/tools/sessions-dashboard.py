@@ -1,89 +1,10 @@
 #!/usr/bin/env python3
-"""sessions-dashboard.py — 1100, the one page server.
-
-One page, open all day. Band 00 belongs to no session, and 1100 is the
-behaviour layer's own front door: every page is drawn here. A session may
-serve its own copy on 11NN to try new code: session 08 tries 1100 on 1108.
-
-Home is the workstation: what waits on me, and the team it belongs to.
-workstation.py draws it. The pages it opens for a session are 1100's own:
-
-  /p/clarify/NN     a wave, clarify-page.py's, and each wave saved as an
-                    explanation document, at /wave-N.html
-  /p/plan/NN        a plan, plan-page.py's
-  /p/launch/NN      a launch, launch-page.py's
-  /p/handover/NN    a handover, handover-page.py's
-  /p/jury/NN        a jury's plan, then its results, jury-page.py's
-  /p/shots/NN       a walk's screenshots, walk-shots-page.py's, and each one
-  /p/transcript/NN  a session's whole transcript, transcript-page.py's,
-                    and the parts it asks for as I read it; the advisor's
-                    wears its panel, advisor-page.py's
-
-A prototype's page is 1100's own, prototype-page.py's, at /proto/; every
-other address under /proto/ 1100 passes through whole to 1400. Every page
-is on the contract, lib/live.py's: each page tool states its LIVE, and
-TABLE gathers them. Each page's posts come back to its own address, and
-its own take answers them. An address named nowhere here answers not
-found, and a post there takes nothing.
-
-The rail opens more pages, each at its own address.
-
-  /p/launch/00  my own launch page, behind Launch. launch-page.py draws it.
-  /agenda  my agenda: Phase 1's Flows list, then a chart per phase.
-           agenda-page.py draws it. It takes no press.
-  /system  usage, defaults, thresholds, the rail's
-           size, band 00, other ports and the memory guard. system-page.py
-           draws it, and takes a finding's button.
-  /files   every session's folder as a tree, and the file I pick, at
-           /tree, /text and /raw. files-page.py draws it.
-  /skills  every skill, by family. skills-page.py draws it.
-  /library the library as a book, read from library/ each draw, each item
-           wearing its review mark. library-page.py draws it, and takes a
-           review button's press.
-
-/apple-touch-icon.png is 1100's icon on my iPhone's home screen, and
-/manifest.webmanifest names it there as an app of its own, by the
-project's name. /sw.js is its service worker, which shows the buzz:
-lib/push.py's, posted to /push once I allow it, and sent once a session
-is done, from the colour watch below.
-
-/project names the project this 1100 serves, by name and folder. One
-project runs at a time: while another project's 1100 answers, band, stop
-and restart refuse, naming it. lib/project.py holds both halves.
-
-1100 also types drive.RESUME into a driving team lead capped on its own
-account, once the cap resets: lib/finish.py's watch, on a thread of its
-own for as long as 1100 runs. On another, a session whose number turns
-from green to red buzzes my phone, and a team lead is handed its
-mission's sessions waiting on me, as plan-page.py's auto-send rules:
-lib/page.py's colour watch, reddened. On another, it asks every account
-for its two windows: lib/finish.py's asking. On another, it types the
-keep-warm line into a session gone quiet, so its cache never expires:
-lib/warm.py's watch. On another, it reads iTerm's
-pane list while pages ask for it, so no draw ever waits on iTerm:
-lib/panes.py's freshen. Each page tool's own readers, READERS, run on
-threads of their own too, as System's ports and database.
-
-Nothing is stored here. Every request reads what it shows.
-
-The shell, the colours and the server are shared. See .claude/lib/.
-It keeps the page rules atop .claude/lib/page.py.
-
-  sessions-dashboard.py serve  [--port 1100]
-  sessions-dashboard.py band
-  sessions-dashboard.py status
-  sessions-dashboard.py stop      band 00 and 1100, never a session's
-  sessions-dashboard.py check     the code on disk draws, and its scripts parse, or it raises
-  sessions-dashboard.py restart   1100 alone, on the code on disk
-
-1100 restarts itself, too: its watch looks at its own files every two
-seconds, and one written restarts it once the new code loads. New code
-that fails keeps the old one serving, and `status` says why.
-"""
+"""sessions-dashboard.py — 1100, the one page server."""
 
 import argparse
 import ast
 import contextlib
+import fcntl
 import glob
 import hashlib
 import io
@@ -106,20 +27,21 @@ BORN = time.time()
 sys.path.insert(0, os.path.join(
     os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "lib"))
 import accounts  # noqa: E402
+import chart  # noqa: E402
 import context  # noqa: E402
 import finish  # noqa: E402
+import healthchecks  # noqa: E402
 import live  # noqa: E402
 import models  # noqa: E402
 import page  # noqa: E402
 import panes  # noqa: E402
-import plans  # noqa: E402
 import ports  # noqa: E402
 import project  # noqa: E402
-import push  # noqa: E402
 import registry  # noqa: E402
+import roads  # noqa: E402
 import serve  # noqa: E402
 import show  # noqa: E402
-import standstill  # noqa: E402
+import stall_alarm  # noqa: E402
 import appwake  # noqa: E402
 import trial  # noqa: E402
 import wake  # noqa: E402
@@ -135,6 +57,7 @@ views = workstation.views
 skills = page.tool("skills-page")
 library = page.tool("library-page")
 agenda = page.tool("agenda-page")
+groups = page.tool("groups-page")
 transcript = page.tool("transcript-page")
 
 # The one command that starts every band-00 server, the project's own.
@@ -157,12 +80,11 @@ size, count, listed, inside, tree, text, raw = (files.size, files.count, files.l
 
 
 def gathered(name: str) -> list:
-    """What each page tool states under `name`, one or several: its
-    contract, LIVE, or its readers, READERS. A page joining the contract
-    states both in its own file, and changes no other."""
+    """What each page tool states under `name`, LIVE or READERS, one or several."""
+    # A page joining the contract states both in its own file, and changes no other.
     out = []
     for tool in dict.fromkeys([*views.tools.values(), views.plan_page, views.advisor, skills, library, agenda,
-                               transcript, workstation, system, files]):
+                               groups, transcript, workstation, system, files]):
         found = getattr(tool, name, None)
         out += found if isinstance(found, (list, tuple)) else [found] if found else []
     return out
@@ -174,14 +96,22 @@ def gathered(name: str) -> list:
 TABLE = live.Table(gathered("LIVE"))
 
 
+def passes() -> list:
+    """What 1100 passes whole to another port, serve.run's `through`: /proto/ to 1400 but its own page, the almanac to 1500."""
+    return [(views.prototypes.BASE, views.prototypes.PORT, lambda path: TABLE.find(path) is not None),
+            (workstation.ALMANAC, ALMANAC_PORT)]
+
+
 def served() -> live.Table:
-    """A fresh table of every page TABLE holds, no picture kept: for the
-    gate, whose every draw is drawn now."""
+    """A fresh table of every page TABLE holds, no picture kept, so the gate draws each now."""
     return live.Table(TABLE.pages)
 
 
-# Every address the rail opens, for the gate to walk.
-RAIL = ["/system", "/files", "/skills", "/library", "/agenda", views.prototypes.BASE]
+# Every address the rail opens, for the gate to walk. The almanac's is
+# 1500's, passed through, so no page here answers it: passes().
+RAIL = ["/system", "/files", "/skills", "/library", "/agenda", "/groups", views.prototypes.BASE]
+# The almanac, band 00's, with the shift in force: 21500 while it holds.
+ALMANAC_PORT = 1500 + project.SHIFT
 # Each part a session's transcript asks for as I read it: transcript-page.py's answer().
 TRANSCRIPT = re.compile(serve.address("transcript", r"(\d{2})") + r"(/pane|/step/[\w-]+|/pic/\d+/\d+)")
 # Each of a walk's screenshots: walk-shots-page.py's answer().
@@ -204,8 +134,7 @@ def view_of(query: str) -> str:
 
 
 def keyof(path: str):
-    """The key of /show's order, for the view its address names, and of
-    /app's wake line, or None for every other address no page holds."""
+    """The key of /show's order and of /app's wake line, or None for every other address no page holds."""
     try:
         if path.partition("?")[0] == "/show":
             # An app home names itself, so 1100 knows which panels are open now.
@@ -227,9 +156,8 @@ def either(words) -> str:
 
 
 def refused(form: dict) -> str:
-    """The one sentence a system setting's bad value is refused with, or ""
-    when every value posted would save. Each check is its save's own rule,
-    so a valid value saves exactly as before."""
+    """The one sentence a system setting's bad value is refused with, or "" when every value would save."""
+    # Each check is its save's own rule, so a valid value saves exactly as before.
     get = lambda k: form.get(k, [""])[0]
     if "order" in form and accounts.parse(get("order")) is None:
         return f"Order '{get('order')}' is refused. Use only accounts {either(accounts.KNOWN)}."
@@ -250,16 +178,29 @@ def refused(form: dict) -> str:
             return f"Effort '{effort}' is refused for claude-{a}. Choose {either(accounts.SAVED)}."
         if effort and not accounts.own(a)["model"]:
             return f"claude-{a} has no model saved. Pick its model first, then its effort."
-    for k, word in (("threshold", "Threshold"), ("wrapup", "Wrap-up")):
-        s = get(k).strip()
-        if k in form and not (s.isdigit() and 1 <= int(s) <= 99):
-            return f"{word} '{get(k)}' is refused. Choose a whole percent from 1 to 99."
+    if "rule" in form:
+        family, effort, a = get("rule"), get("rule_effort"), get("rule_account")
+        families = [f for f, _ in models.families()]
+        if family not in families:
+            return f"Model '{family}' is refused for the account rule. Choose {either(families)}."
+        if effort not in panes.EFFORTS:
+            return f"Effort '{effort}' is refused for the account rule. Choose {either(panes.EFFORTS)}."
+        if a and a not in accounts.KNOWN:
+            return f"Account '{a}' is refused for the account rule. Choose {either(accounts.KNOWN)}."
+    if "ban" in form:
+        family, a = get("ban"), get("ban_account")
+        if family not in chart.FAMILIES:
+            return f"Model '{family}' is refused for a ban. Choose {either(chart.FAMILIES)}."
+        if a not in accounts.KNOWN:
+            return f"Account '{a}' is refused for a ban. Choose {either(accounts.KNOWN)}."
+    s = get("threshold").strip()
+    if "threshold" in form and not (s.isdigit() and 1 <= int(s) <= 99):
+        return f"Threshold '{get('threshold')}' is refused. Choose a whole percent from 1 to 99."
     return ""
 
 
 def app_home(form: dict) -> str:
-    """The app home's own posts: whether it holds my cursor, or my Copy
-    taking the wake line it shows. lib/appwake.py waits on both."""
+    """The app home's own posts, that lib/appwake.py waits on: my cursor held, or my Copy of the wake line."""
     if "held" in form:
         appwake.held(form["held"][0] == "1")
     if "taken" in form:
@@ -268,12 +209,7 @@ def app_home(form: dict) -> str:
 
 
 def take(form: dict, path: str = "/") -> str:
-    """A post to an address no page holds: a phone's buzz handed over, the
-    explanation documents saved, the app home's own, or a setting on the
-    system page, which posts to /. A setting refused is said. A post
-    anywhere else takes nothing."""
-    if path == "/push":
-        return push.keep(form)
+    """A post to an address no page holds: saved documents, the app home's, or a system setting; else nothing."""
     # Download all, pressed on this Mac: the zip's address, posted to.
     if (e := EXPLANATION.fullmatch(path)) and e.group(2) == "documents.zip":
         return views.explanation.unpacked(e.group(1))
@@ -283,6 +219,10 @@ def take(form: dict, path: str = "/") -> str:
         return NO_PRESS
     if why := refused(form):
         return why
+    # A chart row's save checks its own values: a backup never above its row.
+    if "chart" in form:
+        get = lambda k: form.get(k, [""])[0]
+        return chart.save(get("chart"), get("chart_part"), get("chart_model"), get("chart_effort"))
     if "order" in form:
         accounts.save(accounts.parse(form["order"][0]))
     if "effort" in form:
@@ -291,10 +231,12 @@ def take(form: dict, path: str = "/") -> str:
         accounts.save_model(form["model"][0])
     if "own" in form:
         accounts.save_own(form["own"][0], form.get("own_model", [""])[0], form.get("own_effort", [""])[0])
+    if "rule" in form:
+        accounts.save_rule(form["rule"][0], form["rule_effort"][0], form.get("rule_account", [""])[0])
+    if "ban" in form:
+        accounts.save_ban(form["ban"][0], form["ban_account"][0], form.get("ban_on", [""])[0] == "1")
     if "threshold" in form:
-        context.save("threshold", form["threshold"][0])
-    if "wrapup" in form:
-        context.save("wrapup", form["wrapup"][0])
+        context.save(form["threshold"][0])
     return ""
 
 
@@ -317,25 +259,17 @@ def touch_icon() -> bytes:
 
 
 # 1100 as an app of its own on my phone: its name, its icon, and no Safari
-# around it. A phone's buzz needs one.
+# around it.
 MANIFEST = json.dumps({"name": project.NAME, "short_name": project.NAME, "id": "/", "start_url": "/",
                        "scope": "/", "display": "standalone", "background_color": "#0f1115",
                        "theme_color": "#0f1115",
                        "icons": [{"src": "/apple-touch-icon.png", "sizes": "180x180", "type": "image/png"}]})
 
 
-def opened(nn: str) -> str:
-    """Home's address that opens session NN's transcript, in its hub."""
-    held = registry.entries()
-    return "/#{}/transcript:{}".format(next((h for h, members in workstation.teams_of(held, plans.owners(held))
-                                            if nn == h or nn in members), nn), nn)
-
-
 # ---- the server -------------------------------------------------------------------------
 
 def one_list(fn):
-    """`fn`, asking the Mac for its process table once per draw, however
-    many sessions it shows: wake.once()."""
+    """`fn`, asking the Mac for its process table once per draw, however many sessions it shows."""
     def run(*args):
         with wake.once():
             return fn(*args)
@@ -343,9 +277,7 @@ def one_list(fn):
 
 
 def contained(fn):
-    """`fn`, its error kept to the page that raised it. That page shows the
-    error's last line, lib/live.py's failed(), so every other page goes on
-    being told."""
+    """`fn`, its error kept to the page that raised it, so every other page goes on being told."""
     def run(*args):
         try:
             return fn(*args)
@@ -364,8 +296,7 @@ def front() -> str:
 
 
 def route(path: str):
-    """Home is /. Every page is the table's. Every other address is named
-    here, and one named nowhere answers not found."""
+    """Home is /, every page the table's, every other address named here; else not found."""
     bare, _, query = path.partition("?")
     bare = bare.split("#")[0]
     if bare == "/":
@@ -401,25 +332,14 @@ def route(path: str):
         return MANIFEST.encode(), "application/manifest+json"
     if bare == project.ASKED:
         return project.identity().encode(), "application/json"
-    if bare == "/sw.js":
-        return push.WORKER.encode(), "text/javascript; charset=utf-8"
     return NOT_FOUND
 
 
 def start_band() -> str:
-    """Bring up every band-00 server that is not already answering.
-
-    Nothing is waited for. A dev server takes far longer to bind than a
-    prompt should block, and the system page turns each port green on its
-    own, which is what it is for.
-
-    The command is left detached, so it outlives the hook that started it,
-    and its pid is recorded. A live launcher is the reason not to start a second
-    one: a port that never binds, because its package is not written yet,
-    would otherwise relaunch the whole band on every call.
-
-    A project naming no band 00 starts none.
-    """
+    """Bring up every band-00 server that is not already answering, waiting for none."""
+    # Nothing waits: a dev server binds far slower than a prompt should block, and the system page
+    # turns each port green. A live launcher blocks a second: a port that never binds would
+    # otherwise relaunch the whole band on every call.
     if not DEV or not PORTS:
         return "This project names no band 00, so 1100 runs alone."
     pidfile = serve.pidfile("band-00")
@@ -438,12 +358,8 @@ def start_band() -> str:
     return f"Band 00 starting, {len(down)} to come up."
 
 
-def stop_everything() -> str:
-    """Take down band 00 and this page, and wait until they are gone.
-
-    Every session's own servers stay up: each session stops its own. This
-    page goes last, so it is watching until the end.
-    """
+def stop_band() -> list:
+    """Take down band 00, and wait until it is gone. Returns the ports stopped."""
     running = ports.held("00")
     running.pop(PORT, 0)
     killed = ports.stop(running)
@@ -451,10 +367,35 @@ def stop_everything() -> str:
     # alive, it would tell the next start that band 00 is still running.
     band = serve.kept("band-00")
     serve.stop("band-00", 0)
+    ports.gone([p for p in (*running.values(), band) if p], 10)
+    return killed
+
+
+def restart_band(asked: float) -> str:
+    """Band 00 alone, started again on the code on disk, once for every ask made before it started."""
+    pidfile = serve.pidfile("band-00")
+    if not ports.alive(serve.kept("band-00")):
+        return "Band 00 is not running, so nothing restarted."
+    fd = os.open(os.path.dirname(pidfile), os.O_RDONLY)
+    try:
+        # Two stops at once would each take down what the other just started.
+        fcntl.flock(fd, fcntl.LOCK_EX)
+        if os.path.isfile(pidfile) and os.path.getmtime(pidfile) > asked:
+            return "Band 00 already restarted since."
+        stop_band()
+        return start_band()
+    finally:
+        os.close(fd)
+
+
+def stop_everything() -> str:
+    """Take down band 00 and this page, and wait until they are gone; each session stops its own."""
+    # This page goes last, so it is watching until the end.
+    killed = stop_band()
     page = serve.holder(PORT)
     if serve.stop(SKILL, PORT):
         killed.append(str(PORT))
-    ports.gone([p for p in (*running.values(), band, page) if p], 10)
+    ports.gone([page] if page else [], 10)
     if not killed:
         return "Nothing was running."
     return f"{len(killed)} successfully stopped: {', '.join(sorted(killed))}."
@@ -480,10 +421,8 @@ def node() -> str:
 
 
 def parsed(drawn: dict) -> None:
-    """Every script each drawn page carries, compiled by Node, so a slip
-    inside a Python string never blanks a page, and every script the pages
-    on the contract share, .claude/pages/scripts/'s. One failing raises, naming its
-    page, its script and its line. A Mac with no Node checks nothing."""
+    """Every script the drawn pages carry or share, compiled by Node; one failing raises, naming where."""
+    # Compiled, so a slip inside a Python string never blanks a page.
     runner = node()
     if not runner:
         return
@@ -516,11 +455,9 @@ def bound(node) -> list:
 
 
 def twice() -> None:
-    """Every file under lib, tools and hooks, read for a name bound twice
-    at its top level: the second binding takes the first's place for every
-    reader. On 9 November `USED` held a table where lib/transcripts.py
-    meant a pattern, and every transcript holding a task notice failed to
-    draw. One found raises, naming its file and both lines."""
+    """Every file under lib, tools and hooks, read for a name bound twice at its top level; one raises."""
+    # The second binding takes the first's place for every reader: a table once shadowed a pattern,
+    # and every transcript holding a task notice failed to draw.
     root = os.path.dirname(HERE)
     for f in sorted(glob.glob(os.path.join(root, "lib", "*.py")) + glob.glob(os.path.join(root, "tools", "*.py"))
                     + glob.glob(os.path.join(root, "hooks", "*.py"))):
@@ -544,9 +481,7 @@ OFFERED = {serve.address("launch", ""): {"act": ["save"], "rows": ["{"]},
 
 
 def stood(path: str):
-    """One address, drawn now as 1100 draws it: home, or its page on the
-    contract, its HTML or its bytes. A draw that raises raises here, and an
-    address no page holds is refused."""
+    """One address, drawn now as 1100 draws it; an address no page holds is refused."""
     if path == "/":
         return workstation.home()
     found = TABLE.find(path)
@@ -558,10 +493,9 @@ def stood(path: str):
 
 @contextlib.contextmanager
 def still_agenda():
-    """My agenda, copied as it stands, drawn by /agenda for as long as the
-    block runs. No made-up folder holds an agenda, so the gate draws mine,
-    and a session writing it between two draws is no clock moving: on 25
-    November one refused 1100's restart. A file gone mid-copy is left out."""
+    """My agenda, copied as it stands, drawn by /agenda while the block runs."""
+    # No made-up folder holds an agenda, so the gate draws mine; a session writing it between two
+    # draws is no clock moving, and once refused 1100's restart.
     root = tempfile.mkdtemp(prefix="agenda-")
     still = os.path.join(root, "agenda")
     try:
@@ -578,14 +512,8 @@ def still_agenda():
 
 
 def made_up() -> dict:
-    """Home and every page of lib/trial.py's made-up folder, drawn twice
-    through the table, the clock moved between: a wave, a plan, launch rows
-    and every other kind, whether or not one shows on my real 1100 now.
-    Each page drawn, by its address. A draw that raises, logs an error,
-    starts a program or differs once the clock moved, a page that opens
-    without its watch, a session home cannot read, and a press that is not
-    refused in a sentence, each raise here. On 10 November the Plan
-    page drew the current second, and reloaded 28 times in ten."""
+    """Home and every page of lib/trial.py's made-up folder, drawn twice, the clock moved between; a fault raises."""
+    # The clock moves between draws: a page drawing the current second reloaded 28 times in ten.
     drawn, logged = {}, io.StringIO()
     with trial.world() as w, still_agenda(), contextlib.redirect_stderr(logged):
         workstation.FAILED.clear()
@@ -630,11 +558,7 @@ def made_up() -> dict:
 
 
 def check() -> None:
-    """No file binds a name twice. Home and every page of a made-up folder
-    draw: made_up(). Then draw home once, as a fresh 1100 would, then one
-    page of each kind home shows now, my own launch page, and every rail
-    page 1100 draws, and parse every script they all carry. Raises when the
-    code on disk cannot."""
+    """Raises unless the code on disk draws: no name bound twice, made-up and real pages drawn, scripts parsed."""
     twice()
     drawn = made_up()
     first = {}
@@ -654,71 +578,67 @@ def skill_of(port: int) -> str:
 
 
 def restart(port: int = 0, tool: str = "") -> str:
-    """1100 alone, stopped and started on the code on disk. Band 00 and
-    every session's servers stay up.
-
-    The new code draws in a child first, and its pages' scripts parse.
-    When it cannot, the running 1100 is never touched, so a broken edit
-    never leaves me with no page. That refusal is kept for `status` until
-    a restart lands.
-    """
+    """1100 alone, replaced by one on the code on disk; band 00 and every session's servers stay up."""
+    # The new code draws in a child first: a broken edit never leaves me with no page.
     port, tool = port or PORT, tool or os.path.abspath(__file__)
     skill = skill_of(port)
-    r = subprocess.run([sys.executable, tool, "check"], capture_output=True, text=True)
-    if r.returncode:
-        last = (r.stderr.strip().splitlines() or ["it printed nothing"])[-1]
-        said = f"1100 kept its old code. The new code fails to draw: {last}"
+
+    def kept(why: str) -> str:
+        said = f"1100 kept its old code. {why}"
         os.makedirs(os.path.dirname(serve.heldfile(skill)), exist_ok=True)
         with open(serve.heldfile(skill), "w") as f:
             f.write(f"{serve.stamp()} {said}\n")
         return said
-    pid = serve.holder(port)
-    serve.stop(skill, port)
-    if pid:
-        ports.gone([pid], 5)
-    if ports.answering(port):
-        return "1100 did not stop, so nothing changed."
+
+    r = subprocess.run([sys.executable, tool, "check"], capture_output=True, text=True)
+    if r.returncode:
+        return kept("The new code fails to draw: " + (r.stderr.strip().splitlines() or ["it printed nothing"])[-1])
     with contextlib.suppress(OSError):
         os.remove(serve.heldfile(skill))
-    problem = serve.start(skill, port, tool)
-    return problem or "1100 successfully restarted on the new code."
+    old = serve.holder(port)
+    if not (problem := serve.start(skill, port, tool, old)):
+        return "1100 successfully restarted on the new code."
+    return kept(problem[:1].upper() + problem[1:]) if old else problem
 
 
-# 1100's own files: the code it runs, and what its pages load. A test
-# file is none of them.
-WATCHED = [os.path.join(os.path.dirname(HERE), "tools", "*.py"), os.path.join(os.path.dirname(HERE), "lib", "*.py"),
-           os.path.join(os.path.dirname(HERE), "pages", "**", "*")]
+# How long a server taking over draws, in seconds, before it ends the old one.
+DRAWS = 45
+
+
+def take_over(old: int, skill: str, port: int) -> None:
+    """Home and every page it opens, drawn here, then the server `old` ended: its port is this one's next."""
+    # The old one answers meanwhile: a server started cold under load kept home waiting 18 seconds.
+    end, draw = time.time() + DRAWS, one_list(TABLE.route)
+    for path in [p["path"] for p in workstation.model()["pages"].values()] + ["/model"]:
+        if time.time() < end:
+            draw(path)
+    serve.stop(skill, port)
+    if not ports.gone([old], 5):
+        sys.exit(f"{serve.stamp()} The old server, pid {old}, did not stop, so {port} stays its own.")
+
+
 # How often the watch looks, in seconds.
 EVERY = 2.0
 
 
-def newest(patterns: list) -> tuple:
-    """The newest file `patterns` match, a test file's aside: its time
-    written, and its path. A stat each, about a millisecond for all."""
-    best = (0.0, "")
-    for pattern in patterns:
-        for f in glob.iglob(pattern, recursive=True):
-            if f.endswith("-test.py"):
-                continue
-            with contextlib.suppress(OSError):
-                s = os.stat(f)
-                if s.st_mtime > best[0] and not os.path.isdir(f):
-                    best = (s.st_mtime, f)
-    return best
+def running() -> list:
+    """The files this server runs: each one of the layer's it loaded, and whatever its pages load."""
+    loaded = {getattr(m, "__file__", None) or "" for m in [*sys.modules.values(), *page.LOADED.values()]}
+    return sorted(f for f in loaded if f.startswith(os.path.join(serve.ROOT, ".claude", ""))) + serve.OWN[-1:]
 
 
-def watch(port: int, tool: str, patterns: list = WATCHED, every: float = EVERY) -> None:
-    """1100's own files, looked at every two seconds, for as long as it
-    runs. One written since it began loading restarts it, once the new
-    code loads: restart(), in a program of its own, which outlives this
-    one. Code that fails leaves this server serving, said in its log and
-    by `status`, and the next write is tried again. A timer, since the
-    owner ruled a look every two seconds."""
-    tried = BORN
+def watch(port: int, tool: str, patterns: list | None = None, every: float = EVERY) -> None:
+    """The files 1100 runs, looked at every two seconds; one written restarts it in a program of its own."""
+    # A timer, since I ruled a look every two seconds. A tool 1100 never loads restarts nothing.
+    tried, said = BORN, None
     while True:
         time.sleep(every)
         try:
-            at, f = newest(patterns)
+            if patterns is None and said != (now := running()):
+                said = now
+                with open(serve.runsfile(skill_of(port)), "w") as f:
+                    f.write("\n".join(said) + "\n")
+            at, f = serve.newest(patterns or said)
             if at <= tried:
                 continue
             tried = at
@@ -732,14 +652,37 @@ def watch(port: int, tool: str, patterns: list = WATCHED, every: float = EVERY) 
 
 
 def main() -> None:
-    ap = argparse.ArgumentParser()
-    ap.add_argument("verb", choices=["serve", "status", "stop", "band", "check", "restart"])
+    ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter,
+                                 epilog="""\
+  sessions-dashboard.py serve  [--port 1100]
+  sessions-dashboard.py band
+  sessions-dashboard.py status
+  sessions-dashboard.py stop      band 00 and 1100, never a session's
+  sessions-dashboard.py check     the code on disk draws, and its scripts parse, or it raises
+  sessions-dashboard.py restart   1100 alone, on the code on disk
+  sessions-dashboard.py reband    band 00 alone, on the code on disk, behind a stop
+
+Band 00 belongs to no session; every page is drawn here. A session may serve
+its own copy on 11NN to try new code. Home is the workstation, workstation.py's.
+Every page is on lib/live.py's contract: each page tool states its LIVE, and
+TABLE gathers them. An address named nowhere answers not found. Every address
+under /proto/ but the prototype page passes to 1400; under /almanac/, to 1500.
+
+One project runs at a time: while another project's 1100 answers, band, stop
+and restart refuse, naming it. 1100 restarts itself when a file it runs is
+written, once the new code loads: the new one draws every page home opens,
+then takes the port from the old, `serve --over PID`. New code that fails
+keeps the old one serving, and `status` says why. Its threads: lib/finish.py's watch and
+asking, lib/page.py's colour watch, lib/warm.py's, lib/panes.py's freshen,
+lib/stall_alarm.py's, and each page tool's READERS.""")
+    ap.add_argument("verb", choices=["serve", "status", "stop", "band", "check", "restart", "reband"])
     ap.add_argument("--port", type=int, default=PORT)
+    ap.add_argument("--over", type=int, default=0, help="the pid of the server this one takes the port from")
     args = ap.parse_args()
 
     # One project at a time: another project's 1100 and band are never
     # stopped, started over or joined from here.
-    refused = project.refusal(PORT) if args.verb in ("band", "stop", "restart") else ""
+    refused = project.refusal(PORT) if args.verb in ("band", "stop", "restart", "reband") else ""
     if refused:
         print(refused)
     elif args.verb == "check":
@@ -751,29 +694,6 @@ def main() -> None:
         # A copy tried on a session's own port keeps its pid in that
         # session's server folder, which its stop deletes.
         skill = skill_of(args.port)
-        # A launch is a program of its own, which 1100 stopping never stops.
-        # One whose program died left rows booting: resume hands them to a
-        # new one. My own launch page's rows are 00's, and 00 is no session.
-        # A copy on a session's port picks none up. A driving team lead capped on its own
-        # account goes on at the reset, a session done buzzes my phone, a
-        # mission's session waiting on me is handed to its team lead, every
-        # account is asked for its windows, band 00's log is kept short, and
-        # a drive standing still rings its bell. A push whose
-        # watch is gone is watched again. Only 1100 does any.
-        if args.port == PORT:
-            for nn in [*registry.entries(), "00"]:
-                views.launcher.resume(nn)
-            threading.Thread(target=finish.watch, daemon=True).start()
-            threading.Thread(target=finish.asking, daemon=True).start()
-            threading.Thread(target=page.reddened, args=([push.buzz(opened), views.plan_page.sent],),
-                             kwargs={"kept": os.path.join(serve.SERVERS, SKILL, "colours.json")},
-                             daemon=True).start()
-            threading.Thread(target=serve.keep_short, args=("band-00",), daemon=True).start()
-            threading.Thread(target=warm.watch, daemon=True).start()
-            threading.Thread(target=standstill.watch, daemon=True).start()
-            threading.Thread(target=page.tool("push-watch").mend, daemon=True).start()
-            # A file of 1100's own written restarts it, once the new code loads.
-            threading.Thread(target=watch, args=(PORT, os.path.abspath(__file__)), daemon=True).start()
         # iTerm's pane list is read on a thread of its own, so no draw ever
         # waits on iTerm: lib/panes.py's refresher. A copy runs it too.
         threading.Thread(target=panes.freshen, daemon=True).start()
@@ -782,21 +702,49 @@ def main() -> None:
         ports.PROCESSES.start()
         for kept in gathered("READERS"):
             kept.start()
+        # Home reloads when its own code moves, never on a restart alone.
+        workstation.CODE[0] = workstation.code()
+        # The old server ends before this one starts what only one may run.
+        if args.over:
+            take_over(args.over, skill, args.port)
+        # A launch is a program of its own, which 1100 stopping never stops.
+        # One whose program died left rows booting: resume hands them to a
+        # new one. My own launch page's rows are 00's, and 00 is no session.
+        # A copy on a session's port picks none up. A driving team lead capped on its own
+        # account goes on at the reset, a mission's session waiting on me
+        # is handed to its team lead, every account is asked for its
+        # windows, band 00's log is kept short, and the stall alarm passes.
+        # A push whose watch is gone is watched again. Only 1100 does any.
+        if args.port == PORT:
+            for nn in [*registry.entries(), "00"]:
+                views.launcher.resume(nn)
+            threading.Thread(target=finish.watch, daemon=True).start()
+            threading.Thread(target=finish.asking, daemon=True).start()
+            threading.Thread(target=page.reddened, args=([views.plan_page.sent],),
+                             kwargs={"kept": os.path.join(serve.SERVERS, SKILL, "colours.json")},
+                             daemon=True).start()
+            threading.Thread(target=serve.keep_short, args=("band-00",), daemon=True).start()
+            threading.Thread(target=warm.watch, daemon=True).start()
+            threading.Thread(target=stall_alarm.watch, daemon=True).start()
+            threading.Thread(target=page.tool("push-watch").mend, daemon=True).start()
+            # My co-founder's answers reaching GitHub: no file carries them.
+            threading.Thread(target=roads.ask, daemon=True).start()
+            # Nor does Healthchecks.io's state: System reads it once a minute.
+            threading.Thread(target=healthchecks.watch, daemon=True).start()
+            # A file of 1100's own written restarts it, once the new code loads.
+            threading.Thread(target=watch, args=(PORT, os.path.abspath(__file__)), daemon=True).start()
         # The table is asked first, and hears each open page's files. What
         # rides on is heard here: the app chat's panel, and show's
-        # folder, made now so its first order is heard. Home reloads when
-        # its own code moves, never on a restart alone.
+        # folder, made now so its first order is heard.
         os.makedirs(show.FOLDER, exist_ok=True)
-        workstation.CODE[0] = workstation.code()
         riding = TABLE.riding(take=take, route=contained(one_list(route)), keyof=keyof,
                               hears=lambda: [appwake.PANEL, show.FOLDER])
         riding.update(route=one_list(riding["route"]), keyof=one_list(riding["keyof"]))
-        # The prototype page is 1100's own: its address is never passed
-        # through to 1400, every other under its prefix is.
-        through = (views.prototypes.BASE, views.prototypes.PORT, lambda path: TABLE.find(path) is not None)
-        serve.run(skill, args.port, contained(one_list(front)), raw=raw, through=through, **riding)
+        serve.run(skill, args.port, contained(one_list(front)), raw=raw, through=passes(), **riding)
     elif args.verb == "band":
         print(start_band())
+    elif args.verb == "reband":
+        print(restart_band(time.time()))
     elif args.verb == "stop":
         print(stop_everything())
     else:
@@ -804,6 +752,8 @@ def main() -> None:
               + ("up" if ports.answering(args.port) else "down"))
         if kept := serve.held(skill_of(args.port)):
             print(kept)
+        if late := serve.behind(skill_of(args.port)) if ports.answering(args.port) else "":
+            print(late)
 
 
 if __name__ == "__main__":

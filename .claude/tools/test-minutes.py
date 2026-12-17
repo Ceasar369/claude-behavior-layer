@@ -1,5 +1,7 @@
 #!/usr/bin/env python3
-"""test-minutes.py — each test run over two minutes in one stage of a lead's plan.
+"""test-minutes.py — each test run over two minutes in one stage of a lead's plan."""
+
+USAGE = """test-minutes.py — each test run over two minutes in one stage of a lead's plan.
 
   test-minutes.py 20 A     lead 20's stage A
 
@@ -153,8 +155,12 @@ def stage(lead: str, letter: str) -> list:
 
 
 def main(argv: list) -> int:
+    if argv[:1] in (["-h"], ["--help"]):
+        import argparse
+        argparse.ArgumentParser(prog="test-minutes.py", description=__doc__, epilog=USAGE,
+                                formatter_class=argparse.RawDescriptionHelpFormatter).parse_args(argv)
     if len(argv) != 2:
-        print(__doc__.strip(), file=sys.stderr)
+        print(USAGE.strip(), file=sys.stderr)
         return 2
     lead, letter = argv[0], argv[1].upper()
     missions = stage(lead, letter)

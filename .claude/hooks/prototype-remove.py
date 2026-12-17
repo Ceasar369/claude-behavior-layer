@@ -1,26 +1,9 @@
 #!/usr/bin/env python3
-"""prototype-remove.py — the hook behind /prototype-remove.
+"""prototype-remove.py — the hook behind /prototype-remove: a prototype subject goes whole."""
 
-    /prototype-remove                   this session's own prototype
-    /prototype-remove profile-header   the subject with that exact name
+# Every session's hold goes too, so none waits on 1100 for a prototype that is gone.
 
-A subject goes whole, its generations and its routes, through the remove
-in lib/prototypes.py, the only one. It takes a subject's exact kebab name,
-or no word. A name matching no subject says so, and removes nothing. Loose
-words are never read.
-
-Every session's hold on the subject goes with it, through that same remove,
-so none waits on 1100 for a prototype that is gone, and each one's next
-subject starts clean. The reply says so only for this session's own.
-
-A winner stays until the session building it removes it, once its real
-version is live, or the last one building it stops, through
-prototypes.built. The session that made it never removes it. Only
-prototype.py build marks a session as building it. A mission naming the
-winner's file marks nothing. Any other remove of it, mine too, says so
-and removes nothing.
-"""
-
+import argparse
 import glob
 import os
 import sys
@@ -44,7 +27,11 @@ def main() -> None:
     number = registry.number_of(args.event.get("session_id") or "")
     mine = prototypes.subject_of(number) if number else ""
 
-    subject = " ".join(args) if args else mine
+    words = list(args)
+    named_winner = bool(words) and words[-1] == "winner"
+    if named_winner:
+        words.pop()
+    subject = " ".join(words) if words else mine
     if not subject:
         hook.done("This session has no prototype. Nothing was removed.")
 
@@ -54,9 +41,10 @@ def main() -> None:
         hook.done(f"{subject} names no subject. Nothing was removed.")
 
     pick = prototypes.winner(subject)
-    if pick and not prototypes.builds(number, subject):
+    if pick and not named_winner and not prototypes.ends(subject, number):
         hook.done(f"{subject} keeps its winner, {pick}, until the session "
-                  "building it removes it. Nothing was removed.")
+                  "building it removes it. Nothing was removed.\n"
+                  f"To remove it anyway, type /prototype-remove {subject} winner")
 
     generations = len(glob.glob(os.path.join(home, "g*.json")))
     variations = len(glob.glob(os.path.join(routes, "**", "*.tsx"), recursive=True))
@@ -69,4 +57,8 @@ def main() -> None:
 
 
 if __name__ == "__main__":
+    argparse.ArgumentParser(description=(
+        "The hook behind /prototype-remove, its event on stdin. Bare: this session's own prototype. "
+        "/prototype-remove profile-header: the subject with that exact name. "
+        "/prototype-remove profile-header winner: the same, its locked winner too.")).parse_args()
     main()

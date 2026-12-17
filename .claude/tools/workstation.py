@@ -1,162 +1,5 @@
 #!/usr/bin/env python3
-"""workstation.py — 1100's home: what waits on me, and the team it belongs to.
-
-1100 is the only page server. Home opens on the Skills page. Its address
-keeps where I am, so a reload lands back there. A team lead's Plan page
-always shows while its session holds a plan, and waits on me while one of
-its missions needs my hand: plan-page.py's due. A jury
-tab shows from its plan landing, for its session's newest run, and waits
-on me only while that plan waits for Launch: jury-page.py's tab(). A
-Screenshots tab shows once its own walk holds a screenshot:
-walk-shots-page.py's tab(). A Teams tab shows
-while a session holds teams.json: teams-page.py's tab(). None of them
-waits on me. A Tests tab shows while a session holds a test of its own,
-tests-page.py's tab(), and waits on me while its line reads a count of
-failures: a red run left standing, which no later green covered, from its
-session's turn ending. While
-a run of its own goes, running or waiting its turn, or GitHub checks its
-push, it wears the Tests page's mark for that instead, which brings
-nothing: no dot on its square, no hub opening. Every other page shows only while it waits on me: a clarify wave not sent, a
-launch with rows, a prototype a running session holds, not locked in, or
-a handover once a session's context passes System's threshold. A launch a
-drive scheduled shows too, and so does a handover once pressed, until its
-page clears, but none waits on me, so none wears a dot. Nor does any
-page while its session works or is gone, its number green or grey: a page
-waits on me from its session's turn ending. The team tab alone waits while
-its team lead works: what its missions need of me waits on me, not on it. A
-page of a session another fully drives waits on its driver, not on me,
-until the driver's turn ends after its session's own: a page still
-standing then was left to me, and waits on me as any other. A partial
-drive answers only its topic, and its pages wait as any other's. Bar the
-team tab, a page waits on me only while its session's move asks me: a
-ruling, an action or an answer, lib/wake.py's ASKS. A Wait asks nothing:
-on 29 November session 20's red push lit its dot while it waited on
-GitHub, and its watcher typed the red in itself. A session standing still
-waits on me whatever its move, driven or not: in a ring of Waits naming
-each other, or rung by lib/standstill.py's bell since its turn ended.
-One that asks or stands still with no page waiting waits on its transcript.
-While home shows Skills, a
-new wait opens its hub by itself, on its own tab; of several, a handover
-first, then the rail's order. Anywhere else, only the rail moves.
-
-A Plan page's Launch page opens that team lead's launch page under
-its own tab, on the right. While my team lead drives, whatever it drives,
-a session, a stage or the whole plan, the launch page it scheduled for
-its missions to come has no tab until I press that Launch page. It hides again
-once I pick any other tab, hub or page.
-
-A team is a team lead and its sessions, read from disk, never guessed. A
-team lead on a zero seat with a plan leads its ten: 10 leads 11 to 19. A
-session running a plan's mission sits under that plan. Who launched a
-session makes no team.
-
-An advisor's group is an advisor with a list, advisor-page.py's, and the
-listed sessions no team holds. It opens as one hub as a team does, and it
-has no team tab: the advisor heads its band, whatever its number. A session
-on two lists joins the lowest advisor's. Every other session stands alone.
-
-Every team opens as one hub, and so does every session standing alone. A
-team's Team icon opens its hub on its team tab: its team lead's Plan page, at
-its first stage with a mission not stopped. Each press
-of the icon or the Team tab brings it back there. The whole plan, a stage and a mission all show inside it. Nothing
-else is ever a team tab, so a session standing alone has none. The code
-calls the team tab the hub's overview. A hub's tabs follow, session by
-session, its head first, then each member, lowest number first, as the
-rail runs, on my Mac and my phone alike. Each session's run by kind:
-those that can wait on me first, then those I read: its clarify, jury,
-handover, launch and prototype, then its transcript, transcript-page.py's,
-its decisions, decisions-page.py's, its explanation documents, its whole test run, tests-page.py's,
-its screenshots, and an advisor's
-plan of teams last: page.TAB_KINDS.
-A number on the rail opens its
-hub on its own session's first tab waiting on me, of any kind. Otherwise its Clarify, while it holds a wave
-not sent, its session working or driven. Otherwise a number opens its own session's last tab
-on show, while it stands, never another session's, though a team's
-sessions share one hub. With none, it opens its transcript. A head's
-number opens its own tabs as a member's does, never the team tab: only
-the Team icon opens that. On a wide screen, the
-team tab keeps the left, and the tab opens on the right. A tab whose page goes, as a wave once sent, hands its
-place to its own session's next tab, never another session's. A session
-joining a team takes me along into the team's hub. While I stay, a
-handover beginning to wait on me opens itself, on every screen.
-
-Every chip leading a session's tabs names it: its tag, then its name, as
-02 log-in-fix, once per strip, and its tabs wear no number of their
-own. A number I point at on the rail names its session at once, on a
-bubble beside it, with what waits on me there. The Team icon names its
-team the same way. Every other button on the rail and the strip names
-itself at once on the same bubble, a tab's under it, never the browser's
-own late one.
-
-A hub holding two sessions or more groups its tabs by session, as Chrome
-groups its own: the session's chip once, then its tabs, each its icon
-alone, its word on its hover line. A chip of a session another drives wears the wheel after its tag,
-lib/successor.py's driver named on a hover, with a partial drive's topic. A tap on the chip folds them into it, and the chip then wears their
-icons, and a red dot while one waits on me. Every group starts unfolded,
-and a tab opening unfolds its group. Each device keeps what I folded. The
-group holding the tab on show wears the white line under its chip too,
-folded or not, so I always see whose tab I am on.
-
-The rail is one column. Skills, white, is pinned on top, and opens the
-Skills page. Under it, one button closes and opens the utilities, and stays
-as I left it, on each device. Closed, it wears an outline while a utility's
-page is on show. Open, under it sit System, Agenda, Launch, which opens my
-own launch page, Prototypes, which opens 1100's library, Files, Library,
-then zoom in and zoom out. Then the hubs, team by team, a thin line
-before each. A session standing alone is its own number. A team is one grey band, edge
-to edge: its Team icon, the team tab's icon on a dark square, then its
-head's number, then each member's, lowest first, its number over its
-mission. A hub with a team tab is a team, before any member joins. An
-advisor's group wears the same band, with no Team icon. Each
-number's square wears its session's colour, at one size, page rule 41's.
-Its number sits on the left; what it wears stacks in a black column on
-its right, inside the square: first a white dot while a page of its own
-waits on me, driven or not; then the wheel and its driver's number while
-another session drives it; then its role's icon, the
-advisor's Advise or the driver's Plan. The Team icon wears the
-dot on its corner while the team tab waits on me, and its head's number
-never does for it. The outline sits on the session
-on show: the one whose tab shows on the right, or the Team icon while its
-team tab shows alone. A number opens its hub, a session standing alone as a
-team's right side does.
-What runs out of room scrolls under Skills, with a fade and an arrow at
-each edge more numbers sit past, the arrow wearing a red dot while one
-hidden that way waits on me. My Mac and my phone draw it alike, the
-phone's at a fingertip's size.
-
-On my phone's home screen, a bell sits pinned at the rail's foot, under a
-thin line, until I allow the buzz. One tap asks, and once allowed it hides: lib/push.py tells my
-phone each time a session is done. A tap on a buzz opens that session's
-transcript, in its hub.
-
-1100 zooms whole, by Cmd+ and Cmd-. Inside it, two zooms move apart, one
-step a press, each kept on each device. The rail's two zoom buttons zoom
-the page: the strip and every page home frames, on my Mac and my phone
-alike. The rail has its own, set by Rail size on System, so it grows
-while the page stays as it is. A press leaves the cursor where it was,
-and each page holds what I was reading. A pinch zooms nothing, bar a
-chart's own window. A page under a tab drops its head's family and
-session, since the tab names both.
-
-Below 1100 pixels, and on my phone held upright, a hub shows one pane at a
-time, its team tab the first. My phone held sideways is wide.
-
-My phone, and never a Mac however narrow its pane, draws the home on the
-whole glass, every control 44 by 44. There, a tab half under the strip's
-arrow opens at my tap, and a swipe scrolls the strip.
-
-Wide, on my Mac or my phone held sideways, a small glyph at the tabs'
-right end turns a hub with a team tab to one side, one pane at a time,
-and back. Each device keeps my pick, for every hub.
-
-Nothing is stored here. /model reads the registry, Claude Code's records,
-and each session's files, the way 1100's views read them. Home asks it
-again each time a file it hears moves, and reloads itself once its own
-code moved and I pause. Of the pages it keeps, only those on show are
-watched; one hidden is told what moved once it shows again.
-
-The dashboard's server serves it. Imported, never run.
-"""
+"""workstation.py — 1100's home: what waits on me, and the team it belongs to. Imported, never run."""
 
 import json
 import os
@@ -167,6 +10,8 @@ import urllib.parse
 
 sys.path.insert(0, os.path.join(
     os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "lib"))
+import advising  # noqa: E402
+import ais  # noqa: E402
 import context  # noqa: E402
 import drive  # noqa: E402
 import finish  # noqa: E402
@@ -177,30 +22,24 @@ import page  # noqa: E402
 import panes  # noqa: E402
 import plans  # noqa: E402
 import project  # noqa: E402
-import push  # noqa: E402
 import registry  # noqa: E402
 import serve  # noqa: E402
 import show  # noqa: E402
-import standstill  # noqa: E402
+import stall_alarm  # noqa: E402
 import successor  # noqa: E402
+import ties  # noqa: E402
 import transcripts  # noqa: E402
 import wake  # noqa: E402
 
 views = page.tool("dashboard-views")
-clarify, plan_page, launcher, jury = views.clarify, views.plan_page, views.launcher, views.jury
+clarify, plan_page, launcher = views.clarify, views.plan_page, views.launcher
 decisions = page.tool("decisions-page")
 
 
 # ---- the model ---------------------------------------------------------------
 
 def teams_of(held: dict, owned: dict) -> list:
-    """Every team, as (head, members), lowest head first.
-
-    A team lead leading a ten always heads it. Any other session sits in
-    its team lead's ten first, then under the plan whose mission it is. A
-    head sitting under another joins that one's team. Its launcher counts
-    for nothing.
-    """
+    """Every team, as (head, members), lowest head first; a session's launcher never counts."""
     tens = launch.teams(held)
     over = {nn: f"{nn[0]}0" for nn in held if nn[1] != "0" and nn[0] in tens and f"{nn[0]}0" in held}
     lead_ten = lambda nn: nn[1] == "0" and nn[0] in tens
@@ -224,18 +63,74 @@ def teams_of(held: dict, owned: dict) -> list:
 
 
 def advisor_groups(teams: list, held: dict, sessions: dict) -> list:
-    """`teams`, with each listing advisor heading the listed sessions no team
-    holds. A session holding a list of its own, or already taken by a lower
-    advisor, stays out."""
+    """`teams`, with each session holding a list heading the listed sessions no team holds."""
+    # A session with a list of its own, or taken by a lower one, stays out. A list alone fills its group:
+    # a session launched by a listed one never joins the advisor's group off its list. Outside any list,
+    # a session another launched, standing alone, joins its launcher's group. An advisor's or a driver's
+    # group is never its launches, nor is a new session's that reused the launcher's number.
     has_team = lambda h, members: bool(members or plans.plan(h).get("stages"))
     alone = sorted((h for h, members in teams if not has_team(h, members)), key=int)
-    lists = {a: views.advisor.listed(a, held) for a in alone if sessions[a].get("role") == "advisor"}
+    lists = {a: views.advisor.listed(a, held) for a in alone}
     under = {}
     for a, numbers in lists.items():
         for n in numbers:
             if n in alone and n != a and not lists.get(n) and n not in under:
                 under[n] = a
-    return [(h, members or sorted(n for n, a in under.items() if a == h)) for h, members in teams if h not in under]
+
+    def top(n: str) -> str:
+        seen = set()
+        while n in under and n not in seen:
+            seen.add(n)
+            n = under[n]
+        return n
+
+    heads = {h for h, _ in teams}
+    for n in alone:
+        by = ties.launcher(n, held)
+        if n not in under and not lists.get(n) and by in heads and top(by) != n \
+                and not lists.get(top(by)) and sessions[by].get("role") not in ("advisor", "driver"):
+            under[n] = by
+    return [(h, sorted({*members, *(n for n in under if top(n) == h)})) for h, members in teams if h not in under]
+
+
+def advisors_atop(groups: list, held: dict) -> tuple:
+    """`groups` with each lone advisor whose list falls in one other group moved atop it: (groups, {head: advisors})."""
+    # A list spanning several groups keeps its advisor's own group. An advisor of a moved advisor follows it
+    # to its group, and sits above it: the outer advisor first, then the lowest number.
+    where = {n: h for h, members in groups for n in (h, *members)}
+    lone = [h for h, members in groups if not members and not plans.plan(h).get("stages")]
+    over = {}
+    for a in sorted(lone, key=int):
+        heads = {where[n] for n in views.advisor.listed(a, held) if n in where} - {a}
+        if len(heads) == 1:
+            over[a] = heads.pop()
+
+    def landing(a: str) -> tuple:
+        seen, h = [a], over[a]
+        while h in over and h not in seen:
+            seen.append(h)
+            h = over[h]
+        return h, len(seen)
+    atop = {}
+    for a in sorted(over, key=lambda a: (-landing(a)[1], int(a))):
+        atop.setdefault(landing(a)[0], []).append(a)
+    return [(h, members) for h, members in groups if h not in over], atop
+
+
+def teams_within(groups: list, atop: dict, held: dict) -> dict:
+    """Each advisor's group holding the teams on its list, after its own sessions: {advisor: [team heads]}."""
+    # A lone advisor on one team already sits atop it; any other advisor draws as one band: itself, its
+    # sessions, then each team's icon, lead and members.
+    members = dict(groups)
+    team = lambda h: bool(plans.plan(h).get("stages")) or bool(members[h]) and not advising.first(h, held)
+    out = {}
+    for a in members:
+        if not advising.first(a, held):
+            continue
+        teams = [t for t in views.advisor.listed(a, held) if t in members and t != a and t not in atop and team(t)]
+        if teams:
+            out[a] = teams
+    return out
 
 
 def born(path: str) -> int:
@@ -246,17 +141,15 @@ def born(path: str) -> int:
 
 
 def since_prototype(nn: str, subject: str) -> int:
-    """When a prototype began waiting: its newest generation's birth, else
-    the hold's."""
+    """When a prototype began waiting: its newest generation's birth, else the hold's."""
     gens = views.prototypes.generations(os.path.join(views.APP, subject))
     return born(gens[-1][1]) if gens else born(views.prototypes.subject_file(nn))
 
 
 # A Tests tab's line while a run of its session's or its push's checks go,
-# or a result is unknown, tests-page.py's tab(), to the mark its tab wears: the Tests
-# page's own for that test. Unknown never looks like a pass.
-GOING = {"running": "running", "waits": "waiting", "result not kept": "unknown",
-         "GitHub does not answer": "unknown"}
+# tests-page.py's tab(), to the mark its tab wears: the Tests page's own
+# for that test.
+GOING = {"running": "running", "waits": "waiting"}
 
 # Each failure already in 1100's log, so one failing on every draw is
 # logged once.
@@ -272,25 +165,21 @@ def failed(what: str) -> None:
 
 
 def left_to_me(held: dict, nn: str, by: str) -> bool:
-    """Whether driven session NN's driver, seat `by`, left its pages to me:
-    the driver's last turn ended after NN's last turn did, so it read NN's
-    finish and handled it. A wave still unsent then reached me, as
-    session-control's Step 2 has it. Either still working, nothing is left."""
+    """Whether driven session NN's driver, seat `by`, left its pages to me: its last turn ended after NN's."""
     mine, its = (transcripts.closed_at((held.get(n) or {}).get("transcript", "")) for n in (nn, by))
     return bool(mine and its and its > mine)
 
 
-# A ring the standstill bell typed, as its log writes it: lib/standstill.py's
-# once(). A late run tells only its own session, and buzzes nothing.
-RANG = re.compile(r"^(\S+) (?:standstill|hang|idle) of (\d{2}) since [\d:]+: told ([\d, ]+)(?:, and my phone)?$")
+# A ring the stall alarm typed, as its log writes it: lib/stall_alarm.py's
+# once(). A late run tells only its own session, and a forgotten one its driver.
+RANG = re.compile(r"^(\S+) (?:standstill|hang|idle) of (\d{2}) since [\d:]+: told ([\d, ]+)$")
 
 
 def rung() -> dict:
-    """Each session the bell rang on, or told of a ring, to its latest
-    ring's time, a bookmark as transcripts' stamp() writes one."""
+    """Each session the stall alarm rang on, or told of a ring, to its latest ring's time."""
     out = {}
     try:
-        with open(os.path.join(standstill.STATE, standstill.LOG)) as f:
+        with open(os.path.join(stall_alarm.STATE, stall_alarm.LOG)) as f:
             for line in f:
                 if m := RANG.match(line.strip()):
                     for nn in {m[2], *re.findall(r"\d{2}", m[3])}:
@@ -301,8 +190,7 @@ def rung() -> dict:
 
 
 def ring(named: dict) -> set:
-    """Each session whose Wait, followed seat by seat through the seats each
-    names, comes back to itself: none of them moves until I do."""
+    """Each session whose Wait, followed through the seats each names, comes back to itself."""
     def back(start: str, nn: str, seen: set) -> bool:
         return any(n == start or n not in seen and back(start, n, seen | {n}) for n in named.get(nn, ()))
     return {nn for nn in named if back(nn, nn, {nn})}
@@ -310,23 +198,18 @@ def ring(named: dict) -> set:
 
 # An Action I take in its own session's pane: a command it hands me to
 # type there. Any other Action lands elsewhere, on a page, in Chrome or in
-# another session, and its session never learns I took it: on 29
-# November session 05's "send my verdicts on session 20's wave 1" stayed
+# another session, and its session never learns I took it: its dot would stay
 # lit after I sent them. The page it names wears that dot instead.
-ACTION = re.compile(r"^action\b", re.I)
 HERE = re.compile(r"\btype `[^`\n]+`(?!\s+in session)", re.I)
 
 
 def lights(held: dict, sessions: dict) -> tuple:
-    """(asks, stuck), of the sessions whose turn ended. Asks: its move asks
-    me, a ruling, an answer, or an action I take in its own pane. Stuck: it
-    stands still, in a ring of Waits naming each other, or rung by the bell
-    since its turn ended. A plain Wait asks me nothing, and lights no dot."""
+    """(asks, stuck) of the sessions whose turn ended; a plain Wait lights no dot."""
     red = [nn for nn, s in sessions.items() if s["colour"] == "red"]
     path = lambda nn: (held.get(nn) or {}).get("transcript", "")
     moves = {nn: transcripts.last_said(path(nn))[2] for nn in red}
     asks = {nn for nn, m in moves.items()
-            if wake.ASKS.match(m) and (not ACTION.match(m) or HERE.search(m))}
+            if wake.ASKS.match(m) and (not follow.ACTION.match(m) or HERE.search(m))}
     stuck = ring({nn: [n for n in red if n != nn and follow.names(n, m)]
                   for nn, m in moves.items() if finish.WAIT.match(m)})
     for nn, at in rung().items():
@@ -337,21 +220,16 @@ def lights(held: dict, sessions: dict) -> tuple:
 
 
 def model() -> dict:
-    """Everything home draws, as one answer. Every team and every session
-    standing alone gets its hub, every session its transcript, one that
-    sent a wave its decisions, and every
-    team lead its Plan page; every other page exists only while it waits on me.
-    It carries no clock of its own, so it only changes when something did."""
+    """Everything home draws, as one answer; it carries no clock, so it changes only when something did."""
     held, live, open_ids = registry.entries(), registry.claude_records(), panes.ids(panes.FRESH)
     owned = plans.owners(held)
     drivers, topics = successor.driven_all(held), successor.topics(held)
-    limit = context.threshold()
     sessions, pages, own = {}, {}, {}
     for nn, mine in sorted(held.items()):
         name = mine.get("title", nn)
         try:
             name, _, colour, look, moved = page.shown(nn, mine, live.get(mine.get("session_id")), open_ids)
-            sessions[nn] = {"name": name, "colour": colour, "dashed": bool(look), "tag": plans.label(nn, owned),
+            sessions[nn] = {"name": name, "colour": colour, "dashed": bool(look), "tag": plans.label(nn, owned), "co": ais.company(mine),
                             "by": drivers.get(nn, ""), "topic": topics.get(nn, ""), "moved": moved}
             own[nn] = []
 
@@ -361,43 +239,35 @@ def model() -> dict:
                 pages[key] = {"kind": kind, "nn": nn, "label": label, "waits": waits, "since": since, "path": path}
 
             # Its role, the badge its square wears: the advisor, or a driver,
-            # whose autonomous drive names its thinker.
+            # whose drive's record names its thinker.
             if views.advisor.seated((live.get(mine.get("session_id")) or {}).get("name") or mine.get("title", "")):
                 sessions[nn]["role"] = "advisor"
-            elif drive.autonomous(nn).get("thinker"):
+            elif drive.record(nn).get("thinker"):
                 sessions[nn]["role"] = "driver"
             wave, path, head, items = clarify.newest(nn)
             if wave and not head.get("sent"):
                 add("clarify", f"Wave {wave} · {sum(1 for it in items if clarify.answered(it))} of {len(items)}",
                     born(path), serve.address("clarify", nn))
-            if got := jury.tab(nn):
-                label, began, waits = got
-                add("jury", label, born(began), serve.address("jury", nn), waits=waits)
             if got := views.shots.tab(nn):
                 add("shots", got[0], born(got[1]), serve.address("shots", nn), waits=False)
             if rows := launcher.read(nn):
                 # It waits on me only while my press would launch a row: one
-                # naming no mission, or a mission ready now. On 29 November
-                # team 10's page lit after my press, its eight rows all
-                # waiting on A1.
+                # naming no mission, or a mission ready now: a page whose rows all wait on a mission is not lit.
                 add("launch", views.launch_line(nn), born(launcher.path(nn)), serve.address("launch", nn),
                     waits=not launcher.scheduled(nn) and (any(not r.get("mission") for r in rows)
                                                          or bool(launcher.ready(nn, rows)[0])))
-            if subject := views.prototypes.on_hub(nn, live.get(mine.get("session_id"))):
+            if subject := views.prototypes.on_hub(nn):
                 at = views.prototypes.BASE + "?" + urllib.parse.urlencode({"subject": subject, "session": nn})
                 add("prototype", views.proto_line(subject), since_prototype(nn, subject), at)
-            if got := views.handover.waiting(nn, mine, live, limit):
+            if got := views.handover.waiting(nn, mine, live, successor.limit(nn, held)):
                 label, since = got
                 add("handover", label, since, serve.address("handover", nn),
                     waits=label not in views.handover.PRESSED.values())
             if got := views.explanation.tab(nn):
                 add("explanation", got[0], born(got[1]), serve.address("explanation", nn), waits=False)
             if got := views.tests.tab(nn):
-                # A count of failures on its line is a red run left standing:
-                # it waits on me since its session's status last moved, its
-                # turn's end. A run going only marks its tab: GOING.
-                red = got[0].endswith(" failed")
-                add("tests", got[0], moved if red else born(got[1]), serve.address("tests", nn), waits=red)
+                # A run going only marks its tab: GOING.
+                add("tests", got[0], born(got[1]), serve.address("tests", nn), waits=False)
                 pages[f"tests:{nn}"]["going"] = GOING.get(got[0], "")
             if got := views.teams.tab(nn):
                 add("teams", got[0], born(got[1]), serve.address("teams", nn), waits=False)
@@ -408,7 +278,7 @@ def model() -> dict:
             failed(f"session {nn}")
             for k in [k for k, p in pages.items() if p["nn"] == nn]:
                 del pages[k]
-            sessions[nn] = {"name": name, "colour": "grey", "dashed": True, "tag": nn, "by": "", "topic": ""}
+            sessions[nn] = {"name": name, "colour": "grey", "dashed": True, "tag": nn, "by": "", "topic": "", "co": ais.company(mine)}
             own[nn] = []
         pages[f"transcript:{nn}"] = {"kind": "transcript", "nn": nn, "label": name, "waits": False,
                                      "since": 0, "path": serve.address("transcript", nn)}
@@ -428,9 +298,11 @@ def model() -> dict:
         return sorted(keys, key=lambda k: order.index(kind(k)) if kind(k) in order else len(order))
 
     hubs = {}
-    for h, members in advisor_groups(teams_of(held, owned), held, sessions):
-        # The head first, then each member, lowest number first, as the rail.
-        team = [h] + members
+    groups, atop = advisors_atop(advisor_groups(teams_of(held, owned), held, sessions), held)
+    within = teams_within(groups, atop, held)
+    for h, members in groups:
+        # Its advisors first, then the head, then each member, lowest number first, as the rail.
+        team = atop.get(h, []) + [h] + members
         waiting = [k for nn in team for k in first(own[nn])]
         leading = bool(plans.plan(h).get("stages"))
         if leading:
@@ -462,7 +334,8 @@ def model() -> dict:
         tabs = [k for nn in team
                 for k in ranked(own[nn] + [k for k in (f"transcript:{nn}", f"decisions:{nn}") if k in pages])
                 if k != overview]
-        hubs[hub] = {"overview": overview, "tabs": tabs, "nn": h, "members": [n for n in team if n != h]}
+        hubs[hub] = {"overview": overview, "tabs": tabs, "nn": h, "members": [n for n in team if n != h],
+                     "advisors": atop.get(h, []), "teams": within.get(h, [])}
         for k in waiting:
             pages[k]["hub"] = hub
     # Nothing waits on me while its session works, or once it is gone, bar
@@ -470,10 +343,8 @@ def model() -> dict:
     # team lead works. Nor while another session fully drives it, until its
     # driver's turn ends after the session's own, the page still standing:
     # the driver left it to me. A partial drive answers only its topic.
-    # A red Tests tab waits on me only while its move asks me: a Wait asks
-    # nothing. Every other page waiting is itself an ask, an unsent wave or
-    # a press, whatever the move: on 29 November session 20's wave 1 waited
-    # on me under "Wait: session 08 closes this session.", and lit nothing.
+    # A page waiting is itself an ask, an unsent wave or
+    # a press, whatever the move: a wave waiting under a "Wait:" move would otherwise light nothing.
     # A session standing still waits on me whatever its move, driven or not,
     # and so does one whose move asks me with no page waiting: on its
     # transcript.
@@ -484,7 +355,7 @@ def model() -> dict:
         nn, s = p["nn"], sessions[p["nn"]]
         if s["colour"] == "grey" or s["colour"] == "green" and p["kind"] != "plan":
             p["waits"] = False
-        elif nn not in stuck and (driven(nn) or p["kind"] == "tests" and nn not in asks):
+        elif nn not in stuck and driven(nn):
             p["waits"] = False
     for nn in sorted(stuck | {nn for nn in asks if not driven(nn)}):
         if not any(p["waits"] for p in pages.values() if p["nn"] == nn):
@@ -497,23 +368,18 @@ def model() -> dict:
     waits = first([k for k in pages if pages[k]["waits"]])
     # The rail's numbers, team by team. Home's own code says when home
     # must reload: CODE.
-    return {"sessions": sessions, "pages": pages, "hubs": hubs, "waits": waits, "rail": list(hubs),
-            "code": CODE[0]}
+    inside = {t for ts in within.values() for t in ts}
+    return {"sessions": sessions, "pages": pages, "hubs": hubs, "waits": waits,
+            "rail": [h for h in hubs if h not in inside], "code": CODE[0]}
 
 
 def pictured() -> tuple:
-    """The model as data. 1100's table keeps it, and draws it again only
-    once a file or a look it names moved: lib/live.py."""
+    """The model as data."""
     return json.dumps(model()).encode(), "application/json"
 
 
 def files() -> list:
-    """Every file and folder whose write can move the model: what 1100
-    hears for its sessions, the handover threshold, and, session by
-    session, what its state is read from. Its transcript says whether it
-    works, how full its context is, and what its missions need. Then its
-    handover and the copies it left, its advisor's list, its team's
-    auto-send, its walk's screenshots, and its subject's generations."""
+    """Every file and folder whose write can move the model."""
     out = views.heard() + [context.FILE]
     for nn, mine in registry.entries().items():
         own = registry.folder(nn)
@@ -530,28 +396,28 @@ def files() -> list:
 
 # The model's contract: its address, its draw, its files, and what no file
 # carries: a pane opening or closing, a session's program starting or
-# ending, a handover press's program ending, and a push's tests ending. Its
-# dots are what I act on. Every transcript moves it, so it rests between two
-# draws: a dot comes half a second after its write, at most.
+# ending, a handover press's program ending, a push's tests ending, and a
+# push leaving, whose session the Tests tab keeps. Its dots are what I act
+# on. Every transcript moves it, so it rests between two draws: a dot comes
+# half a second after its write, at most.
 LIVE = live.Page("/model", pictured, files=files, acts=True, rest=0.5,
-                 looks=(plan_page.panes_open, plan_page.programs, views.handover.alive, wake.pushing))
+                 looks=(plan_page.panes_open, plan_page.programs, views.handover.alive, wake.pushing,
+                        views.tests.leaving))
 
 
 # ---- home ---------------------------------------------------------------------
 
 # Home's icons: every tab kind's, by page.TAB_KINDS, then the team tab's,
 # the advisor's badge and the rail's own.
-ICONS = [*page.TAB_KINDS, "plan", "advisor", "agenda", "system", "skills", "files", "library", "utilities",
-         "zoom-in", "zoom-out", "left", "right", "up"]
-
-FOOT = ('<div class="foot"><div class="cut"></div>'
-        '<button class="b0 rb" id="bell" onclick="nav.bell()" aria-label="Buzz me when a session is done" '
-        'data-hint="Buzz me when a session is done" hidden>' + page.icon("bell", 15) + '</button></div>')
+ICONS = [*page.TAB_KINDS, "plan", "advisor", "agenda", "system", "skills", "files", "library", "almanac",
+         "groups", "utilities", "zoom-in", "zoom-out", "left", "right", "up"]
+# Where the almanac sits, on 1500 and on 1100 alike.
+ALMANAC = "/almanac/"
 
 # My phone draws the home on the whole glass, under the notch and the home
 # bar. Opened from its home screen, the home runs alone, with no Safari
 # around it, under a status bar it shows through, and is named for the
-# project there, as an app of its own, which a buzz needs. A tap into a field,
+# project there, as an app of its own. A tap into a field,
 # in home or any page it frames, never zooms the glass, whatever the
 # field's text size or my zoom. A Mac ignores all six, and its tab keeps
 # the page's title. Apple's tag names are split, so a search for our web
@@ -571,13 +437,9 @@ SHEET = "<script>\n" + page.shared("sheet.js") + "</script>\n"
 
 
 def home(drawn: str = "") -> str:
-    """The workstation. It draws itself from /model, and reloads only when
-    its own code moved. Its watch starts from the key of the model drawn
-    in, so a change landing while it loads is told at once. `drawn` is that
-    model when the caller holds it, as 1100 does its table's picture: home
-    never opens on one newer than /model then answers. So does its show
-    order's, read first: the newest stamp of any view's, since home is
-    drawn the same for each. An order older than the load is never acted on."""
+    """The workstation, drawn from /model; `drawn` is that model when the caller holds it."""
+    # Its watch starts from the key of the model drawn in, so a change landing while it loads is told at once.
+    # Its show order's stamp is read first, and an order older than the load is never acted on.
     shown = str(show.last())
     drawn = drawn or json.dumps(model())
     return around(drawn, serve.hashed(drawn), shown)
@@ -598,18 +460,19 @@ def around(drawn: str, seen: str, shown: str) -> str:
     shell = (HOME.replace("%MODEL%", drawn.replace("</", "<\\/"))
              .replace("%SEEN%", seen)
              .replace("%SHOWN%", shown)
-             .replace("%PUSH%", json.dumps(push.public()))
              .replace("%PROTOTYPES%", views.prototypes.BASE)
+             .replace("%ALMANAC%", ALMANAC)
              .replace("%ZOOMS%", json.dumps(page.ZOOMS))
              .replace("%WORDS%", json.dumps({**{k: w for k, (w, _) in page.TAB_KINDS.items()}, "plan": "Team"}))
              .replace("%ORDER%", json.dumps(list(page.TAB_KINDS)))
              .replace("%ICONS%", json.dumps({**{k: page.icon(k, 15) for k in ICONS},
                                              "two": page.icon("two", 14), "one": page.icon("one", 14),
-                                             "wheel": page.icon("wheel", 11)})))
+                                             "wheel": page.icon("wheel", 11)}))
+             .replace("%AIS%", AIS_ICONS))
     edge = lambda d, glyph: (f'<button class="b0 rarr" id="r{d}" onclick="nav.rail({-1 if d == "up" else 1})" '
                              f'aria-label="More sessions" data-hint="More sessions">{page.icon(glyph, 13)}</button>')
     rail = (f'<aside class="rail"><div class="pin" id="pin"></div>{edge("up", "left")}<div class="list" id="tools"></div>'
-            f'{edge("dn", "right")}{FOOT}</aside>')
+            f'{edge("dn", "right")}</aside>')
     body = ('<div class="region" id="region"><div class="strip" id="strip"><div class="tabs" id="tabs" '
             'role="tablist"></div><button class="arr al" id="al" aria-label="Scroll the tabs left" '
             f'data-hint="More tabs">{page.icon("left", 15)}</button><button class="arr ar" id="ar" '
@@ -620,6 +483,8 @@ def around(drawn: str, seen: str, shown: str) -> str:
     return page.render("00-home", [("", body)], rail, refresh=0, frame=False).replace(WIDTH, GLASS, 1)
 
 
+# Once per process, so every drawing of home reads the same.
+AIS_ICONS = json.dumps({c: ais.icon(c) for c in ais.COMPANIES})
 HOME = r"""<style>
   body:has(> aside.rail) > main { padding:0; overflow:hidden; display:flex; flex-direction:column; }
   button { font:inherit; color:inherit; }
@@ -660,9 +525,6 @@ HOME = r"""<style>
   .rarr svg { transform:rotate(90deg); }
   .rarr.waits::after { content:""; position:absolute; top:1px; right:3px; width:8px; height:8px; border-radius:50%;
     background:var(--red); }
-  /* The foot: the bell, pinned under a thin line, both gone once it hides. */
-  .foot { flex:none; display:flex; flex-direction:column; align-items:center; gap:6px; width:100%; }
-  .foot:has(> #bell[hidden]) > .cut { display:none; }
   .rb:disabled { opacity:.4; cursor:default; }
   .rb[hidden] { display:none; }
   /* Zoomed: the rail by its own zoom; the strip and the lines home writes
@@ -681,7 +543,7 @@ HOME = r"""<style>
      inside the square: the white dot while a page waits on me, the wheel
      and its driver's number while another session drives it, then its role.
      The square never grows, and its colour never changes. Gone is outlined. */
-  .rb.num, .rb.num:hover { overflow:hidden; color:var(--bg); background:var(--c); border:0; line-height:1; }
+  .rb.num, .rb.num:hover { color:var(--bg); background:var(--c); border:0; line-height:1; }
   .rb.num:hover { filter:brightness(1.12); }
   .rb.num.gone { color:var(--dim); background:none; border:1px solid var(--grey); }
   .rb.num.on { outline:2px solid var(--text); outline-offset:2px; }
@@ -689,7 +551,7 @@ HOME = r"""<style>
     justify-content:center; gap:2px; font-size:13px; font-weight:800; letter-spacing:-.6px; }
   .rb.num.has .nm { right:12px; }
   .rb.num .m { font-size:9px; font-weight:700; letter-spacing:-.3px; }
-  .rb.num .bs { position:absolute; top:0; right:0; bottom:0; width:12px; display:flex; flex-direction:column;
+  .rb.num .bs { position:absolute; top:0; right:0; bottom:0; width:12px; border-radius:inherit; overflow:hidden; display:flex; flex-direction:column;
     align-items:center; justify-content:center; gap:2px; background:var(--bg); color:#fff; }
   .rb.num .bs i { display:inline-flex; align-items:center; justify-content:center; font-style:normal; }
   .rb.num .bs svg { width:9px; height:9px; stroke-width:2.6; }
@@ -822,10 +684,10 @@ HOME = r"""<style>
     body { padding-top:env(safe-area-inset-top, 0px); }
     .b0 { touch-action:manipulation; }
     /* The rail and the strip zoom, but the glass's insets never do. */
-    aside.rail { width:calc(56px + var(--il) / var(--rail, 1)); padding:8px 0 0 calc(var(--il) / var(--rail, 1)); }
+    aside.rail { width:calc(56px + var(--il) / var(--rail, 1));
+      padding:8px 0 calc(8px + env(safe-area-inset-bottom, 0px) / var(--rail, 1)) calc(var(--il) / var(--rail, 1)); }
     .pin { padding-bottom:4px; }
     .list { gap:4px; padding-bottom:8px; }
-    .foot { gap:4px; padding-bottom:calc(8px + env(safe-area-inset-bottom, 0px) / var(--rail, 1)); }
     .cut { width:30px; margin:4px 0; background:var(--grey); }
     .rb { width:44px; height:44px; border-radius:6px; }
     .rb svg.i { width:20px; height:20px; }
@@ -861,6 +723,7 @@ HOME = r"""<style>
 <script id="model" type="application/json">%MODEL%</script>
 <script>
 const ICONS = %ICONS%;
+const AIS = %AIS%;
 let M = JSON.parse(document.getElementById('model').textContent);
 const $ = id => document.getElementById(id);
 const esc = s => String(s ?? '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/"/g, '&quot;');
@@ -876,9 +739,10 @@ const oneAtATime = () => !wide() || sides === 1;
 const ago = t => { const d = Math.max(0, Math.floor(Date.now() / 1000 - t));
   return d < 60 ? d + 's' : d < 3600 ? Math.floor(d / 60) + 'm' : Math.floor(d / 3600) + 'h'; };
 // The rail's pages, each in main. Launch opens my own launch page,
-// Prototypes the library, at the prototypes' own prefix.
-const TOOLS = ['skills', 'system', 'agenda', 'launch', 'prototypes', 'files', 'library'], LAUNCH = '/p/launch/00';
-const PROTOTYPES = '%PROTOTYPES%';
+// Prototypes the library, at the prototypes' own prefix, and Almanac the
+// almanac, at its own.
+const TOOLS = ['skills', 'system', 'agenda', 'launch', 'prototypes', 'files', 'library', 'almanac', 'groups'], LAUNCH = '/p/launch/00';
+const PROTOTYPES = '%PROTOTYPES%', ALMANAC = '%ALMANAC%';
 let view = {kind: 'skills'}, back = {kind: 'skills'};
 // lastOf is each session's own last tab on show, so its number brings it
 // back: never another session's, though a team's sessions share one hub.
@@ -948,7 +812,7 @@ const keep = (id, p) => {
 };
 
 // Where I am rides in the address, so a reload lands back there: #agenda,
-// #skills, #system, #files, #library, #launch, #prototypes, or a hub's number, then the tab I picked, as
+// #skills, #system, #files, #library, #almanac, #launch, #prototypes, or a hub's number, then the tab I picked, as
 // #90/clarify:95. A hub with no team tab never reads overview.
 function mark() {
   const id = hubOn(), hub = id && M.hubs[id], p = hub && picks[id] && pickOf(id);
@@ -966,11 +830,16 @@ function landed() {
 
 // ---- small parts ----------------------------------------------------------------
 
+// A company's icon in its white circle. Each copy's gradient ids get a number
+// of their own: a hidden copy's gradient paints nothing.
+let copies = 0;
+const mk = co => { const n = ++copies; return `<span class="mk">${AIS[co].replace(/lobe-icons-[A-Za-z0-9_-]+/g, m => m + '-' + n)}</span>`; };
+
 // A session another drives wears the wheel after its tag.
 // A chip leading a session's tabs wears its name too, once per strip.
 function chip(nn, more = '', named = false) {
   const s = M.sessions[nn];
-  return `<span class="chip${s.colour === 'grey' ? ' g' : ''}${s.dashed ? ' dashed' : ''}${s.by ? ' dr' : ''}" style="--c:var(--${s.colour})">${esc(s.tag)}${named ? ' ' + esc(s.name) : ''}${s.by ? ICONS.wheel : ''}${more}</span>`;
+  return `<span class="chip${s.colour === 'grey' ? ' g' : ''}${s.dashed ? ' dashed' : ''}${s.by ? ' dr' : ''}" style="--c:var(--${s.colour})">${mk(s.co)}${esc(s.tag)}${named ? ' ' + esc(s.name) : ''}${s.by ? ICONS.wheel : ''}${more}</span>`;
 }
 const onTopic = s => s.topic ? `, on ${s.topic}` : '';
 const drivenBy = nn => M.sessions[nn].by ? ` · driven by ${M.sessions[nn].by}${onTopic(M.sessions[nn])}` : '';
@@ -996,15 +865,23 @@ const told = k => `\n${WORD[M.pages[k].kind]} · ${M.pages[k].label}, waiting ${
 // colour. A team is one grey band: its Team icon, which opens the team
 // tab, then its head's number, then each member's, its number over its
 // mission, each in its own colour. A hub with a team tab is a team before
-// any member joins. An advisor's group wears the band with no Team icon. Every number opens its own session's tab, by entry().
+// any member joins. An advisor's group wears the band with no Team icon. An advisor whose list falls in
+// one other group sits atop that group's band, over its Team icon. Every number opens its own session's tab, by entry().
 // What a square wears stacks in its black column, the white dot first,
 // driven or not, while a page of its own waits on me, and its bubble names
 // each one; then the wheel and its driver's number while another session
 // drives it; then its role's icon: the advisor's Advise, the driver's Plan.
 // The outline sits on the session on
-// show, or on the Team icon while the team tab shows alone.
+// show, or on the Team icon while the team tab shows alone. An advisor's
+// group holding teams draws them in its own band, after its sessions: each
+// team's icon, lead and members.
 const ROLE = {advisor: 'advisor', driver: 'plan'};
 function number(id) {
+  const teams = M.hubs[id].teams || [];
+  if (!teams.length) return squares(id, true);
+  return `<div class="team">${[id, ...teams].map(h => squares(h, false)).join('')}</div>`;
+}
+function squares(id, banded) {
   const hub = M.hubs[id], members = hub.members || [], here = hereOf(id), team = teamOn(id);
   const one = (nn, member) => {
     const s = M.sessions[nn], keys = hub.tabs.filter(k => M.pages[k].waits && M.pages[k].nn === nn);
@@ -1018,7 +895,9 @@ function number(id) {
   if (!hub.overview && !members.length) return one(id, false);
   const ov = hub.overview && M.pages[hub.overview], what = ov && ov.waits ? told(hub.overview) : '';
   const icon = ov ? `<button class="b0 rb tm${team ? ' on' : ''}" onclick="nav.team('${id}')" aria-label="Team · ${esc(M.sessions[id].tag)} ${esc(M.sessions[id].name)}${esc(what)}" data-nn="${esc(id)}" data-team="1" data-what="${esc(what)}">${ICONS.plan}${what ? '<i class="wt"></i>' : ''}</button>` : '';
-  return `<div class="team">${icon}${[id, ...members].map((nn, i) => one(nn, i > 0)).join('')}</div>`;
+  const atop = hub.advisors || [], rest = members.filter(nn => !atop.includes(nn));
+  const inner = `${atop.map(nn => one(nn, false)).join('')}${icon}${[id, ...rest].map((nn, i) => one(nn, i > 0)).join('')}`;
+  return banded ? `<div class="team">${inner}</div>` : inner;
 }
 
 // A button I point at, on the rail or the strip, names itself at once, on
@@ -1033,9 +912,9 @@ const nb = Object.assign(document.createElement('div'), {className: 'nb', hidden
 document.body.appendChild(nb);
 const SQUARE = '.rb.num, .rb.tm', HINTED = SQUARE + ', [data-hint]', EDGE = 6;
 const within = (v, lo, hi) => Math.max(lo, Math.min(hi, v));
-function pointAt(b) {
+function pointAt(b, pressed = false) {
   const s = M.sessions[b.dataset.nn], under = !!b.closest('.strip');
-  if (!matchMedia('(hover: hover)').matches || !(s || b.dataset.hint)) return;
+  if (!(pressed || matchMedia('(hover: hover)').matches) || !(s || b.dataset.hint)) return;
   nb.innerHTML = b.dataset.hint ? `<span>${esc(b.dataset.hint)}</span>`
     : `<span>${b.dataset.team ? '<b>Team</b> · ' : ''}<b>${esc(s.tag)}</b> ${esc(s.name)}</span>`
       + b.dataset.what.split('\n').filter(Boolean).map(w => `<span class="w">${esc(w)}</span>`).join('');
@@ -1074,7 +953,7 @@ function utilitiesButton() {
   return `<button data-tool="utilities" class="b0 rb${showing ? ' on' : ''}" data-hint="${word}" aria-label="${word}" aria-expanded="${utilitiesOpen}" onclick="nav.utilities()">${utilitiesOpen ? ICONS.up : ICONS.utilities}</button>`;
 }
 
-// System, Agenda, Launch, Prototypes, Files and Library, then zoom in and out.
+// System, Agenda, Launch, Prototypes, Files, Library, Almanac and Groups, then zoom in and out.
 function utilities() {
   const on = k => view.kind === k ? ' on' : '';
   const one = (kind, icon, word) => `<button data-tool="${kind}" class="b0 rb${on(kind)}" data-hint="${word}" aria-label="${word}" onclick="nav.tool('${kind}')">${ICONS[icon]}</button>`;
@@ -1084,6 +963,8 @@ function utilities() {
     + one('prototypes', 'prototype', 'Prototypes: every one locked in, and every one saved')
     + one('files', 'files', "Files: every session's folder, lowest number first")
     + one('library', 'library', 'Library: what the words of our work mean')
+    + one('almanac', 'almanac', 'Almanac: every flow, its charts and its screens')
+    + one('groups', 'groups', "Groups: every advisor's group, and the moves between them")
     + zoomTool(1) + zoomTool(-1);
 }
 
@@ -1142,8 +1023,8 @@ addEventListener('resize', edges);
 // Claude app's browser panel refuses a frame from any other local port.
 const src = k => M.pages[k].path;
 
-// Each page is drawn once, in its side's pane, and kept, so what I typed
-// in it survives a tab, a team, or a trip home.
+// Each page is drawn once, in its side's pane, and kept until shed() lets it
+// go, so what I typed in it survives a tab, a team, or a trip home.
 function frame(k) {
   const p = M.pages[k], box = p.side === 'l' ? $('L') : $('R');
   let f = frames[k];
@@ -1174,11 +1055,9 @@ function home(id) {
 const RED = '<span class="dot" style="--c:var(--red)"></span>';
 // A Tests tab while a run of its session's or its push's checks go: the
 // Tests page's own mark, a blue dot beating while it runs, a dim ring while it
-// waits its turn, a gold ring while its result is unknown: not kept, or
-// GitHub not answering. It marks the tab alone, and brings nothing.
+// waits its turn. It marks the tab alone, and brings nothing.
 const GOING = {running: '<span class="dot go" style="--c:var(--blue)"></span>',
-  waiting: '<span class="dot ring" style="--c:var(--dim)"></span>',
-  unknown: '<span class="dot ring" style="--c:var(--gold)"></span>'};
+  waiting: '<span class="dot ring" style="--c:var(--dim)"></span>'};
 // A tab wears its icon alone. Its word leads its hover line, which is
 // its name for a screen reader too. A tab inside a group drops its chip,
 // since the group's names its session.
@@ -1210,7 +1089,8 @@ function drawMain() {
   if (TOOLS.includes(view.kind)) {
     region.dataset.mode = 'tool';
     delete region.dataset.sides;
-    const want = view.kind === 'launch' ? LAUNCH : view.kind === 'prototypes' ? PROTOTYPES : '/' + view.kind;
+    const want = view.kind === 'launch' ? LAUNCH : view.kind === 'prototypes' ? PROTOTYPES
+      : view.kind === 'almanac' ? ALMANAC : '/' + view.kind;
     let f = frames['tool:' + view.kind];
     if (!f) {
       f = frames['tool:' + view.kind] = document.createElement('iframe');
@@ -1398,7 +1278,7 @@ const nav = {
     if (sides === 1 && id) keep(id, {...pickOf(id), pane: 'right'});
     draw();
   },
-  // Skills, System, Agenda, Launch, Prototypes, Files and Library open their page in main;
+  // Skills, System, Agenda, Launch, Prototypes, Files, Library, Almanac and Groups open their page in main;
   // picked again, they return.
   tool: kind => {
     if (view.kind === kind) return go(back);
@@ -1596,8 +1476,26 @@ function loaded(f) {
   rewatch();
 }
 function onShow() {
-  const now = Object.keys(frames).filter(k => frames[k].classList.contains('on')).join();
-  if (now !== showing) { showing = now; rewatch(); setTimeout(() => hand('holdCursor')); }
+  const on = Object.keys(frames).filter(k => frames[k].classList.contains('on')), now = on.join();
+  on.forEach(k => { frames[k].shownAt = Date.now(); });
+  if (now !== showing) { showing = now; rewatch(); setTimeout(() => hand('holdCursor')); setTimeout(shed, 1000); }
+}
+// Every page kept holds its memory, so away from the hub on show only the
+// last KEEPS shown stay. One holding words or files of mine not sent is
+// never let go.
+const KEEPS = 8;
+function holdsMine(f) {
+  try {
+    const d = f.contentDocument;
+    return [...d.querySelectorAll('textarea, input:not([type]), input[type=text]')].some(t => t.value !== t.defaultValue)
+      || !!d.querySelector('#att:not([hidden])');
+  } catch (e) { return true; }
+}
+function shed() {
+  const hub = M.hubs[hubOn()], here = hub ? [...hub.tabs, hub.overview] : [];
+  Object.keys(frames).filter(k => !here.includes(k) && !frames[k].classList.contains('on'))
+    .sort((a, b) => (frames[b].shownAt || 0) - (frames[a].shownAt || 0)).slice(KEEPS)
+    .forEach(k => { if (!holdsMine(frames[k])) { frames[k].remove(); delete frames[k]; } });
 }
 // A framed page's watch as it stands: its address, its key, and whether it
 // is busy putting a new picture in place. Nothing once its frame is gone,
@@ -1673,6 +1571,12 @@ function waked(line) {
   // The wake line's key as last asked: none yet, so the first answer shows it.
   let line = '';
   for (;;) {
+    // Hidden, home lets go of its watch, and asks once it shows again. An
+    // app chat's own keeps it, to follow its view's orders.
+    if (document.hidden && !APP_HOME) {
+      await new Promise(done => document.addEventListener('visibilitychange', done, {once: true}));
+      continue;
+    }
     const marks = [];
     // A page fetching its new picture is asked about once it is done: it hands its watch up again.
     for (const w of watched) { const m = watchOf(w); if (!m) watched.delete(w); else if (shown(w) && !m.busy) marks.push(m); }
@@ -1680,7 +1584,7 @@ function waked(line) {
       .map(([p, k]) => 'path=' + encodeURIComponent(p) + '&key=' + encodeURIComponent(k)).join('&');
     const ask = asking = new AbortController();
     try {
-      const r = await fetch('/heard?' + q, {signal: ask.signal});
+      const r = await fetch(await window.watchAt + '/heard?' + q, {signal: ask.signal});
       if (r.headers.get('X-Heard')) {
         silent(false);
         const got = (await r.text()).split('\n');
@@ -1715,9 +1619,10 @@ function waked(line) {
     try { await fetch('/health'); silent(false); } catch (e) {}
   }
 })();
-// Home asks at once when it shows again, or is back on the network.
+// Home asks at once when it shows again, or is back on the network. Hidden,
+// its watch held ends here.
 for (const [target, event] of [[document, 'visibilitychange'], [window, 'pageshow'], [window, 'online']]) {
-  target.addEventListener(event, () => { if (!document.hidden) rewatch(); });
+  target.addEventListener(event, () => { if (!document.hidden || !APP_HOME) rewatch(); });
 }
 
 // ---- my phone ------------------------------------------------------------------------
@@ -1742,42 +1647,6 @@ function fit() {
 addEventListener('resize', fit);
 addEventListener('orientationchange', fit);
 fit();
-
-// ---- the buzz ---------------------------------------------------------------------------
-
-// Only my phone's home screen can be buzzed. Its bell asks, from my tap, as
-// iOS requires; once allowed, it hides, and each load hands the phone's
-// subscription to 1100 again. A tap on a buzz opens what it names.
-const PUSH = %PUSH%;
-const buzzable = navigator.standalone === true && 'serviceWorker' in navigator && 'PushManager' in window
-  && 'Notification' in window;
-let worker = null;
-const raw = s => Uint8Array.from(atob(s.replace(/-/g, '+').replace(/_/g, '/') + '='.repeat((4 - s.length % 4) % 4)),
-  c => c.charCodeAt(0));
-const handed = sub => fetch('/push', {method: 'POST', redirect: 'manual',
-  body: new URLSearchParams({sub: JSON.stringify(sub), origin: location.origin})});
-nav.bell = async () => {
-  if (!worker) return;
-  const said = await Notification.requestPermission();
-  if (said !== 'granted') { $('bell').hidden = said === 'denied'; return; }
-  const ready = await navigator.serviceWorker.ready;
-  await handed(await ready.pushManager.subscribe({userVisibleOnly: true, applicationServerKey: raw(PUSH)}));
-  $('bell').hidden = true;
-};
-(async () => {
-  if (!buzzable) return;
-  navigator.serviceWorker.addEventListener('message', e => {
-    const to = e.data && e.data.open;
-    if (!to) return;
-    history.replaceState(null, '', new URL(to, location.href).hash || '#');
-    go(landed());
-  });
-  await navigator.serviceWorker.register('/sw.js');
-  worker = await navigator.serviceWorker.ready;
-  const sub = await worker.pushManager.getSubscription();
-  if (sub && Notification.permission === 'granted') return handed(sub);
-  $('bell').hidden = Notification.permission === 'denied';
-})().catch(() => {});
 
 matchMedia(NARROW).addEventListener('change', draw);
 setInterval(drawRail, 30000);

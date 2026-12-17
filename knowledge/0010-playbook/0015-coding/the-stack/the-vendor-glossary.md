@@ -21,22 +21,14 @@ Sending an email is one, called `mail`.
 
 The capability written down. What any answer must satisfy.
 
-The mail shape holds one thing: send. It takes what its layer's email
-carries: an address, a subject, a body, and any sender, reply address or
-attachment.
-
-It names no company, unless the person picks one. A new sender leaves it unchanged.
+It names no company, unless the person picks one. A new company leaves it unchanged.
 
 ## vendor adapter
 
 One company made to fit one shape.
 
-The adapter for a mail company answers the mail shape by calling that company.
-
 It is the only backend file holding that company's address and key. A
 frontend loading a company's own script names that script's address.
-
-Two senders are two adapters.
 
 ## vendor translator
 
@@ -52,7 +44,7 @@ A company's stand-in, for tests only. A test sets it in the company's place.
 
 An adapter with no company behind it.
 
-It answers the shape, and no email leaves the machine.
+It answers the shape, and nothing leaves the machine.
 
 On a laptop, it prints the message whole instead, for tests and walks. On a server, it prints one line, with no address, subject or body.
 
@@ -70,7 +62,7 @@ One per layer. It names every company that layer reaches.
 
 The string the choice reads. It lives in the environment.
 
-`MAIL_VENDOR=stub` on a laptop. The company's own name in production.
+`stub` on a laptop. The company's own name in production.
 
 A different company is one line, and no code.
 
@@ -106,12 +98,8 @@ The backend imports the choice.
 
 A second capability is a second folder under `vendor-capabilities/`.
 
-A second company is a second adapter, beside the first.
-
 Nothing crosses between two capability folders.
 
 ### Two layers may reach one company
 
 Each holds its own adapter, and its own copy of the shape.
-
-Two layers' vendor folders share no file.

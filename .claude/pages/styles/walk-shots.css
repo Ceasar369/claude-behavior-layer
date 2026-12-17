@@ -1,35 +1,490 @@
-  /* The rail: as wide as its widest name, --w, six characters at least,
-     then the box's padding and its own, never past half the glass, so 390
-     wide keeps room for the picture. No name breaks: one too long for it
-     slides the rail sideways. A journey's title wraps between its words
-     alone. Each box borrows the clarify page's number rail, nav.nums, and
-     each driver's team line wears the shell's own h2, above its flows. */
-  body:has(> header.top) > aside { width:min(calc(var(--w, 6ch) + 32px), 45vw); overflow-x:auto; }
-  .ws-j { margin:14px 0 8px; text-transform:none; letter-spacing:0; }
-  .ws-j:first-child { margin-top:0; }
-  .ws-t { margin:18px 0 0; }
-  .ws-t:first-child { margin-top:0; }
-  .ws-t + .ws-j { margin-top:6px; }
-  .tab.ws-row { white-space:nowrap; }
-  .tab.ws-row, .tab.ws-row:hover, .tab.ws-row.on { display:block; margin:0 0 6px; padding:3px 6px;
-    text-align:center; font-weight:700; border-radius:4px;
-    background:var(--c, var(--grey)); color:var(--text); }
-  .tab.ws-row.on { outline:2px solid var(--text); outline-offset:1px; }
-  /* The screenshot fills main's width, its shape kept, and a taller one
-     scrolls down inside main. */
-  body:has(> header.top) > main { display:flex; overflow:hidden; padding:8px; }
-  .ws-view { flex:1; min-width:0; min-height:0; overflow-y:auto; }
-  .ws-shot { display:block; width:100%; height:auto; border:1px solid var(--line); border-radius:5px; }
-  /* A touch screen: each box a fingertip tall. */
-  @media (hover:none) and (pointer:coarse) {
-    .tab.ws-row, .tab.ws-row:hover, .tab.ws-row.on { padding:0 6px; line-height:44px; }
+/* walk-shots.css — what the Screenshots tab adds to the Prototype tab's frame, prototype.css: its journey rows, its
+     labels, and pictures fitted whole. */
+body:has(> header.screens) {
+  grid-template-columns: auto minmax(0, 1fr);
+  grid-template-rows: auto minmax(0, 1fr);
+  position: relative;
+}
+body:has(> header.screens) > main {
+  grid-column: 2;
+  grid-row: 2;
+  min-height: 0;
+  overflow: hidden;
+}
+body:has(> header.screens):has(> #rail[hidden]) > main {
+  grid-column: 1 / -1;
+}
+body:has(> header.screens) > #rail {
+  grid-column: 1;
+  grid-row: 2;
+  width: 340px;
+  min-height: 0;
+  overflow: hidden;
+  border-top: 0;
+}
+body:has(> header.screens) > #rail[hidden],
+.screens .pp-size[hidden],
+.screens .pp-size-list button[hidden],
+.msg .line[hidden] {
+  display: none;
+}
+
+/* The top rail: where I am, then every control, then Send. */
+header.top.fam.screens {
+  position: relative;
+  z-index: 40;
+  gap: 6px 8px;
+  white-space: normal;
+}
+.screens .crumb {
+  flex: 1 1 320px;
+  min-width: 0;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 0 8px;
+  font-weight: 700;
+}
+.screens .crumb h1 {
+  margin: 0;
+  font: inherit;
+  font-size: 14px;
+  color: var(--blue);
+}
+.screens .crumb h1::after {
+  content: " ·";
+  color: var(--dim);
+}
+.screens .crumb .place {
+  font-size: 12px;
+  color: var(--dim);
+  white-space: nowrap;
+}
+.screens .crumb .place::before {
+  content: "· ";
+}
+.screens :is(.controls, .playback, .menus) {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+}
+header.top.screens button#back {
+  margin: 0;
+}
+header.top.screens button#send {
+  min-width: 80px;
+  margin-left: auto;
+}
+header.top.screens .group button {
+  min-width: 54px;
+  padding: 0 6px;
+}
+header.top.screens :is(.btn:not(:disabled), .pp-tog, summary):hover {
+  background: var(--hover);
+}
+.screens .pp-size > summary {
+  gap: 6px;
+  padding: 0 8px;
+}
+.screens .pp-size > summary::after {
+  content: "";
+  width: 5px;
+  height: 5px;
+  border-right: 1.5px solid var(--dim);
+  border-bottom: 1.5px solid var(--dim);
+  transform: translateY(-1px) rotate(45deg);
+}
+.screens .menu-name {
+  font-weight: 400;
+  color: var(--dim);
+}
+.screens .pp-size-list {
+  max-width: calc(100vw - 16px);
+}
+@media (max-width: 1350px) {
+  header.top.screens .crumb {
+    order: -2;
+    flex-basis: calc(100% - 150px);
   }
-  /* My phone, upright: the screenshot takes three quarters of the glass
-     under the top rail, and the journeys the rest, each scrolling on its
-     own: shots-upright g1/v1's look 2. */
-  @media (hover:none) and (pointer:coarse) and (orientation:portrait) {
-    body:has(> header.top) { grid-template-columns:minmax(0, 1fr); grid-template-rows:auto minmax(0, 3fr) minmax(0, 1fr); }
-    body:has(> header.top) > main { grid-column:1 / -1; grid-row:2; }
-    body:has(> header.top) > aside { grid-column:1 / -1; grid-row:3; width:auto; border-right:0;
-      border-top:1px solid var(--line); }
+  header.top.screens button#send {
+    order: -1;
   }
+  .screens .controls {
+    flex-basis: 100%;
+  }
+}
+@media (max-width: 900px) {
+  body:has(> header.screens) > #rail {
+    width: 292px;
+  }
+}
+
+/* Steps: a session's name, its journeys, and the steps of the one open. */
+#rail .pk-tab {
+  flex: 1 1 0;
+  min-height: 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+#rail .shot-list:not([hidden]) {
+  display: block;
+}
+.shot-list h2 {
+  display: flex;
+  align-items: center;
+  min-height: 30px;
+  margin: 0;
+  font: inherit;
+  font-size: 12px;
+  font-weight: 700;
+  color: var(--dim);
+  text-transform: none;
+  letter-spacing: 0;
+}
+.shot-list .pk-row {
+  width: 100%;
+  gap: 8px;
+  padding: 0 6px;
+  font: inherit;
+  font-size: 12px;
+  color: var(--text);
+  text-align: left;
+  background: none;
+}
+.shot-list .pk-row:hover,
+.notes .recall:hover {
+  background: var(--hover);
+}
+.shot-list .journey {
+  font-weight: 700;
+}
+.journey::before {
+  content: "";
+  flex: none;
+  width: 6px;
+  height: 6px;
+  border-right: 2px solid var(--dim);
+  border-bottom: 2px solid var(--dim);
+  transform: rotate(-45deg);
+}
+.journey[aria-expanded="true"] {
+  color: var(--blue);
+}
+.journey[aria-expanded="true"]::before {
+  border-color: var(--blue);
+  transform: translateY(-2px) rotate(45deg);
+}
+.journey .count {
+  flex: none;
+  margin-left: auto;
+  color: var(--dim);
+}
+.shot-list .step {
+  padding-left: 22px;
+}
+.shot-list .step.on {
+  font-weight: 700;
+  border-color: var(--text);
+  background: var(--raised);
+}
+.shot-list .name {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* Notes: the box for the picture in view, then each note I wrote. */
+.notes .noted {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+.notes .recall {
+  gap: 4px;
+  font: inherit;
+  color: var(--text);
+  text-align: left;
+  overflow-wrap: anywhere;
+  white-space: pre-wrap;
+  background: var(--bg);
+  cursor: pointer;
+}
+.notes .recall small {
+  font-size: 12px;
+  color: var(--dim);
+}
+.notes .recall strong {
+  color: var(--blue);
+}
+.notes .line .word {
+  flex: 1;
+}
+
+/* What the pictures show, above them. */
+.shot-info {
+  flex: none;
+  display: flex;
+  align-items: baseline;
+  gap: 12px;
+  padding: 8px 16px;
+  font-size: 12px;
+  white-space: nowrap;
+  border-bottom: 1px solid var(--line);
+  overflow-x: auto;
+}
+.shot-info > * {
+  flex: none;
+}
+.shot-info strong {
+  color: var(--blue);
+}
+.shot-info .dim {
+  margin-left: auto;
+  padding-right: 6px;
+}
+
+/* The stage: one picture, or a Mac's beside a phone's, each whole until pressed. */
+#view.pictures {
+  display: block;
+  min-width: 0;
+  padding: 0;
+  overflow: auto;
+  overscroll-behavior: contain;
+}
+.sheet {
+  display: flex;
+  align-items: center;
+  justify-content: safe center;
+  gap: var(--gap);
+  width: max-content;
+  min-width: 100%;
+  min-height: 100%;
+  padding: var(--gap);
+}
+.sheet.column {
+  flex-direction: column;
+}
+.sheet figure {
+  flex: none;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 6px;
+  margin: 0;
+}
+.sheet .border {
+  flex: none;
+  position: relative;
+}
+.sheet .photo {
+  position: relative;
+  display: block;
+  padding: 0;
+  border: 0;
+  background-color: var(--panel);
+  background-repeat: no-repeat;
+  overflow: visible;
+  cursor: zoom-in;
+  user-select: none;
+  touch-action: pan-x pan-y;
+}
+.sheet .photo.full {
+  cursor: zoom-out;
+}
+.sheet .photo.pan {
+  cursor: grab;
+  touch-action: none;
+}
+.sheet .photo.pan:active {
+  cursor: grabbing;
+}
+.sheet figcaption {
+  font-size: 12px;
+  line-height: 18px;
+  text-align: center;
+  white-space: nowrap;
+  color: var(--dim);
+}
+.sheet .pp-grip {
+  z-index: 1;
+  border-radius: 0 0 5px;
+  background-color: var(--panel);
+}
+
+/* The gallery: the open journey's steps, each in its own shape. */
+#gallery {
+  gap: 12px;
+  padding: 12px 16px;
+  overscroll-behavior-x: contain;
+}
+#gallery button {
+  align-items: center;
+  padding: 0;
+  border: 0;
+  font: inherit;
+  background: none;
+}
+#gallery .pp-fw {
+  height: 72px;
+  max-width: 128px;
+}
+#gallery .pp-fw img {
+  width: auto;
+  max-width: 128px;
+  object-fit: contain;
+}
+#gallery .pp-tcap {
+  font-size: 11px;
+}
+
+/* My phone: the tray covers the page, and each control is a fingertip wide. */
+@media (hover: none) and (pointer: coarse) {
+  body:has(> header.screens) {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  body:has(> header.screens) > main {
+    grid-column: 1;
+  }
+  body:has(> header.screens) > #rail {
+    inset: auto;
+    position: relative;
+    width: auto;
+    height: auto;
+    padding: 10px;
+  }
+  #rail button,
+  .screens :is(button, summary),
+  #gallery button,
+  #zoom-at {
+    min-width: 44px;
+    min-height: 44px;
+  }
+  .shot-list h2 {
+    min-height: 44px;
+  }
+  header.top.fam.screens {
+    gap: 4px;
+    padding: 4px 8px;
+  }
+  header.top.fam.screens button#send {
+    min-width: 58px;
+    padding: 4px 8px;
+  }
+  .screens .crumb {
+    gap: 0 6px;
+    font-size: 11px;
+    line-height: 16px;
+  }
+  .screens .crumb h1 {
+    width: 100%;
+    font-size: 12px;
+  }
+  .screens .crumb h1::after {
+    content: none;
+  }
+  .screens .crumb .place {
+    font-size: 11px;
+  }
+  .screens .controls {
+    gap: 4px;
+  }
+  .screens :is(.playback, .menus) {
+    flex: 1 0 auto;
+    flex-wrap: nowrap;
+    gap: 4px;
+  }
+  .screens .group {
+    flex: 1;
+    gap: 4px;
+  }
+  header.top.screens .group button {
+    min-width: 44px;
+    padding: 0 3px;
+  }
+  .screens .pp-size {
+    flex: 1;
+  }
+  .screens .pp-size > summary {
+    justify-content: center;
+    width: 100%;
+    gap: 4px;
+    padding: 0 3px;
+    font-size: 11px;
+  }
+  .screens .menu-name {
+    font-size: 11px;
+  }
+  .screens #zoom {
+    position: static;
+  }
+  .screens #zoom .pp-size-list {
+    top: calc(100% + 2px);
+    /* The script moves a menu inside the window. This one already spans it. */
+    left: 4px !important;
+    right: 4px;
+    width: auto;
+    z-index: 60;
+  }
+  .screens #zoom-at {
+    width: auto;
+    margin: 4px 18px;
+  }
+  .screens #zoom .pp-stops {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(44px, 1fr));
+  }
+  header.top.screens .pp-stops button {
+    width: auto;
+    min-width: 0;
+  }
+  .notes textarea {
+    font-size: 16px;
+  }
+  .shot-info {
+    gap: 10px;
+    padding: 6px 10px;
+    font-size: 11px;
+    overscroll-behavior-x: contain;
+    mask-image: linear-gradient(to right, #000 calc(100% - 10px), transparent);
+  }
+  .sheet .photo::after {
+    content: "";
+    position: absolute;
+    inset: 50% auto auto 50%;
+    width: max(100%, 44px);
+    height: max(100%, 44px);
+    transform: translate(-50%, -50%);
+  }
+  .sheet .pp-grip {
+    width: 44px;
+    height: 44px;
+    background-color: transparent;
+    background-position: bottom right;
+    background-repeat: no-repeat;
+    background-size: 18px 18px;
+  }
+  .sheet figcaption {
+    font-size: 11px;
+    line-height: 16px;
+  }
+  #gallery {
+    gap: 10px;
+    padding: 8px 12px;
+  }
+  #gallery .pp-fw {
+    height: 56px;
+  }
+}
+@media (hover: none) and (pointer: coarse) and (orientation: portrait) {
+  .screens :is(.playback, .menus) {
+    flex-basis: 100%;
+  }
+  .screens .menus:has(#language:not([hidden])) .pp-size > summary {
+    gap: 3px;
+    padding: 0 2px;
+  }
+  .screens .menus:has(#language:not([hidden])) .pp-size > summary::after {
+    content: none;
+  }
+}

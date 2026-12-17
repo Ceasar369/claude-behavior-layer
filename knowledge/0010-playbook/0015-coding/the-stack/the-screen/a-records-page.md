@@ -8,10 +8,14 @@ A record's page shows one record.
 
 It is one document, read top to bottom. Its sections stay on one page.
 
-The head never says where the record stands: no state, no next act, no
-reason. One card right under it says where it stands and who acts next.
+The head carries the record's state, as a tag beside its name. No line
+names who acts next.
 
-The head spans the page's content, at every width.
+The acts that decide a record sit in its head,
+at the right of its name.
+
+The head spans the page's content, at every width. It scrolls away with
+the page.
 
 Every part spans the page's content, as the head does. No side column
 inside the page.

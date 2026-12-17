@@ -4,8 +4,13 @@ Up: [[the-screen-MOC|The Screen]]
 
 How a form sits on a screen: its fields, its notes, its hints and its marks.
 
-A card never wraps fields. Fields sit on the page. A card's press may open
-one reason box.
+A card, a bordered box, frames one thing read whole. It never wraps fields
+or a section. Fields sit on the
+page. Sections part by a heading and a hairline. A card's press may open one
+reason box.
+
+A form's button sits under its last field, at the left. A page's own act
+sits at its title's right.
 
 A note explains one part of the form. From `wide`, notes stand right of the
 fields, in `--column-note`, each beside its part, in view while that part
@@ -42,3 +47,7 @@ its name.
 
 A form that makes a record, on a screen of its own with no rail row, sits
 under its list's address. A form started from a record sits under it.
+
+A settings password sits in its own row. Its row shows its last change,
+then Change password. The press opens both passwords, Save and Cancel.
+Saved, it closes, its line beside the press.

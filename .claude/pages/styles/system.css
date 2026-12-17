@@ -1,96 +1,541 @@
-  body > main { padding:12px; }
-  .lbl { font:700 10px/1.4 ui-monospace,Menlo,monospace; letter-spacing:.08em; text-transform:uppercase; color:var(--dim); }
-  .band { display:grid; grid-template-columns:repeat(auto-fill, minmax(min(100%, 190px), 1fr)); gap:8px; margin:6px 0 16px; }
-  .grp { min-width:0; padding:7px 10px; background:var(--panel); border:1px solid var(--line); border-radius:6px; }
-  .port { display:flex; align-items:center; gap:7px; min-width:0; margin-top:3px; color:var(--text); text-decoration:none; }
-  .port:hover { color:var(--blue); }
-  .port .nm, .op .c { min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
-  .port .nm { flex:1; }
-  .dot { display:inline-block; width:7px; height:7px; border-radius:50%; background:var(--c); }
-  .ops { display:grid; grid-template-columns:repeat(auto-fill, minmax(min(100%, 330px), 1fr)); column-gap:24px; margin:6px 0 16px; }
-  .op { display:grid; grid-template-columns:6ch 17ch minmax(0,1fr); gap:8px; align-items:center; min-width:0;
-    padding:3px 4px; border-bottom:1px solid var(--line); }
-  /* An app view's row: its name whole at any width, and the view this page sits in marked. */
-  #views .op { grid-template-columns:max-content minmax(0,1fr); }
-  #views .op.here b { color:var(--blue); }
-  #views .op.here .c:last-child::after { content:" · this panel"; color:var(--blue); }
-  .op a { color:var(--text); text-decoration:none; }
-  .op a:hover { color:var(--blue); }
-  /* Every other app's port, folded into one line, its arrow as Files' folders wear. */
-  .rest { margin:-10px 0 16px; }
-  .rest summary { list-style:none; cursor:pointer; padding:3px 4px; }
-  .rest summary::-webkit-details-marker { display:none; }
-  .rest summary::before { content:"▸ "; }
-  .rest[open] summary::before { content:"▾ "; }
-  .rest .ops { margin-top:2px; }
-  /* The account order: each turn, the next one outlined, then a box to set a new one. */
-  .order { display:flex; flex-wrap:wrap; align-items:center; gap:6px; margin:6px 0 8px; }
-  .turn { display:inline-flex; align-items:center; justify-content:center; min-width:30px; height:26px; padding:0 8px;
-    font-weight:700; background:var(--panel); border:1px solid var(--line); border-radius:5px; }
-  .turn.next { border-color:var(--text); box-shadow:inset 0 -2px 0 var(--text); }
-  /* The launch page's pills, a row of them wrapping as the order does. */
-  .order .pills { flex-wrap:wrap; }
-  .set { display:flex; gap:6px; align-items:center; max-width:520px; }
-  .set input { flex:1; min-width:0; height:27px; padding:0 10px; font:inherit; border-radius:4px;
-    background:var(--bg); color:var(--text); border:1px solid var(--line); }
-  .set input:focus { outline:none; border-color:var(--blue); }
-  .set input.bad { border-color:var(--red); }
-  .hint { max-width:520px; margin:6px 0 16px; color:var(--dim); }
-  /* Two parts side by side. */
-  .pair { display:grid; grid-template-columns:1fr 1fr; gap:0 40px; }
-  .pair > div { min-width:0; }
-  .pair .set, .pair .hint { max-width:none; }
-  @media (max-width:700px) { .pair { grid-template-columns:1fr; } }
-  /* Each account's two windows, as bars: its percent and its reset. */
-  .use { display:flex; flex-wrap:wrap; gap:8px; margin:6px 0 16px; }
-  .use > .grp { flex:1 1 0; min-width:min(240px, 100%); }
-  .use .hd { display:flex; justify-content:space-between; gap:8px; }
-  .use .sn { font:inherit; color:var(--text); background:none; border:0; padding:0 2px; cursor:pointer; }
-  .use .sn:hover { color:var(--blue); }
-  .win { margin-top:8px; }
-  .win .wl { display:flex; flex-wrap:wrap; justify-content:space-between; gap:0 8px; }
-  .meter { position:relative; height:8px; margin-top:4px; background:var(--line); border-radius:4px; }
-  .meter i { display:block; height:100%; background:var(--blue); border-radius:4px; }
-  .use .seen { margin-top:8px; }
-  /* Each account's own default, at the foot of its card. Max, which no
-     settings.json keeps, is greyed. */
-  .own { margin-top:10px; padding-top:8px; border-top:1px solid var(--line); }
-  .own .order { margin:4px 0 0; gap:5px; }
-  .use + .hint { margin-top:-8px; }
-  /* The memory guard's findings, last: one line each, its buttons after
+body > main {
+  padding: 12px;
+}
+.lbl {
+  font:
+    700 10px / 1.4 ui-monospace,
+    Menlo,
+    monospace;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--dim);
+}
+/* Every site, one row each: an address is a link the width of its cell, 36 high. */
+.sites {
+  width: 100%;
+  table-layout: fixed;
+  margin: 6px 0 16px;
+  border-collapse: collapse;
+  text-align: left;
+}
+.sites tr {
+  border-bottom: 1px solid var(--line);
+}
+.sites th,
+.sites td {
+  padding: 4px 8px;
+}
+.sites thead {
+  background: var(--panel);
+}
+.sites th.lbl {
+  padding: 8px 20px;
+}
+.sites th:first-child {
+  width: 19%;
+  padding-left: 8px;
+}
+.sites th:nth-child(2) {
+  width: 17%;
+}
+.sites th:nth-child(3) {
+  width: 24%;
+}
+.sites th:nth-child(4) {
+  width: 22%;
+}
+.sites .port {
+  min-height: 36px;
+  margin: 0;
+  padding: 0 12px;
+  gap: 8px;
+  border-radius: 6px;
+  background: var(--panel);
+  overflow-wrap: anywhere;
+}
+.sites .port:is(:hover, :focus-visible) {
+  background: var(--hover);
+}
+.sites .port:is(:hover, :focus-visible) .nm {
+  text-decoration: underline;
+}
+.sites .port:focus-visible {
+  outline: 1px solid var(--blue);
+}
+.sites .dot {
+  flex: none;
+}
+.sites .place {
+  display: none;
+}
+/* A Healthchecks.io check: its dot, its state, how long since its last ping. */
+.sites .check {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 36px;
+  padding: 0 12px;
+}
+.hc {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  white-space: nowrap;
+}
+/* Narrow, each site's addresses stack under its name, each naming its place. */
+@media (max-width: 767px) {
+  .sites,
+  .sites tbody,
+  .sites tr,
+  .sites th,
+  .sites td {
+    display: block;
+  }
+  .sites tbody th:first-child {
+    width: auto;
+  }
+  .sites thead {
+    position: absolute;
+    clip-path: inset(50%);
+  }
+  .sites tbody tr {
+    padding: 4px 0;
+  }
+  .sites td:empty {
+    display: none;
+  }
+  .sites .port,
+  .sites .check {
+    padding: 0 8px;
+  }
+  .sites .place {
+    display: inline;
+    flex: 0 0 13ch;
+  }
+}
+.grp {
+  min-width: 0;
+  padding: 7px 10px;
+  background: var(--panel);
+  border: 1px solid var(--line);
+  border-radius: 6px;
+}
+.port {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  min-width: 0;
+  margin-top: 3px;
+  color: var(--text);
+  text-decoration: none;
+}
+.port:hover {
+  color: var(--blue);
+}
+.port .nm {
+  flex: 1;
+  min-width: 0;
+}
+.dot {
+  display: inline-block;
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: var(--c);
+}
+/* Every section's cards: four equal ones a row, then two, then one on a narrow page. */
+.use {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 8px;
+  margin: 6px 0 16px;
+}
+.wide {
+  grid-column: span 2;
+}
+@media (max-width: 1199px) {
+  .use {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+@media (max-width: 767px) {
+  .use {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .wide {
+    grid-column: auto;
+  }
+}
+/* A card of one line: a check, or a port. */
+.one {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  min-height: 46px;
+}
+.one > * {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.one a {
+  color: var(--text);
+  text-decoration: none;
+}
+.one a:hover {
+  color: var(--blue);
+}
+/* Every other app's port, folded into one line, its arrow as Files' folders wear. */
+.rest {
+  margin: -8px 0 16px;
+}
+.rest summary {
+  list-style: none;
+  cursor: pointer;
+  padding: 3px 4px;
+}
+.rest summary::-webkit-details-marker {
+  display: none;
+}
+.rest summary::before {
+  content: "▸ ";
+}
+.rest[open] summary::before {
+  content: "▾ ";
+}
+/* A card's line of the launch page's pills. */
+.order {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin: 4px 0 0;
+}
+.set {
+  display: flex;
+  gap: 6px;
+  align-items: center;
+  margin-top: 4px;
+}
+.set > .lbl {
+  flex: none;
+  width: 10ch;
+}
+.set input {
+  flex: 1;
+  width: 7ch;
+  min-width: 0;
+  height: 32px;
+  padding: 0 10px;
+  font: inherit;
+  font-weight: 700;
+  text-align: right;
+  border-radius: 4px;
+  background: var(--bg);
+  color: var(--text);
+  border: 1px solid var(--line);
+}
+.set input:focus {
+  outline: none;
+  border-color: var(--blue);
+}
+.set input.bad {
+  border-color: var(--red);
+}
+.set .btn {
+  height: 32px;
+  min-width: 44px;
+}
+#rail .pct {
+  flex: 1;
+  min-width: 5ch;
+  text-align: center;
+}
+/* A mark's card: its word and its dot, one large figure, then a line per fact. */
+.name,
+.fact {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+.fig {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+  margin: 6px 0 4px;
+}
+.fig b {
+  font-size: 30px;
+  line-height: 1.1;
+}
+.fact {
+  min-height: 32px;
+}
+.fact + .fact {
+  border-top: 1px solid var(--line);
+}
+.grp b.none {
+  color: var(--dim);
+}
+/* The sites' table, in a card. */
+.sites-card {
+  margin: 6px 0 16px;
+  padding: 0;
+  overflow: hidden;
+}
+.sites-card .sites {
+  margin: 0;
+}
+.sites-card .sites tbody tr:last-child {
+  border-bottom: 0;
+}
+/* My account rule: a card per model, a line per effort, each effort's word one width so the pills align. */
+.rule .order > .lbl {
+  flex: none;
+  width: 7ch;
+}
+/* Its pills fill their card's width, each a bigger target. */
+.rule .order .pills {
+  flex: 1;
+  gap: 5px;
+}
+.rule .pills button {
+  flex: 1;
+  height: 32px;
+  padding: 0 4px;
+  font-size: 13px;
+}
+/* The chart, in the rule's cards: a line per work, its two values, a dot, and why when off its own model. */
+.chart .head,
+.chart .ln {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 100px 100px 8px;
+  gap: 5px;
+  align-items: center;
+}
+.chart .head .lbl + .lbl {
+  text-align: center;
+}
+.chart .ln {
+  min-height: 32px;
+  margin: 4px 0 0;
+}
+.chart .ln > .w {
+  min-width: 0;
+}
+.chart .why {
+  grid-column: 1 / -1;
+  margin-top: -2px;
+  font-size: 11px;
+  color: var(--c);
+}
+.chart .ln .pills button.val {
+  width: 100%;
+  padding: 0 2px;
+}
+.chart .pills button.val.b {
+  background: transparent;
+  color: var(--g);
+}
+.chart .pills button.val.open {
+  outline: 1px solid var(--blue);
+  outline-offset: 1px;
+}
+.chart .pick {
+  grid-column: 1 / -1;
+  display: grid;
+  gap: 5px;
+  padding: 6px 0 4px;
+}
+.chart .pick .pills {
+  display: flex;
+  gap: 5px;
+}
+.chart .pick .pills button {
+  flex: 1;
+  height: 32px;
+  font-size: 13px;
+  padding: 0 4px;
+}
+/* The bans, atop each model's rule card: a banned column fades, its filled pill turns red. */
+.rule .grp > .lbl .gone {
+  margin-left: 8px;
+  color: var(--red);
+}
+.rule .order.ban .pills button {
+  color: var(--red);
+  border-color: color-mix(in srgb, var(--red) 45%, var(--line));
+}
+.rule .order.ban .pills button.on {
+  background: var(--red);
+  color: #0f1115;
+  border-color: var(--red);
+}
+.rule .pills button.x {
+  opacity: 0.35;
+  border-style: dashed;
+}
+.rule .pills button.x.on {
+  opacity: 1;
+  background: var(--red);
+  border-color: var(--red);
+}
+.rule .order.ban + .order {
+  margin-top: 6px;
+}
+/* The memory guard's findings, last: one line each, its buttons after
      it. Stand-in, G3 v1's: every size and colour, bar End's red fill. */
-  .mem { margin:6px 0 16px; font-size:12px; }
-  .mem .calm { margin:0; padding:4px 0; }
-  .mem .row { display:flex; flex-wrap:wrap; align-items:center; gap:6px 12px; padding:4px 0; }
-  .mem .t, .mem .q { flex:1 1 320px; min-width:0; }
-  .mem .t .dot { margin-right:8px; vertical-align:1px; }
-  .mem .bs { display:flex; flex-wrap:wrap; gap:6px; max-width:100%; }
-  .mem .btn { height:22px; padding:0 7px; font-size:11px; }
-  .mem .said { flex-basis:100%; color:var(--dim); }
-  .mem .idle { padding:2px 0 2px 15px; }
-  .mem .row [hidden] { display:none; }
-  /* While a finding is open, its bar sits under the head, edge to edge. */
-  .bars { margin:-12px -12px 12px; }
-  .mbar { display:flex; align-items:center; justify-content:space-between; gap:12px; width:100%; height:32px;
-    padding:0 12px; font:inherit; font-size:12px; color:var(--text); text-align:left; cursor:pointer;
-    background:var(--panel); border:0; border-left:3px solid var(--c); }
-  .mbar .dim { flex:none; white-space:nowrap; }
-  @media (max-width:520px) { body > main { padding:8px; } .bars { margin:-8px -8px 10px; } }
-  /* A touch screen, as my phone, and never a Mac, however narrow its pane.
+.mem {
+  margin: 6px 0 16px;
+  font-size: 12px;
+}
+.mem .calm {
+  margin: 0;
+  padding: 4px 0;
+}
+.mem .row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 12px;
+  padding: 4px 0;
+}
+.mem .t,
+.mem .q {
+  flex: 1 1 320px;
+  min-width: 0;
+}
+.mem .t .dot {
+  margin-right: 8px;
+  vertical-align: 1px;
+}
+.mem .bs {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  max-width: 100%;
+}
+.mem .btn {
+  height: 22px;
+  padding: 0 7px;
+  font-size: 11px;
+}
+.mem .said {
+  flex-basis: 100%;
+  color: var(--dim);
+}
+.mem .idle {
+  padding: 2px 0 2px 15px;
+}
+.mem .row [hidden] {
+  display: none;
+}
+/* While a finding is open, its bar sits under the head, edge to edge. */
+.bars {
+  margin: -12px -12px 12px;
+}
+.mbar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  width: 100%;
+  height: 32px;
+  padding: 0 12px;
+  font: inherit;
+  font-size: 12px;
+  color: var(--text);
+  text-align: left;
+  cursor: pointer;
+  background: var(--panel);
+  border: 0;
+  border-left: 3px solid var(--c);
+}
+.mbar .dim {
+  flex: none;
+  white-space: nowrap;
+}
+@media (max-width: 520px) {
+  body > main {
+    padding: 8px;
+  }
+  .bars {
+    margin: -8px -8px 10px;
+  }
+}
+/* A touch screen, as my phone, and never a Mac, however narrow its pane.
      Every control takes a fingertip: 44 by 44 points, Apple's minimum. A
      field's text is 16px, WebKit's standard size: smaller, a tap into it
      zooms the page. */
-  @media (hover:none) and (pointer:coarse) {
-    .set input { height:44px; font-size:16px; }
-    .set .btn, .pills button { min-width:44px; height:44px; }
-    .port { min-height:44px; }
-    .op a { display:flex; align-items:center; min-height:44px; }
-    .rest summary { display:flex; align-items:center; min-height:44px; }
-    .use .sn { min-width:44px; min-height:44px; }
-    /* A card's head: its sessions drop under its name before they crowd it. */
-    .use .hd { flex-wrap:wrap; align-items:center; }
-    .mem .btn { min-width:44px; height:auto; min-height:44px; }
-    .mbar { height:auto; min-height:44px; }
-    /* Narrow, a port's name column gives way before the page's edge. */
-    .op { grid-template-columns:6ch minmax(0, 17ch) minmax(0, 1fr); }
+@media (hover: none) and (pointer: coarse) {
+  .set input {
+    height: 44px;
+    font-size: 16px;
   }
+  .set .btn,
+  .pills button,
+  .chart .pick .pills button,
+  .rule .pills button {
+    min-width: 44px;
+    height: 44px;
+  }
+  .port,
+  .sites .port,
+  .sites .check {
+    min-height: 44px;
+  }
+  /* Sideways, five sites' columns fit the glass: their headings pad less, and a check keeps one line. */
+  .sites th:nth-child(4) {
+    width: 18%;
+  }
+  .sites th.lbl {
+    padding: 8px 12px;
+  }
+  .sites td {
+    padding: 4px 4px;
+  }
+  .sites .port,
+  .sites .check {
+    padding: 0 8px;
+  }
+  .one a {
+    display: flex;
+    align-items: center;
+    min-width: 44px;
+    min-height: 44px;
+  }
+  .rest summary {
+    display: flex;
+    align-items: center;
+    min-height: 44px;
+  }
+  .mem .btn {
+    min-width: 44px;
+    height: auto;
+    min-height: 44px;
+  }
+  .mbar {
+    height: auto;
+    min-height: 44px;
+  }
+}
+/* Upright, a work's name and a default's word each take their own line, their pills under them. */
+@media (hover: none) and (pointer: coarse) and (max-width: 767px) {
+  .wide .order {
+    flex-wrap: wrap;
+  }
+  .wide .order > :is(.lbl, .pills) {
+    flex: 0 0 100%;
+  }
+  .wide .pills button {
+    padding: 0 2px;
+  }
+  .chart .head,
+  .chart .ln {
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) 8px;
+  }
+  .chart .head .lbl:first-child,
+  .chart .ln > .w {
+    grid-column: 1 / -1;
+  }
+}

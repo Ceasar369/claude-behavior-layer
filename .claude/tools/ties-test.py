@@ -1,0 +1,91 @@
+#!/usr/bin/env python3
+"""Reason: a reused number grouped a dead session's launches under its successor. Check a launch tie follows its session, never a reused number, and that only lib/ties.py reads one."""
+
+import os
+import re
+import sys
+import tempfile
+import unittest
+from unittest.mock import patch
+
+CLAUDE = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+sys.path.insert(0, os.path.join(CLAUDE, "lib"))
+import follow  # noqa: E402
+import registry  # noqa: E402
+import ties  # noqa: E402
+
+# Any read of a "by" key. Records once kept their launcher's number there,
+# and nine files read it straight. Each file below reads a "by" that is no
+# record's launcher, so many times: a new read anywhere fails, until its
+# writer reads a launch through ties.launcher(), or lists what its "by" is.
+BY = re.compile(r"""\.get\(["']by["']|\[["']by["']\]""")
+OTHER_BY = {
+    "lib/drive.py": 1,           # a drive's driver, read through drive.driver()
+    "lib/follow.py": 2,          # a session id
+    "lib/handover.py": 3,        # a handover press's driver
+    "lib/panes.py": 1,           # a typed line's typist
+    "lib/typist.py": 1,          # a typed line's typist
+    "tools/app-door.py": 6,      # a wave opinion's author, or the app chat
+    "tools/clarify-page.py": 22,  # a wave opinion's author
+    "tools/decisions-page.py": 1,  # a wave opinion's author
+    "tools/drive.py": 1,         # a chain moving its leads' driver to a new seat
+    "tools/prototype-page.py": 1,  # the company that drew a variation
+    "tools/tests-page.py": 8,    # a test run's starting session
+    "tools/workstation.py": 2,   # a driven session's driver
+}
+
+
+class Launcher(unittest.TestCase):
+    def setUp(self):
+        work = tempfile.TemporaryDirectory()
+        self.addCleanup(work.cleanup)
+        p = patch.object(registry, "folder", side_effect=lambda n: os.path.join(work.name, n))
+        p.start()
+        self.addCleanup(p.stop)
+        self.held = {"01": {"number": "01", "session_id": "old-01"},
+                     "04": {"number": "04", "session_id": "sid-04"}}
+        self.held["04"].update(ties.tie("01", self.held))
+
+    def test_the_launching_session_holds_its_launch(self):
+        self.assertEqual(ties.launcher("04", self.held), "01")
+
+    def test_a_new_session_on_the_number_holds_none(self):
+        self.held["01"] = {"number": "01", "session_id": "new-01"}
+        self.assertEqual(ties.launcher("04", self.held), "")
+
+    def test_a_launcher_that_moved_numbers_keeps_its_launch(self):
+        self.held["12"] = {**self.held.pop("01"), "number": "12"}
+        self.assertEqual(ties.launcher("04", self.held), "12")
+
+    def test_a_handover_successor_keeps_its_launch(self):
+        self.held["01"] = {"number": "01", "session_id": "successor-01"}
+        with patch.object(follow, "copied", return_value={"old-01"}):
+            self.assertEqual(ties.launcher("04", self.held), "01")
+
+    def test_a_record_with_no_tie_has_no_launcher(self):
+        self.assertEqual(ties.launcher("01", self.held), "")
+
+
+class OnlyTiesReadsATie(unittest.TestCase):
+    def test_no_other_file_reads_a_launch_tie(self):
+        found, reads = [], {}
+        for part in ("lib", "tools", "hooks"):
+            for root, _, names in os.walk(os.path.join(CLAUDE, part)):
+                for name in names:
+                    path = os.path.join(root, name)
+                    if not name.endswith(".py") or name.endswith("-test.py") or path.endswith(os.path.join("lib", "ties.py")):
+                        continue
+                    rel = os.path.relpath(path, CLAUDE)
+                    with open(path, encoding="utf-8") as f:
+                        for i, line in enumerate(f, 1):
+                            if ties.KEY in line or "ties.KEY" in line:
+                                found.append(f"{rel}:{i}: {line.strip()}")
+                            if n := len(BY.findall(line)):
+                                reads[rel] = reads.get(rel, 0) + n
+        self.assertEqual(found, [], "Read a launch tie through ties.launcher(), never by its number:\n" + "\n".join(found))
+        self.assertEqual(reads, OTHER_BY, "A \"by\" read changed. A launch reads through ties.launcher(); any other "
+                                          "\"by\" is listed in OTHER_BY, with what it is.")
+
+
+if __name__ == "__main__":
+    unittest.main()

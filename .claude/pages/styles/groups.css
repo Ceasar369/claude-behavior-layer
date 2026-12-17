@@ -1,0 +1,273 @@
+/* groups.css — the Groups page, as its locked prototype drew it: advisor-groups g4/v1. */
+.gp {
+  padding: 16px;
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+.gp h2 {
+  margin: 0 0 -8px;
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--dim);
+  text-transform: uppercase;
+  letter-spacing: 0.4px;
+}
+.gp .sq {
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 26px;
+  height: 26px;
+  border-radius: 4px;
+  color: var(--bg);
+  font-weight: 800;
+  font-size: 12px;
+  letter-spacing: -0.5px;
+}
+.gp .grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(248px, 100%), 1fr));
+  gap: 12px;
+}
+.gp .card {
+  display: flex;
+  min-width: 0;
+  flex-direction: column;
+  gap: 10px;
+  padding: 12px;
+  background: var(--panel);
+  border-radius: 8px;
+  border: 1px solid var(--line);
+}
+.gp .hd {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  font-size: 15px;
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+.gp .in {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  background: var(--bg);
+  border-radius: 6px;
+  border: 1px solid var(--line);
+  padding: 6px;
+}
+.gp .row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  width: 100%;
+  min-height: 38px;
+  padding: 5px 6px;
+  border-radius: 5px;
+  border: 1px solid transparent;
+  background: none;
+  color: var(--text);
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+.gp .row:hover {
+  background: var(--hover);
+}
+.gp .row .nm {
+  flex: 1;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.gp .row .role {
+  display: flex;
+  color: var(--dim);
+}
+.gp .row[aria-pressed="true"] {
+  background: var(--raised);
+  border-color: var(--text);
+}
+.gp .row.waits {
+  border-color: var(--gold);
+}
+.gp .row.ghost {
+  cursor: default;
+  border: 1px dashed var(--gold);
+}
+.gp .to {
+  flex: none;
+  color: var(--gold);
+  font-size: 12px;
+  font-weight: 600;
+}
+.gp .tm {
+  border-radius: 5px;
+  background: var(--panel);
+  padding: 4px;
+  display: grid;
+  gap: 2px;
+}
+.gp .tt {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 4px 6px;
+  color: var(--dim);
+  font-size: 12px;
+  font-weight: 600;
+}
+.gp .add {
+  margin-top: auto;
+  min-height: 34px;
+  border-radius: 5px;
+  font: inherit;
+  font-size: 13px;
+  font-weight: 600;
+  background: var(--text);
+  color: var(--bg);
+  border: 1px solid var(--text);
+  cursor: pointer;
+}
+.gp .add:disabled {
+  background: none;
+  color: var(--dim);
+  border: 1px dashed var(--grey);
+  cursor: default;
+}
+.gp .pool {
+  padding: 6px;
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(218px, 100%), 1fr));
+  gap: 2px 12px;
+  background: var(--panel);
+  border: 1px solid var(--line);
+  border-radius: 8px;
+}
+/* The waiting moves and their messages: gold, a move asking for me. */
+.gp .move {
+  border: 1px solid var(--gold);
+  border-radius: 8px;
+  background: var(--panel);
+  padding: 12px;
+  display: grid;
+  gap: 12px;
+}
+.gp .list {
+  display: grid;
+  gap: 6px;
+}
+.gp .what,
+.gp .done {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin: 0;
+}
+.gp .done,
+.gp .bad {
+  border: 1px solid var(--line);
+  border-left: 3px solid var(--green);
+  border-radius: 6px;
+  padding: 8px 12px;
+}
+.gp .bad {
+  margin: 0;
+  border-left-color: var(--red);
+}
+.gp .done svg {
+  color: var(--green);
+}
+.gp .msgs {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(360px, 100%), 1fr));
+  gap: 12px;
+}
+.gp .msg {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+.gp textarea {
+  width: 100%;
+  min-height: 76px;
+  resize: vertical;
+  padding: 10px;
+  border-radius: 5px;
+  border: 1px solid var(--line);
+  border-left: 3px solid var(--blue);
+  background: var(--bg);
+  color: var(--text);
+  font:
+    14px / 1.45 ui-monospace,
+    Menlo,
+    monospace;
+}
+.gp .stale {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+  color: var(--gold);
+  font-size: 12px;
+}
+.gp .x {
+  min-height: 28px;
+  padding: 2px 10px;
+  border: 1px solid var(--grey);
+  border-radius: 5px;
+  background: none;
+  color: var(--dim);
+  font: inherit;
+  font-size: 12px;
+  cursor: pointer;
+}
+.gp .btns {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.gp .btn {
+  min-height: 34px;
+  min-width: 120px;
+  padding: 6px 14px;
+  border-radius: 5px;
+  border: 1px solid var(--grey);
+  background: none;
+  color: var(--text);
+  font: inherit;
+  font-weight: 600;
+  cursor: pointer;
+}
+.gp .btn.send {
+  background: var(--gold);
+  color: #000;
+  border-color: var(--gold);
+}
+.gp .btn:disabled {
+  opacity: 0.45;
+  cursor: default;
+}
+/* My phone: every control a fingertip, 44 by 44. */
+@media (hover: none) and (pointer: coarse) {
+  .gp {
+    padding: 10px;
+    gap: 12px;
+  }
+  .gp .row,
+  .gp .add,
+  .gp .btn,
+  .gp .x {
+    min-height: 44px;
+  }
+  .gp .btns .btn {
+    flex: 1;
+  }
+  .gp textarea {
+    font-size: 16px;
+    min-height: 120px;
+  }
+}

@@ -1,36 +1,10 @@
 #!/usr/bin/env python3
-"""00-sessions-dashboard.py — the hook behind /00-sessions-dashboard.
+"""00-sessions-dashboard.py — the hook behind /00-sessions-dashboard: starts, reports or stops 1100."""
 
-    /00-sessions-dashboard           start 1100 and band 00, fresh
-    /00-sessions-dashboard status    say whether it is live
-    /00-sessions-dashboard restart   1100 alone, on the code on disk
-    /00-sessions-dashboard stop      stop 1100 and band 00
-    /00-sessions-dashboard flip      move 1100 and band 00 to the shifted ports, or back
+# The bare command stops all of it first, then starts it, so one command always leaves it fresh.
+# A swap lands only once the new code draws, so a broken edit never takes the page down.
 
-Nothing is the common case, so nothing starts it. Four words exist.
-
-Flip stops 1100 and band 00 on the ports they hold, moves the shift, then
-starts both on the new ones: 1100 on 21100, or back. Another project
-holding the old 1100 means nothing of this one runs there, so nothing
-stops. Every session's own servers keep the ports they bound. A project
-whose project.json fixes its shift refuses flip.
-
-Band 00 is the project's own, as .claude/project.json names it. A
-project naming none runs 1100 alone.
-
-Typed while anything of it answers, the bare command stops all of it
-first, then starts it, so one command always leaves it fresh. Every
-session's own servers stay up through both.
-
-While another project's 1100 answers on this one's, every word but flip
-is refused, naming that project: lib/project.py's refusal. Flip is
-refused only by one answering on the port it moves to.
-
-A running 1100 restarts itself once a file of its own is written, and
-restart swaps it at once. Each swaps it only once the new code draws, so a
-broken edit never takes the page down, and status says why it kept the old.
-"""
-
+import argparse
 import os
 import subprocess
 import sys
@@ -71,8 +45,9 @@ def main() -> None:
                   f"{serve.PORT}. " + r.stdout.strip())
     if word == "status":
         live = ports.answering(serve.PORT)
-        kept = serve.held(SKILL)
-        hook.done(("Dashboard is live." if live else "Dashboard is not live.") + (f" {kept}" if kept else ""))
+        # What it kept on purpose, then what it has not yet swapped in.
+        said = " ".join(x for x in (serve.held(SKILL), serve.behind(SKILL) if live else "") if x)
+        hook.done(("Dashboard is live." if live else "Dashboard is not live.") + (f" {said}" if said else ""))
     if word == "restart":
         r = subprocess.run([sys.executable, TOOL, "restart"],
                            capture_output=True, text=True)
@@ -106,4 +81,8 @@ def main() -> None:
 
 
 if __name__ == "__main__":
+    argparse.ArgumentParser(description=(
+        "The hook behind /00-sessions-dashboard, its event on stdin. Bare: start 1100 and band 00, fresh. "
+        "status: say whether it is live, and on which code. restart: 1100 alone, on the code on disk. "
+        "stop: stop 1100 and band 00. flip: move 1100 and band 00 to the shifted ports, or back.")).parse_args()
     main()

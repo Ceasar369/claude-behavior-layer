@@ -2182,7 +2182,7 @@
    }
   },
   {
-   "pin": "@playwright/mcp@0.0.82",
+   "pin": "@playwright/mcp@0.0.87",
    "words": [
     "--extension",
     "--caps",
@@ -2203,14 +2203,14 @@
     },
     "serverInfo": {
      "name": "Playwright",
-     "version": "1.64.0-alpha-1789764292000"
+     "version": "1.66.0-alpha-2026-12-10"
     }
    },
    "tools": {
     "tools": [
      {
       "name": "browser_close",
-      "description": "Close the page",
+      "description": "Close the browser and all open tabs.",
       "inputSchema": {
        "$schema": "https://json-schema.org/draft/2020-12/schema",
        "type": "object",
@@ -2255,7 +2255,7 @@
      },
      {
       "name": "browser_console_messages",
-      "description": "Returns all console messages",
+      "description": "Returns all console messages of the page and of its service workers",
       "inputSchema": {
        "$schema": "https://json-schema.org/draft/2020-12/schema",
        "type": "object",
@@ -2434,6 +2434,15 @@
         "filename": {
          "description": "File name to save the result to. Relative file names are resolved against the workspace root. If not provided, result is returned as text.",
          "type": "string"
+        },
+        "format": {
+         "description": "Result format: \"json\" uses JSON.stringify, \"string\" uses String, and \"default\" (the default) uses JSON for JSON-compatible values and JavaScript inspection otherwise. Applies to both inline and file results, regardless of filename extension.",
+         "type": "string",
+         "enum": [
+          "json",
+          "string",
+          "default"
+         ]
         }
        },
        "required": [
@@ -2530,6 +2539,14 @@
         },
         "regex": {
          "description": "Regular expression to search for in the page snapshot. Matching is case-sensitive by default; wrap the pattern in slashes to add flags, e.g. \"/error/i\" for case-insensitive. Provide either text or regex, not both.",
+         "type": "string"
+        },
+        "maxResults": {
+         "description": "Maximum number of matching items to return. Defaults to returning all matches.",
+         "type": "number"
+        },
+        "filename": {
+         "description": "Save results to a file instead of returning them in the response. Relative file names are resolved against the workspace root.",
          "type": "string"
         }
        },
@@ -2909,7 +2926,7 @@
      },
      {
       "name": "browser_network_requests",
-      "description": "Returns a numbered list of network requests since loading the page. Use browser_network_request with the number to get full details.",
+      "description": "Returns a numbered list of network requests of the page and of its service workers since loading the page. Use browser_network_request with the number to get full details.",
       "inputSchema": {
        "$schema": "https://json-schema.org/draft/2020-12/schema",
        "type": "object",
@@ -2922,6 +2939,10 @@
         "filter": {
          "description": "Only return requests whose URL matches this regexp (e.g. \"/api/.*user\").",
          "type": "string"
+        },
+        "all": {
+         "description": "Return all network requests since the beginning of the session, not just since the last navigation. Defaults to false.",
+         "type": "boolean"
         },
         "filename": {
          "description": "File name to save the network requests to. Relative file names are resolved against the workspace root. If not provided, requests are returned as text.",
@@ -3028,7 +3049,7 @@
      },
      {
       "name": "browser_take_screenshot",
-      "description": "Take a screenshot of the current page. You can't perform actions based on the screenshot, use browser_snapshot for actions.",
+      "description": "Take a screenshot of the current page. Use browser_snapshot for actions by default. With the vision capability enabled, use screenshot coordinates with the coordinate-based mouse tools for elements not exposed in the accessibility snapshot.",
       "inputSchema": {
        "$schema": "https://json-schema.org/draft/2020-12/schema",
        "type": "object",
@@ -3066,6 +3087,10 @@
           "css",
           "device"
          ]
+        },
+        "omitBackground": {
+         "description": "When true, hides the default white background, so that png and webp screenshots can be transparent. Does not remove CSS backgrounds. Not applicable to jpeg. Not supported in Firefox.",
+         "type": "boolean"
         }
        },
        "required": [
@@ -3293,6 +3318,10 @@
         "url": {
          "description": "URL to navigate to in the new tab, used for new.",
          "type": "string"
+        },
+        "isolatedContext": {
+         "description": "Name of an isolated browser context to create the new tab in, used for new. Tabs in the same isolated context share cookies and storage, tabs in different contexts are fully isolated. If omitted or \"default\", the tab is created in the default context.",
+         "type": "string"
         }
        },
        "required": [
@@ -3309,13 +3338,13 @@
      },
      {
       "name": "browser_wait_for",
-      "description": "Wait for text to appear or disappear or a specified time to pass",
+      "description": "Wait for text to appear or disappear or a specified time to pass. When both text and textGone are provided, waits for the first one to happen",
       "inputSchema": {
        "$schema": "https://json-schema.org/draft/2020-12/schema",
        "type": "object",
        "properties": {
         "time": {
-         "description": "The time to wait in seconds",
+         "description": "The time to wait in seconds, at most 30. When combined with text or textGone, serves as a timeout for them instead of the default action timeout",
          "type": "number"
         },
         "text": {

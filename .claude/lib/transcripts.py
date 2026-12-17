@@ -1,35 +1,4 @@
-"""transcripts.py — every session's transcript, read as what was said.
-
-A transcript is mostly tool traffic. turns() keeps what was said: my
-turns, the session's turns, and one line for each skill it ran and each
-file it wrote. A live session is found by its record, an ended one by its
-title, which opens with its number.
-
-last_said() keeps only a session's last words since my turn, and its
-move. last_turn() keeps the words that ended the turn before this one,
-and since_said() the shell commands run since an earlier turn said some
-words: hooks/turn-shape.py and hooks/stale-move.py hold a turn by them.
-
-copy() writes a session's transcript as something I can read.
-
-thread() reads it whole: inside each of the session's turns, its text, each skill, each file and every other tool
-call, in order, numbered as turns() numbers them. A command and an agent
-also keep the first lines of what came back, and, sent to the background,
-whether they still run, until a task's notice says how they ended. An
-agent keeps the model and effort it ran on, as ran_on() reads them. A turn
-that something other than me started, an agent's report or a task's
-notice, keeps a wake where it began. Read again, it reads only what was
-written since.
-
-Both match the pane. A prompt I took back with Escape is never kept:
-settles() tells which, as the records after it arrive.
-
-since() finds every transcript written since a time, for a checkup.
-
-touched() finds the files one transcript wrote, with a tool or the shell.
-
-Every tool reading a transcript reads it here, once.
-"""
+"""transcripts.py — every session's transcript, read as what was said: the one reader every tool uses."""
 
 import base64
 import datetime
@@ -40,14 +9,17 @@ import keyword
 import os
 import re
 import struct
+import subprocess
 import textwrap
 import threading
 import time
 import tokenize
 import traceback
 
+import fix
 import registry
 import warm
+from typed import NOTICES
 
 ROOT = registry.ROOT
 
@@ -60,6 +32,13 @@ STAMP = "%Y-%m-%dT%H:%M:%S"
 
 # The tool calls that write a file.
 WRITERS = ("Write", "Edit", "MultiEdit", "NotebookEdit")
+# Each landing tools/fix.py made, one JSON line each, from the root: its
+# session's transcript, its time and the files it wrote. A file built in a
+# copy is written by the landing, whatever the build's commands named.
+LANDED = os.path.join(".claude", "state", "fix", "landed.jsonl")
+# Each file a project's tool wrote whose command never names it, one JSON
+# line each, from the root: {"session": its Claude session's id, "at", "file"}.
+WROTE = os.path.join(".claude", "state", "writes", "tools.jsonl")
 
 # Wrappers the harness adds around what was actually said.
 REMINDER = re.compile(r"<system-reminder>.*?</system-reminder>", re.S)
@@ -88,6 +67,8 @@ MOVE = re.compile(r"^\s*(?:\*\*Your move[.:]?\*\*[.:]?|Your move[.:])[ \t]*(.*)$
 # What Claude Code hands the session when a stop hook holds its answer.
 # The session answers again, and only that answer is kept: held().
 HELD = "Stop hook feedback:"
+# How Claude Code records a prompt of mine a hook answered: one system line.
+HOOK_ANSWERED = "UserPromptSubmit operation blocked by hook:"
 
 
 def records(path: str):
@@ -109,10 +90,12 @@ def title_of(path: str) -> str:
 
 
 def find(number: str) -> tuple:
-    """Session NN's transcript and title. Its record first, then the newest title."""
+    """Session NN's transcript and title: its record's, else the newest title opening with its number."""
     rec = registry.entries().get(number)
     if rec and os.path.isfile(rec.get("transcript", "")):
         return rec["transcript"], rec.get("title", number)
+    if rec and rec.get("ai"):  # another company's AI keeps none here: an older session's is never its own
+        return "", rec.get("title", number)
     found = []
     for account in registry.LIVE:
         found += glob.glob(os.path.expanduser(f"{account}/projects/{SLUG}/*.jsonl"))
@@ -123,9 +106,19 @@ def find(number: str) -> tuple:
     return "", ""
 
 
+def last_kept(number: str) -> list:
+    """An outside AI's last words, registry.SAID, as its one turn shaped as turns() shapes each, or none."""
+    path = os.path.join(registry.folder(number), registry.SAID)
+    try:
+        with open(path, encoding="utf-8") as f:
+            said, at = f.read().strip(), time.localtime(os.path.getmtime(path))
+    except OSError:
+        return []
+    return [(f"Session {number}", time.strftime("%H:%M", at), [said], time.strftime(STAMP, at))]
+
+
 def since(t: datetime.datetime, agents: bool = False) -> list:
-    """Every transcript written since `t`, account by account, and its
-    subagents' too when asked."""
+    """Every transcript written since `t`, account by account, and its subagents' too when asked."""
     found = []
     for account in registry.LIVE:
         base = os.path.expanduser(f"{account}/projects/{SLUG}")
@@ -167,8 +160,7 @@ def texts(message: dict) -> str:
 
 
 def opener(d: dict) -> bool:
-    """A record that starts a turn: my prompt, a picture alone too, or a
-    task's notice. A tool's result and a skill's body arrive mid-turn."""
+    """A record that starts a turn: my prompt, a picture alone too, or a task's notice."""
     if d.get("type") != "user" or d.get("isMeta") or d.get("sourceToolUseID"):
         return False
     content = (d.get("message") or {}).get("content")
@@ -177,9 +169,7 @@ def opener(d: dict) -> bool:
 
 
 def move(text: str) -> str:
-    """A turn's move: the first words under its last Your move label, on
-    its line or the next written one, its bold marks dropped. "" when it
-    has none."""
+    """A turn's move: the first words under its last Your move label, bold dropped, or ""."""
     lines = text.split("\n")
     at = next((i for i in range(len(lines) - 1, -1, -1) if MOVE.match(lines[i])), None)
     if at is None:
@@ -189,20 +179,23 @@ def move(text: str) -> str:
 
 
 def held(d: dict) -> bool:
-    """Whether a record is a stop hook holding the session's answer: its
-    words since its last act are dropped, as its next answer replaces them."""
+    """Whether a record is a stop hook holding the session's answer, which its next answer replaces."""
     return (d.get("type") == "user" and bool(d.get("isMeta"))
             and texts(d.get("message") or {}).startswith(HELD))
 
 
-def mine(d: dict) -> str:
-    """What I said in one record, or "" when it holds nothing of mine.
+def reasons(d: dict) -> list:
+    """Why a hook held a reply, each reason its line's first sentence: its first line, and each before its "Why:"."""
+    lines = [s.strip().removeprefix("- ").lstrip("[") for s in texts(d.get("message") or {})[len(HELD):].strip().split("\n")]
+    why = next((i for i, s in enumerate(lines) if s.startswith("Why:")), 1)
+    return [re.split(r"(?<=[.!?])\s+(?=[A-Z])", s)[0] for s in lines[:max(why, 1)] if s]
 
-    A task's notice and another agent's report arrive as user records too.
-    Their origin says so. A compaction's summary arrives as one too, marked
-    isCompactSummary. A line typed while the session worked, that it read
-    mid-turn, arrives as a queued command, its origin mine.
-    """
+
+def mine(d: dict) -> str:
+    """What I said in one record, or "" when it holds nothing of mine."""
+    # Notices, agents' reports and compaction summaries arrive as user records too: their marks tell them apart.
+    if d.get("type") not in (None, "user", "attachment"):
+        return ""  # a session's reply or a harness record is never mine
     if d.get("type") == "attachment":
         queued = d.get("attachment") or {}
         if (not isinstance(queued, dict) or queued.get("type") != "queued_command"
@@ -227,17 +220,12 @@ def mine(d: dict) -> str:
 
 
 def warms(d: dict) -> bool:
-    """Whether a record is the keep-warm timer's line, lib/warm.py's, typed
-    at the prompt or read mid-turn."""
+    """Whether a record is lib/warm.py's keep-warm line, typed at the prompt or read mid-turn."""
     return d.get("type") in ("user", "attachment") and mine(d) == warm.LINE
 
 
 class Warmth:
-    """Tells a keep-warm exchange's records from every other, one record at
-    a time, in order: the timer's line, then all the session writes until
-    that turn closes, or until the next prompt opens a turn. A line read
-    mid-turn drops alone. The exchange is nobody's turn, so every reader
-    of turns passes it by: a wait, a copy, my page."""
+    """Tells a keep-warm exchange's records from every other, in order: nobody's turn, so every reader skips it."""
 
     def __init__(self):
         self.on = False
@@ -269,8 +257,7 @@ UNWARMED: dict = {}
 
 
 def tail(path: str) -> list:
-    """A transcript's last records, registry.tail()'s, without each
-    keep-warm exchange. Shared: read it, never change it."""
+    """registry.tail() without each keep-warm exchange, shared: read it, never change it."""
     got = registry.tail(path)
     kept = UNWARMED.get(path)
     if kept and kept[0] is got:
@@ -280,14 +267,42 @@ def tail(path: str) -> list:
     return out
 
 
-def last_said(path: str) -> tuple:
-    """A session's last words since my turn, as (words, record, move).
+def back(path: str, enough) -> list:
+    """tail()'s records, read back four times further at a time until ENOUGH(records) holds, or the whole file."""
+    # One turn's tool results can fill tail()'s fixed window, and hide my words just before it.
+    got = tail(path)
+    try:
+        size = os.path.getsize(path)
+    except (OSError, TypeError):
+        return got
+    window = registry.TAIL
+    while not enough(got) and window < size:
+        window *= 4
+        start = max(0, size - window)
+        with open(path, "rb") as f:
+            f.seek(start)
+            lines = f.read().decode("utf-8", "ignore").splitlines()
+        found = []
+        for line in lines[1:] if start else lines:
+            try:
+                d = json.loads(line)
+            except ValueError:
+                continue
+            if isinstance(d, dict):
+                found.append(d)
+        got = list(unwarmed(found))
+    return got
 
-    The record is the one carrying the words, so clock() and stamp() read
-    their time. The move is the words' Your move line, else their last
-    line. Nothing said since my turn gives ("", {}, ""). A prompt I took
-    back is no turn of mine: the words before it stand.
-    """
+
+def newest_mine(path: str) -> str:
+    """My newest message in a transcript, however far back, or ""."""
+    got = back(path, lambda records: any(mine(d) for d in records))
+    return next((said for d in reversed(got) if (said := mine(d))), "")
+
+
+def last_said(path: str) -> tuple:
+    """A session's last words since my turn, as (words, the record carrying them, move), else ("", {}, "")."""
+    # A prompt I took back is no turn of mine; one a hook answered is, though no user record holds it.
     said, at, waits = "", {}, None
     for d in tail(path):
         if waits and (got := settles(d, waits[1])):
@@ -300,6 +315,8 @@ def last_said(path: str) -> tuple:
         elif d.get("type") == "user" and mine(d):
             waits = ((said, at), d.get("parentUuid")) if d.get("uuid") else None
             said, at = "", {}
+        elif d.get("type") == "system" and str(d.get("content") or "").startswith(HOOK_ANSWERED):
+            said, at, waits = "", {}, None
     if waits and idle(path):
         said, at = waits[0]
     if not said:
@@ -323,8 +340,7 @@ def last_turn(path: str) -> str:
 
 
 def since_said(path: str, words: str):
-    """Each shell command run since a turn before this one last said `words`.
-    None when no such turn is in the tail's reach."""
+    """Each shell command run since an earlier turn last said `words`, or None beyond the tail's reach."""
     got = tail(path)
     start = next((i for i in range(len(got) - 1, -1, -1) if opener(got[i])), None)
     at = next((i for i in range(start - 1, -1, -1) if got[i].get("type") == "assistant"
@@ -359,27 +375,17 @@ def acts(message: dict) -> list:
 
 
 def settles(d: dict, parent) -> str:
-    """What one record says of my prompt nothing has answered yet, whose
-    record follows `parent`: "back" when I took it back, "kept" when
-    something answered it, "" when it says neither.
-
-    Escape pulls a prompt just sent back out of the pane, before any
-    answer. Claude Code writes nothing to say so. The next record it writes
-    follows the prompt's own parent, as if it was never sent. Anything else
-    answers it, even a command's output. A notice attached, or a skill's
-    body written with the prompt, says neither.
-    """
+    """What one record says of my unanswered prompt after `parent`: "back", "kept", or "" for neither."""
     if not d.get("uuid"):
         return ""
+    # Escape writes nothing: the next record just follows the prompt's own parent, as if never sent.
     if d.get("parentUuid") == parent:
         return "back"
     return "" if d.get("type") == "attachment" or d.get("isMeta") else "kept"
 
 
 def idle(path: str) -> bool:
-    """Whether the session writing this transcript runs, and waits on me.
-    Idle, with my last prompt unanswered, it took that prompt back. An
-    ended session's last prompt stands: often a stop it obeyed."""
+    """Whether the session writing this transcript runs, and waits on me."""
     rec = registry.claude_records().get(os.path.basename(path).removesuffix(".jsonl"))
     return (rec or {}).get("status") == "idle"
 
@@ -390,13 +396,9 @@ def ended(path: str) -> bool:
 
 
 def closed_at(path: str):
-    """When the session writing this transcript ended its last turn, as a
-    bookmark: stamp()'s. None while a turn runs. Claude Code closes a turn
-    with one record, its turn_duration. A word or act after it, mine or the
-    session's, opens the next. A notice kept for the transcript alone,
-    queueTranscriptOnly, is answered by no turn, so it opens none."""
+    """When the session ended its last turn, at its turn_duration record, as a bookmark; None while one runs."""
     for d in reversed(tail(path)):
-        if d.get("isSidechain") or d.get("queueTranscriptOnly"):
+        if d.get("isSidechain") or d.get("queueTranscriptOnly"):  # answered by no turn, so it opens none
             continue
         if d.get("type") == "system" and d.get("subtype") == "turn_duration":
             return stamp(d)
@@ -406,9 +408,7 @@ def closed_at(path: str):
 
 
 def closed(path: str, since: str) -> list:
-    """Each turn closed after the bookmark `since`, oldest first, as (when
-    its last words were written, its move): what last_said() reads of the
-    newest alone. A turn whose end a message overtook is one of them."""
+    """Each turn closed after `since`, oldest first, as (when its last words were written, its move)."""
     recs = tail(path)
     if recs and since and min((stamp(d) for d in recs if moment(d)), default="") > since:
         recs = list(records(path))
@@ -429,11 +429,8 @@ def closed(path: str, since: str) -> list:
 
 
 def turns(path: str, number: str) -> list:
-    """Every turn, in order, as (speaker, time, lines, end). A session's text
-    and acts between two of my turns are one turn. `end` is its last record's
-    stamp, so a turn still being written when a bookmark was kept is read
-    again next time. A line of mine it read mid-turn splits its turn. A
-    prompt I took back is dropped."""
+    """Every turn, in order, as (speaker, time, lines, end), a prompt I took back dropped."""
+    # `end` is the last record's stamp, so a turn still being written when bookmarked is read again.
     out, waits = [], None
     for d in unwarmed(records(path)):
         if waits and (got := settles(d, waits[1])):
@@ -471,10 +468,7 @@ def drawn(said: list, first: int = 1) -> list:
 
 
 def copy(number: str, out: str) -> list:
-    """Session NN's transcript, written whole into `out`: its title, its
-    path, its turns and their span, then every turn, numbered. A copy made
-    again replaces the last. Returns the head's lines, or [] when the
-    session has no transcript."""
+    """Session NN's transcript, written whole into `out`, every turn numbered; returns its head, or []."""
     path, title = find(number)
     if not path:
         return []
@@ -498,6 +492,8 @@ def copy(number: str, out: str) -> list:
 # folder and file, since sessions often work from inside one.
 SEGMENT = re.compile(r"&&|\|\||;|\||\n")
 EDITS = re.compile(r"^\s*(?:sed -i|tee|mv|cp|rm|git mv|git rm)\b")
+# The edits that delete: one naming a folder deletes every file under it.
+DELETES = re.compile(r"^\s*(?:rm|git rm)\s")
 SCRIPTED = re.compile(r"\bopen\(\s*([A-Za-z_][\w.]*)\s*,\s*['\"][wa]|([\w.]*(?:\([^()]*\))?)\.write_text\(")
 # Where a script sets a variable: assigned, looped over, or a parameter of
 # a function it defines.
@@ -508,8 +504,7 @@ TEXT = (tokenize.STRING, getattr(tokenize, "FSTRING_MIDDLE", tokenize.STRING))
 
 
 def statement(text: str) -> list:
-    """The tokens of the Python statement `text` opens with: its line, and
-    every line after it a bracket or a string keeps open."""
+    """The tokens of the Python statement `text` opens with, across lines a bracket or string keeps open."""
     out = []
     try:
         for tok in tokenize.generate_tokens(io.StringIO(text).readline):
@@ -543,9 +538,7 @@ def argument(toks: list, k: int) -> list:
 
 
 def holds(cmd: str, var: str, at: int, steps: int = 3) -> list:
-    """The strings a script's variable holds where it is read, `at`
-    characters into the command: what last set it before then, and what
-    the variables there hold, `steps` deep."""
+    """The strings a script's variable holds where read, `at` characters in, followed `steps` deep."""
     sets = list(re.finditer(SETS.format(v=re.escape(var)), cmd[:at])) if steps else []
     if not sets:
         return []
@@ -578,14 +571,28 @@ def aimed(cmd: str) -> list:
     return out
 
 
-def shell_writes(cmd: str, files: set) -> set:
-    """The files among `files` one shell command writes, moves or deletes.
+def in_project(cmd: str) -> str:
+    """`cmd` with each part blanked that runs after a `cd` out of the project, until one back in."""
+    parts, at, was = re.split(f"({SEGMENT.pattern})", cmd), ROOT, ROOT
+    for i in range(0, len(parts), 2):
+        went = re.match(r"\s*cd\s+['\"]?([^'\"\s]+)", parts[i])
+        if went:
+            # A folder a variable names is read as the project's: no write is missed.
+            to = ROOT if "$" in went.group(1) else was if went.group(1) == "-" else os.path.expanduser(went.group(1))
+            at, was = os.path.normpath(os.path.join(at, to)), at
+        elif at != ROOT and not at.startswith(ROOT + os.sep):
+            parts[i] = ""
+    return "".join(parts)
 
-    A command names its files in free text, so it is searched only for the
-    files asked about: behaviour-doctor asks about a checkup's window, and
-    coder-check about what git shows changed since a session's last check.
-    """
+
+def shell_writes(cmd: str, files: set) -> set:
+    """The files among `files` one shell command writes, moves or deletes."""
+    # Free text, so searched only for the files asked about. After a `cd` out, none of the project's.
+    cmd = in_project(cmd)
     hit, aims = set(), aimed(cmd)
+    edits = [s for s in SEGMENT.split(cmd) if EDITS.match(s)]
+    deletes = [s for s in edits if DELETES.match(s)]
+    gone = {}  # each folder asked about, and whether a delete names it whole
     for f in files:
         parts = f.split("/")
         for name in {f} | {"/".join(parts[i:]) for i in range(1, len(parts) - 1)}:
@@ -595,19 +602,47 @@ def shell_writes(cmd: str, files: set) -> set:
             if (re.search(rf">>?\s*['\"]?[\w./-]*{quoted}\b", cmd)
                     or re.search(rf"open\(\s*['\"][\w./-]*{quoted}['\"]\s*,\s*['\"][wa]", cmd)
                     or any(name in a for a in aims)
-                    or any(EDITS.match(s) and name in s for s in SEGMENT.split(cmd))):
+                    or any(name in s for s in edits)):
+                hit.add(f)
+        for folder in ("/".join(parts[:i]) for i in range(1, len(parts)) if deletes):
+            if folder not in gone:
+                # The folder as a word of its own: a search's --exclude-dir=code deletes nothing.
+                whole = re.compile(rf"(?:^|\s)['\"]?(?:\./|{re.escape(ROOT)}/)?{re.escape(folder)}/?['\"]?(?=\s|$)")
+                gone[folder] = any(whole.search(s) for s in deletes)
+            if gone[folder]:
                 hit.add(f)
     return hit
 
 
-def touched(path: str, since: datetime.datetime, files: set) -> set:
-    """The files among `files` one transcript wrote after `since`: each a
-    Write or an Edit named, and each a shell command wrote, moved or deleted.
+def project_path(target: str) -> str:
+    """A written file's path from the project's root, a fix copy's taken as the file it lands on."""
+    copy = re.match(rf"{re.escape(fix.home(ROOT, ''))}\d{{2}}{re.escape(os.sep)}(.+)", os.path.normpath(target))
+    return copy.group(1) if copy else os.path.relpath(target, ROOT)
 
-    behaviour-doctor finds a checkup's writers with it, and coder-check the
-    files a session wrote, so both read a write the same way.
-    """
-    hit = set()
+
+def noted(record: str) -> list:
+    """Each line of RECORD, LANDED or WROTE, or [] when it cannot be read."""
+    try:
+        with open(os.path.join(ROOT, record)) as f:
+            return [json.loads(line) for line in f if line.strip()]
+    except (OSError, ValueError):
+        return []
+
+
+def unnamed(path: str, since: datetime.datetime, files: set) -> set:
+    """The files among `files` one transcript's landings and tools wrote after `since`, no command naming them."""
+    session, hit = os.path.basename(path).removesuffix(".jsonl"), set()
+    for one in [*(x for x in noted(LANDED) if x.get("transcript") == path),
+                *({**x, "files": [x.get("file")]} for x in noted(WROTE) if x.get("session") == session)]:
+        at = moment({"timestamp": one.get("at", "")})
+        if at and at >= since:
+            hit |= files & set(one.get("files") or [])
+    return hit
+
+
+def touched(path: str, since: datetime.datetime, files: set) -> set:
+    """The files among `files` one transcript wrote after `since`, by tool, shell or fix.py landing."""
+    hit = unnamed(path, since, files)
     for d in records(path):
         at = moment(d)
         if not at or at < since:
@@ -616,32 +651,74 @@ def touched(path: str, since: datetime.datetime, files: set) -> set:
             if not isinstance(b, dict) or b.get("type") != "tool_use":
                 continue
             target = written(b)
-            if target and os.path.relpath(target, ROOT) in files:
-                hit.add(os.path.relpath(target, ROOT))
+            if target and project_path(target) in files:
+                hit.add(project_path(target))
             elif b.get("name") == "Bash":
                 hit |= shell_writes((b.get("input") or {}).get("command", ""), files)
     return hit
 
 
-def writers(files: set, first: str, held: dict | None = None) -> dict:
-    """The session that wrote each of `files`, by number, among the sessions
-    on record, each read with its subagents. A file none of them wrote has
-    no entry. `first` is read first, so its claim wins.
+def unsaved(files: set, nn: str, rec: dict) -> set:
+    """Those of `files` session NN wrote since each one's last commit: a file's older lines wait on nobody."""
+    since = {}
+    for file in writers(files, nn, {nn: rec}):
+        at = subprocess.run(["git", "log", "-1", "--format=%cI", "--", file], cwd=ROOT, capture_output=True, text=True)
+        since.setdefault(at.stdout.strip(), set()).add(file)
+    return {file for at, some in since.items()
+            for file in writers(some, nn, {nn: rec}, datetime.datetime.fromisoformat(at) if at else None)}
 
-    The ship holds a push on its own session's red files with it, and the
-    push watcher types a red into the session that wrote its file.
-    """
+
+def writers(files: set, first: str, held: dict | None = None, start: datetime.datetime | None = None) -> dict:
+    """The session on record that wrote each of `files` after `start`, subagents included, `first`'s claim winning."""
     held = registry.entries() if held is None else held
-    start = datetime.datetime.min.replace(tzinfo=datetime.timezone.utc)
+    start = start or datetime.datetime.min.replace(tzinfo=datetime.timezone.utc)
     whose = {}
     for nn in [first, *sorted(n for n in held if n != first)]:
         path = (held.get(nn) or {}).get("transcript") or ""
         if not os.path.isfile(path):
             continue
-        for one in [path, *glob.glob(f"{path[:-len('.jsonl')]}/subagents/*.jsonl")]:
-            for file in touched(one, start, files):
-                whose.setdefault(file, nn)
+        # A seat handed over keeps what its earlier sessions wrote.
+        for said in [path, *handed(nn)]:
+            for one in [said, *glob.glob(f"{said[:-len('.jsonl')]}/subagents/*.jsonl")]:
+                for file in touched(one, start, files):
+                    whose.setdefault(file, nn)
     return whose
+
+
+def owned(reds: list, first: str, held: dict | None = None) -> tuple:
+    """Each red, a line and its files, sorted by writer: (others' by writer, `first`'s, nobody's)."""
+    named = {file for _, files in reds for file in files}
+    whose = writers(named, first) if held is None else writers(named, first, held)
+    theirs, mine, nobody = {}, [], []
+    for line, files in reds:
+        owners = {whose[file] for file in files if file in whose}
+        for owner in sorted(owners - {first}):
+            theirs.setdefault(owner, []).append((line, sorted(f for f in files if whose.get(f) == owner)))
+        if first in owners:
+            mine.append(line)
+        elif not owners:
+            nobody.append(line)
+    return theirs, mine, nobody
+
+
+def copied_from(nn: str) -> list:
+    """The transcripts seat NN's handover copies were made from, oldest first, as each copy's head names."""
+    import handover  # handover imports successor, which imports this
+    folder, found = os.path.join(registry.folder(nn), handover.HANDOVERS), []
+    for name in handover.copies(nn):
+        try:
+            with open(os.path.join(folder, name)) as f:
+                head = f.read(2048)
+        except OSError:
+            continue
+        if got := re.search(r"^Transcript: (.+\.jsonl)$", head, re.M):
+            found.append(got.group(1))
+    return found
+
+
+def handed(nn: str) -> list:
+    """The transcripts seat NN's handover copies were made from, still on disk, oldest first."""
+    return [p for p in copied_from(nn) if os.path.isfile(p)]
 
 
 # ---- the whole thread, as the transcript page draws it ------------------------
@@ -653,8 +730,6 @@ STEPS = {"navigate": "Opened {url}", "navigate_back": "Went back",
          "console_messages": "Read the browser's console", "run_code_unsafe": "Ran a script in the browser",
          "evaluate": "Ran a script in the browser", "click": "Clicked {element}",
          "snapshot": "Read the page's structure", "close": "Closed the browser"}
-# What a task's notice or an agent's report opens with, queued like my lines.
-NOTICE = ("<task-notification", "<agent-message")
 # A command and an agent each take a line of their own on the page, with
 # the first lines of what came back.
 LOUD = ("command", "agent")
@@ -700,8 +775,7 @@ def bare(url: str) -> str:
 
 
 def peek(content) -> tuple:
-    """What came back, as its first lines, each cut short, and how many
-    lines more there are."""
+    """What came back, as its first lines cut short, and how many lines more."""
     text = content if isinstance(content, str) else "\n".join(
         x.get("text", "") for x in content or [] if isinstance(x, dict) and x.get("type") == "text")
     lines = text.rstrip().split("\n") if text.strip() else []
@@ -742,7 +816,8 @@ def summary(name: str, got: dict) -> tuple:
 
 def changed(name: str, got: dict) -> tuple:
     """The file one call writes, as (verb, path, lines added, lines removed)."""
-    lines = lambda s: str(s).count("\n") + 1 if s else 0
+    def lines(s) -> int:
+        return str(s).count("\n") + 1 if s else 0
     path = got.get("file_path") or got.get("notebook_path") or ""
     if name == "Write":
         return "wrote", path, lines(got.get("content")), 0
@@ -812,27 +887,21 @@ def dimensions(source: dict) -> tuple:
     return 0, 0
 
 
+def queued(queue: list, op, content) -> None:
+    """One queue-operation record's move of what waits typed, made on `queue`."""
+    if op == "enqueue":
+        queue.append(content if isinstance(content, str) else "")
+    elif op == "dequeue":
+        queue[:1] = []
+    elif op == "remove":
+        i = queue.index(content) if content in queue else 0
+        queue[i:i + 1] = []
+    elif op == "popAll":
+        queue.clear()
+
+
 class Thread:
-    """One transcript, read as the transcript page draws it.
-
-    `turns` holds every turn in order. Mine carry my words and my pictures,
-    and `mid` on a line it read mid-turn, which starts no turn of its own.
-    The session's carry its steps in order: its text, each skill it ran,
-    each file it wrote, and each other tool call, with where its call and
-    its answer sit in the file, so a detail is read only when opened. A
-    wake marks where something other than me started its next turn, and
-    an agent's report read while it worked sits where it arrived. Its
-    thinking and the harness's notices are never kept.
-
-    A turn of the session's is numbered only once it holds text, a skill or
-    a file, as turns() counts one, so the page and the copy number alike.
-    One carrying on past lines of mine the copy never counts, a ! line, one
-    of Claude Code's own commands or a prompt I took back, is the same turn
-    there, `cont`, and keeps its number: numbered().
-    `queue` holds what was typed while it worked, until it reads it.
-    `tasks` holds each call sent to the background, by its task's id.
-    `agents` holds each agent call, its `ran` set by ran_on().
-    """
+    """One transcript, read as the transcript page draws it, numbered as turns() numbers it."""
 
     def __init__(self):
         self.turns, self.calls, self.queue, self.tasks, self.agents = [], {}, [], {}, []
@@ -842,14 +911,11 @@ class Thread:
         self.warmth = Warmth()
 
     def hidden(self, turn: dict, idle: bool) -> bool:
-        """A prompt of mine the pane no longer shows: one I took back, or my
-        last, unanswered while the session runs idle. Its place stays, so
-        every turn after it keeps its index."""
+        """A prompt of mine the pane no longer shows; its place stays, so later turns keep their index."""
         return bool(turn.get("back")) or (idle and self.waits is not None and turn is self.waits[0])
 
     def numbered(self, idle: bool) -> list:
-        """Each turn shown, as (index, turn, its number), 0 for one the copy
-        never counts. A turn carrying on keeps its first part's number."""
+        """Each turn shown, as (index, turn, its number), 0 for one the copy never counts."""
         out, n, last = [], 0, 0
         for i, t in enumerate(self.turns):
             if self.hidden(t, idle):
@@ -865,8 +931,7 @@ class Thread:
         return out
 
     def carried(self) -> bool:
-        """Whether the session's next turn carries on its last: every turn of
-        mine since is one the copy never counts."""
+        """Whether the session's next turn carries on its last, every turn of mine since uncounted."""
         for t in reversed(self.turns):
             if t["who"] == "session":
                 return True
@@ -897,9 +962,16 @@ class Thread:
         if kind == "user" and self.shell(d):
             return
         if held(d):
-            while self.turns and self.turns[-1]["who"] == "session" and self.turns[-1]["steps"] \
-                    and self.turns[-1]["steps"][-1]["k"] == "text":
-                self.turns[-1]["steps"].pop()
+            turn = self.turns[-1] if self.turns and self.turns[-1]["who"] == "session" else {"steps": []}
+            steps, words = turn["steps"], []
+            while steps and steps[-1]["k"] == "text":
+                words.insert(0, steps.pop()["t"])
+            kept = turn.setdefault("held", [])
+            if words:
+                kept.append({"at": len(steps), "t": "\n\n".join(words), "why": []})
+            # A second hook holding the same reply adds its reasons to it.
+            if kept:
+                kept[-1]["why"] += [w for w in reasons(d) if w not in kept[-1]["why"]]
             return
         said = mine(d) if kind in ("user", "attachment") else ""
         if said:
@@ -967,9 +1039,7 @@ class Thread:
                 self.add(d, step, step["k"] != "call")
 
     def ran(self, d: dict) -> None:
-        """One of Claude Code's own commands, as /context: a turn of mine,
-        then what it answered beneath it, its colours stripped. Never
-        counted, as the copy never counts it."""
+        """One of Claude Code's own commands: an uncounted turn of mine, its answer beneath, colours stripped."""
         text = str(d.get("content") or "")
         typed = TYPED.search(text)
         if typed:
@@ -981,9 +1051,7 @@ class Thread:
             self.turns[-1]["out"] = f"{self.turns[-1].get('out', '')}\n{said}".strip()
 
     def shell(self, d: dict) -> bool:
-        """A line I typed after !, as ! kill 75163: a turn of mine, then what
-        the shell printed beneath it. Never counted, as the copy never counts
-        it."""
+        """A line I typed after !: an uncounted turn of mine, what the shell printed beneath."""
         text = texts(d.get("message") or {}).strip()
         if typed := BASH_IN.fullmatch(text):
             self.turns.append({"who": "you", "at": clock(d), "pics": [], "from": "", "counted": False, "out": "",
@@ -1011,22 +1079,11 @@ class Thread:
             self.turns[-1]["end"] = moment(d)
 
     def queued(self, op, content) -> None:
-        """One move of what waits typed, as Claude Code logs it: added, read
-        at the turn's end, read mid-turn, or taken back to edit."""
-        if op == "enqueue":
-            self.queue.append(content if isinstance(content, str) else "")
-        elif op == "dequeue":
-            self.queue[:1] = []
-        elif op == "remove":
-            i = self.queue.index(content) if content in self.queue else 0
-            self.queue[i:i + 1] = []
-        elif op == "popAll":
-            self.queue = []
+        queued(self.queue, op, content)
 
     def notice(self, text) -> None:
-        """A task's notice: the background call it names has ended, how,
-        and, for an agent, after how many steps and how long."""
-        if not isinstance(text, str) or not text.lstrip().startswith(NOTICE[0]):
+        """A task's notice: the background call it names ended, how, and for an agent its steps and time."""
+        if not isinstance(text, str) or not text.lstrip().startswith(NOTICES[0]):
             return
         found, task = TOLD.search(text), TASK.search(text)
         step = self.calls.get(found.group(1)) if found else self.tasks.get(task.group(1)) if task else None
@@ -1037,12 +1094,7 @@ class Thread:
                     took=int(took.group(1)) / 1000 if took else 0)
 
     def woke(self, d: dict, at: int, content, origin: dict, k: str = "wake") -> None:
-        """Something other than me started the session's next turn: an
-        agent's report, or a task's notice. The turn keeps a wake there,
-        with the call it answers and whether it brought words to read. A
-        report read while the session worked arrives the same way, its `k`
-        "arrived", and starts nothing. An agent that reported is done,
-        before its notice says so."""
+        """A wake: an agent's report or a task's notice started the next turn, or, `k` "arrived", none."""
         text = content if isinstance(content, str) else ""
         if origin.get("kind") == "peer":
             call = self.tasks.get(str(origin.get("senderTaskId") or origin.get("from") or ""))
@@ -1061,9 +1113,7 @@ class Thread:
         self.add(d, step, False)
 
     def running(self, since) -> list:
-        """Every call sent to the background since `since` and not ended: an
-        agent, a command, a browser script, a wait. A server never counts.
-        `since` is its process's start, so a restart's dead tasks drop out."""
+        """Every call sent to the background since `since`, its process's start, not ended, servers aside."""
         return [s for s in self.calls.values()
                 if s["k"] == "call" and s["bg"] and not s["done"] and not s.get("server")
                 and s.get("began") and s["began"] >= since]
@@ -1071,7 +1121,7 @@ class Thread:
     def waiting(self) -> list:
         """My lines typed while it worked, that it has not read yet."""
         said = [mine({"type": "user", "message": {"content": q}}) for q in self.queue if q]
-        return [s for s in said if s and not s.startswith(NOTICE)]
+        return [s for s in said if s and not s.startswith(NOTICES)]
 
 
 # Each transcript read so far, by path: how far into it, and what it held;
@@ -1091,8 +1141,7 @@ UNREAD = b'{"type":"api-request'
 
 
 def thread(path: str) -> Thread:
-    """A transcript's whole thread. Read again, only what was written since
-    the last read is read. One not used in ten minutes is forgotten here."""
+    """A transcript's whole thread, read again only from where it stopped, forgotten after ten idle minutes."""
     with READING:
         now = time.time()
         for old in [p for p, at in LAST_USED.items() if now - at > FORGOTTEN and p != path]:
@@ -1146,8 +1195,7 @@ SENT: dict = {}
 
 
 def fixed(kind: str) -> dict:
-    """The model and effort agent file `kind` fixes in its head, each only
-    when it names one. "inherit" names none."""
+    """The model and effort agent file `kind` fixes in its head, each only when named; "inherit" names none."""
     path = os.path.join(AGENTS, f"{kind}.md")
     try:
         at = os.path.getmtime(path) if re.fullmatch(r"[\w-]+", kind) else None
@@ -1167,9 +1215,7 @@ def fixed(kind: str) -> dict:
 
 
 def sent_from(path: str) -> dict:
-    """Each agent the session writing `path` sent, as its own transcript,
-    by the call that sent it. Claude Code writes each agent's meta file
-    beside its transcript at its launch, naming that call."""
+    """Each agent's own transcript, by the call that sent it, as its meta file names it."""
     folder = os.path.join(path.removesuffix(".jsonl"), "subagents")
     try:
         at = os.path.getmtime(folder)
@@ -1190,8 +1236,7 @@ def sent_from(path: str) -> dict:
 
 
 def first_answer(path: str) -> tuple:
-    """The model and effort an agent's own transcript records on its first
-    answer, or ("", "") before it answers."""
+    """The model and effort an agent's transcript records on its first answer, or ("", "")."""
     try:
         with open(path, "rb") as f:
             for line in f:
@@ -1210,10 +1255,8 @@ def first_answer(path: str) -> tuple:
 
 
 def ran_on(path: str, step: dict) -> None:
-    """An agent's model and effort, as `ran`: what its own transcript
-    records once it answers, and kept then. Before, its call's, else its
-    agent file's, else its session's own. A model named with no effort
-    leaves its effort unknown: Claude Code then picks that model's own."""
+    """An agent's model and effort, as `ran`: its transcript's once it answers, else its call's, file's or session's."""
+    # A model named with no effort leaves the effort unknown: Claude Code picks that model's own.
     if step.get("known"):
         return
     own = sent_from(path).get(step["id"])
@@ -1229,9 +1272,8 @@ def ran_on(path: str, step: dict) -> None:
 
 
 def awaited(path: str, th: Thread) -> list:
-    """The files whose write tells what an agent not known yet ran on: its
-    own transcript once its meta file names it, else the folder its meta
-    file lands in. An idle session writes nothing while its agent works."""
+    """The files whose write tells what an unknown agent ran on: its transcript, else its meta file's folder."""
+    # Heard there, since an idle session writes nothing while its agent works.
     sent, folder = sent_from(path), os.path.join(path.removesuffix(".jsonl"), "subagents")
     return list(dict.fromkeys(sent.get(s["id"]) or folder for s in th.agents if not s.get("known")))
 
@@ -1248,8 +1290,7 @@ def record(path: str, at: int) -> dict:
 
 
 def call_of(path: str, step: dict) -> tuple:
-    """A call's whole: (its tool's name, what it was handed, what came back).
-    What came back is None while it runs."""
+    """A call's whole: (its tool's name, what it was handed, what came back, None while it runs)."""
     use = next((b for b in (record(path, step["use"]).get("message") or {}).get("content") or []
                 if isinstance(b, dict) and b.get("id") == step["id"]), {})
     back = None
@@ -1263,8 +1304,7 @@ def call_of(path: str, step: dict) -> tuple:
 
 
 def brought(path: str, step: dict) -> str:
-    """The words a wake brought: an agent's report, out of the harness's
-    frame, or the result a task's notice carries. "" when it brought none."""
+    """The words a wake brought, an agent's report unframed or a notice's result, or ""."""
     d = record(path, step["use"])
     body = str((d.get("origin") or (d.get("attachment") or {}).get("origin") or {}).get("body") or "")
     if body:

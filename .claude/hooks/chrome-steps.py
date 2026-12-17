@@ -1,51 +1,56 @@
 #!/usr/bin/env python3
-"""chrome-steps.py — a turn handing me steps in my Chrome is held once.
+"""chrome-steps.py — a turn handing me steps in my Chrome, or asking me what a dashboard shows, is held once."""
 
-A Stop hook, on every turn's end, with no skill behind it. A step in my
-Chrome is drive-chrome's, never mine, as .claude/rules/talking.md rules:
-only a password, a passkey, a card, my phone's approval, an agreement in
-my name, a delete, or a send a real person reads stays in my hands. On
-27 November session 30 handed me two sign-in codes to type at
-login.example.com/device; a session driving my Chrome could have.
-
-    held:   an Action move, its turn naming login.example.com/device
-    held:   an Action move, its turn saying "open it in a fresh tab"
-    passes: "Action: press Launch on 1100."
-    passes: a turn saying a session drives or clicks in my Chrome, or naming drive-chrome
-    held:   "Action: press Send the message", its email read by nobody but me
-    passes: a step that needs my password, passkey, card, phone, agreement,
-            a delete, or a send a real person reads
-
-Only an Action move is read: a Ruling, an Answer or a Wait hands me no
-step. 1100's own pages are mine to read, and pass. A turn held once ends
-the second time, so it never loops.
-"""
+# A step in my Chrome is session-chrome's, never mine, as talking.md rules; a piece a session can read, it reads.
+# A link inside a copy block is text I paste, never a step. A turn held once ends the second time.
 
 import json
+import os
 import re
 import sys
 
-# A web address, or a bare site and its path: "login.example.com/device".
-ADDRESS = re.compile(r"\bhttps?://[^\s)>\"'`*]+|\b(?:[a-z0-9-]+\.)+(?:com|ca|net|org|io|dev|app)(?:/[^\s)>\"'`*]*)?", re.I)
+sys.path.insert(0, os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "lib"))
+import hook  # noqa: E402
+import transcripts  # noqa: E402
+from sentences import UNSEEN, outside  # noqa: E402
+
+# A web address, or a bare site and its path: "login.example.com/device". An email's domain is none.
+ADDRESS = re.compile(r"\bhttps?://[^\s)>\"'`*]+|(?<![@\w.-])(?:[a-z0-9-]+\.)+(?:com|ca|net|org|io|dev|app)\b"
+                     r"(?:/[^\s)>\"'`*]*)?", re.I)
 # This Mac's own pages, mine to read: 1100 and band 00's.
-OURS = re.compile(r"(?:localhost|127\.0\.0\.1)(?::\d+)?|\b1100\b", re.I)
+OURS = re.compile(r"(?:localhost|127\.0\.0\.1)(?::\d+)?|\b1100\b|sessions dashboard", re.I)
 # A tab I would open.
 TAB = re.compile(r"\b(?:in|open) (?:a |any |the same |a fresh |a new )?(?:fresh |new )?tab\b", re.I)
-# What a clicking session cannot take: it stays in my hands.
-HANDS = re.compile(r"\b(?:password|passkey|card|phone|agreement|delet\w*|real person)\b", re.I)
-# A turn already giving the step to a clicking session.
-CLICKING = re.compile(r"drive-chrome|(?:clicks in|drives) your Chrome|clicking session", re.I)
-# The move's label, then its first words.
-MOVE = re.compile(r"\*\*Your move\*\*\s*\n+\s*(\w+)", re.I)
+# What a clicking session cannot take: it stays in my hands, whole.
+HANDS = re.compile(r"\b(?:passkey|phone|agreement|real person)\b", re.I)
+# What stays in my hands as its last press alone.
+LAST_PRESS = re.compile(r"\b(?:password|card|delet\w*)\b", re.I)
+# A turn already giving the steps to a clicking session.
+CLICKING = re.compile(r"session-chrome|clicks in your Chrome|clicking session", re.I)
+# A dashboard an Answer asks me to read: what it shows. Our own Dashboard's look is mine to rule.
+DASHBOARD = re.compile(r"\bdashboards?\b", re.I)
+READ = re.compile(r"\b(?:shows?|says?|reads?|records?|lists?|values?|displays?)\b", re.I)
+
+
+def addresses(text: str) -> list:
+    """Each web address TEXT names, but this Mac's own."""
+    return [m.group(0).rstrip(".,;:") for m in ADDRESS.finditer(text) if not OURS.search(m.group(0))]
 
 
 def handed(text: str) -> list:
-    """Each web address or tab an Action move's turn hands me, or none."""
-    move = MOVE.search(text)
-    if not move or move.group(1).lower() != "action" or CLICKING.search(text) or HANDS.search(text):
+    """Each web address, tab or dashboard the turn's move hands me, outside its copy blocks, or none."""
+    text = "\n".join(outside(text))
+    move = transcripts.move(text)
+    kind = (re.match(r"\w+", move) or [""])[0].lower()
+    if CLICKING.search(text):
         return []
-    found = [m.group(0).rstrip(".,;:") for m in ADDRESS.finditer(text) if not OURS.search(m.group(0))]
-    found += [m.group(0) for m in TAB.finditer(text)]
+    if kind == "answer":
+        found = addresses(move) + ([m.group(0) for m in DASHBOARD.finditer(OURS.sub("", move))]
+                                   if READ.search(move) else [])
+    elif kind == "action" and not HANDS.search(text):
+        found = addresses(text) + [m.group(0) for m in TAB.finditer(text)]
+    else:
+        return []
     return list(dict.fromkeys(found))
 
 
@@ -54,15 +59,20 @@ def main() -> None:
         event = json.load(sys.stdin)
     except Exception:
         sys.exit(0)
-    if not isinstance(event, dict) or event.get("stop_hook_active"):
+    if not isinstance(event, dict) or hook.again(event):
         sys.exit(0)
-    found = handed(event.get("last_assistant_message") or "")
-    if found:
-        print(json.dumps({"decision": "block", "reason": (
-            f"Your move hands me steps in my Chrome: {', '.join(found)}. A step in my Chrome is "
-            "`drive-chrome`'s: run it, and take them yourself. Only a password, a passkey, "
-            "a card, my phone's approval, an agreement in my name, a delete, or a send a real person "
-            "reads stays mine. Then end your turn.")}))
+    text = event.get("last_assistant_message") or ""
+    found = handed(text)
+    if not found:
+        return
+    press = LAST_PRESS.search("\n".join(outside(text)))
+    last = (f" Only its last press, the {press.group(0).lower()}, stays mine: run `session-chrome` "
+            "up to it, and leave that press alone to me.") if press else ""
+    print(json.dumps({"decision": "block", "reason": (
+        f"Your move hands me steps in my Chrome: {', '.join(found)}. A step in my Chrome is "
+        "`session-chrome`'s, and a dashboard's value is yours to read: run `session-chrome`, "
+        f"and take them yourself.{last} talking.md's Your move names what stays "
+        f"in my hands. {UNSEEN}")}))
 
 
 if __name__ == "__main__":

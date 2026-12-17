@@ -11,8 +11,8 @@ A list and a home span. A form with notes centres. From
 `wide` it takes at most `--column-centred`. Below, at most `--column-content`.
 
 Only fields and prose stop at `--column-content`. A Settings page may stop at
-a document's width. On a record's page, prose
-spans like every other part.
+a document's width. On a record's page, prose spans, as [[a-records-page|A Record's Page]]
+rules.
 
 Nothing moves when a view changes, even when it grows past the window:
 every screen keeps its scrollbar's room, on both sides, whether it scrolls

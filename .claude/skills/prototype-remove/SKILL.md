@@ -1,8 +1,8 @@
 ---
 name: prototype-remove
 description: Removes a prototype whole, every generation and variation, and says what went.
-allowed-tools: Read
-argument-hint: "[the subject's exact name] — omit for this session's own prototype"
+allowed-tools: Read, Bash
+argument-hint: "[the subject's exact name, then winner to remove a locked winner] — omit for this session's own prototype"
 ---
 
 # Prototype Remove

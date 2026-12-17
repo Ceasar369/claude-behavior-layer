@@ -2,7 +2,7 @@
 name: team-answer
 description: Tells me what to reply to another session's clarify items or open questions, and puts each agree or feedback on its page. "Help me answer session 05" means this skill, in any session.
 allowed-tools: Read, Glob, Grep, Write
-argument-hint: "A1 or 21 — the mission, or its session; omit for the session my words name"
+argument-hint: "AC or 21 — the mission, or its session; omit for the session my words name"
 ---
 
 # Team Answer
@@ -28,8 +28,6 @@ python3 .claude/tools/transcript.py new NN --since T
 
 The first prints what I sent on wave K and every later wave. The second prints every turn after T, then the next bookmark.
 
-What I sent there, and what I said in its pane, are rulings. Your old answer was a proposal.
-
 A mark of mine on a wave still `waiting on you` is my draft. It is mine, only not sent yet.
 
 In a drive, my marks you sent are rulings. Your own verdicts are not.
@@ -42,29 +40,54 @@ No old answer → `answers NN --since 1`, and `new NN` with no `--since`. Nothin
 
 ## Step 3 — Read what it asks
 
-Its newest `.claude/state/sessions/NN/waves/wave-N.md` whose `sent:` is empty, whole.
+The wave `python3 .claude/tools/clarify-page.py answers NN` reads as waiting on you, whole: its `.claude/state/sessions/NN/waves/wave-N.md`.
 
 No such wave → its questions and its move, in the turns Step 2 printed.
 
 ## Step 4 — Weigh each point
 
-Read every file behind it. Run what can be run.
+Read every file behind it, whole, or at the lines its source cites. Run what can be run.
 
-My words name Haiku → run `/haiku` on the wave file first. Its verified findings are what you weigh.
+Judge it against my rulings and its mission.
 
-Judge it against my rulings and its mission. Never against its phrasing.
+Read `knowledge/0010-playbook/0013-thinking/the-thinking-axioms.md` first, once a session.
 
-Right and complete → agree. Anything else → the exact feedback.
+An agree passes three checks, as hard as a feedback's proof:
 
-A feedback names what is wrong or missing, in one or two lines. The session that owns the item reworks it, never its design here. It cannot find the fix alone → name the fix too, in one line.
+- It breaks no rule of mine. An item asking an exception is a feedback.
+- Each file, look, field and state it names exists: search for each.
+- Each difference from my co-founder has its open point named.
 
-An item holding my draft → weigh my draft, never the item afresh. In a session I handed you, my draft stands as my answer.
+One fails → a feedback. All hold → the agree's `--why` says what was checked.
+
+My rulings sit in my flows' decisions, then in my agreed docs. A flow's decisions sit in its almanac file: `code/almanac/flows/<group>/<flow>.json`.
+
+Every session weighing a wave for me places its points this way. Each one's pace stays as its own steps set it.
+
+1. A verdict under an item holds only what I answer at first read: what a person sees, or the money.
+2. It is an agree, or a feedback in my words.
+3. A feedback needs a failed check, or a person or money ending wrong: each one costs me a wave.
+4. A rare case never earns one: it goes in the side note.
+5. Every build point goes in one side note, for the session to settle: a file, a function, a key, a tool.
+
+Outside a wave, a point is a plain answer: no wave is spent.
+
+The session that owns the item reworks from a feedback alone. So a feedback on an item takes four bold labels, in order, each opening its line:
+
+- **Wrong**: what the item says now, quoted.
+- **Fix**: the exact words the session writes instead, one sentence a line.
+- **Source**: the file and line proving the fix.
+- **Peers**: what named peers do. Always on a flow's item; elsewhere, only when peers were read. A peer never read is marked unproven.
+
+One idea per sentence. No hedging. `propose` refuses a feedback missing Wrong, Fix or Source. The words moving an item to chat take none.
+
+An item holding my draft → weigh my draft, never the item afresh.
 
 - It holds → holds.
 - It asks a question, or says Explain → answer it, in plain words.
 - Anything else → feedback: sharper words, my meaning kept whole.
 
-In a session a driven team's lead drives, read your plan, its missions and my ruled flows first: `python3 .claude/tools/agenda.py show <flow>`. They answer it → that is the answer, and nobody else hears it. How to build is your choice. A behaviour none of them settles → your thinker, by `team-drive` Step 4b.
+In a session a driven team's lead drives, read your plan, its missions and my flows' decisions first, each in its almanac file. They answer it → that is the answer, and nobody else hears it. How to build is your choice. A behaviour none of them settles → your thinker, by `team-drive` Step 3.
 
 In a session I handed you, an item my rulings cannot answer goes where `knowledge/0010-playbook/0011-teams/the-drives.md` rules. It goes to your own recommendation → that answers it. It goes above you → it takes this feedback, word for word: "This one moves to chat. My answer comes there. Go on with everything else."
 
@@ -83,12 +106,24 @@ First, put each verdict under its item, on the session's own page. A feedback's 
 
 ```
 python3 .claude/tools/clarify-page.py propose NN --item 1 --agree --by MM
-python3 .claude/tools/clarify-page.py propose NN --item 3 --feedback --by MM --why "Only the main backend has app.ts today." <<'EOF'
-Agreed, worded so it holds for every backend as it stands.
+python3 .claude/tools/clarify-page.py propose NN --item 3 --feedback --by MM --why "Each backend has its own app.ts." <<'EOF'
+**Wrong**: "One app.ts serves every backend."
+**Fix**: "Each backend boots from its own app.ts."
+**Source**: backend/src/app.ts:1
 EOF
 ```
 
-The side note is weighed last, like an item: my own, and each one proposed, in the wave's file. A note on the whole wave goes in its side note: `propose NN --note --by MM`, its words on stdin.
+A feedback lands only once checked. So does an agree, once I spoke to you since the wave. `propose` refuses it first, and writes its brief. Propose every verdict, then launch one `verdict-checker` agent, with the last line `propose` printed. Then propose each again, word for word.
+
+Flagged → it still lands, each line it opposes in red above it. Say in your turn that it landed flagged. Nobody rules that item for me.
+
+The side note is weighed last, like an item: my own, and each one proposed, in the wave's file. A note on the whole wave goes in its side note: `propose NN --note --by MM`, its words on stdin. Words changing what any item rests on are a whole answer: `propose NN --note --whole --by MM`; a remark leaving every item standing stays a side note.
+
+A side note takes up to three bold labels, in order. Each shows only when it holds something.
+
+- **Every item**: each ask holding for the whole wave, with its reach, like "waves 7 to 9". It is never repeated under an item.
+- **Rare cases**: each case no item earns.
+- **Build points**: each file, function, key or tool.
 
 A session with no wave waiting takes no proposal. Nor does a session I handed you whose wave Step 7 sends. An item moved to chat takes none either.
 
@@ -105,8 +140,10 @@ Since my answer to wave 2:
 - You answered wave 3 alone.
 ## Item 1 · agree
 ## Item 3 · feedback
-Only the main backend has `app.ts` today.
-> Agreed, worded so it holds for every backend as it stands.
+Each backend has its own `app.ts`.
+> **Wrong**: "One app.ts serves every backend."
+> **Fix**: "Each backend boots from its own app.ts."
+> **Source**: backend/src/app.ts:1
 ```
 
 The headline names the wave it answers and its count, then `read to` and the bookmark `new` printed. A chat answer names no wave.
@@ -129,20 +166,24 @@ A `> ` line goes to the session word for word, the same words its proposal carri
 
 ## Step 7 — Say it
 
-Lay the answer out in chat: its moves, each item's verdict with its words, then the side note, or "No side note." An item holding other sessions' opinions opens on your pick: agree, or your feedback. Another session's feedback is right → write it again as yours, whole and correct for its item, and propose it under that item, signed by you. Its headline stays in the file. The page carries the same.
+Lay the answer out in chat: its moves, then each item in plain words: what it asks, what its decision builds, your verdict and why, with its words. Then the side note, or "No side note." Never as copy to paste, but a hand-off below. An item holding other sessions' opinions opens on your pick: agree, or your feedback. Another session's feedback is right → write it again as yours, whole and correct for its item, and propose it under that item, signed by you. Its headline stays in the file. The page carries the same.
 
-A session you drive, through `1-team` drive or `session-control`, is yours to send. Its words are typed, never handed, as `.claude/rules/talking.md` sets under Your move. My drafts on its wave stand as my answers. Moving an item to chat answers nothing. Send it yourself, the whole wave at once, through `session-control` Step 2, with no yes of mine.
+A session you drive, through `1-team` drive or `team-drive`, is yours to send. Moving an item to chat answers nothing. Send it yourself, the whole wave at once, through `team-drive` Step 3, with no yes of mine.
 
 Outside a drive, I asked for your help, never your hands. I send each answer myself, from 1100. You send nothing.
 
 There, a chat move's words sit in a copy block, under its "Send to session NN.", as `.claude/rules/talking.md` shapes a hand-off.
 
-Your move is an Action naming each send, in order: "Action: on 1100, send A1's answer, then A2's. It rules each verdict." With no mission, it is the wave's own move: "Action: send my verdicts on session 02's page."
+Your move is an Action naming each send, in order: "Action: on 1100, send <each mission>'s answer, in order. It rules each verdict." With no mission, it is the wave's own move, by who weighs it:
+
+| Who weighs the wave | Its move |
+|---|---|
+| A second opinion, following | A Wait on its thinker, session NN |
+| A second advisor, its own verdicts placed | "Action: ask session SS for its verdicts." |
+| Any other | "Action: send my verdicts on session NN's page." |
 
 ## Never
 
-Never agree to what breaks a ruling of mine.
-
-Never type into a pane I did not hand you. Outside a drive, my press of Send is the ruling.
+Outside a drive, my press of Send is the ruling.
 
 Never write a change yourself. Name who writes it: one session, or split in two, with why.

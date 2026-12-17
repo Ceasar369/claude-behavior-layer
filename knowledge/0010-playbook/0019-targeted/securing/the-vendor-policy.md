@@ -13,5 +13,3 @@ Each layer's vendor choice names every company it reaches, as [[the-vendor-gloss
 We read a vendor's agreement before it holds our data.
 
 It must say where the data sits, and who can reach it.
-
-What a vendor's terms require of one side lives in that side's layer folder.

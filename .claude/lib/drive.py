@@ -1,56 +1,15 @@
 #!/usr/bin/env python3
-"""drive.py — what my team lead drives, kept on disk, and what its page shows of it.
-
-I hand my team lead a session, a stage or my whole plan to drive. What it
-drives, and whether that drive runs, is paused or has ended, is one file
-in its own folder, drive.json.
-
-    {"drive": "plan", "state": "running", "taken": "2026-10-02T15:41:00",
-     "closed": {"A": "2026-10-02T13:53:07", "B": "2026-10-02T16:20:11"},
-     "passed": ["A1"]}
-
-`drive` holds the words each take handed it, in order, as its drive line
-takes them: plan, a stage's letter, or mission ids. The plan holds every
-other, so taking it replaces them. `taken` is when the drive was taken,
-or when the plan joined it. `closed` holds each stage closed, with when.
-A stage already done when the plan was taken is one I closed, before
-`taken`. Its time is when its last session stopped, read once at the
-take, from each mission's kept transcript. "" when no kept transcript
-says.
-
-A plan names its pause points: a stage or a mission carrying `"pause":
-true` pauses the drive once it is closed, or once its work is kept. A
-stage's point, until passed, holds every later letter: none of its
-missions goes out.
-`passed` holds each point the drive paused at, so resuming goes on past it.
-
-A take keeps a paused drive paused, so a successor taking its seat's
-drive again never undoes my pause. An ended drive taken again starts
-afresh, its closed stages kept.
-
-Each driven session's work is kept before its stop, in the team lead's
-reports/<id>/: its folder without its screenshots, but its looks/
-pictures, and its transcript. Each mission has its own
-folder, so a number used again never overwrites one. Each closed stage's
-summary is kept in summaries/<letter>.md, the words said in chat.
-
-The team bar carries the plan's two buttons: Drive the whole plan, green
-and checked once the plan is driven, then play/pause, pause while the
-drive runs, play while it is paused, greyed while nothing is driven. A
-press types the line I could type myself. While a drive is on, each stage
-row shows its three moments, launch, work and close: ✓ done, ● now, – later,
-and ‖ in place of ● while paused. A close never opens the next letter: a
-mission of a later letter may already run.
-
-Imported, never run.
-"""
+"""drive.py — what my team lead drives, kept in its drive.json, and what its page shows of it."""
 
 import json
 import os
+import re
 import shutil
 import time
 
+import follow
 import page
+import plans
 import registry
 import transcripts
 
@@ -72,31 +31,44 @@ RESUME = "Resume the drive."
 DRIVE = "/1-team drive"
 
 # What a skill acts on is a tool's exit code, never the words it prints.
-# tools/drive.py and tools/autonomous-drive.py exit PAUSED on reaching a pause
+# tools/drive.py exits PAUSED on reaching a pause
 # point. tools/schedule.py's fire exits LAUNCHED once every row launched.
 PAUSED = 3
 LAUNCHED = 0
 
-# The registry's own files in a session's folder. They describe the seat,
-# never the work, so they stay behind when the work is kept.
-SEAT = (registry.RECORD, registry.RESERVED)
-
-# A screenshot stays behind too. The report's words carry what it showed.
-SHOTS = (".png", ".jpg", ".jpeg")
-
-# But a flow's looks pictures, for my eyes on its driver's Screenshots tab:
+# A flow's looks pictures, for my eyes on its driver's Screenshots tab:
 # looks/<flow>/<look>/<ending>-<width>.png, as each console's looks test saves them.
 LOOKS = "looks"
 
-# An autonomous drive's folder in its driver's own, tools/autonomous-drive.py's,
-# and its record there, named as a team lead's is.
-AUTONOMOUS = "autonomous-drive"
+# A closed session's report, the one file of its folder every close keeps.
+REPORT = "report.md"
+
+# What a close keeps beyond the report and the transcript, each path beside
+# its reason, one line each: - `lessons.md` · Handover: a successor resumes from it.
+KEPT = "kept.md"
+KEPT_LINE = re.compile(r"^- `(.+?)` · (.+)$")
+
+# What a page reads from a kept folder, kept whenever the closed folder holds it.
+STANDING = {
+    LOOKS: "My Screenshots tab shows a flow's looks pictures from it.",
+    plans.PLAN: "The Teams page draws a closed team's plan from it.",
+    "missions": "The Teams page reads a closed team's finish lines from it.",
+}
+
+# A drive's folder in its driver's own, tools/drive.py's, and its record
+# there, named as a team lead's is.
+FOLDER = "drive"
 
 
-def autonomous(nn: str) -> dict:
-    """The autonomous drive seat NN runs, as its record keeps it, or {}."""
+def home(nn: str) -> str:
+    """Seat NN's drive folder."""
+    return os.path.join(registry.folder(nn), FOLDER)
+
+
+def record(nn: str) -> dict:
+    """The drive seat NN runs, launched or took, as its record keeps it, or {}."""
     try:
-        with open(os.path.join(registry.folder(nn), AUTONOMOUS, FILE)) as f:
+        with open(os.path.join(home(nn), FILE)) as f:
             got = json.load(f)
     except (OSError, ValueError):
         return {}
@@ -104,21 +76,32 @@ def autonomous(nn: str) -> dict:
 
 
 def held(nn: str) -> bool:
-    """Whether I put seat NN's drive on hold: its own drive paused, or the
-    autonomous drive it runs, or was launched by, at a pause point."""
+    """Whether I put seat NN's drive on hold, its own or its driver's."""
     if state(nn) == "paused":
         return True
-    d = autonomous(nn)
-    return d.get("state") == "paused" or bool(d.get("by")) and autonomous(str(d["by"])).get("state") == "paused"
+    up = driver(nn)
+    return record(nn).get("state") == "paused" or bool(up) and record(up).get("state") == "paused"
+
+
+def driven_by(by: str) -> dict:
+    """A drive record's fields naming seat BY its driver: its number, and the session holding it now."""
+    # The session id too, so a reused number never drives it.
+    return {"by": by, "by_session": (registry.entries().get(by) or {}).get("session_id", "")}
+
+
+def driver(nn: str) -> str:
+    """The seat driving seat NN's drive, while that session or its successor holds it, else ""."""
+    d = record(nn)
+    by = str(d.get("by", ""))
+    held = registry.entries().get(by) if by else None
+    return by if follow.same({"session": d.get("by_session", "")}, held, by) else ""
 
 
 def thinker(nn: str) -> str:
-    """The seat team lead NN types a behaviour no rule settles into: the
-    thinker answering its driver's drive. One that took the place of the
-    plan's writer is "answers", and the writer stays "thinker". "" for a
-    lead no driver launched."""
-    by = str(autonomous(nn).get("by", ""))
-    d = autonomous(by) if by else {}
+    """The thinker answering team lead NN's driver, where it types what no rule settles, else ""."""
+    by = driver(nn)
+    d = record(by) if by else {}
+    # "answers" names one that took the plan's writer's place; the writer stays "thinker".
     return str(d.get("answers") or d.get("thinker") or "")
 
 
@@ -129,7 +112,7 @@ def path(nn: str) -> str:
 
 
 def read(nn: str) -> dict:
-    """Aeam lead NN's drive, or {} when it never took one."""
+    """Team lead NN's drive, or {} when it never took one."""
     try:
         with open(path(nn)) as f:
             got = json.load(f)
@@ -143,7 +126,7 @@ def read(nn: str) -> dict:
 
 
 def state(nn: str) -> str:
-    """running, paused or ended, or "" when aeam lead NN drives nothing."""
+    """running, paused or ended, or "" when team lead NN drives nothing."""
     return read(nn).get("state", "")
 
 
@@ -164,23 +147,22 @@ def write(nn: str, d: dict) -> dict:
 
 
 def take(nn: str, keys: list, done=None) -> dict:
-    """Aeam lead NN takes the drive of each key: "plan", a stage's letter,
-    or a mission's id. `done` is each stage already done at a take of the
-    plan, closed by me before the drive, with when its last session
-    stopped. A stage already closed keeps its time."""
+    """Team lead NN takes the drive of each key: "plan", a stage's letter, or a mission's id."""
     d = read(nn)
     was = words(d) if driving(d) else []
     held = list(was)
     for k in keys:
         if k == PLAN:
-            held = [PLAN]
+            held = [PLAN]  # the plan holds every other key
         elif PLAN not in held and k not in held:
             held.append(k)
     fresh = not driving(d) or (PLAN in held and PLAN not in was)
+    # A paused drive stays paused, so a successor taking its seat's drive again never undoes my pause.
     d = {"drive": " ".join(held), "state": d["state"] if driving(d) else "running",
          "taken": time.strftime(transcripts.STAMP) if fresh else d["taken"],
          "closed": d.get("closed", {}), "passed": d.get("passed", [])}
     if PLAN in held:
+        # DONE: stages I closed before the drive, with when each last session stopped.
         for at, when in (done or {}).items():
             d["closed"].setdefault(at, when)
     return write(nn, d)
@@ -192,8 +174,7 @@ def pause(nn: str) -> dict:
 
 
 def reach(nn: str, point: str) -> dict:
-    """The drive pauses at pause point POINT, a stage's letter or a mission's
-    id, marked passed so "Resume the drive." goes on past it."""
+    """The drive pauses at POINT, marked passed so "Resume the drive." goes on past it."""
     d = read(nn)
     return write(nn, {**d, "state": "paused", "passed": d["passed"] + [point]})
 
@@ -204,9 +185,8 @@ def resume(nn: str) -> dict:
 
 
 def close(nn: str, at: str, said: str) -> str:
-    """Stage AT's summary, the words said in chat, kept as summaries/AT.md.
-    Then the stage is marked closed, with no drive when none was taken.
-    Returns the summary's path."""
+    """Stage AT's summary kept as summaries/AT.md, then the stage marked closed; returns the path."""
+    # A close never opens the next letter: a mission of a later letter may already run.
     out = summary(nn, at)
     os.makedirs(os.path.dirname(out), exist_ok=True)
     with open(out, "w") as f:
@@ -224,18 +204,18 @@ def end(nn: str) -> dict:
 # ---- each mission's work, and each stage's summary ---------------------------------
 
 def report(nn: str, k: str) -> str:
-    """Where mission K's work is kept, in aeam lead NN's folder."""
+    """Where mission K's work is kept, in team lead NN's folder."""
+    # One folder per mission, so a number used again never overwrites one.
     return os.path.join(registry.folder(nn), REPORTS, k)
 
 
 def summary(nn: str, at: str) -> str:
-    """Where stage AT's summary is kept, in aeam lead NN's folder."""
+    """Where stage AT's summary is kept, in team lead NN's folder."""
     return os.path.join(registry.folder(nn), SUMMARIES, f"{at}.md")
 
 
 def waiting(nn: str, k: str, words: str) -> str:
-    """What finished mission K left, waiting for the next stage's close, in
-    the one file its lead sends up there. Returns that file."""
+    """What finished mission K left, added to the file waiting for the next stage's close; returns it."""
     out = os.path.join(registry.folder(nn), POINTS, WAITING)
     os.makedirs(os.path.dirname(out), exist_ok=True)
     with open(out, "a") as f:
@@ -244,9 +224,7 @@ def waiting(nn: str, k: str, words: str) -> str:
 
 
 def batch(nn: str, at: str) -> str:
-    """Every point waiting, moved into points/AT.md as one batch: the file,
-    or "" when none waits and none was sent for AT. Run twice, it names the
-    same file."""
+    """Every point waiting, moved into points/AT.md as one batch: that file, or "" with none."""
     src = os.path.join(registry.folder(nn), POINTS, WAITING)
     out = os.path.join(registry.folder(nn), POINTS, f"{at}.md")
     if os.path.isfile(src):
@@ -257,11 +235,8 @@ def batch(nn: str, at: str) -> str:
 
 
 def stopped(nn: str, k: str, number: str) -> str:
-    """When mission K's session NUMBER stopped, written as a bookmark is.
-
-    Its kept transcript, in reports/K/, names the session's own on its
-    third line. That one's last record is its stop. "" when either is gone.
-    """
+    """When mission K's session NUMBER stopped, written as a bookmark is, or ""."""
+    # The kept transcript's third line names the session's own; its last record is the stop.
     try:
         with open(os.path.join(report(nn, k), f"transcript-{number}.md")) as f:
             head = [f.readline() for _ in range(3)]
@@ -271,27 +246,53 @@ def stopped(nn: str, k: str, number: str) -> str:
     return max((transcripts.stamp(d) for d in registry.tail(own) if d.get("timestamp")), default="")
 
 
-def keep(nn: str, k: str, number: str) -> list:
-    """Session NUMBER's work, kept for mission K in aeam lead NN's
-    reports/K/: every file of its folder but its screenshots, its looks/
-    folder whole, then its transcript, as transcripts.copy writes one.
-    Returns every path kept.
+def named(said: list) -> dict:
+    """Each "path: reason" a closer typed, as {path: reason}; no reason keeps "" for unkept() to refuse."""
+    out = {}
+    for s in said:
+        path, _, why = s.partition(":")
+        out[path.strip().strip("`").rstrip("/")] = why.strip()
+    return out
 
-    Kept again, a file replaces the one it kept before, so a mission
-    kept twice catches up.
-    """
+
+def unkept(number: str, more: dict) -> list:
+    """Why each path a closer named cannot be kept from session NUMBER's folder; [] when all can."""
+    src = os.path.realpath(registry.folder(number))
+    why = []
+    for path, reason in more.items():
+        at = os.path.realpath(os.path.join(src, path))
+        if not reason:
+            why.append(f"`{path}` names no reason")
+        elif not path or os.path.isabs(path) or not at.startswith(src + os.sep):
+            why.append(f"`{path}` is outside its folder")
+        elif not os.path.exists(at):
+            why.append(f"`{path}` is not in its folder")
+    return why
+
+
+def keep(nn: str, k: str, number: str, more: dict | None = None) -> list:
+    """Session NUMBER's report, transcript, STANDING and MORE, kept in team lead NN's reports/K/; returns each path."""
     src, dst = registry.folder(number), report(nn, k)
-    looks = os.path.join(src, LOOKS)
+    reasons = {p: w for p, w in STANDING.items() if os.path.exists(os.path.join(src, p))} | (more or {})
     kept = []
-    for base, _, names in os.walk(src):
-        for n in sorted(names):
-            if (base == src and n in SEAT) or (n.lower().endswith(SHOTS) and not
-                                               os.path.join(base, "").startswith(os.path.join(looks, ""))):
-                continue
-            to = os.path.join(dst, os.path.relpath(os.path.join(base, n), src))
+    for rel in [REPORT, *reasons]:
+        at = os.path.join(src, rel)
+        files = [at] if os.path.isfile(at) else [os.path.join(b, n) for b, _, ns in os.walk(at) for n in sorted(ns)]
+        for f in files:
+            to = os.path.join(dst, os.path.relpath(f, src))
             os.makedirs(os.path.dirname(to), exist_ok=True)
-            shutil.copy2(os.path.join(base, n), to)
+            shutil.copy2(f, to)
             kept.append(to)
+    if reasons:
+        path = os.path.join(dst, KEPT)
+        try:
+            with open(path) as f:
+                before = dict(m.groups() for l in f if (m := KEPT_LINE.match(l.rstrip("\n"))))
+        except OSError:
+            before = {}
+        with open(path, "w") as f:  # both keeps' lines, so a mission kept twice catches up
+            f.write("".join(f"- `{p}` · {w}\n" for p, w in (before | reasons).items()))
+        kept.append(path)
     out = os.path.join(dst, f"transcript-{number}.md")
     if transcripts.copy(number, out):
         kept.append(out)
@@ -301,13 +302,7 @@ def keep(nn: str, k: str, number: str) -> list:
 # ---- what the Plan page shows ---------------------------------------------------
 
 def line(nn: str, act: str) -> str:
-    """The line a press of a plan button types into aeam lead NN.
-
-    Drive the whole plan types /1-team drive plan. A command typed into a
-    working session waits until its turn ends, while plain words land at
-    its next step, so a team lead at work takes "Drive the plan." Pause
-    and Resume type their own words, which land either way.
-    """
+    """The line a press of a plan button types into team lead NN."""
     if act == "pause":
         return PAUSE
     if act == "resume":
@@ -316,24 +311,19 @@ def line(nn: str, act: str) -> str:
 
 
 def busy(nn: str) -> bool:
-    """Whether aeam lead NN works now. A command typed into a working
-    session waits until its turn ends, while plain words land at its next
-    step."""
+    """Whether team lead NN works now."""
     mine = registry.entries().get(nn) or {}
     return (registry.claude_records().get(mine.get("session_id")) or {}).get("status") == "busy"
 
 
 def handed(nn: str, key: str) -> str:
-    """The line that hands aeam lead NN the plan, a stage or a mission:
-    /1-team drive A2, or "Drive A2." while it works."""
+    """The line that hands team lead NN the plan, a stage or a mission."""
+    # A command typed into a working session waits for its turn's end; plain words land at its next step.
     return f"Drive {'the plan' if key == PLAN else key}." if busy(nn) else f"{DRIVE} {key}"
 
 
 def controls(nn: str, d: dict) -> str:
-    """The plan's two buttons, in the team bar: Drive the whole plan, green
-    and checked once the plan is driven, then play/pause, pause while the
-    drive runs, play while it is paused, greyed while nothing is driven. A
-    press types its line."""
+    """The plan's two buttons in the team bar, Drive the whole plan and play/pause; a press types its line."""
     planned = driving(d) and PLAN in words(d)
     act = {"running": "pause", "paused": "resume"}.get(d.get("state", ""), "")
 
@@ -351,14 +341,13 @@ def controls(nn: str, d: dict) -> str:
 # Each moment's skills, shown on hover.
 SKILLS = {
     "kick": "team-mission writes each ready mission · plan-page.py queue · schedule.py fire, from its launch page",
-    "work": "session-control drives each session · team-check checks each finish",
-    "close": "session-control keeps each transcript, then stops each session · a short summary in chat",
+    "work": "drive drives each session · team-check checks each finish",
+    "close": "drive keeps each transcript, then stops each session · a short summary in chat",
 }
 
 
 def hour(when) -> str:
-    """A time on this Mac's clock, as a row and a finish show it: 14:05 today,
-    Mon 18:00 on another day. `when` is a stamp, or epoch seconds."""
+    """WHEN, a stamp or epoch seconds, on this Mac's clock, with its weekday when not today."""
     if isinstance(when, str):
         try:
             at = time.strptime(when, transcripts.STAMP)
@@ -370,19 +359,11 @@ def hour(when) -> str:
 
 
 def moments(d: dict, at: str, missions: list, done: bool, launch: bool) -> str:
-    """Stage AT's three moments, while a drive runs: launch, work, close.
-
-    Shown whatever the drive holds, a session, a stage or the whole plan,
-    as long as one is running or paused.
-
-    A stage is launched once one of its sessions claimed, at its first
-    queue stamp. Its work is done once every mission stopped: `done`. It is
-    closed once the drive closed it, or I did before the drive. `launch`
-    marks a row holding Launch page: a stage none of whose missions launched.
-    """
+    """Stage AT's three moments, launch, work and close, while a drive runs or is paused."""
     if not driving(d):
         return ""
     kicked = any(m.get("session") for m in missions)
+    # Launched once one session claimed; its time is the first queue stamp.
     kick = min((m["queued"] for m in missions if m.get("queued")), default="") if kicked else ""
     closed = d["closed"].get(at)
     paused = d["state"] == "paused"

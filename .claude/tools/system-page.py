@@ -1,19 +1,6 @@
 #!/usr/bin/env python3
-"""system-page.py — System, 1100's page at /system.
+"""system-page.py — System, 1100's page at /system. Imported, never run."""
 
-Each account's usage and own default, the account order, the default effort and model, both thresholds, the rail's
-size, band 00, the other ports, the app views open right now, and last the
-memory guard's findings.
-
-drawn() draws it on the contract, lib/live.py's: it loads once, and only
-what moved is put in place. Its own script is .claude/pages/scripts/system.js.
-sessions-dashboard.py answers every name another file calls here, and
-routes /system.
-
-Imported, never run.
-"""
-
-import datetime
 import json
 import os
 import re
@@ -21,12 +8,16 @@ import subprocess
 import sys
 import threading
 import time
+import urllib.error
+import urllib.request
 from concurrent.futures import ThreadPoolExecutor
 
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "lib"))
 import accounts  # noqa: E402
+import chart  # noqa: E402
 import context  # noqa: E402
 import finish  # noqa: E402
+import healthchecks  # noqa: E402
 import live  # noqa: E402
 import models  # noqa: E402
 import page  # noqa: E402
@@ -34,8 +25,8 @@ import ports  # noqa: E402
 import project  # noqa: E402
 import reader  # noqa: E402
 import registry  # noqa: E402
+import roads  # noqa: E402
 import serve  # noqa: E402
-import show  # noqa: E402
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 PORT = serve.PORT
@@ -80,14 +71,46 @@ def processes(pids) -> dict:
 
 
 def outside() -> tuple:
-    """What System shows of the world outside: band 00's state, the
-    database first, and every port listening outside band 00 and 1100, as
-    (port, process)."""
+    """Band 00's state, and each port listening outside band 00 and 1100, as (port, process)."""
     found = {p: pid for p, pid in ports.listeners().items()
              if p not in PORTS and p not in (PORT, ports.POSTGRES)}
     names = processes(found.values())
     return ({**band_state(), **({ports.POSTGRES: ports.database()} if DATABASE else {})},
             [(p, names.get(found[p], "?")) for p in sorted(found)])
+
+
+class Unfollowed(urllib.request.HTTPRedirectHandler):
+    """A redirect is an answer: it is never followed."""
+
+    def redirect_request(self, *args, **kwargs):
+        return None
+
+
+ASK = urllib.request.build_opener(Unfollowed)
+
+
+def answers(address: str) -> bool:
+    """Whether a deployed address answers, below 500."""
+    # Cloudflare refuses Python's own user agent, error 1010.
+    asked = urllib.request.Request(address, method="HEAD", headers={"User-Agent": "Mozilla/5.0"})
+    try:
+        with ASK.open(asked, timeout=5) as got:
+            return got.status < 500
+    except urllib.error.HTTPError as e:
+        return e.code < 500
+    except (OSError, ValueError):
+        return False
+
+
+def remote() -> tuple:
+    """Whether the tunnel sharing band 00 runs, and whether each deployed address answers."""
+    match = project.SHARED["match"]
+    tunnel = bool(match) and subprocess.run(["/usr/bin/pgrep", "-f", match], capture_output=True).returncode == 0
+    held = project.DEPLOYED
+    if not held:
+        return tunnel, {}
+    with ThreadPoolExecutor(max_workers=len(held)) as pool:
+        return tunnel, dict(zip(held, pool.map(answers, held.values())))
 
 
 def seen() -> tuple:
@@ -96,12 +119,7 @@ def seen() -> tuple:
 
 
 def other(titles: dict, listening: list) -> list:
-    """Each other port listening, as (port, process, session).
-
-    The session is the one the port scheme names: its name while it is
-    registered, "no session NN" once it is not. A port outside the scheme
-    names none.
-    """
+    """Each other port listening, as (port, process, session name)."""
     out = []
     for p, proc in listening:
         nn = f"{p % 100:02d}"
@@ -112,37 +130,96 @@ def other(titles: dict, listening: list) -> list:
 SYSTEM_STYLE = "<style>\n" + page.shared("system.css") + "</style>\n"
 
 
-def order_part(d: dict) -> str:
-    """The order launched sessions take accounts in, the next turn outlined,
-    and a box to set a new one."""
-    order, at = d["order"], d["next"]
-    nxt = ' class="turn next" title="The next launch takes it"'
-    turns = ("".join(f'<span{nxt if i == at else " class=turn"}>{page.esc(a)}</span>' for i, a in enumerate(order))
-             if order else f'<span class="dim">None set. Every launch takes account {accounts.FALLBACK}.</span>')
-    return (f'<div class="lbl">Default account order</div><div class="order">{turns}</div>'
-            f'<form class="set" id="set"><input id="order" value="{page.esc(" ".join(order))}" spellcheck="false"'
-            ' autocomplete="off" placeholder="1" aria-label="A new account order">'
-            '<button class="btn go">Save</button></form>'
-            '<p class="hint">A session launched with no account named takes the outlined one, and the next '
-            'launch the one after. The order repeats. A named account always wins, and takes no turn.</p>')
+def section(title: str, cards: str, name: str = "") -> str:
+    """One section: its title over its cards."""
+    own = f' {name}" id="{name}' if name else ""
+    return f'<div class="lbl">{title}</div><div class="use{own}">{cards}</div>'
+
+
+# The order System shows the model families in, whatever the launch page's. Any other follows, as offered.
+FAMILIES = ("fable", "opus", "sonnet", "haiku")
+
+
+def offered() -> list:
+    """The launch page's models, as (family, label, shade), in FAMILIES' order."""
+    found = [(models.family(v) or v, label, shade) for v, label, shade in views.launcher.offered()]
+    return sorted(found, key=lambda f: FAMILIES.index(f[0]) if f[0] in FAMILIES else len(FAMILIES))
+
+
+def rule_part(rule: dict, bans: dict) -> str:
+    """My account rule: one card per model family, its ban line first, then a line per effort."""
+    accts = [(a, a, shade) for a, _, shade in views.launcher.ACCOUNTS]
+
+    def card(family: str, label: str) -> str:
+        off = bans.get(family, [])
+        gone = '<span class="gone">banned everywhere</span>' if off and len(off) == len(accts) else ""
+        ban = (f'<div class="order ban"><span class="lbl">ban</span><span class="pills" data-k="ban" '
+               f'data-family="{page.esc(family)}">' + "".join(
+                   f'<button type="button" data-v="{page.esc(a)}" class="{"on" if a in off else ""}" '
+                   f'aria-pressed="{"true" if a in off else "false"}" '
+                   f'aria-label="Ban {page.esc(label)} on claude-{page.esc(a)}">{page.esc(word)}</button>'
+                   for a, word, _ in accts) + '</span></div>')
+        lines = "".join(
+            f'<div class="order"><span class="lbl">{page.esc(effort)}</span><span class="pills" data-k="rule" '
+            f'data-family="{page.esc(family)}" data-effort="{page.esc(effort)}">' + "".join(
+                f'<button type="button" data-v="{page.esc(a)}" '
+                f'class="{" ".join(c for c in ("on" if a == on else "", "x" if a in off else "") if c)}" '
+                f'style="--g:{shade}" title="claude-{page.esc(a)}" aria-label="claude-{page.esc(a)}">'
+                f'{page.esc(word)}</button>' for a, word, shade in accts) + '</span></div>'
+            for effort, _, _ in views.launcher.EFFORTS for on in [rule.get(family, {}).get(effort, "")])
+        return f'<div class="grp"><div class="lbl">{page.esc(label)}{gone}</div>{ban}{lines}</div>'
+
+    cards = "".join(card(family, label) for family, label, _ in offered())
+    return section("Account rule", cards, "rule")
+
+
+def lands(row: dict, rule: dict, bans: dict) -> tuple:
+    """Where a chart row's launch lands: ("green", ""), ("gold", why) on its backup, ("red", why) refused."""
+    on = lambda m, e: rule.get(m, {}).get(e or "medium", "")
+    a = on(row["model"], row["effort"])
+    if not a or a not in bans.get(row["model"], []):
+        return "green", ""
+    b = row["backup"]
+    then = on(b["model"], b["effort"]) or a
+    name = lambda m: m.capitalize()
+    if then not in bans.get(b["model"], []):
+        return "gold", f"{name(row['model'])} banned on {a}: backup runs, on {then}."
+    if b["model"] == row["model"]:
+        return "red", f"Refused: {name(row['model'])} banned on {a}."
+    return "red", f"Refused: {name(row['model'])} and {name(b['model'])} banned."
+
+
+def chart_part(rows: dict, rule: dict, bans: dict) -> str:
+    """System's chart: a card per group, a line per work, its model, effort and backup, and where it lands."""
+    word = lambda m, e: f"{m.capitalize()} {'med' if e == 'medium' else e or 'default'}"
+    shades = {f: shade for f, _, shade in offered()}
+    groups = {}
+    for work, r in rows.items():
+        mark, why = lands(r, rule, bans)
+        b = r["backup"]
+        vals = "".join(
+            f'<span class="pills" data-k="chart"><button type="button" class="val on{" b" if part == "backup" else ""}" '
+            f'data-work="{page.esc(work)}" data-part="{part}" data-model="{page.esc(m)}" '
+            f'data-effort="{page.esc(e)}" data-top="{page.esc(r["model"])} {page.esc(r["effort"])}" '
+            f'style="--g:{shades.get(m, "var(--blue)")}" aria-expanded="false" '
+            f'aria-label="{"Backup" if part == "backup" else "Runs"}: {page.esc(word(m, e))}">'
+            f'{page.esc(word(m, e))}</button></span>'
+            for part, m, e in (("runs", r["model"], r["effort"]), ("backup", b["model"], b["effort"])))
+        said = f'<span class="why" style="--c:var(--{mark})">{page.esc(why)}</span>' if why else ""
+        groups.setdefault(r["group"], []).append(
+            f'<div class="ln"><span class="w" title="{page.esc(r["about"])}">{page.esc(work)}</span>{vals}'
+            f'<span class="dot" role="img" aria-label="{mark}" style="--c:var(--{mark})"></span>{said}</div>')
+    cards = "".join(
+        f'<div class="grp"><div class="head"><span class="lbl">{page.esc(g)}</span>'
+        f'<span class="lbl">runs</span><span class="lbl">backup</span></div>{"".join(lines)}</div>'
+        for g, lines in groups.items())
+    return section("Chart", cards, "chart")
 
 
 def clock(epoch: int) -> str:
     """An instant on this Mac's clock: 14:20 today, Mon 18:00 on another day."""
     t = time.localtime(epoch)
     return time.strftime("%H:%M" if t[:3] == time.localtime()[:3] else "%a %H:%M", t)
-
-
-def resets(reset: int) -> str:
-    """A window's reset, as its epoch alone: system.js says it on the
-    clock, resets 14:20, or reset Mon 18:00 once it passed."""
-    return f'<span data-reset="{reset}"></span>'
-
-
-def at(epoch: int, before: str = "") -> str:
-    """An instant, as its epoch alone, `before` it: system.js says both, as
-    one run of words."""
-    return f'<span data-at="{epoch}" data-before="{before}"></span>'
 
 
 # Each account's plan as ~/.claude-accounts.json holds it, when the shared
@@ -154,15 +231,7 @@ WINDOWS = {"five": "five_hour", "week": "seven_day"}
 
 
 def usage(held: dict, zeroed: bool = True) -> dict:
-    """Each account's two windows now, the sessions running on it, and when
-    its numbers were last read: {"3": {"five": (36.0, 1791570000), "week":
-    (17.0, 1791990000), "on": ["12", "20"], "read": 1791566640, "plan":
-    "Max 20x"}}, and "no_five" when it has no 5-hour limit. A window
-    whose reset has passed reads 0, beside the reset it passed: with
-    `zeroed` false, only one with no reset, and the page says the rest. Read
-    is the kept file's time, to the minute, and 0 when none was ever kept.
-    The shared usage reader answers first, plan included, when this Mac
-    has one."""
+    """Each account's two windows, its sessions, its read time and plan, by account."""
     live = registry.claude_records()
     now = time.time()
     out = {}
@@ -189,163 +258,14 @@ def usage(held: dict, zeroed: bool = True) -> dict:
     return out
 
 
-def own_part(a: str, mine: dict) -> str:
-    """Account A's own default, at the foot of its card: the model a session
-    I start myself on it takes, in the launch page's pills, then the effort
-    kept for that model, one click to set each. With no model saved, Claude
-    Code picks, and no effort can be kept yet."""
-    if not mine["saved"]:
-        said = '<div class="dim">None saved. Claude Code picks its own.</div>'
-    elif mine["model"] not in [v for v, _, _ in views.launcher.offered()]:
-        said = f'<div class="dim">Saved: {page.esc(models.name(mine["model"]))}</div>'
-    else:
-        said = ""
-    off = ' disabled title="Pick a model first: Claude Code keeps an effort per model"'
-    kept = [e for e in views.launcher.EFFORTS if e[0] in accounts.SAVED]
-    efforts = (views.launcher.pills("effort", kept, mine["effort"], "" if mine["model"] else off)
-               + views.launcher.pills("effort", [e for e in views.launcher.EFFORTS if e not in kept], "",
-                                      ' disabled title="Claude Code keeps max for one session only"'))
-    return (f'<div class="own" data-a="{a}"><div class="lbl">Started by hand</div>'
-            f'<div class="order">{model_pills(mine["model"])}</div>{said}<div class="order">{efforts}</div></div>')
-
-
-def epoch(iso) -> int:
-    """An ISO instant Claude Code keeps, as an epoch, or 0."""
-    try:
-        return int(datetime.datetime.fromisoformat(str(iso)).timestamp())
-    except (ValueError, OverflowError):
-        return 0
-
-
-def facts(a: str) -> dict:
-    """What Claude Code last fetched about account A, from its .claude.json:
-    its Fable week, its held reset, its extra usage, where its week went,
-    and when it fetched them. {} when it holds none. Its
-    email and ids are never read out."""
-    got = accounts.login(a)
-    snap = got.get("cachedUsageUtilization") or {}
-    u = snap.get("utilization") if isinstance(snap.get("utilization"), dict) else {}
-    if not u:
-        return {}
-    fable = next((x for x in u.get("limits") or [] if x.get("kind") == "weekly_scoped"
-                  and ((x.get("scope") or {}).get("model") or {}).get("display_name") == "Fable"), None)
-    held = got.get("unusedLimitResetStatusCache") or {}
-    extra = u.get("extra_usage") or {}
-    week = (u.get("seven_day_breakdown") or {}).get("rows") or []
-    level = (fable or {}).get("severity") or ""
-    mine = (accounts.shared_account(a) or {}).get("fable")     # the shared reader's Fable window, when it has one
-    return {"fable": (float(mine.get("pct") or 0), int(mine.get("reset") or 0), level) if isinstance(mine, dict)
-            else (float(fable.get("percent") or 0), epoch(fable.get("resets_at")), level) if fable else None,
-            "held": (bool(held.get("holdsUnusedReset")), int((held.get("checkedAt") or 0) / 1000)) if held else None,
-            "extra": extra, "week": [(r.get("display_name", ""), r.get("percent") or 0) for r in week],
-            "fetched": int((snap.get("fetchedAtMs") or 0) / 1000)}
-
-
-def money(minor, places) -> str:
-    """An amount Claude Code keeps in minor units, as 51.30."""
-    return f"{(minor or 0) / 10 ** (places or 0):.{places or 0}f}"
-
-
-def facts_part(a: str, f: dict) -> str:
-    """Account A's facts under its windows: the Fable week as a third bar,
-    then one line each for its held reset, its extra usage
-    and where its week went, then when Claude Code fetched them."""
-    if not f:
-        return '<p class="dim seen">Claude Code has fetched nothing more about this account yet.</p>'
-    out = ""
-    if f["fable"]:
-        pct, reset, level = f["fable"]
-        word = "Fable week" + (" · critical" if level == "critical" else "")
-        tip = f"claude-{a}'s Fable week: {pct:.0f}% used"
-        when = f'{resets(reset)}<span data-t="{reset}"></span>' if reset else ""
-        out += (f'<div class="win" title="{page.esc(tip)}"><div class="wl"><span>{page.esc(word)} <b>{pct:.0f}%</b>'
-                f'</span><span class="dim">{when}</span></div>'
-                f'<div class="meter"><i style="width:{min(pct, 100):.0f}%"></i></div></div>')
-    lines = []
-    if f["held"]:
-        holds, checked = f["held"]
-        lines.append(("Held reset: one, unused" if holds else "Held reset: none")
-                     + (" · " + at(checked, "checked ") if checked else ""))
-    e = f["extra"]
-    if e:
-        cur, places = e.get("currency") or "", e.get("decimal_places") or 0
-        why = str(e.get("disabled_reason") or "").replace("_", " ")
-        lines.append(page.esc("Extra usage: " + (f"on · {money(e.get('used_credits'), places)} of "
-                                                 f"{money(e.get('monthly_limit'), places)} {cur} used"
-                                                 if e.get("is_enabled") else "off" + (f" · {why}" if why else ""))))
-    went = [f"{name} {pct}%" for name, pct in f["week"] if pct]
-    if went:
-        lines.append(page.esc("This week went to: " + ", ".join(went)))
-    out += "".join(f'<div class="dim seen">{x}</div>' for x in lines)
-    if f["fetched"]:
-        out += f'<div class="dim seen">{at(f["fetched"], "Fetched by Claude Code ")}<span data-t="{f["fetched"]}"></span></div>'
-    return out
-
-
-def usage_part(use: dict, titles: dict, own: dict) -> str:
-    """One card per account: its 5-hour and 7-day windows as bars, each
-    with its percent and its reset, then when they were last read, then
-    its own default. Its title names its plan. A 5-hour window the account
-    lacks draws no bar, as the Panel draws none. Each session's number opens
-    it, as the rail does. A window wears its reset, and system.js reads it
-    0 once that passed."""
-    def bar(a: str, word: str, w) -> str:
-        pct, reset = w
-        tip = f"claude-{a}'s {word} window: {pct:.0f}% used"
-        passing = f' data-window="{reset}"' if reset else ""
-        return (f'<div class="win" title="{page.esc(tip)}"{passing}><div class="wl"><span>{word} <b>{pct:.0f}%</b>'
-                '</span><span class="dim">'
-                + (f'{resets(reset)}<span data-t="{reset}"></span>'
-                   if reset else '') + '</span></div>'
-                f'<div class="meter"><i style="width:{min(pct, 100):.0f}%"></i></div></div>')
-    cards = []
-    for a, u in use.items():
-        on = u["on"]
-        plan = u["plan"]
-        running = (("session " if len(on) == 1 else "sessions ") + ", ".join(
-            f'<button type="button" class="sn" data-nn="{nn}" title="{page.esc(titles.get(nn, nn))}">{nn}</button>'
-            for nn in on) if on else "no session running")
-        head = (f'<div class="hd"><span class="lbl">claude-{a}{" · " + plan if plan else ""}</span>'
-                f'<span class="dim">{running}</span></div>')
-        if not u["read"]:
-            inner = '<p class="dim seen">No reading yet. It comes with this account\'s first answer.</p>'
-        elif not u.get("shared") and unreadable(os.path.join(finish.STATE, f"limits-{a}.json")):
-            inner = (f'<p class="dim seen">This account\'s reading is unreadable: '
-                     f'.claude/state/finish/limits-{a}.json</p>')
-        else:
-            inner = (("" if u.get("no_five") else bar(a, "5-hour", u["five"])) + bar(a, "7-day", u["week"])
-                     + f'<div class="dim seen">{at(u["read"], "Last read ")}<span data-t="{u["read"]}"></span></div>')
-        cards.append(f'<div class="grp">{head}{inner}{facts_part(a, facts(a))}{own_part(a, own[a])}</div>')
-    return (f'<div class="lbl">Usage</div><div class="use">{"".join(cards)}</div>'
-            '<p class="hint">Each card\'s pills: a session you start yourself on that account, in any project, '
-            'starts there. /model in any of its sessions moves them too. Its effort is the one kept for its '
-            'model. Max lasts one session, so it can\'t be saved.</p>')
-
-
-def effort_part(level: str) -> str:
-    """The effort every launch starts at, whatever its account, one click to set it."""
-    return (f'<div class="lbl">Default effort</div><div class="order" id="effort">'
-            f'{views.launcher.pills("effort", views.launcher.EFFORTS, level)}</div>'
-            '<p class="hint">A session launched with no effort named starts at the filled one, '
-            'whatever its account. A named effort always wins.</p>')
-
-
-def model_pills(name: str) -> str:
-    """The launch page's model pills, model `name` filled. Each sets its
-    family, so a default moves with each new one."""
-    offered = views.launcher.offered()
-    family = lambda v: models.family(v) or v
-    return views.launcher.pills("model", [(family(v), label, shade) for v, label, shade in offered],
-                                next((family(v) for v, _, _ in offered if v == name), ""))
-
-
-def model_part(name: str) -> str:
-    """The model every launch starts at, whatever its account, one click to
-    set it."""
-    return (f'<div class="lbl">Default model</div><div class="order" id="model">{model_pills(name)}</div>'
-            '<p class="hint">A session launched with no model named starts at the filled one, '
-            'whatever its account. A named model always wins. A new model replaces its family\'s '
-            'once Claude Code knows it.</p>')
+def defaults_part(name: str, level: str) -> str:
+    """The default model and effort of every launch naming none, then the thresholds and rail."""
+    family = models.family(name) or name
+    line = lambda label, key, pills: f'<div class="order" id="{key}"><span class="lbl">{label}</span>{pills}</div>'
+    return section("Defaults", '<div class="grp rule wide"><div class="lbl">New sessions</div>'
+                   + line("Model", "model", views.launcher.pills("model", offered(), family))
+                   + line("Effort", "effort", views.launcher.pills("effort", views.launcher.EFFORTS, level))
+                   + '</div>' + views.handover.system_part() + RAIL_PART)
 
 
 # The guard's findings, as memory-guard.py writes them: only when one opens,
@@ -363,18 +283,39 @@ LEVELS = {"warn": ("gold", "Warning"), "stop": ("red", "Stopped"), "hold": ("gol
 # Rail size: the rail's own zoom, on this device, apart from the page's.
 # Its −, + and percent wear a chart's zoom tools; system.js keeps its pick
 # as rail-zoom, which home hears change, so the rail grows at once.
-RAIL_PART = """<div class="lbl">Rail size</div>
-<div class="set"><span class="zt" id="rail"><span class="group">
-<button type="button" data-z="-1" title="Shrink the rail" aria-label="Shrink the rail" onmousedown="event.preventDefault()">−</button>
-<button type="button" data-z="1" title="Grow the rail" aria-label="Grow the rail" onmousedown="event.preventDefault()">+</button>
-</span><span class="pct"></span></span></div>
-<p class="hint">The left rail alone, on this device. The zoom buttons under Library zoom the page.</p>
+RAIL_PART = """<div class="grp"><div class="lbl">Rail</div>
+<div class="set" id="rail"><span class="lbl">Size</span>
+<button type="button" class="btn" data-z="-1" title="Shrink the rail" aria-label="Shrink the rail" onmousedown="event.preventDefault()">−</button>
+<b class="pct"></b>
+<button type="button" class="btn" data-z="1" title="Grow the rail" aria-label="Grow the rail" onmousedown="event.preventDefault()">+</button>
+</div></div>
 """
+
+def marks_part(stand: list) -> str:
+    """My three marks, a card each, then the almanac's flow counts in a card of their own."""
+    none = lambda n: "" if n else ' class="none"'
+
+    def card(word: str, dot: str, n, words: str, facts: list, why: str = "") -> str:
+        lines = "".join(f'<div class="fact"><span class="lbl">{page.esc(k)}</span><b{none(v)}>{page.esc(str(v))}</b></div>'
+                        for k, v in facts)
+        return (f'<div class="grp"><div class="name"><span class="lbl">{page.esc(word)}</span>{dot}</div>'
+                f'<div class="fig"><b{none(n)}>{"–" if n is None else n}</b><span class="dim">{words}</span></div>'
+                f'{lines}{f"<div>{page.esc(why)}</div>" if why else ""}</div>')
+
+    cards = ""
+    for r in stand:
+        dot = (f'<span class="dot" role="img" aria-label="{page.esc(r["colour"])}" '
+               f'style="--c:var(--{page.esc(r["colour"])})"></span>')
+        cards += card(r["word"], dot, r["lacks"], "save behind" if r["lacks"] == 1 else "saves behind",
+                      r["facts"], r["why"])
+        if r["road"] == "almanac":
+            cards += card("Almanac flows", "", roads.stale(), "stale",
+                          [("Never checked", roads.stale("never")), ("Answers waiting", roads.waiting())])
+    return section("State", cards)
 
 
 def findings():
-    """The guard's open findings, in the order they opened: [] when calm,
-    or before it wrote any. None when its file cannot be read."""
+    """The guard's open findings in order: [] when calm, None when its file cannot be read."""
     try:
         with open(FINDINGS) as f:
             got = json.load(f)
@@ -387,10 +328,7 @@ def findings():
 
 
 def row(f: dict) -> str:
-    """One finding: a dot, its one line, its buttons, a Tell's note on
-    hover. End's carry its question, shown in their place once End is
-    pressed. End wears the shell's red fill, .btn.gone. A memory
-    warning's idle sessions follow, one line each."""
+    """One finding: a dot, its line, its buttons, and a memory warning's idle sessions."""
     colour, word = LEVELS.get(f["level"], ("grey", f["level"]))
     acts, ask = [], ""
     for b in f["buttons"]:
@@ -411,30 +349,24 @@ def row(f: dict) -> str:
 
 
 def memory_parts(found) -> tuple:
-    """The bars under the head, and the section last on the page. Calm is
-    one line, and no bar. A file the guard left unreadable is said, never
-    drawn as calm. No script: system.js takes each button."""
+    """The bars under the head, and the last section. Calm draws neither; an unreadable file is said."""
     try:
         bars = "".join(f'<button type="button" class="mbar" data-to="f-{page.esc(f["id"])}" style="--c:var(--'
                        f'{LEVELS.get(f["level"], ("grey",))[0]})"><span>{page.esc(f["title"])}</span>'
                        '<span class="dim">Show below</span></button>' for f in found)
-        rows = "".join(row(f) for f in found) or '<p class="calm">Nothing is wrong.</p>'
+        rows = "".join(row(f) for f in found)
+        if not rows:
+            return "", ""
     except (KeyError, TypeError, AttributeError, ValueError):
         bars, rows = "", ('<p class="calm">The guard\'s findings cannot be read: '
                           '.claude/state/memory-guard/findings.json</p>')
     return ((f'<div class="bars">{bars}</div>' if bars else ""),
-            f'<div class="lbl">Memory</div><div class="mem" id="mem">{rows}</div>')
+            f'<div class="lbl">Memory</div><div class="grp mem" id="mem">{rows}</div>')
 
 
 def act(fid: str, verb: str, read=None):
-    """A finding's button, pressed: the guard acts on that finding's own
-    program alone, and its one line, what it did, is the press's answer,
-    as a success: serve.Said. It runs off 1100's queue, serve.Typing's, so
-    no page waits on it. A finding already closed, a button it never
-    offered, or a guard that failed or said nothing is refused. iTerm2
-    takes up to a minute to turn its logging off, so that one runs beside,
-    and the findings file says how it went. `read` reads the findings,
-    findings() unless given."""
+    """A finding's button, pressed: the guard acts on that finding alone, and its line answers the press."""
+    # iTerm2 takes up to a minute to turn its logging off, so that one runs beside; the findings file says how it went.
     try:
         f = next((f for f in (read or findings)() if f["id"] == fid), None)
         offered = f is not None and any(b["verb"] == verb for b in f["buttons"])
@@ -462,57 +394,42 @@ def act(fid: str, verb: str, read=None):
 
 
 def whole() -> str:
-    """Each account's usage and own default, then the account order with
-    the default effort beside it, the default model, both thresholds side
-    by side, the rail's size, then band 00, the database first, then every other port this
-    project's scheme could own, every other app's folded into one line, then
-    the app views open right now, and last the memory guard's findings. While one is open, its bar sits under
-    the head.
-
-    It opens with its watch, carries no script but system.js, reads its
-    ports from OUTSIDE, saves nothing, and draws nothing that ticks."""
+    """Every section, in order."""
     held = registry.entries()
     titles = {nn: r.get("title", nn) for nn, r in held.items()}
     state, listening = looked()
     others = other(titles, listening)
-    d = accounts.read()
     level = accounts.effort()
     chosen = accounts.model()
-    use = usage(held, zeroed=False)
-    own = {a: accounts.own(a) for a in accounts.KNOWN}
-    groups = "".join(
-        f'<div class="grp"><div class="lbl">{page.esc(label)}</div>'
-        + "".join(f'<a class="port" href="http://localhost:{p}" data-port="{p}" target="_blank" '
-                  f'title="{"up" if state[p] else "down"}">'
-                  f'<span class="dot" style="--c:var(--{"green" if state[p] else "grey"})"></span><b>{p}</b>'
-                  f'<span class="nm">{page.esc(name)}</span>{"" if state[p] else "<span class=dim>down</span>"}</a>'
-                  for p, name in group) + '</div>' for label, group in [*([DATABASE] if DATABASE else []), *BAND])
     # This project's ports first: those its port scheme could own. Every
     # other port folds into one line.
     mine = [o for o in others if ports.in_scheme(o[0])]
     rest = [o for o in others if not ports.in_scheme(o[0])]
     rows = lambda found: "".join(
-        f'<div class="op"><a class="c" href="http://localhost:{p}" data-port="{p}" target="_blank"><b>{p}</b></a>'
-        f'<span class="c dim">{page.esc(proc)}</span>'
-        + (f'<span class="c">{page.esc(who)}</span>' if who[:2] in held and who.startswith(who[:2] + "-")
-           else f'<span class="c dim">{page.esc(who) or "–"}</span>') + '</div>'
+        f'<div class="grp one"><a href="http://localhost:{p}" data-port="{p}" target="_blank"><b>{p}</b></a>'
+        f'<span class="dim">{page.esc(proc)}</span>'
+        + (f'<span>{page.esc(who)}</span>' if who[:2] in held and who.startswith(who[:2] + "-")
+           else f'<span class="dim">{page.esc(who) or "–"}</span>') + '</div>'
         for p, proc, who in found)
     folded = (f'<details class="rest" id="rest"><summary class="dim">{page.count(len(rest), "more port")}, '
-              f'not this project\'s</summary><div class="ops">{rows(rest)}</div></details>' if rest else "")
-    up = sum(1 for v in state.values() if v)
+              f'not this project\'s</summary><div class="use">{rows(rest)}</div></details>' if rest else "")
     found = findings()
     bars, guard = memory_parts(found)
-    rail = page.head("system", "", "", f'<span class="dim">band 00 · {up} of {len(state)} up · '
-                                       f'{len(mine)} other</span>')
+    checks = healthchecks.placed()
+    rail = page.head("system")
     # The pickers wear the launch page's pills. System's own sizes come after.
-    parts = (page.rules(views.launcher.CSS, ".pills") + SYSTEM_STYLE + bars + usage_part(use, titles, own)
-             + f'<div class="pair"><div>{order_part(d)}</div><div>{effort_part(level)}</div></div>'
-             + model_part(chosen)
-             + SCRIPT.sub("", views.handover.system_part()) + RAIL_PART
-             + f'<div class="lbl">Band 00</div><div class="band">{groups}</div>'
-             f'<div class="lbl">Other ports · {len(mine)}</div><div class="ops">{rows(mine)}</div>{folded}'
-             + views_part(opened()) + guard)
-    data = json.dumps({"known": "".join(accounts.KNOWN), "zooms": page.ZOOMS}).replace("</", "<\\/")
+    parts = (page.rules(views.launcher.CSS, ".pills") + SYSTEM_STYLE + bars
+             + marks_part(roads.stand()) + defaults_part(chosen, level)
+             + chart_part(chart.rows(), accounts.rule(), accounts.bans())
+             + rule_part(accounts.rule(), accounts.bans())
+             + f'<div class="lbl">Sites</div><div class="grp sites-card">{sites_part(state, *reached(), checks)}</div>'
+             + checks_part(checks) + section(f"Other ports · {len(mine)}", rows(mine)) + folded
+             + guard)
+    # The chart's pickers: each model and effort, with its shade.
+    data = json.dumps({"zooms": page.ZOOMS, "models": [[f, label, shade] for f, label, shade in offered()],
+                       "efforts": [[e, shade] for e, _, shade in views.launcher.EFFORTS],
+                       "ranks": {"models": list(chart.FAMILIES), "efforts": list(chart.EFFORTS)}}
+                      ).replace("</", "<\\/")
     body = (live.watch() + parts + f'<script type="application/json" id="system">{data}</script>\n'
             f'<script src="{live.src("system.js")}"></script>\n')
     return page.render("00-system", [("", body)], rail, refresh=0)
@@ -527,9 +444,6 @@ def whole() -> str:
 # keeps the rail's size. Nothing reloads: a save lands, its file is heard,
 # and the part it moves is put in place.
 
-# Each script a borrowed part carries: system.js does its work.
-SCRIPT = re.compile(r"<script>.*?</script>\n?", re.S)
-
 # outside(), band 00 and the other ports, read on a thread of its own, so
 # no draw starts lsof, ps or pg_isready: lib/reader.py's Reader.
 # sessions-dashboard.py serve starts each page tool's READERS.
@@ -538,42 +452,81 @@ READERS = [OUTSIDE]
 
 
 def looked() -> tuple:
-    """outside(), as OUTSIDE last read it. With no reader running, as in a
-    tool run alone or a made-up folder, nothing is read: every port reads
-    down, and no other port shows."""
+    """outside(), as OUTSIDE last read it; with no reader running every port reads down."""
     if not OUTSIDE.started:
         return {**{p: False for p in PORTS}, **({ports.POSTGRES: False} if DATABASE else {})}, []
     return OUTSIDE.last()
 
 
-def opened() -> tuple:
-    """Each app view open right now and its panels, as lib/show.py's homes()
-    counts them, lowest view first: ((1, 1), (2, 2)). No file carries it, so
-    it is a look: System draws again as a panel opens or closes."""
-    return tuple(sorted((int(view), n) for view, n in show.homes().items()))
+# remote(), the tunnel and the deployed addresses, read each minute on a
+# thread of its own. Until its first answer, a draw takes none: no dot
+# reads down unasked.
+REMOTE = reader.Reader(remote, every=60, blank=(None, {}))
+READERS.append(REMOTE)
 
 
-def views_part(found: tuple) -> str:
-    """The app views open right now, one row each, in the other ports' look.
-    A view more than one panel holds reads amber: its chats move each other.
-    Each row names its view, so system.js marks the one this page sits in."""
-    rows = "".join(
-        f'<div class="op" data-view="{view}"><span class="c"><b>View {view}</b></span>'
-        + (f'<span class="c dim">1 panel</span>' if n == 1
-           else f'<span class="c" style="color:#a8741c">{n} panels</span>') + '</div>'
-        for view, n in found) or '<div class="op"><span class="c dim">No app view is open.</span></div>'
-    return f'<div class="lbl">App views · {len(found)}</div><div class="ops" id="views">{rows}</div>'
+def reached() -> tuple:
+    """remote(), as REMOTE last read it; with no reader running nothing is asked."""
+    return REMOTE.last() if REMOTE.started else (None, {})
 
 
-def unreadable(path: str) -> bool:
-    """Whether a file is there, and holds no JSON object."""
-    try:
-        with open(path) as f:
-            return not isinstance(json.load(f), dict)
-    except FileNotFoundError:
-        return False
-    except (OSError, ValueError):
-        return True
+def address(href: str, up, place: str, port: int = 0) -> str:
+    """One address of a site, as a link: its dot, its address, and down when it is. `up` None is unread."""
+    said = re.sub(r"^\w+://", "", href)
+    return (f'<a class="port" href="{page.esc(href)}"' + (f' data-port="{port}"' if port else "")
+            + f' target="_blank" title="{"up" if up else "down" if up is False else "not read yet"}">'
+            f'<span class="lbl place">{place}</span>'
+            f'<span class="dot" style="--c:var(--{"green" if up else "grey"})"></span>'
+            f'<span class="nm">{page.esc(said)}</span>{"<span class=dim>down</span>" if up is False else ""}</a>')
+
+
+# A Healthchecks.io state's dot: up green, late gold, down red, the rest grey.
+STATE_DOTS = {"up": "green", "late": "gold", "down": "red"}
+
+
+def check_cell(check: dict | None, error: str, read: int) -> str:
+    """One check: a dot, its state, and how long ago its last ping came."""
+    if error == "no key":
+        return '<span class="hc dim">no key</span>'
+    if not check:
+        return ""
+    if error:
+        return (f'<span class="hc"><span class="dot" style="--c:var(--grey)"></span>'
+                f'<span class="dim">unread · read {page.esc(clock(read)) if read else "never"}</span></span>')
+    dot = STATE_DOTS.get(check["state"], "grey")
+    since = f' · <span data-since="{int(check["last"])}"></span>' if check.get("last") else " · never pinged"
+    return (f'<span class="hc"><span class="dot" role="img" aria-label="{page.esc(check["state"])}" '
+            f'style="--c:var(--{dot})"></span>{page.esc(check["state"])}{since}</span>')
+
+
+def sites_part(state: dict, tunnel, deployed: dict, checks: tuple = ({}, [], "never read", 0)) -> str:
+    """Every site, one row each, the database first: its addresses and its own Healthchecks.io check."""
+    names, held = project.SHARED["names"], project.DEPLOYED
+    sites, others, error, read = checks
+    rows = ""
+    for label, group in [*([DATABASE] if DATABASE else []), *BAND]:
+        for p, name in group:
+            site = label if name == label else f"{label} · {name}"
+            shared = address(names[p], None if tunnel is None else tunnel and state[p], "Cloudflare") if p in names else ""
+            out = address(held[p], deployed.get(p), "Deployed") if p in held else ""
+            own = check_cell(sites.get(label), error, read) if name == "Backend" and label in healthchecks.SITES else ""
+            own = f'<span class="check"><span class="lbl place">Healthchecks</span>{own}</span>' if own else ""
+            rows += (f'<tr><th scope="row">{page.esc(site)}</th>'
+                     f'<td>{address(f"http://localhost:{p}", state[p], "This Mac", p)}</td>'
+                     f'<td>{shared}</td><td>{out}</td><td>{own}</td></tr>')
+    return ('<table class="sites" aria-label="Sites"><thead><tr><th class="lbl" scope="col">Site</th>'
+            '<th class="lbl" scope="col">This Mac</th><th class="lbl" scope="col">Cloudflare</th>'
+            '<th class="lbl" scope="col">Deployed</th><th class="lbl" scope="col">Healthchecks</th>'
+            f'</tr></thead><tbody>{rows}</tbody></table>')
+
+
+def checks_part(checks: tuple) -> str:
+    """Every Healthchecks.io check matching no site, a card each; none or no key draws nothing."""
+    _, others, error, read = checks
+    if error == "no key" or not others:
+        return ""
+    return section("Other checks", "".join(
+        f'<div class="grp one"><b>{page.esc(c["name"])}</b>{check_cell(c, error, read)}</div>' for c in others))
 
 
 def drawn() -> str:
@@ -582,15 +535,11 @@ def drawn() -> str:
 
 
 def files() -> list:
-    """Every file and folder whose write can move System: each session's
-    record and Claude Code's, registry.watched()'s, the account order, effort and model, the thresholds, each
-    account's windows and settings, the guard's findings, and
-    the models offered. What no file carries, the ports, is its look."""
+    """Every file and folder whose write can move System."""
     out = registry.watched(list(registry.entries()))
-    out += [accounts.FILE, accounts.EFFORT, accounts.MODEL, context.FILE, finish.STATE,
-            *(os.path.join(finish.STATE, f"limits-{a}.json") for a in accounts.KNOWN),
-            *(accounts.settings_file(a) for a in accounts.KNOWN),
-            *(accounts.login_file(a) for a in accounts.KNOWN), models.FILE]
+    out += [accounts.EFFORT, accounts.MODEL, accounts.RULE, accounts.BANS, chart.FILE, os.path.dirname(accounts.RULE),
+            healthchecks.FILE, os.path.dirname(healthchecks.FILE),
+            context.FILE, models.FILE, *roads.heard()]
     return out + [os.path.dirname(FINDINGS), FINDINGS]
 
 
@@ -599,8 +548,7 @@ NO_SUCH = "This page takes no such press. Nothing was done."
 
 
 def pressed(form: dict):
-    """A press posted to /system on the contract: a finding's button, act().
-    Every setting posts to /, sessions-dashboard.py's take(), as before."""
+    """A press posted to /system: a finding's button, act()."""
     if "act" not in form:
         return NO_SUCH
     return act((form.get("finding") or [""])[0], form["act"][0])
@@ -608,6 +556,6 @@ def pressed(form: dict):
 
 # The page's contract, lib/live.py's: its address, its draw, its files, the
 # ports no file carries, and its take.
-LIVE = live.Page("/system", drawn, files=files, looks=(looked, opened), take=pressed)
+LIVE = live.Page("/system", drawn, files=files, looks=(looked, reached), take=pressed)
 
 

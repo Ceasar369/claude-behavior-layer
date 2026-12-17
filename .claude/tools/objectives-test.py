@@ -1,13 +1,5 @@
 #!/usr/bin/env python3
-"""Check objectives.py: a line that is no lock-in marks no objective.
-
-On lib/trial.py's made-up folder, session 11 runs mission A1 of session
-10's plan. A1's objectives are session 24's, unmarked: a Run line, then a
-Yours line waiting on my lock-in. A line asking a change leaves them as
-they were.
-
-  objectives-test.py
-"""
+"""Checks objectives.py: a line that is no lock-in marks no objective, on lib/trial.py's made-up folder."""
 
 import importlib.util
 import os
@@ -21,7 +13,7 @@ spec = importlib.util.spec_from_file_location("objectives", os.path.join(os.path
 objectives = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(objectives)
 
-# Session 24's objectives, as its mission held them before my lock-in.
+# A session's objectives, as its mission held them before my lock-in.
 OPEN = """# A1 — trial work · objectives
 
 - [ ] The Help screen's look is locked in, one version kept.

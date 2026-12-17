@@ -1,11 +1,6 @@
 #!/usr/bin/env python3
-"""turn_lessons.py — the one lesson line a held turn leaves its session.
-
-hooks/turn-shape.py leaves it when it holds a turn. hooks/turn-reminder.py
-takes it, once, onto my next message to that session. It sits in
-.claude/state/turn-shape/lessons.json, one line per session id. A failure
-loses the lesson, never the hold or the message.
-"""
+"""turn_lessons.py — the one lesson line a held turn leaves its session."""
+# Kept in .claude/state/turn-shape/lessons.json, one line per session id. A failure loses the lesson, never the hold or the message.
 
 import json
 import os

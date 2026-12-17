@@ -5,16 +5,16 @@ import type { Register } from 'claude-code'
 // the skill's body never loads. That refusal comes back as an errored
 // result, "PreToolUse:Skill hook error: <line>", even when the work
 // succeeded. This lets the settings hook run as before, then hands its line
-// back as the call's result. 9-session-stop stays out: its answer also ends
+// back as the call's result. 9-stop stays out: its answer also ends
 // the turn.
 //
 // Claude Code runs an installed copy, one per account. A change here lands
 // once plugin.json's version rises and each account runs
 // `claude plugin update zero-turn@layer-mods`.
 const ZERO_TURN = new Set([
-  '0-session-start', '00-sessions-dashboard', '8-ship',
-  'handover-prepare', 'handover-resume', 'prototype-continue', 'prototype-remove',
-  'prototype-save', 'reaper',
+  '0-session', '00-sessions-dashboard', '8-ship',
+  'session-resume', 'prototype-continue', 'prototype-remove',
+  'prototype-save',
 ])
 const REFUSED = /^PreToolUse:Skill hook error:\s*([\s\S]*)$/
 

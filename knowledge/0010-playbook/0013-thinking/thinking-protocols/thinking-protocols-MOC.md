@@ -8,8 +8,8 @@ A thinking protocol is a written way to think one kind of subject.
 
 ## Children
 
-- [[protocol-new-protocol|New Protocol]] — When the subject is a new thinking protocol to create, or a skill to fold into one.
-- [[behaviour-protocols-MOC|Behaviour Protocols]] — When the subject is behaviour: a skill, a page, or the layer itself.
+- [[protocol-new-protocol|New Protocol]] — When the subject is a new protocol to create, in any area, or a skill to fold into one.
+- [[behaviour-protocols-MOC|Behaviour Protocols]] — When the subject is behaviour: a page, or a rule for sessions.
 - [[parts-protocols-MOC|Parts Protocols]] — When the subject is running parts: a backend, a frontend, or both, thought through as a whole, or a group of my flows.
 
 ## Admission rule

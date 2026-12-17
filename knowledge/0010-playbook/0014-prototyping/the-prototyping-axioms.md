@@ -8,29 +8,54 @@ What a prototype is, how it moves, where it lives, and the taste it obeys, on to
 
 It is a quick visual test, only for a look I have not settled. My words or my pick unsettle a look. A look borrowed from another page is settled, unless my pick unsettles it.
 
-It is anything I can see: a screen, a component, what a backend shows.
+A locked winner named by my words or a mission is copied whole as generation 1, then changed only where asked. Its looks are never rebuilt piece by piece. A clash between it and the real frame comes to me first.
+
+It is anything I can see.
 
 It skips code standards, backend wiring and logistics. Its data is typed in.
 
+A built screen's data is its named data sets instead. One file beside the screen holds them: Empty, Few, Full. A screen gets its sets at its first prototype.
+
+A built page's vendor window comes live from band 00, as band 00 picks it. Its opening is priced first: `.claude/rules/thinking.md`, "A paid step is priced first". A hidden browser gets the stand-in, and never opens a vendor's window.
+
 ## 2. An unknown is one my words or pick name
 
-A value my words leave out is no unknown. It takes a marked stand-in, and is built.
+A value my words leave out is no unknown: `.claude/rules/thinking.md`, "Classify first, then act".
 
 A prototype's marked stand-in fills its typed values alone.
 
 ## 3. It shows only what my unknowns need
 
-Of the ways to show them, the cheapest wins: the fewest minutes and tokens.
+A built screen shows as itself, in its real shell, logged in or out. Its first view imports the real screen and retypes nothing. A variation holds only its changes.
 
-A badge's look shows the badge, in each status. Never its list.
-Where a line sits in a head shows the head. Never its page.
-Where a banner sits on a page shows the page. Its place is the unknown.
+A built flow shows the almanac's own screens, one per step and status, in their real frame.
+
+A docs page shows our real docs site, and a page of 1100's shows 1100's own: each frozen whole, never redrawn. Only its reworked part differs.
+
+For what is not built, the cheapest way wins: the fewest minutes and tokens.
+
+A screen previewing other screens shows each one's main figure. Never its detail: each tab is its own subject.
 
 ## 4. It moves in generations
 
 A generation is one round of my instructions. As many rounds as I want.
 
-A variation may draw several numbered things: looks and sections. A look is one take on a thing. A section is one part, viewer or state of one design.
+A variation may draw several numbered things: looks and sections. A look is one take on a thing. A section is one part of one design.
+
+A frame shows one step of one person's walk, on every prototype. One button is one person, one step, one way. Look sets light or dark; the Size menu sits in the head. A variation draws only the thing I judge, as its user sees it, and no bar, menu or list of its own.
+
+- Its record asks who walks, where they stand, how they do it, and what happens there. A step done two ways is one step.
+- Who looks is Who. Which one, like an email, is a step. Its language is a way.
+- A screen's data sets are its step's states. I press one, and it shows.
+
+On a flow, step, situation, edge case and happy path mean what the almanac's guide says, `code/almanac/flows/README.md`, under Words.
+
+- The almanac's charts alone say what can happen. A flow not built yet has none: its generation names its own, marked as stand-ins.
+- A person's steps are those our page lists.
+- What happens sits under four headings: goes well, fails, rejected, on hold.
+- The happy path is named "Happy path", for each person walking.
+- Each step opens empty. My press on what happens fills it with what causes it, and stops. The page's own button is mine to press.
+- What a chart holds and the generation never draws shows grey, "Not drawn".
 
 | Thing | It is |
 |---|---|
@@ -40,58 +65,68 @@ A variation may draw several numbered things: looks and sections. A look is one 
 
 A group is named by a letter. A variation may hold several groups, and sections beside them.
 
-Each wears its number. A picture inside a section wears its section's number, then its own: 3.1. Chat names what each number shows.
+A comparison of pages takes one variation per page, at every level. Its two looks, Today and Reworked, share group A: the gallery then shows both, and I set them side by side there. Each look draws its page whole, alone, at the screen's size. No variation draws two pages, nor a before beside its after.
+
+Each wears its number. A picture inside a section wears its section's number, then its own. Chat names what each number shows.
+
+I read a generation's words at a glance, beside its frames. In its record, a variation's direction and each look's title hold one or two words: what differs, and nothing else. The rest sits in the file's opening comment.
 
 ## 5. A generation agents write shows whole
 
 A generation agents write shows once, when every agent has reported. No turn says one has landed.
 
-Each writer reads the real parts it reuses, whole. A digest of their signatures saves nothing. Agents read the files anyway.
+Each writer reads the real parts it reuses, whole.
+
+The check walks each round from its record: no session writes a walk. It presses each button of each step the round changed, at Mac and phone size, in English and French, and walks each person's happy path whole. Each step so walks in the round that draws it, before my lock. A countdown passes at once; a click waits 5 seconds at most.
 
 ## 6. Where it lives
 
-One app holds every prototype, apart from every layer.
+One app holds every prototype, apart from every layer. Subjects share no file, as [[the-parts|The Parts]] rules: a lock-in or removal deletes them.
 
-A variation is a route there.
+## 7. One page picks and tweaks
 
-It never imports another subject's files. A lock-in or removal deletes them. One broken import breaks every prototype.
+Its page shows the prototypes, takes my pick, and tweaks the variation in view.
 
-It reads its frontend's look file whole, as text. It applies it only while its route is on screen, so no other subject's route wears it.
+An option is one complete page: a variation's look, or a variation with no group of looks, whole, its sections inside it. Looks never stack. The stage shows one option big. The gallery under it shows every option of the generation in view, small; a click on a picture sets it beside the one shown, two at most, at every size picked; a second click takes it off, and the last one stays. The Layout menu lays the frames compared, the options, else the sizes: Row across, Column down, Grid two a line. Differences outlines, in amber, each part that differs between the options compared. Each variation's card holds its row, then a row per look: a row's click shows it; its Pick picks it.
 
-A generation is one file.
-It names each variation's route, its direction, the variation it grew from, and the looks it draws, as section 4 defines them: a number, a title, and for a look that competes, its group.
+A frame copies one size from the Size menu, scaled whole into the stage, its ratio kept, scrolling inside. The sizes test each layout and its edges: widescreen, laptop, tablet landscape and portrait, phone landscape and portrait, small phone. The Zoom menu's slider sets the page inside every frame from 25% to 200%, as a browser's zoom does, snapping at each 25; the frame keeps its size. A phone's frame hides its scroll bar. One size picked fills the stage, its corner grip resizing it; several share one height, filling the stage's width. The stage scrolls down, its scrollbar at the page's right edge while frames run past it.
 
-One shared server serves them all, with their page. No session serves its own.
+Every control sits in the top row, none overlapping. First, top left: the prototype's name, with the generation and variation in view. Then Panel and Gallery side by side, Point, Box and Arrow as one switch, the Size, Zoom, Layout and Look menus. Open sits beside Look: each page shown, alone, in a tab of its own. Differences comes last, after Open. A dropdown's rows set their tick and words left, any helper right; the list is as wide as its widest row. Right: Send, in view with the panel closed. Short of room, the tools wrap under the name and Send.
 
-## 7. The page shows, and picks
+One panel, on the left, always holds its three tabs: Review, Edit and Steps. It opens on Review; pinning a part opens it on Edit. Review holds the variations, then my messages under them: each scrolls alone, its scrollbar shown only while it runs past its edge. The divider between them moves from a quarter to three quarters of the tab's height. Edit holds the edit panel, then the pointed parts, the same way. The frames keep the stage's whole height. A card's round press picks.
 
-Its page shows the prototypes, so I see them and go from one to the next.
+Steps holds Who, then Back, Where and Next, then How. A person's steps may cross several flows. Fill lists what can happen here, a button each, under its heading; a data set sits there, under States. Next names the page's button I press, then what follows. Where follows the page as its own buttons move it. Each generation keeps its own steps. See all steps shows one chart, filling the stage, its legend under it: each way's box names its flows; its endings not drawn share one dashed box, since each may already work; each unknown is a red box beside its step; a step this round changed is gold; the route walked green. A click on a box opens its step.
 
-It also picks, in two places that share one pick: under each frame, and on a page of rows. A row is one choice: the variations, or one group of competing looks, one pick each. Only a click changes a pick or the variation in view. A feedback box takes my words.
+Each message says To whom, as the rail's own squares, From which drawings, and my words. No drawing named → each session improves its own. A plus adds another running session, or opens my launch page. Each drawing wears its session's number and its company's icon.
 
-Sending types what I picked, and whatever I wrote, into the session's own pane — the one line I would have typed there myself.
+Point names a part I click. Bigger and Smaller move it to the part around it, or inside it. Box marks an area, and Arrow a move or a link: each names its parts, and edits nothing. Each part and mark belongs to its own variation and look, and names them: it survives every change of view, and nothing drops one without a visible warning. The edit panel changes a part by hand, from my look's values: each change is a hand edit, shown at once, never written to the file. Hold: before shows the variation without them.
 
-Nothing on the page decides whether that locks a variation in or opens a new generation. The session reads the line like any other, in chat.
+Sending types my pick, or what I pointed, marked and edited, and each message, into the pane of every session it is for: the one line I would have typed there. A line holding a hand edit never locks in. The session reads it like any other. A pick with no words goes to the session holding the prototype.
+
+Codex works a prototype on my words "with Codex", as `knowledge/0010-playbook/0011-teams/teams-protocols/protocol-an-outside-ai.md` rules under "With Codex". Every writer takes its generation's number through `prototype.py claim`, so two never take one. A message reaching several sessions has its round claimed already, one variation each.
+
+One round may also be shared between AIs, as many variations from each as I say, all given the same words, one session for each AI.
 
 ## 8. I lock one in
 
 Locking one in deletes every other variation and generation of that subject.
 
 The winner stays until its real version is built.
-The session that builds it takes it down, once it is live. The session that made it never does.
-An abandoned winner, one no session will build, is removed only by a removal that names it a winner.
+The session that made a winner wires and builds it, unless I say otherwise.
+Its builder takes it down, once it is live. No other session does.
+An abandoned winner is removed by a removal that names it a winner: `/prototype-remove <subject> winner`.
 
 ## 9. A mission uses it like any other
 
-A mission using the winner names its prototype's mission as a need, and the winner under "Read first". The stack wins every conflict.
+A mission using the winner names it as [[protocol-a-group-of-flows|A Group Of Flows]] rules. The stack wins every conflict.
 
-## 10. It enters git when I ship
+## 10. It never enters git
 
-The prototypes are committed like the rest.
+No prototype enters git.
 
 ## 11. My taste is written down
 
-Every variation obeys its subject's own rules, my words in chat above them.
+Every variation obeys its subject's own rules.
 
 | Subject | Its own rules |
 |---|---|
@@ -101,6 +136,26 @@ Every variation obeys its subject's own rules, my words in chat above them.
 
 Default: a product screen.
 
-Each lock-in proposes new rules, from my words and the winner. Only those I agree enter the subject's own rules.
+A product or console variation takes its values from my look, never typed. A part I name is imported from its console. The look check names each value outside my look.
+
+Each lock-in proposes new rules, from my words and the winner.
 
 A session gives its pick only when I ask. Each For and Against names what it rests on.
+
+## 12. A round asks only what I can judge
+
+A prototype's size is its open questions, never its cases.
+
+A question whose answer changes another goes first, alone. The questions resting on it wait their round, as marked stand-ins. Independent questions share a round.
+
+Research my words ask in a round, a comparison included, is such a question. It runs first, and nothing is drawn. Its result comes to me, and we discuss it. Only then is the generation drawn. My words "draw meanwhile" let both run.
+
+On a flow, a round walks one person. The prototype keeps every person: another person's walk takes its own round, where it differs. A screen keeps section 3's measure.
+
+A prototype asks only about what its lock-in builds: one thing a person walks, whoever builds it. Another subject's content shows as it stands, never asked. A doubt about it goes to that subject.
+
+A flow too big for one prototype draws its happy path first, whole, from start to finish. Once it is locked, each later prototype starts from it whole, and draws a few key steps that go wrong. Its record's grey "Not drawn" rows list them. I walk them in order of dependence. Whether all is drawn before any is built is the team lead's call.
+
+One session holds one prototype, every person's round in it: it draws a round, walks it, fixes it, then shows me. An outside AI I name does the same, alone. Each later prototype is a mission of its own, in its own session. It starts once the steps it rests on are settled, never waiting for the whole lock. A step I walked with no feedback open is settled. It copies the newest generation: `prototype.py copy NN <subject> <new> --from g5/v1`. The team lead plans and launches it beside the happy path.
+
+Every round is sized before it is built, generation 1 included. Its round line names what it asks, and what waits. My words asking more than one prototype holds are told so, with a breakdown. That never blocks me: my words decide.

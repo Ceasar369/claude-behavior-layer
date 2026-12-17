@@ -1,12 +1,32 @@
 #!/usr/bin/env python3
-"""iterm.py — iTerm's Python API, for what AppleScript cannot do.
+"""iterm.py — iTerm's Python API, for what AppleScript cannot do."""
 
+import argparse
+import asyncio
+import json
+import sys
+
+# A vertical divider stands panes side by side. Before puts the new one
+# left of, or above, the pane it splits.
+SIDES = {"right": (True, False), "left": (True, True),
+         "down": (False, False), "up": (False, True)}
+
+
+def node(n) -> dict:
+    """One split or one pane."""
+    import iterm2  # here, so --help runs on a python without the package
+    if isinstance(n, iterm2.Splitter):
+        return {"split": "columns" if n.vertical else "rows",
+                "children": [node(c) for c in n.children]}
+    return {"pane": n.session_id, "name": n.name,
+            "w": n.frame.size.width, "h": n.frame.size.height}
+
+
+USAGE = """\
 AppleScript gives a pane's order and size, never its place, and splits only
 right or below. The API gives each tab's real split tree, and splits any
-side of any pane.
-
-It needs the iterm2 package, so the venv lib/iterm.py keeps runs it. The
-system python never does.
+side of any pane. It needs the iterm2 package, so the venv lib/iterm.py
+keeps runs it. The system python never does.
 
   iterm.py tree                                  every window, tab and split
   iterm.py split  --pane ID --side right         a new pane beside that one
@@ -23,42 +43,15 @@ system python never does.
 
 A verb that opens a pane prints its id, then its window's id. Focus goes
 back to the pane that held it, so a launch never takes what I am typing.
-
---url makes the new pane a browser, showing that address. iTerm draws it
-as a profile whose command is Browser, so no profile has to exist first.
-The pane keeps its address in user.url, which is how find knows it.
-A name given keeps in user.name, because the page's own title replaces
-the pane's name, sometimes with a blank one.
-
-layout needs iTerm2's Python API 1.14 or newer, in iTerm2 and in the
-venv's package. Short of it, layout says so in one line on stderr, prints
-nothing, and moves nothing.
+--url makes the new pane a browser, showing that address.
+layout needs iTerm2's Python API 1.14 or newer; short of it, layout says so
+in one line on stderr, prints nothing, and moves nothing.
 """
-
-import argparse
-import asyncio
-import json
-import sys
-
-import iterm2
-
-# A vertical divider stands panes side by side. Before puts the new one
-# left of, or above, the pane it splits.
-SIDES = {"right": (True, False), "left": (True, True),
-         "down": (False, False), "up": (False, True)}
-
-
-def node(n) -> dict:
-    """One split or one pane. A pane carries its size, in iTerm's pixels."""
-    if isinstance(n, iterm2.Splitter):
-        return {"split": "columns" if n.vertical else "rows",
-                "children": [node(c) for c in n.children]}
-    return {"pane": n.session_id, "name": n.name,
-            "w": n.frame.size.width, "h": n.frame.size.height}
 
 
 def main() -> None:
-    ap = argparse.ArgumentParser()
+    ap = argparse.ArgumentParser(description="iTerm's Python API, for what AppleScript cannot do.",
+                                 epilog=USAGE, formatter_class=argparse.RawDescriptionHelpFormatter)
     sub = ap.add_subparsers(dest="verb", required=True)
     sub.add_parser("tree")
     p = sub.add_parser("split")
@@ -75,6 +68,8 @@ def main() -> None:
     p.add_argument("--pane", required=True)
     p.add_argument("--as", dest="name", required=True)
     p.add_argument("--wait", action="store_true")
+    p.add_argument("--hold", action="store_true")
+    p.add_argument("--free", action="store_true")
     sub.add_parser("find").add_argument("--url", required=True)
     sub.add_parser("browsers")
     sub.add_parser("screen").add_argument("--pane", required=True)
@@ -82,7 +77,8 @@ def main() -> None:
     p.add_argument("--pane", required=True)
     p.add_argument("--lines", type=int, required=True)
     args = ap.parse_args()
-    web = iterm2.LocalWriteOnlyProfile({"Custom Command": "Browser", "Initial URL": args.url}) \
+    import iterm2  # after parsing, so --help runs on a python without the package
+    web =iterm2.LocalWriteOnlyProfile({"Custom Command": "Browser", "Initial URL": args.url}) \
         if getattr(args, "url", "") else None
 
     async def run(connection):
@@ -112,8 +108,16 @@ def main() -> None:
                     now = await at.async_get_variable("autoName")
                     if now and now != first:
                         break
+            if args.hold or args.free:
+                # Codex, Gemini and Grok each title their pane as they work. Held, the pane refuses it.
+                titled = iterm2.LocalWriteOnlyProfile()
+                titled.set_allow_title_setting(args.free)
+                # A pane not titled yet can show its program's word alone, and hide the name given.
+                titled.set_title_components([iterm2.TitleComponents.SESSION_NAME, iterm2.TitleComponents.JOB])
+                await at.async_set_profile_properties(titled)
             await at.async_set_name(args.name)
-            await at.async_set_variable("user.name", args.name)
+            if not (args.hold or args.free):
+                await at.async_set_variable("user.name", args.name)
             print(args.pane)
             return
         if args.verb == "find":

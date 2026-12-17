@@ -1,43 +1,5 @@
 #!/usr/bin/env python3
-"""follow.py — one seat following others, live.
-
-A follower takes a session to follow, then arms its one wait,
-tools/transcript.py wait with no session named, in the background, and
-ends its turn. The wait returns once a session it follows or drives has
-answered, and Claude Code wakes the follower, which answers in its own
-role, never typing into it, and arms the same wait again.
-
-  follow.py take 01 10 --for "T" --ends "E"   01 follows 10, for T, until E
-  follow.py release 01 10                     01 stops following 10
-  follow.py 10                                this seat follows 10, then waits
-
-take writes the follow into the follower's folder, lib/follow.py's FILE,
-and says one line, then the session's state and how to read its newest
-turn, since it may already wait on someone. The running wait hears it, so a press never stops it.
-A follow taken again takes the new words and keeps its place. A session
-the seat drives is refused: the drive already wakes it on every turn.
-So is the seat itself, and a number no session holds. So is a follow my
-latest words never asked: a seat follows another only on my words, and
-my Follow press types "Follow session NN". Words asking it say follow and
-its number.
-
-  follow.py take 01 10 --waves --for "T" --ends "E"   01, my advisor, follows what 10 waits on me for
-
---waves is my advisor's follow, taken by the my-advisor skill: my words
-for that skill ask it only when they say follow, naming 10 or no number.
-The skill alone takes none. Only a turn of 10 writing
-a newer wave, whose move is a Ruling, an Action or an Answer, or ended
-after 01's own Action naming 10, wakes 01: lib/follow.py's wakes(). It says whether 10 already waits on me.
-While 10 drives another session, it is refused: my advisor waits for my
-call, and the wait releases it once 10 takes a drive.
-
-release lets a follow go: its end held, or my stop line came. The wait
-hears that too. A session stopped, or another on its number, is released
-by the wait itself.
-
-A bare number is the follow of a session whose skill named no task: it
-takes the follow, if not taken, then becomes the one wait.
-"""
+"""follow.py — one seat following others, live."""
 
 import argparse
 import os
@@ -52,6 +14,7 @@ import registry  # noqa: E402
 import successor  # noqa: E402
 import transcripts  # noqa: E402
 import waves  # noqa: E402
+import yes  # noqa: E402
 
 TOOLS = os.path.dirname(os.path.abspath(__file__))
 
@@ -62,25 +25,40 @@ def seat(n: str) -> str:
     return f"{int(n):02d}"
 
 
-def asked(path: str, nn: str, on_waves: bool = False) -> bool:
-    """Whether my latest words in transcript PATH ask a follow of NN. The
-    tail is read first, the whole file only when it holds none of mine.
-    A waves follow is asked by my words for my advisor, or for a second
-    opinion, holding the word follow, naming NN or no number. "The
-    following wave" asks none."""
-    for records in (registry.tail(path), transcripts.records(path) if os.path.isfile(path) else []):
-        said = [w for w in (transcripts.mine(d) for d in records if d.get("type") in ("user", "attachment")) if w]
-        if said:
-            words = said[-1]
-            numbers = [int(n) for n in re.findall(r"(?<!\d)\d{1,2}(?!\d)", words)]
-            if re.search(r"(?i)\b(my[- ]advisor|second[- ]opinion)\b", words):
-                return on_waves and bool(re.search(r"(?i)\bfollow\b", words)) and (not numbers or int(nn) in numbers)
-            return bool(re.search(r"(?i)\bfollow", words)) and int(nn) in numbers
+def numbers(words: str) -> list:
+    """Each seat number WORDS hold, a title's or a path's own digits aside."""
+    return [int(n) for n in re.findall(r"(?<![\w/-])\d{1,2}(?![\w/-])", words)]
+
+
+def titled(words: str, title: str) -> bool:
+    """Whether WORDS name a session by its TITLE, its number aside; one word, like "advisor", is no title."""
+    slug = re.sub(r"^\d{2}-", "", title)
+    return "-" in slug and bool(re.search(rf"(?<![\w-])(?:\d{{2}}-)?{re.escape(slug)}(?![\w-])", words))
+
+
+def plain(words: str) -> str:
+    return " ".join(words.split()).lower()
+
+
+def asked(path: str, nn: str, quote: str) -> bool:
+    """Whether I typed QUOTE in transcript PATH, sent a file holding it, or said yes to a Ruling holding it, and it names session NN."""
+    # The session reads what my words mean. Code proves only that I typed them, about this session.
+    rec, want = registry.entries().get(nn) or {}, plain(quote)
+    by_title = titled(quote, rec.get("title", ""))
+    if not want or not (by_title or int(nn) in numbers(quote)) or not (path and os.path.isfile(path)):
+        return False
+    for d, words in yes.each(transcripts.records(path)):
+        said, at = plain(words), transcripts.stamp(d)
+        # A number names the session holding it when I typed. Under three words, the quote is my whole message.
+        if (by_title or not at or at >= rec.get("claimed", "")) and (
+                want == said or len(want.split()) >= 3 and (
+                    want in said or any(want in plain(text) for text in yes.handed(words, at)))):
+            return True
     return False
 
 
-def refused(mm: str, nn: str, on_waves: bool = False) -> str:
-    """Why seat MM cannot follow NN, or ""."""
+def refused(mm: str, nn: str, quote: str) -> str:
+    """Why seat MM cannot follow NN on my words QUOTE, or ""."""
     held = registry.entries()
     if nn == mm:
         return f"Refused {nn}: it is this seat."
@@ -88,14 +66,45 @@ def refused(mm: str, nn: str, on_waves: bool = False) -> str:
         return f"Refused {nn}: no session holds it."
     if successor.drivers(held).get(nn) == mm:
         return f"Refused {nn}: you drive it, and the drive already wakes you on its every turn."
-    if on_waves and (them := follow.drives(nn, held)):
-        return (f"Refused {nn}: it drives {follow.said(them)}. My advisor follows it only while it drives no other. "
-                "Wait for my call.")
-    if not asked((held.get(mm) or {}).get("transcript", ""), nn, on_waves):
-        return (f"Refused {nn}: my latest words ask no follow of it. A seat follows another only on my words. "
+    if not asked((held.get(mm) or {}).get("transcript", ""), nn, quote):
+        return (f"Refused {nn}: a seat follows another only on my words, quoted, however I worded it: "
+                f"--mine \"<my words, as I typed them, naming session {nn}>\". My yes to your Ruling counts, and a file I sent you: "
+                f"quote the line. No words of mine ask it → ask it in a Ruling naming session {nn}, once. "
                 "The one you wait on types into your pane, and helpers launched together wake you by "
-                "`transcript.py wait --all`, as session-control says.")
+                "`transcript.py wait --all`, as drive says.")
     return ""
+
+
+USAGE = """\
+A follower takes a session to follow, then arms its one wait,
+transcript.py wait with no session named, in the background, and ends its
+turn. The wait returns once a session it follows or drives has answered,
+and Claude Code wakes the follower, which answers in its own role, never
+typing into it, and arms the same wait again.
+
+  follow.py take 01 10 --mine "W" --for "T" --ends "E"
+                                              01 follows 10 on my words W, for T, until E
+  follow.py take 01 10 --waves --mine "W" --for "T" --ends "E"
+                                              01, my advisor, follows what 10 waits on me for
+  follow.py release 01 10                     01 stops following 10
+  follow.py 10                                this seat, following 10, waits
+
+take writes the follow into the follower's folder and says one line, then
+the session's state and how to read its newest turn. A follow taken again
+takes the new words and keeps its place. Refused: a session the seat
+drives, the seat itself, a number no session holds, and a follow whose
+--mine I never typed in the seat's conversation, or that names no such
+session, by its number or title. The seat reads what my words mean; the
+tool proves I typed them. Any message of mine counts, however old, and
+so does a file it names, unchanged since I sent it: quote its line.
+
+--waves wakes 01 only on a turn of 10 that writes a newer wave, waits on me
+(Ruling, Action or Answer), names 01 in its move, or ended after 01's own
+Action naming 10.
+
+release lets a follow go. A bare number, its follow taken, becomes the one
+wait.
+"""
 
 
 def main() -> None:
@@ -105,18 +114,18 @@ def main() -> None:
         if not mm:
             sys.exit("This session holds no number.")
         if nn not in follow.following(mm):
-            if why := refused(mm, nn):
-                sys.exit(why)
-            follow.take(mm, nn, "", "")
+            sys.exit(refused(mm, nn, "") or f"Take session {nn} first.")
         os.execv(sys.executable, [sys.executable, os.path.join(TOOLS, "transcript.py"), "wait", "--awake"])
 
-    ap = argparse.ArgumentParser()
+    ap = argparse.ArgumentParser(description="One seat following others, live.", epilog=USAGE,
+                                 formatter_class=argparse.RawDescriptionHelpFormatter)
     sub = ap.add_subparsers(dest="verb", required=True)
     t = sub.add_parser("take")
     t.add_argument("number")
     t.add_argument("follows")
     t.add_argument("--for", dest="why", required=True)
     t.add_argument("--ends", required=True)
+    t.add_argument("--mine", default="")
     t.add_argument("--waves", action="store_true")
     r = sub.add_parser("release")
     r.add_argument("number")
@@ -132,7 +141,7 @@ def main() -> None:
         return
 
     nn = seat(args.follows)
-    if why := refused(mm, nn, args.waves):
+    if why := refused(mm, nn, args.mine):
         sys.exit(why)
     again = nn in follow.following(mm)
     got = follow.take(mm, nn, args.why, args.ends, args.waves)
@@ -141,7 +150,7 @@ def main() -> None:
     before = follow.mark(nn, 1)
     if args.waves:
         k, head, _ = waves.open_wave(nn)
-        print("Its new waves, and each turn whose move waits on me, wake you. " + (
+        print("Its new waves, and each turn whose move waits on me or names you, wake you. " + (
             f"Wave {k} is open, and waits on me: answer it now." if k and not head.get("sent")
             else f"Its newest turn's move waits on me: advise on it now. Read it: "
                  f"python3 .claude/tools/transcript.py new {nn}" + (f" --since {before}" if before else "")

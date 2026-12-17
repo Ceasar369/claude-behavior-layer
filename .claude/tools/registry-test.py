@@ -1,13 +1,5 @@
 #!/usr/bin/env python3
-"""Check registry.remove: a team lead's stop hands its looks pictures to its driver.
-
-Each test builds a made-up sessions folder in a temporary place, standing
-in for registry.WORK, and names no running session. Its drive: driver 30,
-thinker 05, team 50 led by seat 50, its keep of mission A1 holding
-reports/A1/looks/sign-up/form/review-open-1500.png.
-
-  registry-test.py [-v]
-"""
+"""Check registry.remove: a team lead's stop hands its looks pictures to its driver."""
 
 import json
 import os
@@ -24,6 +16,7 @@ PICTURE = os.path.join("sign-up", "form", "review-open-1500.png")
 
 
 class Remove(unittest.TestCase):
+    # A made-up sessions folder stands in for registry.WORK, so no running session is touched.
     def setUp(self):
         self.work = tempfile.mkdtemp(prefix="registry-test-")
         self.addCleanup(shutil.rmtree, self.work, True)
@@ -40,7 +33,7 @@ class Remove(unittest.TestCase):
 
     def drive(self) -> None:
         """Driver 30 drives team 50, as its thinker 05 handed it."""
-        self.put("30", "autonomous-drive/drive.json", json.dumps({"state": "running", "thinker": "05"}))
+        self.put("30", "drive/drive.json", json.dumps({"state": "running", "thinker": "05"}))
         self.put("30", "teams.json", json.dumps({"teams": [{"seat": "50", "name": "pages team"}]}))
 
     def lead(self) -> None:

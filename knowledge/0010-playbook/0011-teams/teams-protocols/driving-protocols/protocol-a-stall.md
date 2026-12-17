@@ -1,0 +1,29 @@
+# Protocol — A Stall
+
+Up: [[driving-protocols-MOC|Driving Protocols]]
+
+When a line opening "Stall alarm: " reaches your pane.
+Run by: `team-drive`.
+
+## The steps, in order
+
+1. **Read its case.** Its name follows the opening. The alarm decides nothing. Skill: `team-drive`.
+2. **Read the target it names.** Its last turn, and what it waits on. Skill: `team-drive`.
+3. **Move it.** Do what it waits on, answer its ask, give it its next work, or its stop. Skill: `team-drive`.
+4. **End your turn.** Your wait arms itself. Skill: `team-drive`.
+
+## Held throughout
+
+One stall tells once, then stays silent until a session starts working. Its own line never counts as working.
+
+The seat above is told first, the owner 3 minutes on, each once. A drive waiting on me tells my advisor alone. Nothing buzzes my phone: the left trail's colours tell me.
+
+A mission marking no objective tells its lead alone, each 15 working minutes, until it marks one. Time waiting on me or on another session never counts. Two rings in a row on one block hand its seat to a fresh session. A mission an hour in tells its lead its minutes and its fullness, marks or none, and again each hour.
+
+A team I work with myself rings only 15 minutes after my last line to any of its sessions.
+
+I turn the alarm off or on, for the sessions I name or for every one, through `python3 .claude/tools/stall-alarm.py`. A session runs it on my word alone.
+
+## What reaches me
+
+A frozen target still frozen at your next moment.

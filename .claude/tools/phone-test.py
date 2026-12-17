@@ -1,14 +1,5 @@
 #!/usr/bin/env python3
-"""Check phone.py runs one phone on this Mac at a time, on a stand-in phone.
-
-The stand-in is a made-up xcrun and a made-up axe, in STAND: its simctl
-keeps a made-up device list. No real phone boots, and no test reads or
-writes the Mac's real turn: HOME is a folder of the test's own.
-
-  phone-test.py              the check, on the stand-in
-  phone-test.py serve NN     the whole of 1100, on lib/trial.py's made-up
-                             sessions, at 11NN: what a real phone's proof opens
-"""
+"""Check phone.py runs one phone on this Mac at a time, on a stand-in phone."""
 
 import importlib.util
 import os
@@ -22,6 +13,7 @@ from unittest import mock
 HERE = os.path.dirname(os.path.abspath(__file__))
 ROOT = tempfile.mkdtemp(prefix="phone-test-")
 # The stand-in's settings, for this process and every keeper it starts: the phone idles out after 4 s.
+# No real phone boots, and no test touches the Mac's real turn: HOME is the test's own.
 os.environ.update(PHONE_HOME=os.path.join(ROOT, "home"), PHONE_XCRUN=os.path.join(ROOT, "xcrun"),
                   PHONE_AXE=os.path.join(ROOT, "axe"), PHONE_IDLE="4", PHONE_SETTLE="0.2",
                   STAND=os.path.join(ROOT, "stand"))
@@ -147,6 +139,7 @@ def serving(nn: str) -> None:
 
 
 if __name__ == "__main__":
+    # phone-test.py serve NN: the whole of 1100 on made-up sessions, at 11NN, for a real phone's proof.
     if sys.argv[1:2] == ["serve"]:
         serving(sys.argv[2])
     else:

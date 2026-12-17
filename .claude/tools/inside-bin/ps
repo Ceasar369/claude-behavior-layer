@@ -1,0 +1,86 @@
+#!/usr/bin/env python3
+"""ps, for a program inside an outside AI's lock, where macOS refuses its own.
+
+tools/outside-ai.py puts this folder first on the PATH of what runs inside. It
+takes what our code asks: -A, or -p with pids, then -o with pid, ppid, pgid,
+etime, comm, command, args, stat or lstart, each with or without its "=".
+It reads macOS as ps does, this user's processes alone, and never a
+program's settings: they can hold a key.
+"""
+
+import ctypes
+import struct
+import sys
+import time
+
+# proc_pidinfo's PROC_PIDTBSDINFO answer: macOS's sys/proc_info.h.
+BSD_INFO, BSD = 3, struct.Struct("<12I16s32s5IiQQ")
+# sysctl's kern.procargs2: how many words a program was started with, its path, then those words.
+KERN, PROCARGS2 = 1, 49
+STATES = {1: "I", 2: "R", 3: "S", 4: "T", 5: "Z"}
+C = ctypes.CDLL("/usr/lib/libproc.dylib", use_errno=True)
+
+
+def info(pid: int):
+    held = ctypes.create_string_buffer(BSD.size)
+    if C.proc_pidinfo(pid, BSD_INFO, ctypes.c_uint64(0), held, BSD.size) != BSD.size:
+        return None
+    return BSD.unpack(held.raw)
+
+
+def path(pid: int) -> str:
+    held = ctypes.create_string_buffer(4096)
+    return held.value.decode(errors="replace") if C.proc_pidpath(pid, held, 4096) > 0 else ""
+
+
+def words(pid: int) -> str:
+    """The program's words alone: what follows them in the same answer is its settings, never read out."""
+    name, size = (ctypes.c_int * 3)(KERN, PROCARGS2, pid), ctypes.c_size_t(1 << 20)
+    held = ctypes.create_string_buffer(size.value)
+    if C.sysctl(name, 3, held, ctypes.byref(size), None, 0):
+        return ""
+    raw = held.raw[:size.value]
+    count = struct.unpack("<i", raw[:4])[0]
+    rest = raw[4:].split(b"\0", 1)[1].lstrip(b"\0")
+    return " ".join(w.decode(errors="replace") for w in rest.split(b"\0")[:count]).replace("\n", "\\012")
+
+
+def elapsed(seconds: int) -> str:
+    days, rest = divmod(max(0, seconds), 86_400)
+    hours, minutes = rest // 3600, rest % 3600 // 60
+    clock = f"{minutes:02d}:{rest % 60:02d}"
+    return f"{days}-{hours:02d}:{clock}" if days else f"{hours:02d}:{clock}" if hours else clock
+
+
+def field(name: str, pid: int, d: tuple) -> str:
+    # BSD's order: flags, status, xstatus, pid, ppid, four users and groups, svuid, svgid, rfu, comm, name, nfiles, pgid, …, start.
+    return {"pid": lambda: str(pid), "ppid": lambda: str(d[4]), "pgid": lambda: str(d[15]),
+            "etime": lambda: elapsed(int(time.time()) - d[-2]), "stat": lambda: STATES.get(d[1], "?"),
+            "comm": lambda: path(pid) or d[12].split(b"\0")[0].decode(errors="replace"),
+            "command": lambda: words(pid) or path(pid), "args": lambda: words(pid) or path(pid),
+            "lstart": lambda: time.asctime(time.localtime(d[-2]))}[name]()
+
+
+def main() -> None:
+    asked, pids, every = [], [], False
+    args = iter(sys.argv[1:])
+    for a in args:
+        if a == "-A":
+            every = True
+        elif a == "-o":
+            asked += [f.rstrip("=") for f in next(args).split(",")]
+        elif a == "-p":
+            pids += [int(p) for p in next(args).split(",") if p.strip()]
+        else:
+            sys.exit(f"ps: {a} is not taken inside the lock.")
+    if every:
+        held = (ctypes.c_int * 8192)()
+        pids = sorted(held[:max(0, C.proc_listallpids(held, ctypes.sizeof(held)))])
+    found = [(p, d) for p in pids if (d := info(p))]
+    for p, d in found:
+        print(" ".join(field(f, p, d) for f in asked or ["pid", "etime", "command"]))
+    sys.exit(0 if found else 1)
+
+
+if __name__ == "__main__":
+    main()

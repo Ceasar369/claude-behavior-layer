@@ -1,7 +1,7 @@
 ---
 name: session-handover
 description: Hands this session's seat to a fresh session, which takes its number, name and folder, and closes this pane. "Hand over" means this skill.
-allowed-tools: Read, Skill
+allowed-tools: Read, Write, Skill
 argument-hint: "[account A] [model M] [effort E] — the successor's; a model or effort left out keeps what this seat was named, else System's; system takes System's"
 ---
 
@@ -9,9 +9,7 @@ argument-hint: "[account A] [model M] [effort E] — the successor's; a model or
 
 ## Step 1 — Know my number
 
-Your number, NN, as `CLAUDE.md` defines it. Your folder is `.claude/state/sessions/NN/`.
-
-No `record.json` there → run the skill `0-session-start` first, then go on.
+No `record.json` in `.claude/state/sessions/NN/` → run the skill `0-session` first, then go on.
 
 My name, in `record.json`, ends in `advisor` → say "An advisor never hands over. Say: start a fresh advisor." Then stop.
 
@@ -19,20 +17,22 @@ My name, in `record.json`, ends in `advisor` → say "An advisor never hands ove
 
 An agent or a background task of mine still running → wait until it ends.
 
-## Step 3 — Save, then hand over
+## Step 3 — Write my report
 
-Invoke `handover-prepare` with the `Skill` tool, and no args.
+Invoke `session-report` with the `Skill` tool. Its args are `handover`, and nothing else. Then go on, in the same turn.
 
-Then invoke `handover-resume` with the `Skill` tool. Its args are NN, then the words I typed after `/session-handover`, if any. Nothing else.
+## Step 4 — Save, then hand over
 
-Each answers in one line. A line without "successfully" → say that line, and stop. Step 4 never runs then.
+Invoke `session-resume` with the `Skill` tool. Its args are NN, then the words I typed after `/session-handover`, if any. Nothing else.
 
-## Step 4 — Say it
+It answers in one line. A line without "successfully" → say that line, and stop. Step 5 never runs then.
+
+## Step 5 — Say it
 
 One line: "My successor takes my seat now. This pane closes."
 
 ## Never
 
-Never run `/9-session-stop` or `/reaper`.
+Never run `/9-stop`.
 
-Never write in my folder.
+Never write in my folder, but that report.

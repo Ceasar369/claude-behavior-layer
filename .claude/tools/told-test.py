@@ -13,13 +13,12 @@ sys.path.insert(0, os.path.join(os.path.dirname(HERE), "lib"))
 import finish  # noqa: E402
 import registry  # noqa: E402
 
-# 23 November 2026, 15:11:23 on the Mac that ran it: the second session 22
-# reported its proof run done, its two servers still up.
+# A session reported its proof run done, its two servers still up.
 REPORTED = "2026-11-23T20:11:23.655Z"
 REPORT = ("# B2 proof run: nine pass\n\nAll nine checks passed.\n\n**Running**\n\n"
           "- Band 22's servers stay up on 3000 and 4000.\n\n**Your move**\n\n"
           "Wait: session 20, my team's lead, checks B2. Its report: `.claude/state/sessions/22/report.md`.")
-# The two commands as session 22 typed them: an env file names each port,
+# The two commands as the session typed them: an env file names each port,
 # so neither says PORT=, nor pnpm dev.
 SERVERS = (("node --env-file=/tmp/s22/a.env src/server.ts > /tmp/s22/a.log 2>&1", "b2spc4yzr"),
            ("node --env-file=/tmp/s22/b.env src/server.ts > /tmp/s22/b.log 2>&1", "b7vhwtuaf"))
@@ -57,7 +56,7 @@ def closed(at: str, parent: str) -> list:
 
 
 def proof_run(last: list) -> list:
-    """Session 22's turn as it ran: both servers up from 14:45, then `last`."""
+    """A proof-run turn as it ran: both servers up from 14:45, then `last`."""
     return [prompt("2026-11-23T19:40:33.000Z"), *server(0, "2026-11-23T19:45:58.896Z", "u0"),
             *server(1, "2026-11-23T19:45:59.006Z", "r0"), *last]
 
@@ -77,8 +76,7 @@ class Made(unittest.TestCase):
 
 
 class Read(Made):
-    """lib/finish.py's read(), as a wait asks it, for a session sitting at
-    its prompt with both servers still up."""
+    """lib/finish.py's read(), as a wait asks it, for a session at its prompt with both servers up."""
 
     SID = "aaaaaaaa-0000-0000-0000-000000000022"
 
@@ -90,7 +88,7 @@ class Read(Made):
                 patch.object(registry, "claude_records", lambda fresh=False: claude):
             return finish.read("22", "")
 
-    # Guards: the 23 November report hidden by two running servers, its lead never woken
+    # Guards: a report hidden by two running servers, its lead never woken
     def test_a_report_under_two_running_servers_wakes_its_lead(self):
         got = self.finish(REPORT)
         self.assertEqual(got["kind"], "done")

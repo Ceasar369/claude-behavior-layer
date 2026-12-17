@@ -1,0 +1,38 @@
+#!/usr/bin/python3
+"""chrome-new-window — opens Playwright's connect page in my Chrome, behind whatever I am using."""
+
+# .mcp.json hands it to each Chrome server as its browser. The page opens in the window its profile keeps for
+# sessions, lib/sessions_window.py's, so a session's tab group never sits in mine. Its background=true tells the
+# extension never to take the front: it still draws a hidden tab, so clicks land there.
+# My Chrome is started by macOS, never as a session's child: a server ending would otherwise take my Chrome with it.
+
+import os
+import subprocess
+import sys
+import time
+
+sys.path.insert(0, os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "lib"))
+import sessions_window as window  # noqa: E402
+
+
+def main(words: list) -> int:
+    page = words[-1] if "background=true" in words[-1] else words[-1] + "&background=true"
+    profile = next((w.split("=", 1)[1] for w in words if w.startswith("--profile-directory=")), "Default")
+    if not window.running():
+        window.give_back(10)
+        if subprocess.run(["open", "-g", "-a", "Google Chrome"], check=False).returncode:
+            return 1
+        for _ in range(30):
+            if window.running():
+                break
+            time.sleep(0.5)
+    window.give_back(3)
+    if window.open_tab(profile, page):
+        return 0
+    # No window for sessions yet. A profile with a window of mine takes the tab there, unseen; one with none shows its first.
+    window.give_back(2)
+    os.execv(window.BINARY, [window.BINARY, f"--profile-directory={profile}", "--open-in-background", page])
+
+
+if __name__ == "__main__":
+    sys.exit(main(sys.argv[1:]))

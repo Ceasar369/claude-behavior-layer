@@ -1,6 +1,6 @@
 ---
 name: team-stages
-description: Plans the work in hand as missions, each with its number for life and the missions it needs, in stages A, B, C set by those needs.
+description: Plans the work in hand as missions, each named by two letters for life, the first its stage's, with the missions it needs, in stages set by those needs.
 allowed-tools: Read, Glob, Grep, Write, Skill
 argument-hint: "[the work to plan] — omit for the work this session holds"
 ---
@@ -9,11 +9,9 @@ argument-hint: "[the work to plan] — omit for the work this session holds"
 
 ## Step 1 — Know my number
 
-Your number, NN, as `CLAUDE.md` defines it. Your folder is `.claude/state/sessions/NN/`.
+No `stages.json` in `.claude/state/sessions/NN/`, and NN does not end in 0 → I sit off a team lead's seat. `python3 .claude/tools/launch.py seat` prints the seat, SS. Run the skill `0-session` with `SS <my title's words>`: my folder and my pages move to SS. Say so in one line, and go on as SS.
 
-No `stages.json` there, and NN does not end in 0 → I sit off a team lead's seat. `python3 .claude/tools/launch.py seat` prints the seat, SS. Run the skill `0-session-start` with `SS <my title's words>`: my folder and my pages move to SS. Say so in one line, and go on as SS.
-
-My title's words are my name without its number: `07-search-thinking` gives `search thinking`.
+My title's words are my name without its number.
 
 ## Step 2 — Take the work
 
@@ -22,8 +20,6 @@ An argument → it is the work.
 None → the work this session holds with me: my rulings in chat, its research.
 
 `.claude/state/sessions/NN/stages.json` exists → this session's own research adds only missions I ruled.
-
-Read every file the work names. Never plan from memory.
 
 ## Step 3 — Propose what stopped missions surfaced
 
@@ -43,7 +39,7 @@ Otherwise, read what each stopped mission surfaced:
 
 New work I have not ruled → judge it against my goal. It fits → it is the work: go to Step 4. It does not → propose it through `clarify-items`, with the `then:` line I was given. Stop.
 
-- One item per proposed mission. It shows its name, what it builds, the parts it writes and calls, and where it came from: "session 12, wave 7, item 32".
+- One item per proposed mission. It shows its name, what it builds, the parts it writes and calls, and where it came from.
 
 Nothing new → say so in one line, and stop.
 
@@ -51,33 +47,34 @@ Nothing new → say so in one line, and stop.
 
 Read `knowledge/0010-playbook/0011-teams/the-stages.md` and `knowledge/0010-playbook/0011-teams/teams-protocols/protocol-sizing-a-stage.md`.
 
-Read `knowledge/0010-playbook/0013-thinking/the-parts.md` and `knowledge/0010-playbook/0019-targeted/the-map/the-repository.md`, each when it exists.
+Read `knowledge/0010-playbook/0013-thinking/the-parts.md` and `knowledge/0010-playbook/0019-targeted/the-map/the-repository.md`.
 
 ## Step 5 — Cut the missions
 
-A mission is one session's work, whole: one piece that unlocks others, never a whole feature. A feature may span several.
+Cut each mission as `knowledge/0010-playbook/0011-teams/the-stages.md` rules: by unlock, smallest first.
 
-Cut by unlock. What most missions need is cut smallest, and sits in stage A, first.
+A seam is what missions agree before any builds: whose lines of a shared file are whose, each new name, each migration number. `team-mission` section 3 writes it into each. A shared file no seam names refuses its second writer. A file a command writes whole is no shared file: each mission runs its command again before its report.
 
-A seam is what two missions agree before either builds: whose lines of a shared file are whose, each new name, each migration number. `team-mission` section 3 writes it into both. A seam mission goes first, in stage A, and builds that alone, in three cases only:
+A seam mission goes first only when one file must become two before anyone builds. Each mission writing that file then needs it, by result. Something two missions call and neither builds goes to one of them.
 
-- A shared file is split before anyone builds.
-- Both missions call something neither of them builds.
-- More than two missions write the file.
+A piece one mission builds and others call, its names, fields and answers, is settled here, never by its builder. Read the code, write the piece whole in a seam's `split`, its builder first, then each caller. No caller waits: each builds on it at once, and its last run comes once the builder's code is in. Only what running code gives stays a need: tests it breaks, output it makes.
 
-Each mission that waited on that file then needs the seam mission, by result. A shape the earlier builder chooses is a real use: that wait stays.
+- ❌ "BB, the failed search, needs AA, by its result: Search totals."
+- ✅ "AA builds `totals: {found, missing}`, in rows. BB reads it as written here."
+
+Size each one by `knowledge/0010-playbook/0011-teams/teams-protocols/protocol-sizing-a-stage.md` step 8.
 
 Name the parts each one writes, as `knowledge/0010-playbook/0013-thinking/the-parts.md` names them.
 
 Work whose want I have not stated gets a discovery mission first. It writes no part. Each mission of that work needs its result.
 
-My want is stated when my words answer who, what, when, where and why. Discovery asks me each one they leave open.
+My want is stated by `the-thinking-axioms.md`'s questions. Discovery asks each one left open.
 
 I ask for discovery → it comes first, stated or not.
 
 A mission building something I will look at, whose look I have not settled, gets a prototype mission. Its part is its subject. The mission needs its winner.
 
-A mission's name reads whole, in five words at most, unique in the plan. It never ends on a joining word, like "and" or "the". Its session takes its first three words, so no two names share those.
+A mission's name reads whole, in five words at most, unique in the plan. It never ends on a joining word. Its session takes its first three words, so no two names share those.
 
 - ❌ "callers and the"
 - ✅ "search asks"
@@ -86,19 +83,13 @@ A mission's name reads whole, in five words at most, unique in the plan. It neve
 
 Follow `knowledge/0010-playbook/0011-teams/teams-protocols/protocol-sizing-a-stage.md`, step by step. It applies the one test in `knowledge/0010-playbook/0011-teams/the-stages.md`.
 
-Each mission names every mission it waits on, and why: the result it uses, or the function both rewrite. A shared file alone is never a wait.
+Each mission names every mission it waits on, as `the-stages.md` rules.
 
-Its needs set its stage. A mission needing nothing is in stage A. Any other sits one letter past the latest mission it names. A stage holds every mission its needs give, with no cap.
+Its needs set its stage, as `knowledge/0010-playbook/0011-teams/the-stages.md` rules. A stage the session adding a mission names is never its place.
 
-A mission joining mid-drive is placed the same way, even in a stage whose missions all stopped. A stage the session adding it names is never its place.
+A mission moves between stages through `python3 .claude/tools/needs.py place NN <id>`. Its id stays, and nothing is renamed. `python3 .claude/tools/needs.py place NN`, with no id, moves every mission not launched to its stage.
 
-Stages keep the order the plan was written in. Never reorder one. A mission moves between stages through `python3 .claude/tools/needs.py place NN <id>`. Its id and its number stay, and nothing is renamed. `python3 .claude/tools/needs.py place NN`, with no id, moves every mission not launched to its letter.
-
-Checks that wait alike fold into one mission, three at most. `python3 .claude/tools/needs.py folds NN` prints each fold: check missions naming the same missions, and waited on by the same ones. The fold keeps its first mission's id and number, and takes one step per flow. Each need naming a folded mission names that one. It keeps the numbers it took, as `"folded": [84, 90]`: none is ever handed out again, and the fold takes no fourth check.
-
-Two small missions in line merge the same way, and `needs.py folds NN` prints each pair: the second waits on the first alone, nothing else waits on the first, and both run on medium effort. The first keeps its id and number, and takes the second's steps after its own. Missions that wait alike, as folded checks do, merge only when seats are short: merged, they run in turn.
-
-A plan written with no number stays so, to its end. A mission joining it takes an id and no number. `.claude/lib/needs.py` keeps its cap of nine a stage, and `needs.py place` renumbers there.
+`python3 .claude/tools/needs.py folds NN` prints each fold and each merge, by the sizing protocol's step 6. A fold keeps its first mission's id, and takes one step per flow. Each need naming a folded mission names that one. It keeps the pairs it took, as `"folded": ["AD", "AF"]`: none is ever handed out again. A merge's first mission keeps its id, and takes the second's steps after its own.
 
 ## Step 7 — Write the plan
 
@@ -107,30 +98,38 @@ Write `.claude/state/sessions/NN/stages.json` with the Write tool.
 ```json
 {"seams": [],
  "stages": [
-  {"name": "Stage A", "missions": [
-    {"id": "A1", "no": 1, "name": "vault and docs",
-     "file": ".claude/state/sessions/NN/missions/A1-vault-and-docs.md",
-     "model": "claude-opus-5-5", "effort": "medium"}]},
-  {"name": "Stage B", "missions": [
-    {"id": "B1", "no": 2, "name": "docs pages",
-     "file": ".claude/state/sessions/NN/missions/B1-docs-pages.md",
-     "model": "claude-opus-5-5", "effort": "medium",
-     "needs": [{"on": "A1", "result": "the vault's new pages"}]}]}]}
+  {"name": "Stage 1", "missions": [
+    {"id": "AA", "name": "vault and docs",
+     "file": ".claude/state/sessions/NN/missions/AA-vault-and-docs.md",
+     "model": "claude-opus-5-5", "effort": "medium", "files": 12}]},
+  {"name": "Stage 2", "missions": [
+    {"id": "BA", "name": "docs pages",
+     "file": ".claude/state/sessions/NN/missions/BA-docs-pages.md",
+     "model": "claude-opus-5-5", "effort": "medium", "files": 30,
+     "needs": [{"on": "AA", "result": "the vault's new pages"}]}]}]}
 ```
 
-A mission takes `id`, `no`, `name`, `file`, `model` and `effort`. Its model and effort are its row's in `knowledge/0010-playbook/0011-teams/the-models.md`. It names no account. The tool adds the rest.
+A mission takes `id`, `name`, `file`, `model`, `effort` and `files`, the count of files it writes. Its model and effort are its row's in System's chart: `python3 .claude/tools/launch.py chart`. It names no account. The tool adds the rest.
 
-`no` is its number for life: 1 upward in the order written, never handed out twice, even once its mission is gone. A mission joining later takes the next number never used. I read it as "mission 05", on my page and in your turns. Its `id` is written once, from the stage it first sits in, and never changes: a need's `on` and each command take it.
+My words "with Codex" give a mission to Codex → it takes `"ai": "codex-1"`, or `"codex"` for its account with most room, and no `model` nor `effort`. Who stands behind it: `knowledge/0010-playbook/0011-teams/teams-protocols/protocol-an-outside-ai.md`, under "With Codex". Missions suiting Codex, unasked → name them in your turn.
 
-A mission past stage A also takes `needs`: one entry per mission it waits on, and per reason. Each names `on`, a mission of this plan, and exactly one of three beside it:
+`id` is its two letters for life. The first names its stage: A for stage 1, B for stage 2. The second follows `knowledge/0010-playbook/0011-teams/the-stages.md`, never handed out twice, even once its mission is gone. `python3 .claude/tools/needs.py pair NN <each id it needs>` prints it. A mission moved keeps its id, first letter too. I read it as "mission AC", on my page and in your turns. A need's `on` and each command take it. A plan written before pairs keeps its ids, A1, and its numbers, `no`, until it ends: a mission joining it takes the next of each.
 
-- `file`: the path both missions write, with `both` beside it, the function both rewrite: `{"on": "B1", "file": "<path>", "both": "the function `end`"}`.
-- `result`: what of that mission's work it uses, a call or a test, in a few words.
-- `word`: my order to hold it, naming no need, in my words. I tell you to hold a mission → this entry, on each mission it sits behind: `{"on": "C2", "word": "<my order, in my words>"}`.
+A mission past the first stage also takes `needs`: one entry per mission it waits on, and per reason. Each names `on`, a mission of this plan, and exactly one of three beside it:
 
-Each need is a wait, as `.claude/skills/clarify-items/SKILL.md` Step 2's wait rule says. My order naming no need, like "B2 after B1", is a `word` need. My page shows it as "held by your word alone". It lifts on my word in chat, through `needs.py lift`. No order of mine → no `word` need.
+- `file`: the path both missions write, with `both` beside it, the function both rewrite: `{"on": "AB", "file": "<path>", "both": "the function `end`"}`.
+- `result`: what only its running code gives, a test it breaks or an output, in a few words.
+- `word`: my order to hold it, naming no need, in my words. I tell you to hold a mission → this entry, on each mission it sits behind: `{"on": "AC", "word": "<my order, in my words>"}`.
 
-Two missions writing their own lines of one file wait on nothing. The plan's top key `seams` holds their seam, one entry per shared file: `{"file": "<path>", "missions": ["B1", "B2"], "split": "B1: the End's routes. B2: the Change's."}`. A mission adding a migration takes `migration`, its number alone.
+Each need is a wait, as `.claude/skills/clarify-items/SKILL.md` Step 2's wait rule says. My order naming no need is a `word` need. It lifts by itself once its mission stops, checked. No order of mine → no `word` need. My order to wait for my word alone is a pause point: `python3 .claude/tools/drive.py point NN <id>`.
+
+I lift it sooner in chat → `python3 .claude/tools/needs.py lift NN <id> <on>`, once per word it carries. It deletes each entry and places the mission. Rewrite its words through `team-mission`.
+
+I tell you a mission no longer needs another → delete that entry, then `python3 .claude/tools/needs.py place NN <id>`.
+
+Two missions writing their own lines of one file wait on nothing. The plan's top key `seams` holds their seam, one entry per shared file: `{"file": "<path>", "missions": ["AB", "AC"], "split": "AB: the End's routes. AC: the Change's."}`. A session outside the plan writing the file too → its number, under the seam's `sessions`. A mission adding a migration takes `migration`, its number alone.
+
+Stage 1 still short of nine, with missions waiting on it → the plan's top key `narrow` says what truly holds them, in one line.
 
 `file` is `missions/<id>-<name, dashed>.md` in my folder. It need not exist yet.
 
@@ -142,59 +141,49 @@ Then check the plan:
 python3 .claude/tools/needs.py check NN
 ```
 
-It refuses a mission past stage A naming no need, a mission in a stage its needs do not give, an entry naming none or two of `file`, `result` and `word`, and a plan naming a kind. In a plan holding `seams`, it refuses a `file` need naming no `both`, a seam naming a mission the plan lacks, and a migration number held twice. It refuses a number held twice or missing, a name past five words or ending on a joining word, and two names sharing their first three words. It prints each fault, one line each, and writes nothing. Fix each, then run it again, until it prints "Session NN's plan names every need."
+It refuses a mission not launched writing past 40 files, and, before the first launch, one counting none. It refuses a mission past the first stage naming no need, a mission in a stage its needs do not give, an entry naming none or two of `file`, `result` and `word`, and a plan naming a kind. In a plan holding `seams`, it refuses a `file` need naming no `both`, a seam naming a mission the plan lacks, and a migration number held twice. Before the first launch, it refuses a stage 1 short of nine while others wait on it, with no `narrow`. It refuses a pair held twice, a number held twice or missing in a plan written before pairs, a name past five words or ending on a joining word, and two names sharing their first three words. It refuses a redraw of the almanac before any mission but the almanac's own. It prints each fault, one line each, and writes nothing. Fix each, then run it again, until it prints "Session NN's plan names every need."
 
-Then read its longest chain, the missions that run one after another, in minutes, each counted by its effort:
+Then read its longest chain, in minutes, and each stage's width:
 
 ```
 python3 .claude/tools/needs.py chain NN
 ```
 
-A cut that shortens it wins. Cut again, by Step 5, while one does.
+Cut again, by Step 5, as the sizing protocol's step 7 rules.
 
-Then put the plan on its launch page, a row for every mission of every stage. It keeps every row I changed:
+Then put the plan on its launch page, a row for every mission of every stage:
 
 ```
 python3 .claude/tools/schedule.py plan NN
 ```
 
-A team's plan written in another session's folder, `.claude/state/sessions/MM/autonomous-drive/NN/`, runs both as `needs.py check NN --from MM` and `schedule.py plan NN --from MM`.
+A team's plan written in another session's folder, `.claude/state/sessions/MM/drive/NN/`, runs both as `needs.py check NN --from MM` and `schedule.py plan NN --from MM`.
 
 ## Step 8 — Propose the finish list
 
 `python3 .claude/tools/drive.py show NN` prints it. It holds lines → Step 9.
 
-None → it is what is true once this team is done, one line each. A result I can check, never a step. Never a whole test script: `knowledge/0010-playbook/0015-coding/the-coding-axioms.md` axiom 8. A line's command runs a test file through its package's runner, as `knowledge/0010-playbook/0015-coding/coding-protocols/protocol-testing.md` step 9 says.
+None → it is what is true once this team is done, one line each. A line's command runs a test file through its package's runner, as `knowledge/0010-playbook/0015-coding/coding-protocols/protocol-testing.md` says.
 
 - ❌ "The search backend mission has stopped."
 - ✅ "A member signs up on band 00, and the admin page shows it."
 
 Its last line is "Implemented and verified.", unless my words stop the team earlier.
 
-A team never ends on a walk with me. A walk with me joins a plan only when I ask for one.
-
 My want is not stated yet → propose no lines. The discovery mission's objective is my agree on them.
 
 ## Step 9 — Say it
 
-Lay the plan out in chat: one line per stage, its letter, then each mission's number and name, as "mission 05, search asks". A plan holding no number names each by its id.
+Lay the plan out in chat: one line per mission, its pair and name, as "mission AC, search account", in the plan's order.
 
-Under each mission, one line per need: the mission it needs, then the result, or the function both rewrite. A hold reads "held by your word alone", my order's words beside it.
+Under each mission, one line per need: the mission it needs, then the result, or the function both rewrite. A hold reads "held by your word", my order's words beside it, then when it lifts.
 
-Then its longest chain, in missions and minutes, as `needs.py chain NN` prints it.
+Then its longest chain and each stage's width, as `needs.py chain NN` prints them.
 
 The page carries the same.
 
-Then each proposed line of the finish list. My ruling on the plan rules them too.
+Then each proposed line of the finish list.
 
 ## Never
 
-Never leave a wait out of the plan. Each mission names every mission it waits on, as a need.
-
-Never write a wait for a shared file alone.
-
-Never give two missions one name.
-
-Never change a mission's number or its id.
-
-Never fold or merge a builder with its own check, nor fold work whose needs differ.
+`knowledge/0010-playbook/0011-teams/the-stages.md` and the steps above hold each never.

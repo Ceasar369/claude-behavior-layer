@@ -1,32 +1,12 @@
 #!/usr/bin/env python3
-"""warm.py — the keep-warm timer: one line typed into a quiet session, so its cache never expires.
-
-Claude Code keeps a session's conversation cached for one hour after its
-last answer. Past it, my next message makes the session read everything
-again, at twenty times the price of a cached read. An answer inside the
-hour renews it. So 1100 types one fixed line, LINE, into a session whose
-last answer is 50 minutes old, and the session answers one word.
-
-    session 08 answered at 21:00 · 21:50 the line · 21:50 "Warm." · 22:40 the line
-
-Every open session gets its lines, for as long as it stays open.
-
-No line goes to a session that works, has stopped, is held by a dialog or
-an error, or sits on an account past its plan's limit: there Claude Code
-caches for five minutes only, and each line would read everything again.
-None goes to one already cold either: nothing is left to keep.
-
-The line and its answer are an exchange of nobody's. lib/transcripts.py
-drops it from every reader, so it wakes no session following or driving
-the warmed one, and my transcript page shows no turn of mine for it. The
-hooks that speak to each message of mine pass it by.
-
-Time passing writes no file, so this is a timer: one pass a minute, on a
-thread 1100 alone starts, tools/sessions-dashboard.py's.
-
-Imported, never run. LINE is read by hooks on every message, so this file
-loads nothing of lib/ until a pass runs.
-"""
+"""warm.py — the keep-warm timer: one line typed into a quiet session, so its cache never expires."""
+# Claude Code caches a conversation for one hour after its last answer; past it, the next message
+# reads everything again at twenty times the price. So 1100 types LINE into a session whose last answer is 50 minutes old.
+# No line goes to a session that works, has stopped, is held by a dialog or an error, or sits past its plan's limit:
+# there the cache lasts five minutes only. None goes to one already cold: nothing is left to keep.
+# lib/transcripts.py drops the line and its answer from every reader, so it wakes no follower or driver.
+# Time passing writes no file, so this is a timer: one pass a minute, on a thread 1100 alone starts.
+# LINE is read by hooks on every message, so this file loads nothing of lib/ until a pass runs.
 
 import os
 import time
@@ -53,11 +33,7 @@ STAMP = "%Y-%m-%dT%H:%M:%S"
 
 
 def why_not(s: dict, now: float) -> str:
-    """Why session S gets no line now, or "" when its line is due.
-
-    S holds `kind`, its finish; `called`, its last answer, in epoch
-    seconds; and `past`, whether its account sits past its limit.
-    """
+    """Why session S gets no line now, or "" when due; S holds `kind`, `called` and `past`."""
     if not s.get("called"):
         return "it never answered"
     quiet = now - s["called"]
@@ -73,8 +49,7 @@ def why_not(s: dict, now: float) -> str:
 
 
 def called(path: str) -> int:
-    """When the session writing this transcript last answered, a keep-warm
-    answer too, in epoch seconds. 0 before its first."""
+    """When the session writing this transcript last answered, in epoch seconds; 0 before its first."""
     import context
     return context.kept(path, "called", lambda: next((when for _, _, when in context.points(path)), 0)) or 0
 
@@ -117,8 +92,8 @@ def failed() -> dict:
 
 
 def mark(nn: str, why: str, now: float) -> None:
-    """Keep session NN's failure, or clear it when `why` is empty. Written
-    only when it changes, so a pass that changes nothing redraws no page."""
+    """Keep session NN's failure, or clear it when `why` is empty."""
+    # Written only when it changes, so a pass that changes nothing redraws no page.
     import json
     import registry
     got = failed()
@@ -135,8 +110,7 @@ def mark(nn: str, why: str, now: float) -> None:
 
 
 def next_line(nn: str, rec: dict, now: float = 0) -> tuple:
-    """Session NN's keep-warm, as its Info panel shows it: (when its next
-    line goes, in epoch seconds, or 0; why none goes; its last failure, or {})."""
+    """Session NN's keep-warm, as its Info panel shows it: (next line's time or 0, why none, last failure)."""
     now = now or time.time()
     s = facts(nn, rec)
     why = why_not(s, now)
@@ -146,10 +120,9 @@ def next_line(nn: str, rec: dict, now: float = 0) -> tuple:
 
 
 def once(typed: dict, now: float = 0) -> list:
-    """One pass: the line typed into each session it is due in. `typed`
-    holds when each last got one, so a slow answer gets no second line.
-    Returns the sessions typed into. A line iTerm never took counts for
-    nothing, and is tried again on the next pass."""
+    """One pass: the line typed into each session it is due in; returns the sessions typed into."""
+    # `typed` holds when each last got one, so a slow answer gets no second line.
+    # A line iTerm never took counts for nothing, and is tried again on the next pass.
     import page
     import panes
     import registry

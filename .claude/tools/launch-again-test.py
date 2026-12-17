@@ -1,12 +1,5 @@
 #!/usr/bin/env python3
-"""Check a mission whose session went away unchecked launches again, on a
-made-up sessions folder of its own, never a real seat, pane or account.
-
-Team 70's plan holds A1, B1 needing A1, and A2, a plain mission. A1's
-session goes away before its check. Its lead launches it again on another
-account, through needs.py again: it takes the seat its session held, and
-B1 waits until A1 stops again, checked. A2's first launch is as before.
-Every boot line is caught, never typed."""
+"""Reason: a ruled flow. Checks a mission whose session went away unchecked launches again, on a made-up sessions folder."""
 
 import importlib.util
 import json
@@ -63,7 +56,8 @@ class AgainTest(unittest.TestCase):
         def follow(nn, row, pane, by, made):
             launch.mark(nn, row["uid"], None)
 
-        config = {a: f"CLAUDE_CONFIG_DIR=/acct{a} " for a in ("1", "2", "3", "4")}
+        config = {n: f"CLAUDE_CONFIG_DIR=/account-{label} "
+                  for n, label in (("1", "default"), ("2", "a"), ("3", "b"), ("4", "spare"))}
         for p in (patch.object(registry, "ROOT", self.root.name), patch.object(registry, "WORK", work),
                   patch.object(registry, "entries", lambda: dict(self.held)),
                   patch.object(registry, "claude_records", lambda fresh=False: {}),
@@ -73,7 +67,9 @@ class AgainTest(unittest.TestCase):
                   patch.object(launch, "follow", follow),
                   patch.object(panes, "settle"), patch.dict(panes.CONFIG, config, clear=True),
                   patch.object(panes, "say", lambda pane, line: self.typed.append(line) or True),
-                  patch.object(accounts, "take", take), patch.object(accounts, "pinned", lambda a: ""),
+                  patch.object(accounts, "take", take), patch.object(accounts, "bans", lambda: {}),
+                  # The order alone gives accounts here, never this Mac's own account rule.
+                  patch.object(accounts, "rule", lambda: {}),
                   patch.object(accounts, "read", lambda: {"order": ["2", "3"], "next": 0}),
                   patch.object(launch, "default", lambda: {"model": "claude-opus-5-5", "effort": "high"}),
                   patch.object(launch, "why_not", lambda a: "")):
@@ -103,7 +99,7 @@ class AgainTest(unittest.TestCase):
 
     def claims(self, line: str, k: str) -> str:
         """The session a boot line started claims its number, as the claim hook writes it."""
-        n = line.split("/0-session-start ")[1][:2]
+        n = line.split("/0-session ")[1][:2]
         title = f"{n}-{k.lower()}-" + plans.mission("70", k)["name"].replace(" ", "-")
         self.held[n] = {"number": n, "title": title, "claimed": "2026-11-30T18:01:00"}
         plans.change("70", lambda p: [m.update(session=n, title=title) for s in p["stages"]
@@ -111,7 +107,7 @@ class AgainTest(unittest.TestCase):
         return n
 
     def gone(self, n: str) -> None:
-        """Session N goes away, as a stop or /reaper ends it: its record and folder go."""
+        """Session N goes away, as /9-stop ends it: its record and folder go."""
         del self.held[n]
         shutil.rmtree(registry.folder(n), ignore_errors=True)
 
@@ -125,6 +121,21 @@ class AgainTest(unittest.TestCase):
             return needs_tool.main(["again", "70", k, account])
 
     def test_a_mission_gone_unchecked_launches_again_and_its_need_waits_for_its_check(self):
+        # A mission never launched, still running, or checked is refused.
+        schedule.plan("70")
+        self.assertEqual(self.again("A1", "3"), 1)
+        self.queue("A1")
+        n = self.claims(self.fire()[0], "A1")
+        self.assertEqual(self.again("A1", "3"), 1)
+        self.gone(n)
+        with open(os.path.join(self.team, "answers", "A1.md"), "w") as f:
+            f.write("# Holds\n")
+        self.assertEqual(self.again("A1", "3"), 1)
+        self.assertEqual(plans.mission("70", "A1")["session"], n)
+
+        # A fresh folder for the walk.
+        self.doCleanups()
+        self.setUp()
         schedule.plan("70")
         self.queue("A1", "A2", "B1")
         first = self.fire()
@@ -134,13 +145,13 @@ class AgainTest(unittest.TestCase):
 
         # 4. The plain mission's first launch: its own seat, the order's account, no account named.
         self.assertEqual(n2, "72")
-        self.assertIn("CLAUDE_CONFIG_DIR=/acct3 ", a2)
+        self.assertIn("CLAUDE_CONFIG_DIR=/account-b ", a2)
         self.assertFalse(any("second tiny" in line for line in first))
         plain = f"Plain A2: first launch as before, seat {n2}, account 3 from the order, no again."
 
         # A1's session goes away before its check: its seat is empty.
         self.assertEqual(n1, "71")
-        self.assertIn("CLAUDE_CONFIG_DIR=/acct2 ", a1)
+        self.assertIn("CLAUDE_CONFIG_DIR=/account-a ", a1)
         self.gone(n1)
         self.assertEqual(self.waits("B1"), ["A1 stopped, unchecked"])
         self.assertEqual(self.waits("A1"), [f"it already has session {n1}"])
@@ -152,8 +163,8 @@ class AgainTest(unittest.TestCase):
         self.queue("A1")
         second = self.fire()
         self.assertEqual(len(second), 1)
-        self.assertIn(f"/0-session-start {n1} ", second[0])
-        self.assertIn("CLAUDE_CONFIG_DIR=/acct3 ", second[0])
+        self.assertIn(f"/0-session {n1} ", second[0])
+        self.assertIn("CLAUDE_CONFIG_DIR=/account-b ", second[0])
         self.assertEqual(plans.mission("70", "A1")["id"], "A1")
         launched = f"A1 again: launched in seat {n1}, its number kept, on account 3, not 2."
 
@@ -174,25 +185,13 @@ class AgainTest(unittest.TestCase):
         third = self.fire()
         self.assertEqual(len(third), 1)
         self.assertIn("B1 second tiny", third[0])
-        checked = f"B1 after A1's check: launched in seat {third[0].split('/0-session-start ')[1][:2]}."
+        checked = f"B1 after A1's check: launched in seat {third[0].split('/0-session ')[1][:2]}."
 
         # tool-tests.py shows a green test's output nowhere, so the trial's
         # four results go to the file TRIAL names, when it names one.
         if os.environ.get("TRIAL"):
             with open(os.environ["TRIAL"], "w") as f:
                 f.write("".join(f"{i}. {line}\n" for i, line in enumerate((launched, waited, checked, plain), 1)))
-
-    def test_a_mission_never_launched_running_or_checked_is_refused(self):
-        schedule.plan("70")
-        self.assertEqual(self.again("A1", "3"), 1)
-        self.queue("A1")
-        n = self.claims(self.fire()[0], "A1")
-        self.assertEqual(self.again("A1", "3"), 1)
-        self.gone(n)
-        with open(os.path.join(self.team, "answers", "A1.md"), "w") as f:
-            f.write("# Holds\n")
-        self.assertEqual(self.again("A1", "3"), 1)
-        self.assertEqual(plans.mission("70", "A1")["session"], n)
 
 
 if __name__ == "__main__":

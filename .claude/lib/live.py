@@ -1,34 +1,5 @@
 #!/usr/bin/env python3
-"""live.py — a page's contract, and the picture 1100 keeps of each open page.
-
-A page on the contract states four things, as a Page: its address, what
-it draws, which files move it, and how it takes a press. What no file
-carries, as a pane closing, it names as a look. A Table lists every such
-page, and 1100's router asks it before any older route.
-
-The table keeps each open page's last picture, and a page's key is the
-mark of that picture. A page is drawn again only once a file it names is
-written, a look it names reads differently, or CHECK seconds on. Drawn
-afresh then, a page found moved with nothing it names written is named
-in the log: its contract misses a file. Nothing written, nothing drawn.
-
-A press carries its own id. Sent twice, it acts once, and both are
-answered alike. Typing into one session's pane goes one press at a time.
-
-A part of a page that fails says so in its place, part(), and a page
-that fails whole says so in the shell, failed(). Every other part and
-page draws on.
-
-Every page on the contract shares one script, .claude/pages/scripts/live.js,
-which watch() puts first in the page. It asks what moved, puts a changed
-picture in place part by part, keeps my unsent words on my device, and
-sends each press.
-
-riding() hands serve.run its route, keyof, take, hears and rank, the
-table asked first. A page not yet on the contract rides on as it is.
-
-Imported, never run.
-"""
+"""live.py — a page's contract, and the picture 1100 keeps of each open page."""
 
 import collections
 import hashlib
@@ -78,8 +49,7 @@ LOGGED: set = set()
 
 
 def logged(name: str, what: str) -> None:
-    """The error being handled, into the server's log, once per name,
-    under a dated line saying `what` failed."""
+    """The error being handled, into the server's log, once per name."""
     if len(LOGGED) > 512:
         LOGGED.clear()
     if name not in LOGGED:
@@ -89,9 +59,8 @@ def logged(name: str, what: str) -> None:
 
 
 def asset(name: str) -> tuple:
-    """One file of .claude/pages/, as (its bytes, their mark), read once per
-    process: 1100 serves the scripts it started with, as it runs the
-    Python it started with."""
+    """One file of .claude/pages/, as (its bytes, their mark), read once per process."""
+    # 1100 serves the scripts it started with, as it runs the Python it started with.
     if name not in ASSETS:
         with open(page.where(name), "rb") as f:
             raw = f.read()
@@ -100,9 +69,8 @@ def asset(name: str) -> tuple:
 
 
 def read_all() -> None:
-    """Every one of them, read as 1100 starts, whether a page asks for it
-    yet or not: one first asked for after an edit whose restart failed
-    would otherwise go out as the edit, beside the old Python."""
+    """Every shared file, read as 1100 starts."""
+    # One first asked for after an edit whose restart failed would go out beside the old Python.
     for folder in (page.SCRIPTS, page.STYLES):
         for name in os.listdir(folder):
             if os.path.splitext(name)[1] in KINDS:
@@ -114,29 +82,21 @@ read_all()
 
 
 def src(name: str) -> str:
-    """Where a page loads one such file from, its mark in the address: a
-    changed script is a changed address, so an open page learns that its
-    own code changed."""
+    """Where a page loads one such file from, its mark in the address."""
+    # A changed script is a changed address, so an open page learns its own code changed.
     return f"/pages/{name}?v={asset(name)[1]}"
 
 
 def watch(session: str = "") -> str:
-    """What opens a page on the contract, first in its body: its watch,
-    wearing the mark of the whole draw once page.render fills it in, then
-    the shared script, loaded before any script of the page's own.
-
-    `session` is the id of the session the page is about. My unsent words
-    there belong to that session, never to its number: a number is used
-    again. serve.KEY reads a page's first data-key, so no element before
-    this one may carry one."""
+    """What opens a page on the contract, first in its body: its watch, then the shared script."""
+    # `session` is an id, never a number: my unsent words belong to the session, and a number is used again.
+    # serve.KEY reads a page's first data-key, so no element before this one may carry one.
     return (f'<div id="watch" data-key="whole" data-session="{html.escape(session)}" hidden></div>\n'
             f'<script src="{src("live.js")}"></script>\n')
 
 
 def part(what: str, fn, *args) -> str:
-    """One part of a page: what `fn` draws, or, when it raises, one line in
-    its place saying so, the whole error in the log. `what` names the part
-    as that line says it: "The items"."""
+    """One part of a page: what `fn` draws, or one line saying `what` failed."""
     try:
         return fn(*args)
     except Exception as e:
@@ -147,17 +107,15 @@ def part(what: str, fn, *args) -> str:
 
 
 def failed(line: str) -> str:
-    """The page a draw that raised whole answers with, in the shell: it says
-    so, shows the error's last line, and still wears its watch, so it draws
-    itself again once a file it names is written."""
+    """The page a draw that raised whole answers with, in the shell."""
+    # It still wears its watch, so it draws again once a file it names is written.
     return page.render("00-failed", [("", watch() + '<p class="note">This page failed to draw. The log holds '
                                       f'the whole error.</p><pre class="doc">{html.escape(line)}</pre>')], refresh=0)
 
 
 def mark(path: str):
-    """One file's mark: which file it is, its size, and when it was last
-    written, or None while it is missing. A folder's moves when a name in
-    it is added, removed or renamed. A file swapped whole is another file."""
+    """One file's mark: which file it is, its size, and when it was last written; None while missing."""
+    # A folder's mark moves when a name in it is added, removed or renamed.
     try:
         st = os.stat(path)
     except OSError:
@@ -166,34 +124,13 @@ def mark(path: str):
 
 
 class Page:
-    """One page's contract.
-
-    `at` is its address, a pattern over the bare path. Each group it
-    catches, as a session's number, is handed to everything below. With
-    `query`, the address's query follows them, for `draw` and `files`
-    alone: a press is posted to the bare address.
-
-    `draw` answers its picture: its HTML, opened by watch(), or bytes and
-    their type when it is data. It reads files and answers already in
-    hand. It starts no program, and it draws nothing that ticks.
-
-    `files` answers every file and folder whose write can move that
-    picture. A file that may come later is named by its folder.
-
-    `looks` are what no file carries. Each answers what it reads now, from
-    an answer already in hand, and is asked on every beat.
-
-    `take` is given the posted form after the groups. It answers "" once
-    done, one sentence when refused, a serve.Said, or a serve.Typing when
-    it types into the session's pane.
-
-    `acts` is whether I act on it, so whether it goes ahead of what I only
-    read: its own press, unless stated.
-
-    `rest` is how long, in seconds, its picture stands at least before it
-    is drawn again: for a page many files move, home's. A change landing
-    meanwhile is drawn as the rest ends, never later.
-    """
+    """One page's contract: its address, draw, files, looks, take, acts and rest."""
+    # `draw` reads files and answers already in hand; it starts no program and draws nothing that ticks.
+    # `files` names every file and folder whose write can move the picture; a later file is named by its folder.
+    # `looks` answer what no file carries, from an answer already in hand, on every beat.
+    # `take` answers "" once done, a sentence when refused, a serve.Said, or a serve.Typing.
+    # `acts` puts the page ahead of what I only read; `rest` is the least seconds a picture stands.
+    # A change landing during the rest is drawn as the rest ends.
 
     def __init__(self, at: str, draw, files=None, looks=(), take=None, query: bool = False,
                  acts: bool | None = None, rest: float = 0):
@@ -202,8 +139,7 @@ class Page:
         self.acts, self.rest = take is not None if acts is None else acts, rest
 
     def marks(self, path: str, args: tuple) -> tuple:
-        """What this page's files and looks read as now. A look or a list
-        of files that raises reads as its error, and is logged once."""
+        """What this page's files and looks read as now; one that raises reads as its error."""
         try:
             files = tuple((f, mark(f)) for f in (self.files(*args) if self.files else ()))
         except Exception as e:
@@ -229,9 +165,7 @@ class Page:
 
 
 class Picture:
-    """One open page's last picture: its key, what was drawn, what its
-    files and looks read as just before, when it was drawn, in which beat
-    of the server's pulse, and when it was last asked about."""
+    """One open page's last picture."""
     __slots__ = ("key", "body", "marks", "drawn", "beat", "asked")
 
     def __init__(self, key: str, body, marks: tuple, now: float, beat: int = 0):
@@ -264,13 +198,8 @@ class Table:
         return None
 
     def picture(self, path: str):
-        """The picture of the page at `path`, or None when the table holds
-        no such page. The one kept is answered while every file and look
-        the page names reads as it did, CHECK seconds at most, and, within
-        the beat it was drawn in, for its first YOUNG seconds unread.
-
-        The marks are read before the draw, so a write landing during it
-        is seen by the next ask."""
+        """The picture of the page at `path`, or None when the table holds no such page."""
+        # The marks are read before the draw, so a write landing during it is seen by the next ask.
         found = self.find(path)
         if found is None:
             return None
@@ -299,8 +228,7 @@ class Table:
         return got
 
     def owe(self, path: str, left: float) -> None:
-        """One beat as the rest of the page at `path` ends, so a change it
-        rested through is drawn then, whatever is written after."""
+        """One beat as the rest of the page at `path` ends, so a change it rested through is drawn."""
         with self.lock:
             if path in self.owed:
                 return
@@ -315,21 +243,25 @@ class Table:
         waits.start()
 
     def rank(self, path: str) -> int:
-        """The page's place in the server's line: READ for one I only read,
-        ACT for one I act on, and for every address the table does not hold."""
+        """The page's place in the server's line: READ for one I only read, else ACT."""
         found = self.find(path)
         return serve.READ if found and not found[0].acts else serve.ACT
 
     def route(self, path: str):
-        """What `path` answers: a shared file, a page's picture, or None
-        when the table holds neither."""
-        if m := ASSET.fullmatch(path.partition("?")[0]):
-            try:
-                return asset(m.group(1))[0], KINDS[os.path.splitext(m.group(1))[1]]
-            except OSError:
-                return None
+        """What `path` answers: a shared file, a page's picture, or None."""
+        if got := self.still(path):
+            return got[:2]
         got = self.picture(path)
         return None if got is None else got.body
+
+    def still(self, path: str):
+        """The shared file at `path`, as (its bytes, its type, whether the address names its very mark), or None."""
+        bare, _, query = path.partition("?")
+        m = ASSET.fullmatch(bare)
+        try:
+            return m and (asset(m.group(1))[0], KINDS[os.path.splitext(m.group(1))[1]], query == f"v={asset(m.group(1))[1]}")
+        except OSError:
+            return None
 
     def keyof(self, path: str):
         """The key of the page at `path`, or None when the table holds none."""
@@ -344,13 +276,9 @@ class Table:
         return [f for k in open_now for f, _ in k.marks[0]]
 
     def take(self, form: dict, path: str):
-        """A press at `path`, answered by its page's take, or None when the
-        table holds no page there.
-
-        A press naming its id, in `press`, acts once: sent again, it waits
-        off the queue for the first one's answer, and answers the same. A
-        take that types is handed back with its typing held to one press
-        at a time per pane."""
+        """A press at `path`, answered by its page's take, or None when the table holds no page there."""
+        # A press naming its id acts once: sent again, it waits off the queue for the first answer.
+        # A take that types is held to one press at a time per pane.
         found = self.find(path)
         if found is None:
             return None
@@ -409,9 +337,7 @@ class Table:
         return serve.Typing(typed, after)
 
     def riding(self, route=None, keyof=None, take=None, hears=None) -> dict:
-        """What serve.run takes as route, keyof, take, hears and rank: this
-        table asked first, then the older four, for every address it does
-        not hold. A page not yet on the contract rides on as it is."""
+        """What serve.run takes as route, keyof, take, hears, rank and still: this table first, then the older four."""
         def routed(path: str):
             got = self.route(path)
             return got if got is not None else route(path) if route else None
@@ -427,4 +353,5 @@ class Table:
         def heard() -> list:
             return self.hears() + (hears() if hears else [])
 
-        return {"route": routed, "keyof": keyed, "take": took, "hears": heard, "rank": self.rank}
+        return {"route": routed, "keyof": keyed, "take": took, "hears": heard, "rank": self.rank,
+                "still": self.still}

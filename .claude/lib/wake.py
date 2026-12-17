@@ -1,32 +1,5 @@
 #!/usr/bin/env python3
-"""wake.py — a session waiting on others in the background, and its wake.
-
-A driving session runs its wait, tools/transcript.py's, as a background
-command, then ends its turn. Claude Code starts its next turn the moment that
-command ends, so a finish wakes it, and between finishes my words reach
-it at once. A session it drives is named by the number the wait was armed
-with, never by a path the wait watches.
-
-Each time the wait is armed, and each time it ends, one line goes into
-the waiting session's own folder, wakes.log, flushed at once.
-
-A wake is read once its seat's transcript holds a tool call naming the
-file its words went to, after it woke: output() names that file, and
-opened() finds the call. Words sent to a device, like /dev/null, are
-never read.
-
-A page reads such a session green, as working, while its turn has ended
-on work still running and its last move asks me nothing. A wait is that
-work, and so is an agent, a command or a browser script it sent to the
-background. A server never is. What still runs is read from its
-transcript. A test of its own, running or waiting its turn, is that work
-too, read from this Mac's processes as the Tests tab reads them:
-testing(). So are its push's tests, which run outside it: pushed(). A
-turn ended asking me to press Launch reads green only while that launch
-boots: launched().
-
-Imported, never run.
-"""
+"""wake.py — a session waiting on others in the background, and its wake."""
 
 import contextlib
 import datetime
@@ -47,14 +20,6 @@ import transcripts
 # Claude Code never compacts the session while it idles. The Bash tool's
 # own timeout, 7200000 ms, never cuts it short.
 LIMIT = 50 * 60
-
-# A driven or followed session still idle this long after its last turn
-# ends the wait, once at each of these seconds: 15 minutes, then an hour.
-# The Teams tab shows me what waits on me, so a session never sits idle
-# unseen, nor wakes its watcher for good. A followed one stops once I write
-# to its follower after its last turn. A driven one idle on the ask its
-# driver already read never wakes it: lib/follow.py's held().
-IDLE = (15 * 60, 60 * 60)
 
 LOG = "wakes.log"
 
@@ -78,10 +43,14 @@ def log(number: str, line: str) -> None:
         f.flush()
 
 
+# The file a self-armed wait's words go to: its own standard output is a hook's pipe.
+TO = ""
+
+
 def output() -> str:
-    """The file this process's standard output goes to, by macOS's
-    F_GETPATH: a background wait's output file, or /dev/null. "" for a
-    pipe, or anything else no path names."""
+    """The file this process's words go to: TO, or its standard output's by macOS's F_GETPATH; "" for a pipe."""
+    if TO:
+        return TO
     try:
         return fcntl.fcntl(1, fcntl.F_GETPATH, bytes(1024)).split(b"\0")[0].decode()
     except (OSError, AttributeError, UnicodeDecodeError):
@@ -89,13 +58,15 @@ def output() -> str:
 
 
 def opened(transcript: str, out: str, after: float) -> bool:
-    """Whether a seat read a wake: its transcript holds a tool call naming
-    `out` later than `after`, in epoch seconds. A path under /private is
-    named either way, as Claude Code names its own output files. A device
-    is never read."""
+    """Whether a seat read a wake: a tool call naming `out` later than `after`, or the wake's own words reaching it."""
+    # A path under /private is named either way, as Claude Code names its own output files.
+    # Words sent to a device, like /dev/null, are never read.
+    # A self-armed wait's words open with each session and its move, and name `out` from the root: a seat answering
+    # from them alone is not told again. Queued and not yet handed over, they reached nobody.
     if not out or out.startswith("/dev/") or not os.path.isfile(transcript):
         return False
-    names = {out, out.removeprefix("/private")}
+    short = os.path.relpath(out, registry.ROOT)
+    names, told = {out, out.removeprefix("/private"), short}, f"Read `{short}` whole"
     with open(transcript, errors="ignore") as f:
         for line in f:
             if not any(n in line for n in names):
@@ -104,10 +75,14 @@ def opened(transcript: str, out: str, after: float) -> bool:
                 d = json.loads(line)
             except ValueError:
                 continue
-            at = transcripts.moment(d)
-            calls = [b for b in (d.get("message") or {}).get("content") or []
-                     if isinstance(b, dict) and b.get("type") == "tool_use"]
-            if at and at.timestamp() > after and any(n in json.dumps(b.get("input")) for b in calls for n in names):
+            at, message = transcripts.moment(d), d.get("message") or {}
+            if not at or at.timestamp() <= after:
+                continue
+            if d.get("type") == "user" and told in transcripts.texts(message) \
+                    or d.get("type") == "attachment" and told in str((d.get("attachment") or {}).get("prompt")):
+                return True
+            calls = [b for b in message.get("content") or [] if isinstance(b, dict) and b.get("type") == "tool_use"]
+            if any(n in json.dumps(b.get("input")) for b in calls for n in names):
                 return True
     return False
 
@@ -120,8 +95,7 @@ _held = threading.local()
 
 @contextlib.contextmanager
 def once():
-    """Every table() inside, on this thread, reads one ps call's list, and
-    every reading shared() names is read once."""
+    """Every table() inside, on this thread, reads one ps call's list."""
     outer = getattr(_held, "on", False)
     _held.on = True
     try:
@@ -132,8 +106,7 @@ def once():
 
 
 def shared(name: str, read):
-    """What `read` answers: inside once(), read the first time this thread
-    asks for `name`, and handed again after. Read it, never change it."""
+    """What `read` answers; inside once(), read the first time, then handed again, never changed."""
     if not getattr(_held, "on", False):
         return read()
     kept = getattr(_held, "shared", None)
@@ -145,8 +118,7 @@ def shared(name: str, read):
 
 
 def table() -> list:
-    """Every process now, as (pid, parent, command): ports.table()'s one ps
-    call, or none inside once() after its first."""
+    """Every process now, as (pid, parent, command)."""
     if getattr(_held, "on", False):
         if getattr(_held, "procs", None) is None:
             _held.procs = _ps()
@@ -155,31 +127,32 @@ def table() -> list:
 
 
 def working(pid: int) -> bool:
-    """Whether Claude process PID runs a command of its own in the
-    background: a shell its Bash tool started, never transcript.py's wait.
-    A driven Wait's wake, lib/follow.py's aside(), and a still drive's
-    bell, lib/standstill.py's, read it."""
+    """Whether Claude process PID runs a command of its own in the background, never transcript.py's wait."""
     return bool(pid) and any(parent == pid and TOOL in command and "transcript.py wait" not in command
                              for _, parent, command in table())
 
 
+def armed(pid: int) -> bool:
+    """Whether the wait hooks/unwatched.py arms runs under Claude process PID: no transcript names it."""
+    return bool(pid) and any(parent == pid and "transcript.py wait" in command and "--rewake" in command
+                             for _, parent, command in table())
+
+
 def _ps() -> list:
-    """Inside 1100, the process list read in the background, ports.PROCESSES',
-    so a draw starts no program. Anywhere else, one ps call."""
+    """The process list: inside 1100 read in the background, so a draw starts no program; else one ps call."""
     if ports.PROCESSES.running():
         return [(pid, parent, command) for pid, (parent, _, _, command) in ports.PROCESSES.last().items()]
     return [(pid, parent, command) for pid, (parent, command) in ports.table().items()]
 
 
 def testing(rec) -> bool:
-    """Whether a test of this session's own runs, or waits its turn, now:
-    a runner, tools/tests-page.py's what(), under its process. No
-    transcript is asked, so a run it never names counts too. Inside
-    once(), every runner's processes above it are found once."""
+    """Whether a test of this session's own runs, or waits its turn, now."""
+    # No transcript is asked, so a run it never names counts too.
     if getattr(_held, "on", False) and getattr(_held, "above", None) is not None:
         return int(rec.get("pid") or 0) in _held.above
     import page  # page.py loads this module, so it is named here, at the first ask
-    what = page.tool("tests-page").what
+    tab = page.tool("tests-page")
+    what = tab.what
     procs = {pid: (parent, command) for pid, parent, command in table()}
     above = set()
     for parent, command in procs.values():
@@ -187,6 +160,13 @@ def testing(rec) -> bool:
             while parent > 1 and parent not in above:
                 above.add(parent)
                 parent = procs.get(parent, (0, ""))[0]
+    # A whole run started detached sits under no session: its folder names
+    # its session's process, as the Tests tab reads it.
+    for folder in tab.runs():
+        pid, named = tab.text(folder, "pid").strip(), tab.text(folder, "session").split()
+        if (pid.isdigit() and len(named) == 2 and named[1].isdigit() and not tab.text(folder, "exit").strip()
+                and what(procs.get(int(pid), (0, ""))[1])):
+            above.add(int(named[1]))
     if getattr(_held, "on", False):
         _held.above = above
     return int(rec.get("pid") or 0) in above
@@ -198,35 +178,25 @@ def started(rec) -> datetime.datetime:
 
 
 def over(rec, mine: dict) -> bool:
-    """Whether a live session's turn is over. Claude Code reads it busy
-    while an agent it sent to the background runs, its turn over or not,
-    so a busy one asks its transcript: transcripts.ended's."""
+    """Whether a live session's turn is over."""
+    # Claude Code reads it busy while a background agent runs, so a busy one asks its transcript.
     status = (rec or {}).get("status")
     return status in ("idle", "shell") or (status == "busy" and transcripts.ended(mine.get("transcript", "")))
 
 
 def waiting(rec, mine: dict) -> bool:
-    """Whether a session's turn ended on work still running, asking me nothing.
-
-    `rec` is Claude Code's record for it, `mine` its record in the
-    registry. Its turn is over, its last move is no Ruling, Action or
-    Answer, and its process still runs work it sent to the background,
-    Thread.running's, or a test of its own: testing().
-    """
+    """Whether a session's turn ended on work still running, asking me nothing."""
     if not rec or not over(rec, mine):
         return False
     path = mine.get("transcript", "")
     if ASKS.match(transcripts.last_said(path)[2]):
         return False
-    return bool(transcripts.thread(path).running(started(rec))) or testing(rec)
+    return bool(transcripts.thread(path).running(started(rec))) or armed(int(rec.get("pid") or 0)) or testing(rec)
 
 
 def pushing() -> set:
-    """Each session whose push's tests run now: by its number, as the watch
-    on GitHub's checks names it until they end, and by its Claude pid, as
-    the standing of the proof its push started does. hooks/8-ship.py starts
-    both on their own, so neither is under its process. Home reads it as a
-    look."""
+    """Each session whose push's tests run now, by its number and by its Claude pid."""
+    # hooks/8-ship.py starts both on their own, so neither is under its process.
     import page  # page.py loads this module, so it is named here, at the first ask
     tab = page.tool("tests-page")
     procs = table()
@@ -240,23 +210,17 @@ def pushing() -> set:
 
 
 def pushed(rec, mine: dict) -> bool:
-    """Whether a session's turn ended asking me nothing while its push's
-    tests run: pushing(). It moves what a page shows alone: a driver's wait
-    still hears the turn end, by lib/finish.py."""
+    """Whether a session's turn ended asking me nothing while its push's tests run."""
+    # It moves what a page shows alone: a driver's wait still hears the turn end, by lib/finish.py.
     if not rec or not over(rec, mine) or ASKS.match(transcripts.last_said(mine.get("transcript", ""))[2]):
         return False
     return not pushing().isdisjoint({mine.get("number"), int(rec.get("pid") or 0)})
 
 
 def launched(rec, mine: dict) -> bool:
-    """Whether a session's turn ended asking me to press Launch, and that
-    launch still boots.
-
-    Its turn is over, and its last move asks me to press Launch. Each row
-    left on its launch page boots. A row I never pressed, or one that
-    failed, still waits on me. No row left: each launch claimed its seat,
-    and the session is at a stop, so it reads idle.
-    """
+    """Whether a session's turn ended asking me to press Launch, and that launch still boots."""
+    # A row I never pressed, or one that failed, still waits on me.
+    # No row left: each launch claimed its seat, so the session reads idle.
     if not rec or not over(rec, mine):
         return False
     said = transcripts.last_said(mine.get("transcript", ""))[2]

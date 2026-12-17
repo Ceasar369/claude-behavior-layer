@@ -158,7 +158,7 @@
         "hooks": [
           {
             "type": "command",
-            "command": "python3 \"$CLAUDE_PROJECT_DIR/.claude/hooks/0-session-start.py\""
+            "command": "python3 \"$CLAUDE_PROJECT_DIR/.claude/hooks/0-session.py\""
           },
           {
             "type": "command",
@@ -179,15 +179,12 @@
           },
           {
             "type": "command",
-            "command": "python3 \"$CLAUDE_PROJECT_DIR/.claude/hooks/9-session-stop.py\""
+            "command": "python3 \"$CLAUDE_PROJECT_DIR/.claude/hooks/9-stop.py\"",
+            "timeout": 660
           },
           {
             "type": "command",
-            "command": "python3 \"$CLAUDE_PROJECT_DIR/.claude/hooks/handover-prepare.py\""
-          },
-          {
-            "type": "command",
-            "command": "python3 \"$CLAUDE_PROJECT_DIR/.claude/hooks/handover-resume.py\"",
+            "command": "python3 \"$CLAUDE_PROJECT_DIR/.claude/hooks/session-resume.py\"",
             "timeout": 240
           },
           {
@@ -204,20 +201,15 @@
           },
           {
             "type": "command",
+            "command": "python3 \"$CLAUDE_PROJECT_DIR/.claude/hooks/prototype-builder.py\""
+          },
+          {
+            "type": "command",
             "command": "python3 \"$CLAUDE_PROJECT_DIR/.claude/hooks/prototype-route.py\""
           },
           {
             "type": "command",
             "command": "python3 \"$CLAUDE_PROJECT_DIR/.claude/hooks/wave-open.py\""
-          },
-          {
-            "type": "command",
-            "command": "python3 \"$CLAUDE_PROJECT_DIR/.claude/hooks/reaper.py\""
-          },
-          {
-            "type": "command",
-            "command": "python3 \"$CLAUDE_PROJECT_DIR/.claude/hooks/close-session.py\"",
-            "timeout": 120
           },
           {
             "type": "command",
@@ -241,7 +233,7 @@
         "hooks": [
           {
             "type": "command",
-            "command": "python3 \"$CLAUDE_PROJECT_DIR/.claude/hooks/0-session-start.py\""
+            "command": "python3 \"$CLAUDE_PROJECT_DIR/.claude/hooks/0-session.py\""
           },
           {
             "type": "command",
@@ -254,15 +246,12 @@
           },
           {
             "type": "command",
-            "command": "python3 \"$CLAUDE_PROJECT_DIR/.claude/hooks/9-session-stop.py\""
+            "command": "python3 \"$CLAUDE_PROJECT_DIR/.claude/hooks/9-stop.py\"",
+            "timeout": 660
           },
           {
             "type": "command",
-            "command": "python3 \"$CLAUDE_PROJECT_DIR/.claude/hooks/handover-prepare.py\""
-          },
-          {
-            "type": "command",
-            "command": "python3 \"$CLAUDE_PROJECT_DIR/.claude/hooks/handover-resume.py\"",
+            "command": "python3 \"$CLAUDE_PROJECT_DIR/.claude/hooks/session-resume.py\"",
             "timeout": 240
           },
           {
@@ -279,17 +268,17 @@
           },
           {
             "type": "command",
-            "command": "python3 \"$CLAUDE_PROJECT_DIR/.claude/hooks/reaper.py\""
-          },
-          {
-            "type": "command",
-            "command": "python3 \"$CLAUDE_PROJECT_DIR/.claude/hooks/close-session.py\"",
-            "timeout": 120
-          },
-          {
-            "type": "command",
             "command": "python3 \"$CLAUDE_PROJECT_DIR/.claude/hooks/own-hooks.py\"",
             "timeout": 900
+          }
+        ]
+      },
+      {
+        "matcher": "SubagentHandback",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "python3 \"$CLAUDE_PROJECT_DIR/.claude/hooks/helper-shells.py\""
           }
         ]
       },
@@ -312,11 +301,33 @@
         ]
       },
       {
+        "matcher": "Agent",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "python3 \"$CLAUDE_PROJECT_DIR/.claude/hooks/agent-grant.py\""
+          }
+        ]
+      },
+      {
         "matcher": "Edit|Write|NotebookEdit",
         "hooks": [
           {
             "type": "command",
             "command": "python3 \"$CLAUDE_PROJECT_DIR/.claude/hooks/live-layer.py\""
+          },
+          {
+            "type": "command",
+            "command": "python3 \"$CLAUDE_PROJECT_DIR/.claude/hooks/page-first.py\""
+          }
+        ]
+      },
+      {
+        "matcher": "Edit|Write",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "python3 \"$CLAUDE_PROJECT_DIR/.claude/hooks/lean.py\""
           }
         ]
       },
@@ -335,6 +346,10 @@
           {
             "type": "command",
             "command": "python3 \"$CLAUDE_PROJECT_DIR/.claude/hooks/stray-wait.py\""
+          },
+          {
+            "type": "command",
+            "command": "python3 \"$CLAUDE_PROJECT_DIR/.claude/hooks/code-writes.py\""
           }
         ]
       }
@@ -350,6 +365,10 @@
           {
             "type": "command",
             "command": "python3 \"$CLAUDE_PROJECT_DIR/.claude/hooks/words-added.py\""
+          },
+          {
+            "type": "command",
+            "command": "python3 \"$CLAUDE_PROJECT_DIR/.claude/hooks/lint-edit.py\""
           },
           {
             "type": "command",
@@ -395,15 +414,25 @@
         "hooks": [
           {
             "type": "command",
+            "command": "python3 \"$CLAUDE_PROJECT_DIR/.claude/hooks/prototype-hold.py\""
+          },
+          {
+            "type": "command",
             "command": "python3 \"$CLAUDE_PROJECT_DIR/.claude/hooks/shown.py\""
           },
           {
             "type": "command",
-            "command": "python3 \"$CLAUDE_PROJECT_DIR/.claude/hooks/unwatched.py\""
+            "command": "python3 \"$CLAUDE_PROJECT_DIR/.claude/hooks/unwatched.py\" arm",
+            "asyncRewake": true,
+            "timeout": 43200
           },
           {
             "type": "command",
             "command": "python3 \"$CLAUDE_PROJECT_DIR/.claude/hooks/handed.py\""
+          },
+          {
+            "type": "command",
+            "command": "python3 \"$CLAUDE_PROJECT_DIR/.claude/hooks/open-wave-draft.py\""
           },
           {
             "type": "command",

@@ -1,14 +1,8 @@
 #!/usr/bin/env python3
-"""early-compaction.py — an automatic compaction that comes early is blocked.
+"""early-compaction.py — an automatic compaction that comes early is blocked."""
 
-A PreCompact hook, matcher auto, with no skill behind it. Automatic
-compaction is off in settings.json, so a session hands over instead of
-compacting. Claude Code may still compact on its own: one idle near an
-hour was compacted at 50%, "before the prompt cache expired". Under
-EARLY of its window, an automatic compaction is that kind, and this
-blocks it: the conversation goes on whole. Near a full window it runs,
-since nothing else frees the space. /compact, typed, is never touched.
-"""
+# A session hands over instead of compacting, yet Claude Code may compact an idle one early on its own.
+# Near a full window it runs, since nothing else frees the space.
 
 import json
 import os

@@ -43,8 +43,6 @@ The two change for different reasons, so they live apart.
 
 A route asks its subject's rules file, never its SQL file.
 
-Only `reach/` calls another of our layers.
-
 ## A subject folder names its own files
 
 `subjects/recipes/recipes-rules.ts` holds the work.
@@ -52,7 +50,7 @@ Only `reach/` calls another of our layers.
 `subjects/recipes/recipes-db.ts` holds its SQL. A file for one job of the
 subject may hold that job's own: `recipes-history.ts`.
 
-Each door keeps its password check in one file, named for its people.
+Each door's password check: [[the-person-door|The Person Door]].
 
 Feature first, kind second. Never kind first.
 
