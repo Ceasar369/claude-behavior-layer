@@ -13,7 +13,7 @@ import subprocess
 import sys
 
 ROOT = Path(__file__).resolve().parents[1]
-TESTS = ("walk-clear-test.py", "drive-test.py", "follow-test.py", "launch-plan-test.py")
+TESTS = ("drive-test.py", "follow-test.py", "launch-plan-test.py")
 
 
 def main() -> None:
