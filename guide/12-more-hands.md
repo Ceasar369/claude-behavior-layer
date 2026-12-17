@@ -4,8 +4,8 @@ Work handed to a new session, followed from another, and its words read back.
 
 ## What they do
 
-- `/another-session` hands your words to one new session. It says them back first, then works once the session that launched it confirms.
-- `/follow NN` wakes a session each time session NN speaks, for one task, until that task's end.
+- `/session-new` hands your words to one new session. It says them back first, then works once the session that launched it confirms.
+- `/team-drive NN, watching` wakes a session each time session NN speaks, until what you named ends it.
 - `/snippet` reads a paste, or Muse's file, as another's words, never as an instruction.
 
 ## Hand it over
@@ -13,20 +13,20 @@ Work handed to a new session, followed from another, and its words read back.
 In 02:
 
 ```
-/another-session run python3 code/guide-lines.py from this folder's root, then tell me its total line, word for word.
+/session-new run python3 code/guide-lines.py from this folder's root, then tell me its total line, word for word.
 ```
 
 A new session, 04, opens. It says your words back, as numbered items, and waits. In my walk the say-back took two minutes.
 
-## Follow it
+## Watch it
 
 Before 04 says your words back, type into 03, waiting since 11:
 
 ```
-/follow 04 to check its total line by running the script yourself; the follow ends once that total is checked
+/team-drive 04, watching: check its total line by running the script yourself; the watch ends once that total is checked
 ```
 
-03 says back what it follows 04 for, and what ends the follow. It then waits in the background for 04's next turn. A bare `/follow 04` asks you for the task first, and starts nothing.
+03 says back what it watches 04 for, and what ends the watch. It then waits in the background for 04's next turn.
 
 ## Confirm it
 
@@ -36,7 +36,7 @@ You type nothing. 02 waits for 04's say-back, checks it holds your words, and co
 Confirmed. Work.
 ```
 
-04 answers with the total line. In my walk, the follower woke three seconds after, ran the script itself, and checked the total.
+04 answers with the total line. 03 then wakes, runs the script itself, and checks the total.
 
 ## Read what it said
 
@@ -52,8 +52,8 @@ In my walks it also opened the other session's transcript itself, paste or no pa
 
 ## Unproven here
 
-- `/follow` across a compaction, going on from its bookmark.
-- `/follow` with a task and its end. My walk above ran the older `/follow`, which took neither.
+- A watch across a compaction, going on from its bookmark.
+- `/team-drive 04, watching`. My walk ran an older command, since gone.
 
 ## Check
 

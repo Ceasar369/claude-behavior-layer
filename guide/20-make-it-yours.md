@@ -78,10 +78,10 @@ Document 03 set its name and branch. Every other key is optional too.
 | `shift` | A shift every port always takes: 20000 puts 1100 on 21100. `flip` is then refused | The shift `flip` last wrote; else none |
 | `band` | `servers`, `command` and `match`: what `/00-sessions-dashboard` starts as band 00, the one command it runs, and how the memory guard knows it | 1100 runs alone |
 | `database` | `port`, `name` and `pg_isready`: the one database 1100's System page shows a dot for | No dot |
-| `docs` | The docs folder `/coder-check` counts | None |
+| `docs` | The docs folder `/verify-docs` counts | None |
 | `color` | The square of 1100's icon on your phone, as `#rrggbb` | Orange |
 | `glyph` | What that icon draws: SVG markup, in Lucide's 24 by 24 stroke style | A rocket |
-| `home` | The folder of the project that builds my layer, when it sits on your Mac. `/layer-send` leaves a fix there | The fix lands in your own project, to send by hand |
+| `home` | The folder of the project that builds my layer, when it sits on your Mac. `/behaviour-send` leaves a fix there | The fix lands in your own project, to send by hand |
 | `hooks` | Your own hooks, by event: section 6 | None |
 | `own` | Folders an update leaves as you hold them: section 6 | None |
 | `usage` | A shared usage reader on this Mac: a program's path, `~` for your home. `.claude/lib/accounts.py` reads through it | None |
@@ -103,7 +103,7 @@ Until you name your topics, one stands in: Behaviour. Name yours in `.claude/sta
 
 - **Your own facts.** `.claude/project.json` is yours alone. My updates never touch it.
 - **Your own files.** Your own skills under new names, your own rules file in `.claude/rules/`, your own vault areas. New files never clash with my updates.
-- **Your own hooks.** `.claude/settings.json` is mine, the same in every project. Leave it as it is. A hook skill `/skill-creator` writes adds its two entries there. Name each hook of yours in `.claude/project.json`, under `hooks`, by its event:
+- **Your own hooks.** `.claude/settings.json` is mine, the same in every project. Leave it as it is. A hook skill `/behaviour-skill` writes adds its two entries there. Name each hook of yours in `.claude/project.json`, under `hooks`, by its event:
 
 ```
 "hooks": {
@@ -123,7 +123,7 @@ One more event is my layer's own: `AfterShip`. `/8-ship` runs each hook you name
 - **Your edits to my files.** Avoid them: every update then stops on that file. A fix to one of mine goes back to me instead, in section 8.
 - **Your version of one of my skills.** A skill of the same name in your account's own folder beats the project's: `~/.claude/skills/` for account 1, `~/.claude-work/skills/` for account 2. It holds in all your projects, so use it rarely.
 
-`/behaviour-doctor` checks what you change against my rules: 19.
+`/7-behaviour` checks what you change against my rules: 19.
 
 ## 7. The memory guard, if you want it
 
@@ -136,7 +136,7 @@ Its name is the same in every project. Installing it in a second project replace
 Once I push an update, take it in a session. Commit your own work first, with `/8-ship`. Then type:
 
 ```
-/layer-update
+/behaviour-update
 ```
 
 It merges my newest `main` into your branch. When nothing is new, it answers "Up to date".
@@ -150,7 +150,7 @@ It ends on its checks, one line each: your facts print, my own checks pass on yo
 **A fix of yours, back to me.** You fixed one of my files, and every project should have it. Type:
 
 ```
-/layer-send
+/behaviour-send
 ```
 
 It lists each file of mine your project changed since its last update. You pick. It writes one patch file. With `home` set in `.claude/project.json`, the patch lands in my project's inbox. With none, it lands in your `.claude/state/layer-outbox/`: send me that file.
@@ -176,7 +176,7 @@ Each break you meet is a fix for my layer too.
 - Your own agenda topics.
 - A skill of yours beating mine of the same name, and `~/.claude/skills/` reaching your other accounts.
 - `~/.claude/CLAUDE.md` for a project outside your home folder.
-- `/layer-update` and `/layer-send` in a real project, from GitHub. My trial ran their tool in a scratch folder: an update with new commits, a clash, and a patch.
+- `/behaviour-update` and `/behaviour-send` in a real project, from GitHub. My trial ran their tool in a scratch folder: an update with new commits, a clash, and a patch.
 - A hook of your own, run by `own-hooks.py` inside a real session. My trial ran it in a scratch folder.
 - An `AfterShip` hook, and a folder named under `own`, in a real project.
 - Updating the zero-turn mod on each account. No walk tested it.

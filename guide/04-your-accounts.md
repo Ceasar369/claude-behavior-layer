@@ -1,22 +1,14 @@
 # 04 — Your accounts
 
-One Claude account or several, up to nine, joined to my layer. Do this before any step launches a second session.
+Your own accounts, joined to my layer: Claude's first, other companies' if you have them. Do this before any step launches a second session.
 
-## What an account is
+My layer prefers Claude. Other companies' accounts are extra seats beside it.
 
-An account is one Claude login, kept in one folder on your Mac. Its number is the name my layer gives it.
+## What a Claude account is
 
-You choose how many accounts you use, one to nine, and which number goes to which login. You also choose each one's folder. The list pairs them; the folder's name never has to match the number.
+An account is one Claude login, kept in one folder on your Mac. Its number, 1 to 9, is the name my layer gives it.
 
-One Mac's list, as an example:
-
-| Account | Its folder | How a session starts on it |
-|---|---|---|
-| 1 | `~/.claude` | `claude` |
-| 2 | `~/.claude-work` | `CLAUDE_CONFIG_DIR=~/.claude-work claude` |
-| 3 | `~/.claude-extra` | `CLAUDE_CONFIG_DIR=~/.claude-extra claude` |
-
-Here account 3 lives in `~/.claude-extra`: a login once kept as a fourth account, renumbered after another was retired. Its folder never moved.
+You choose how many you use, which number goes to which login, and each one's folder. The list pairs them; the folder's name never has to match the number.
 
 My layer launches each session on one of them. `~/.claude-accounts.json` names them for it: one file per Mac, for every project. With no file, there is one account, 1, in `~/.claude`.
 
@@ -36,7 +28,7 @@ The status line then opens with your name. 1100's System page shows your plan af
 
 ## Each extra account: four acts
 
-Account 2, in `~/.claude-work`, is the example. Each one after it is the same, with its own number and its own folder. Any new, empty folder will do: `~/.claude-work` works as well as `~/.claude-old`.
+Account 2, in `~/.claude-work`, is the example. Each one after it is the same, with its own number and its own new, empty folder.
 
 **1. Its login, in its own folder** (your hands). In iTerm2, type:
 
@@ -81,7 +73,7 @@ Skipped, my layer never uses that account. A session you start on it by hand rea
 
 ## Then, on 1100
 
-Type `/00-sessions-dashboard restart`. Each account then shows on 1100: a pill on the launch and handover pages, `claude-1`, `claude-2`, and a card on System, at `http://localhost:1100/system`.
+Type `/00-sessions-dashboard restart`. Each account then shows on 1100: a pill on the launch and handover pages, `claude-1`, and a card on System, at `http://localhost:1100/system`.
 
 On System, set an order: type `1 2` in its order box, then Save. Each launch naming no account takes the next turn. With no order, every launch takes account 1.
 
@@ -97,6 +89,26 @@ From Claude Code 2.1.283, nothing to set: 02.
 
 Nothing to set. A session on any account drives your Chrome, through the Playwright Extension: 15.
 
+## Codex accounts
+
+`~/.codex-accounts.json` lists your Codex accounts, one file per Mac. Each holds a number and its Codex folder:
+
+```
+{"accounts": {"1": {"folder": "~/.codex"}}}
+```
+
+With no file, my layer offers no Codex account. Each listed one shows on 1100's launch page as a pill, `codex-1`, with what its week has left when 1100 can read it.
+
+## Gemini accounts
+
+`~/.gemini-accounts.json` lists your Gemini accounts, the same way:
+
+```
+{"accounts": {"1": {"folder": "<its folder>"}}}
+```
+
+With no file, my layer offers no Gemini account. Each listed one shows on the launch page as a pill, `gemini-1`.
+
 ## Retiring an account
 
 1. Take its line out of `~/.claude-accounts.json`, then type `/00-sessions-dashboard restart`. Its card and pills leave 1100.
@@ -111,7 +123,7 @@ What still names the retired number is passed over:
 
 - Its turns stay in each project's order, skipped, so a list mended later finds the order whole.
 - A handover that saved it takes the order's next account instead.
-- A launch row naming it is refused: "Row 1: account 4 is not on this Mac's list."
+- A launch row naming it is refused: "Row 1: account 5 is not on this Mac's list."
 - Its `limits-N.json` is no longer written, nor shown on System.
 
 ## Renumbering an account
@@ -124,7 +136,7 @@ Each project's saved state names accounts by number. Change each from the old nu
 |---|---|
 | `.claude/state/accounts/order.json` | each turn in `order` |
 | `.claude/state/accounts/pins.json` | each key |
-| `.claude/state/finish/limits-N.json` | the file's name: rename `limits-4.json` to `limits-3.json` |
+| `.claude/state/finish/limits-N.json` | the file's name: account 5 renumbered 3 renames `limits-5.json` to `limits-3.json` |
 | `.claude/state/sessions/NN/record.json` | `account` |
 | `.claude/state/sessions/NN/resume.json` | `account`, kept for a handover |
 | `.claude/state/sessions/NN/launch.json`, `stages.json` | each row's `account` |
@@ -132,14 +144,6 @@ Each project's saved state names accounts by number. Change each from the old nu
 A number moved onto one the list just retired takes that number's old files. Set the old ones aside first: a retired account's `limits-3.json` would show as the new account 3's until its first read.
 
 A session already running keeps its folder. Its records name the old number until it stops.
-
-## On my own Mac
-
-My list already holds my accounts. It is one file per Mac, so a new project of mine sees all of them. I never type this document's list lines: each replaces the whole list.
-
-Each project keeps its own order, in its own `.claude/state/accounts/order.json`. A new project starts with none: every launch takes account 1. I set its order on its own System page.
-
-Each of my accounts trusts the new project once: act 3, on every account but 1.
 
 ## Unproven here
 
@@ -150,13 +154,16 @@ Each of my accounts trusts the new project once: act 3, on every account but 1.
 - Typing the order, and pressing Save. My walk set it through the same code.
 - 1100's restart showing a new account. My walk drew it on a fresh copy of 1100.
 - Moving Chrome to another account.
-- Writing the list with these lines. My Mac's list was written long ago.
-- Renumbering by this table. My Mac renumbered once, by hand, before it was written.
+- Writing the list with these lines.
+- Retiring and renumbering by these steps. No walk did either.
+- Codex's and Gemini's lists, and their pills. Read from my code; no walk wrote one.
+- How a Codex or Gemini account logs in, and which folder Gemini's needs. No walk did it.
+- What a Codex or Gemini account has left, on 1100. It needs a usage reader no walk set up.
 
 ## Check
 
-- 1100's System page shows one card per account in your list.
-- Its launch page, behind Launch under the utilities button, shows one pill per account.
-- On each extra account, `CLAUDE_CONFIG_DIR=~/.claude-work claude` at your project's root opens with no trust dialog. Type `/exit`.
+- 1100's System page shows one card per Claude account in your list.
+- Its launch page, behind Launch under the utilities button, shows one pill per account, of every company you listed.
+- On each extra Claude account, `CLAUDE_CONFIG_DIR=~/.claude-work claude` at your project's root opens with no trust dialog. Type `/exit`.
 
 Opening the launch page the first time installs iTerm2's Python package into `.claude/state/iterm/venv`: 20 MB, over the network, once per project. The page reads, splits and rearranges your panes through it. It needs version 1.14 or newer.

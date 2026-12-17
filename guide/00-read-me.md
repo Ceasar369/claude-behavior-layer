@@ -65,7 +65,7 @@ Twenty-two documents, one step each, in order. Each ends with a check you run wi
 | `01-how-it-thinks.md` | Sessions, skills, hooks and 1100, then my three rule files |
 | `02-your-mac.md` | What your Mac needs, and three settings |
 | `03-download-it.md` | My layer into your folder, your first session, and 1100 |
-| `04-your-accounts.md` | One, two or three Claude accounts |
+| `04-your-accounts.md` | Your Claude accounts, and other companies' |
 | `05-clarify.md` | A decision answered on 1100, then every clarify shape |
 | `06-your-first-team.md` | Launch, message, end, hand over, save, stop |
 | `07-thinker.md` | One subject thought through, round by round |
@@ -74,7 +74,7 @@ Twenty-two documents, one step each, in order. Each ends with a check you run wi
 | `10-blurbs.md` | Files for ChatGPT, Muse, or your Chrome |
 | `11-handovers.md` | A session saved, resumed in a fresh one, then reported |
 | `12-more-hands.md` | Work handed to a new session, followed, and read |
-| `13-self-drive.md` | One task to its end, then the session stops itself |
+| `13-self-drive.md` | One task driven to its end by `/team-drive itself`, then the session stops itself |
 | `14-teams.md` | A team of one mission, with a helper |
 | `15-chrome.md` | A session in your own Chrome |
 | `16-prototypes.md` | Your prototypes app, one generation, a lock-in |

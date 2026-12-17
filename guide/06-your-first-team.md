@@ -7,7 +7,7 @@ Launch a session, message it, end it, hand over, save, stop. Each step ran in my
 Type into session 02:
 
 ```
-/launch one session: it writes today's date, from the date command, into date.txt at this project's root, then waits for my next message.
+/session-launch one session: it writes today's date, from the date command, into date.txt at this project's root, then waits for my next message.
 ```
 
 Session 03 opens in a pane below yours, and does it.
@@ -19,7 +19,7 @@ On a launch page, drag any pane, including one already open. The moves apply onl
 ## Message it
 
 ```
-/message 03 add a second line to date.txt that says: written by session 03.
+/session-message 03 add a second line to date.txt that says: written by session 03.
 ```
 
 It reaches 03 as if you had typed it there.
@@ -29,16 +29,16 @@ On a session's Transcript tab, a copy block has Copy. A hand-off has Copy, Type 
 ## End it
 
 ```
-/reaper 03
+/9-stop 03
 ```
 
 A hook answers like this:
 
 ```
-UserPromptSubmit operation blocked by hook: 1 successfully ended: 03.
+UserPromptSubmit operation blocked by hook: Session 03 successfully ended. Kept N files in <its report>.
 ```
 
-03's process, pane and folder are gone. What it wrote elsewhere, like `date.txt`, stays.
+03's process and pane are gone. Its files are kept in 02's report. What it wrote elsewhere, like `date.txt`, stays.
 
 02 never sees that answer: a hook gave it, not 02. If 02 later says 03 still runs, it is wrong.
 
@@ -71,10 +71,10 @@ It commits every change in your project, on the branch your `.claude/project.jso
 ## Stop
 
 ```
-/9-session-stop
+/9-stop
 ```
 
-Typed bare, it goes through the session's model first. The model checks that nothing you asked for still holds the session, then stops it. `/9-session-stop now` stops at once, with no check.
+Typed bare, it goes through the session's model first. The model checks that nothing you asked for still holds the session, then stops it. `/9-stop now` stops at once, with no check.
 
 The stop ends the session's ports, deletes its folder, and closes its pane. The pane closes at once, so its answer shows only in the session's transcript. Its answer reads like this:
 
@@ -84,10 +84,11 @@ Session 02 successfully stopped. No port was running. Exiting.
 
 What sat in its folder goes with it: its waves, its blurbs, its handover copies.
 
-Each next document starts in a session at your project's root. Start one as in 03: `claude`, then `/0-session-start 02`.
+Each next document starts in a session at your project's root. Start one as in 03: `claude`, then `/0-session 02`.
 
 ## Unproven here
 
+- `/session-launch`, `/session-message` and `/9-stop` by their new names. My walk ran their older names.
 - `/8-ship push`. My walks had no remote.
 - The launch page moves, its Undo move and its two banners.
 - The Transcript buttons.

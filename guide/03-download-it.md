@@ -26,7 +26,7 @@ git clone https://github.com/Ceasar369/claude-behavior-layer.git .
 
 My layer's files land at the folder's root, with this guide.
 
-Then, in your first session, type `/layer-update`. It answers "Up to date", and renames the clone's remote to `layer`, which only fetches. Your own repository takes the name `origin` when you add it. Every later take is that one command: 20.
+Then, in your first session, type `/behaviour-update`. It answers "Up to date", and renames the clone's remote to `layer`, which only fetches. Your own repository takes the name `origin` when you add it. Every later take is that one command: 20.
 
 ## Into your project
 
@@ -39,7 +39,7 @@ git merge --allow-unrelated-histories FETCH_HEAD
 
 Your project may have its own history, unrelated to my layer. That flag lets git join them.
 
-This first take is by hand: your project holds no `/layer-update` yet. Every later take is `/layer-update`: 20.
+This first take is by hand: your project holds no `/behaviour-update` yet. Every later take is `/behaviour-update`: 20.
 
 Git stops once on each file we both hold. In my test project, that was `CLAUDE.md` and `.gitignore`, and nothing else. Join each by hand, then commit:
 
@@ -114,13 +114,13 @@ Line one: your account, your session's number, the model and its effort. Line tw
 
 `[1]` is your account's number, until you name it: document 04. A session on an account my layer does not know reads `[?]`. The model and effort are your own settings.
 
-**Claim your number.** Type `/0-session-start 02`. A hook answers:
+**Claim your number.** Type `/0-session 02`. A hook answers:
 
 ```
 UserPromptSubmit operation blocked by hook: Session successfully renamed to 02.
 ```
 
-Your session is now 02. The top edge of your prompt box shows `02` at once. A bare `/0-session-start` takes a free number from 02 up. No launch hands out 01: it is the advisor’s seat.
+Your session is now 02. The top edge of your prompt box shows `02` at once. A bare `/0-session` takes a free number from 02 up. No launch hands out 01: it is the advisor’s seat.
 
 The status line shows it only after the session's first model turn: the claim spent none. Until then, line one holds no number, and line two shows `?` for each limit. Your first model turn comes in 05.
 
@@ -166,9 +166,9 @@ The door has a switch. `python3 .claude/tools/app-door.py shut` refuses every ca
 
 Its line 14 is a stand-in: each of your project's names, its extension and its 1100, one step each. Fill it first: document 20 lists it. A ZIP built before then carries the stand-in unfilled.
 
-Then type `/app-skill` in a session, naming that change. It writes the skill, and zips it as `.claude/app-skills/start-app-link.zip`. A fresh download holds no ZIP.
+Then zip its folder yourself. In Terminal, in `.claude/app-skills/`, type `zip -r start-app-link.zip start-app-link`. A fresh download holds no ZIP.
 
-In the Claude app, upload that ZIP: Customize, then Skills, then **+**, **+ Create skill**, then **Upload a skill**. `/app-skill` hands you these steps, with the ZIP's whole path. Where the app shows Plugins in place of Customize, the way to upload is not found.
+In the Claude app, upload that ZIP: Customize, then Skills, then **+**, **+ Create skill**, then **Upload a skill**. Where the app shows Plugins in place of Customize, the way to upload is not found.
 
 To stop an installed keep for good, replace `<its label>` with its label, then type these lines in Terminal:
 
@@ -179,7 +179,7 @@ rm ~/Library/LaunchAgents/<its label>.plist
 
 ## Unproven here
 
-- `/layer-update` in a fresh clone, through this guide. My trial ran its tool in a scratch folder.
+- `/behaviour-update` in a fresh clone, through this guide. My trial ran its tool in a scratch folder.
 - Taking `main` with no GitHub account. My walk's Mac was signed in to GitHub.
 - `git clone` into the folder. My walk ran `git init`, then `git pull`.
 - A branch named other than `main`. My Mac's git takes `main` from Xcode's own settings.
@@ -188,6 +188,8 @@ rm ~/Library/LaunchAgents/<its label>.plist
 - Copying the sample. My walk wrote the file by hand, named Newcomer Trial.
 - 1100 starting on 21100 for a new project, through this guide. Another project of mine fixes the same shift, set by hand. No walk of this guide ran it.
 - Without the shift: stopping my other project's 1100, so this one's starts. No walk stopped mine.
+- `/0-session 02` by its new name. My walk ran its older name.
+- Zipping the app skill by hand. My walk zipped it through a skill now gone.
 - Installing the zero-turn mod, and its answer to a session's Skill call. No walk tested either.
 - Reusing its marketplace across projects, or moving its source folder. No walk tested either.
 - The app door: its extension, its keep under launchd, open and shut, each chat's view, and the app skill's upload. No walk tested them.

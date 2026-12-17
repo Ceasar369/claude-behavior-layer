@@ -47,7 +47,7 @@ It said back two items. I typed `Agree both.`, and it added the line.
 **Summary** says what is agreed, what is left to do, and what is still open:
 
 ```
-/clarify-summary the README at this folder's root
+/clarify-where-we-stand the README at this folder's root
 ```
 
 **Steps** says what happens next, in order, each step with its owner:
@@ -59,7 +59,7 @@ It said back two items. I typed `Agree both.`, and it added the line.
 **Full picture** steps back in three sections, each zooming into the one before:
 
 ```
-/clarify-full-picture I'm lost in this folder's work so far
+/clarify-where-we-stand I'm lost in this folder's work so far
 ```
 
 **Items** is the one you met above. An explaining item shows one idea, and rules nothing: it is the route above.
@@ -71,7 +71,8 @@ A move that waits on you says so, under Your move. Say nothing, and nothing runs
 ## Unproven here
 
 - macOS asking to let Python control iTerm2, at your first Send. My Mac allowed it long ago.
-- `/clarify-recap-items`, `/edge-cases` and explaining items. No walk ran them here.
+- `/clarify-where-we-stand`, which replaced the two I walked.
+- `/clarify-recap-items`, `/clarify-edge-cases` and explaining items. No walk ran them here.
 
 ## Check
 

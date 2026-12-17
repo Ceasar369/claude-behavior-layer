@@ -4,7 +4,7 @@ A skill of your own, written to my layer's standard, then proven in a fresh sess
 
 ## What it does
 
-`/skill-creator` writes a new skill to my layer's standard. When no judgment is needed, it writes a hook: the skill then answers at once, and costs no turn.
+`/behaviour-skill` writes a new skill to my layer's standard. When no judgment is needed, it writes a hook: the skill then answers at once, and costs no turn.
 
 A skill's leading digit names its family, as 01 shows. Name the digit in your line, or say it takes none. Mine took none.
 
@@ -13,7 +13,7 @@ A skill's leading digit names its family, as 01 shows. Name the digit in your li
 In session 02:
 
 ```
-/skill-creator when I type /guide-count, it prints each guide document's line count and word count side by side, then both totals. It takes no leading digit. Prove it in a fresh session, launched for it, then stop that session through its own /9-session-stop.
+/behaviour-skill when I type /guide-count, it prints each guide document's line count and word count side by side, then both totals. It takes no leading digit. Prove it in a fresh session, launched for it, then stop that session through its own /9-stop.
 ```
 
 It chose a hook, "no judgment is needed", and wrote three things. Today it writes them in its own copy of the layer, made by `.claude/tools/fix.py`, then lands them:
@@ -34,7 +34,7 @@ A hook skill costs no tokens. Every prompt and skill call in the project then ta
 
 ## Unproven here
 
-- `/skill-creator` with no digit named. My line named it, so its question never showed.
+- `/behaviour-skill` with no digit named. My line named it, so its question never showed.
 - The 37 milliseconds. Nothing measured them.
 
 ## Check

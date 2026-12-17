@@ -4,7 +4,7 @@ What you changed in my layer, checked against my rules.
 
 ## What it does
 
-`/behaviour-doctor` finds what your latest behaviour changes missed, against my own rules. Its first checkup reads your last commit, and every change not yet saved. Its findings come to you as a wave on 1100.
+`/7-behaviour` finds what your latest behaviour changes missed, against my own rules. Its first checkup reads your last commit, and every change not yet saved. Its findings come to you as a wave on 1100.
 
 Run it after your first skill, 18: it then has something to read.
 
@@ -13,7 +13,7 @@ Run it after your first skill, 18: it then has something to read.
 In session 02:
 
 ```
-/behaviour-doctor
+/7-behaviour
 ```
 
 Its turn ends at once: "Checkup running". One checker agent reads your changes in the background. A second agent then tries to disprove each finding.
@@ -21,7 +21,7 @@ Its turn ends at once: "Checkup running". One checker agent reads your changes i
 In my last walk, the checkup read four files: the new skill's three, and `.claude/project.json`. It took twenty-one minutes, and 299,539 tokens. It found two real gaps:
 
 1. `CLAUDE.md` still named `work` as the branch my sessions share, where the trial's branch was `main`.
-2. The new skill's menu line, `.claude/skills/guide-count/SKILL.md:3`, held no quoted phrase. `/skill-creator` asks for one: words you say that mean the skill, like `/reaper`'s "Kill sessions 3, 4 and 5".
+2. The new skill's menu line, `.claude/skills/guide-count/SKILL.md:3`, held no quoted phrase. `/behaviour-skill` asks for one: words you say that mean the skill, like `/9-stop`'s "Kill sessions 3, 4 and 5".
 
 The findings showed as a wave. Yours shows at `http://localhost:1100/p/clarify/02`. On item 1, I pressed Agree. Item 2 asks for your phrase, so I typed: Agree, with the phrase "count the guide". Then I pressed Send.
 

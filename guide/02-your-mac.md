@@ -25,7 +25,7 @@ Optional, each for one comfort:
 
 | What | For |
 |---|---|
-| Google Chrome, with Microsoft's Playwright Extension | `/drive-chrome`: a session driving your own Chrome, with your logins. Document 15 |
+| Google Chrome, with Microsoft's Playwright Extension | `/session-chrome`: a session driving your own Chrome, with your logins. Document 15 |
 | pnpm | The prototypes app my walk built. Document 16 |
 | Tailscale, and librsvg | 1100 on your phone, with its icon |
 

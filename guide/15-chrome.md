@@ -15,7 +15,7 @@ Then press its icon once. It makes the profile's key, which `.claude/tools/chrom
 In any session:
 
 ```
-/drive-chrome open https://example.com in a new tab, read its heading and its one link's address, then close the tab. Read only: click nothing, type nothing.
+/session-chrome open https://example.com in a new tab, read its heading and its one link's address, then close the tab. Read only: click nothing, type nothing.
 ```
 
 My line named no profile, so it took the Default one, through `.mcp.json`'s `chrome-default` server.
@@ -42,6 +42,7 @@ A session started after that reaches the profile.
 
 ## Unproven here
 
+- `/session-chrome` by its new name. My walk ran its older name.
 - A page behind a login. My walk read an open page.
 - A profile past `Default`, on your Mac. Mine reached two more.
 
