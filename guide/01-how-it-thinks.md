@@ -8,9 +8,9 @@ Sessions, skills, hooks and 1100, through one real case. Then my three rule file
 
 **A number.** Two digits a session claims, like `01`. Its folder is `.claude/state/sessions/01/`. `01` is the advisor's seat. `02` to `09` are side sessions. `10`, `20` and on are team leads' seats: team lead `10` leads `11` to `19`.
 
-**The advisor.** `/thinker-advisor` takes seat 01 when it is free. It reads, researches and gives you its second opinion. It launches or drives a session only as its skill's Step 2b says, and never writes outside its own folder.
+**The advisor.** `/thinker-advisor` takes seat 01 when it is free. It reads, researches and gives you its second opinion. It launches or drives a session only as its skill's Step 2b says, and never writes outside its own folder. Asked about a session that finished, it stops it itself, after bringing you what it left open.
 
-A session whose name ends in `-advisor` shows an Advise panel, atop its Transcript tab. Closed, it is a small Advise tab. Open, it lists the sessions on its own list: Type and Send ask the advisor about one, and Follow hands it one to follow. In any session, `/team-answer` helps you answer another session: say "Help me answer session 05".
+A session whose name ends in `-advisor` or `-behaviour-lead` shows an Advise panel, atop its Transcript tab. Closed, it is a small Advise tab. Open, it lists the sessions on its own list: Type and Send ask the advisor about one, and Follow hands it one to follow. In any session, `/team-answer` helps you answer another session: say "Help me answer session 05".
 
 **A skill.** A command a session runs, like `/session-launch`. Each is one `SKILL.md` in `.claude/skills/`. Only its one-line description loads at start. Its body loads when it runs.
 
@@ -58,7 +58,7 @@ Seven kinds of file. Each has one job, and costs what its job needs.
 
 - **`CLAUDE.md`.** Every session loads it before its first word: every turn's shape, the front door, who holds authority. Every word is paid on every turn, so it stays short.
 - **`.claude/rules/`.** Loaded by every session too. `talking.md`: how a session speaks to you. `thinking.md`: how it reasons. Each rule is stated once.
-- **`.claude/skills/`.** A menu. A family shares one digit: 1 team, 2 clarify, 3 thinker, 4 prototype, 5 coder, 6 agenda, 7 walk. Its router, like `/1-team`, is the one you type. It calls the rest. Three more digits stand alone: 0 starts, 8 saves, 9 stops.
+- **`.claude/skills/`.** A menu. A family shares one digit: 1 team, 2 clarify, 3 thinker, 4 prototype, 5 coder, 6 verify, 7 behaviour. Its router, like `/1-team`, is the one you type. It calls the rest. Three more digits stand alone: 0 starts, 8 saves, 9 stops.
 - **`.claude/hooks/`.** What never needs judgment. Some answer a skill, like `/8-ship`. Others guard every session: `guard.py` runs before every shell command, and refuses `pkill`.
 - **`.claude/lib/` and `.claude/tools/`.** The code, in Python. A thing two files need lives once, in `lib/`.
 - **`.claude/mods/`.** The zero-turn mod, written in TypeScript.

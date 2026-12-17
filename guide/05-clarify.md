@@ -66,13 +66,15 @@ It said back two items. I typed `Agree both.`, and it added the line.
 
 **Recap**, `/clarify-recap-items`, writes every item you agreed in a session's waves into one file, each as its question and final answer.
 
+**Wave document**, `/clarify-wave-document`, explains another session's open wave in one document, on its Explanation tab. Each item carries its verdict. Say "Explain session 02's wave". It places nothing: you answer the wave yourself.
+
 A move that waits on you says so, under Your move. Say nothing, and nothing runs.
 
 ## Unproven here
 
 - macOS asking to let Python control iTerm2, at your first Send. My Mac allowed it long ago.
 - `/clarify-where-we-stand`, which replaced the two I walked.
-- `/clarify-recap-items`, `/clarify-edge-cases` and explaining items. No walk ran them here.
+- `/clarify-recap-items`, `/clarify-wave-document`, `/clarify-edge-cases` and explaining items. No walk ran them here.
 
 ## Check
 

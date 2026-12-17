@@ -121,8 +121,21 @@ One login on two Macs shares its limits. Each Mac's 1100 sees the other's use.
 - What each mission left, kept at each close: `.claude/state/sessions/10/points/A.md`, when any was left.
 - What each mission wrote, where it wrote it: `findings/python.md`, in my walk.
 
+## The night lead
+
+A night with no plan takes `/night-lead`, typed once as you go to sleep. It runs a chain, one session per step, each launched and driven by it:
+
+1. Fix what reads red, at its cause.
+2. Push, fixing each red GitHub reads.
+3. Your project's own steps after its push. Its skill holds a stand-in row: write yours there.
+
+It builds nothing itself. Nothing waits on you: it answers as you. That one line is your push word for the night.
+
+In the morning, its report sits on its Explanation tab: the chain, what is live, each decision taken for you, what waits on you, and what stays unproven.
+
 ## Unproven here
 
+- `/night-lead`. No walk ran it here.
 - This night under today's commands, `/1-team drive plan` and `/0-session 10`. My walk ran older ones.
 - A whole night. My first night ran twelve minutes. No walk has run a drive longer.
 - A ruling taken for you, and its wave in the morning. No walk tested it.
