@@ -53,7 +53,7 @@ Where my own path differs, a document says so, under "On my own Mac".
 - **Skills to run it.** One line launches a session, messages it, hands it over, or ends it.
 - **A team lead.** One session plans the work as stages of sessions, writes each one's mission, and drives them to the end. It can run all night.
 - **1100.** A page on your Mac, at `http://localhost:1100`. Every decision a session needs from you waits there.
-- **My rules.** How a session talks to you, and how it reasons.
+- **My rules.** How a session works, talks to you, and reasons.
 
 ## How to take this guide
 
@@ -62,7 +62,7 @@ Twenty-two documents, one step each, in order. Each ends with a check you run wi
 | Document | Its step |
 |---|---|
 | `00-read-me.md` | This one: your start, what my layer gives you, and how to take it |
-| `01-how-it-thinks.md` | Sessions, skills, hooks and 1100, then my three rule files |
+| `01-how-it-thinks.md` | Sessions, skills, hooks and 1100, then my rule files |
 | `02-your-mac.md` | What your Mac needs, and three settings |
 | `03-download-it.md` | My layer into your folder, your first session, and 1100 |
 | `04-your-accounts.md` | Your Claude accounts, and other companies' |
@@ -71,18 +71,18 @@ Twenty-two documents, one step each, in order. Each ends with a check you run wi
 | `07-thinker.md` | One subject thought through, round by round |
 | `08-coder.md` | A small script, checked against the vault |
 | `09-agenda.md` | Items for your agenda, under topics |
-| `10-blurbs.md` | Files for ChatGPT, Muse, or your Chrome |
+| `10-blurbs.md` | Files for ChatGPT, a coding agent on your Mac, or Muse |
 | `11-handovers.md` | A session saved, resumed in a fresh one, then reported |
 | `12-more-hands.md` | Work handed to a new session, followed, and read |
 | `13-self-drive.md` | One task driven to its end by `/team-drive itself`, then the session stops itself |
 | `14-teams.md` | A team of one mission, with a helper |
-| `15-chrome.md` | A session in your own Chrome |
+| `15-chrome.md` | A session clicking in your own Chrome |
 | `16-prototypes.md` | Your prototypes app, one generation, a lock-in |
 | `17-your-first-night.md` | A plan of missions, driven while you sleep |
 | `18-your-own-skill.md` | A skill of your own, proven in a fresh session |
 | `19-the-doctor.md` | What you changed, checked against my rules |
 | `20-make-it-yours.md` | Your own facts, settings and pieces, then my updates |
-| `21-walks.md` | One part of your app, walked and judged by one session |
+| `21-walks.md` | A walk of your app, one file, and the walker you build for it |
 
 Every step is an offer. Take what serves you, in your own time. Skip the rest.
 
@@ -109,4 +109,4 @@ My last walk followed this guide whole, start to end, as a newcomer would: on my
 
 Your computer is a Mac, and you work in iTerm2. Then every document applies.
 
-On Windows or Linux, no pane opens and no wait wakes. Only my words travel there: `CLAUDE.md`, the rules and the playbook.
+On Windows or Linux, no pane opens and no wait wakes. Only my words travel there: `CLAUDE.md`, the rules, the moments and the playbook.

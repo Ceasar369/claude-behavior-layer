@@ -12,7 +12,7 @@ What your Mac needs before my layer runs, and three settings.
 | Python 3.12 or newer | Every hook, library module and tool | The first `python3` on your PATH |
 | Node 22 or newer, with `npx` | Each session's own browser, Playwright | The PATH Claude Code sees |
 | git | `/8-ship`, the behaviour doctor, and taking my layer | Your PATH |
-| gitleaks | `/8-ship push`'s secret scan | Your PATH: `brew install gitleaks` |
+| gitleaks | The secret scan of every save. With none, `/8-ship` and `/9-stop` save nothing | Your PATH: `brew install gitleaks` |
 | zsh | Every pane's shell | macOS's default shell |
 
 Your PATH is the list of folders your shell searches for a command.

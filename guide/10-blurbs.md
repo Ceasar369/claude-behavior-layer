@@ -1,14 +1,14 @@
 # 10 — Blurbs
 
-A file of words for a reader outside your session: ChatGPT, Muse, or a session holding your Chrome.
+A file of words for an AI outside your sessions: ChatGPT, a coding agent on your Mac, or Muse.
 
 ## What they do
 
-A blurb is one file, written for one reader. You paste it there yourself.
+A blurb is one file, written for one reader. You paste it there yourself. Your words pick the reader:
 
-- `/blurb gpt` carries my rules in full, so ChatGPT answers as my sessions would. With no reader named, it is this one.
-- `/blurb browser` carries my rule files in full, and the Communication section of this project's `CLAUDE.md`, for a session that holds your Chrome.
-- `/blurb muse` points Muse, Meta's AI agent, at this project's GitHub repository, and carries each document your talk needs.
+- **Any AI.** The default, ChatGPT included. It carries `CLAUDE.md`, my rules and each file the work needs, in full. It ends on a code word. A reply opening on that word read the whole file.
+- **A coding agent on your Mac.** Say "on this Mac", or name one, like Codex. It names each file by its path, and copies none.
+- **Muse**, Meta's AI agent. Name it. It points Muse at this project's GitHub repository, and carries each document your talk needs. It is refused until your project holds `library/library-MOC.md`, which my layer leaves out.
 - Words for another session need no blurb. One you want to read first comes as a hand-off in chat: "Send to session NN.", above a copy block.
 
 ## Your first try
@@ -16,26 +16,26 @@ A blurb is one file, written for one reader. You paste it there yourself.
 In session 02, one after the other:
 
 ```
-/blurb gpt GPT reads guide/00-read-me.md and hands back every word a newcomer may not know, each with a plain replacement
+/blurb it reads guide/00-read-me.md and hands back every word a newcomer may not know, each with a plain replacement
 ```
 
 ```
-/blurb browser the session opens https://example.com in my Chrome, reads the page's heading and its one link's address, and reports both as text
+/blurb a coding agent on this Mac reads guide/10-blurbs.md and names each command in it
 ```
 
-Each wrote one file in the session's folder, in under 35 seconds: `.claude/state/sessions/02/blurb-gpt-<date>-<time>.md`, and the same for browser. Each turn's move names where to paste it.
+Each writes one file in the session's folder, in under 35 seconds in my walk: `.claude/state/sessions/02/blurb-any-<date>-<time>.md`, then `blurb-mac-<date>-<time>.md`. Each turn's move names where to paste it.
 
-The GPT and browser files carry your own `~/.claude/CLAUDE.md`, once. What you write there in 20 reaches ChatGPT too.
+The first file carries your own `~/.claude/CLAUDE.md` too. What you write there in 20 reaches ChatGPT.
 
-The GPT file also carries the line of `CLAUDE.md` naming `work` as the branch your sessions share. Name yours there: 20.
+It also carries the line of `CLAUDE.md` naming `work` as the branch your sessions share. Name yours there: 20.
 
 A session's stop deletes its folder, its blurbs with it. Paste them first.
 
 ## Unproven here
 
 - Pasting any of them. My walk pasted nothing anywhere.
-- The one skill `/blurb`, and its Muse reader. My walk ran the two skills it replaced.
+- The one skill `/blurb`, and its Muse reader. My walk ran the two skills it replaced. Only its tool ran, in a scratch folder.
 
 ## Check
 
-`.claude/state/sessions/02/` holds two files: one opening `blurb-gpt-`, one `blurb-browser-`.
+`.claude/state/sessions/02/` holds two files: one opening `blurb-any-`, one `blurb-mac-`.

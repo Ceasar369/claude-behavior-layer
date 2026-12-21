@@ -35,13 +35,13 @@ You can also download it and run it locally.
 
 Use a separate trial folder first.
 The full environment requires **macOS and iTerm2**.
-Install **Python 3.12+**, **Node.js 22+**, **git**, and current **Claude Code**.
+Install **Python 3.12+**, **Node.js 22+**, **git**, **gitleaks**, and current **Claude Code**.
 A Claude Code account is needed for live conversations.
 
 Check the commands your terminal will use:
 
 ```sh
-command -v python3 claude node npx git
+command -v python3 claude node npx git gitleaks
 python3 --version
 claude --version
 node --version
@@ -71,9 +71,9 @@ Enable **Python API**, following [iTerm2's documentation](https://iterm2.com/pyt
 The first pane operation installs the `iterm2` Python package.
 macOS may request permission for Python to control iTerm2.
 
-Read the [communication rules](.claude/rules/talking.md) and [reasoning rules](.claude/rules/thinking.md).
+Read the [working rules](.claude/rules/how-we-work.md), [communication rules](.claude/moments/talking.md) and [reasoning rules](.claude/moments/thinking.md).
 Review [project settings](.claude/settings.json) before trusting the folder.
-They enable hooks and approve the isolated Playwright browser's tools.
+They enable hooks, and approve the tools of the isolated Playwright browser and of your own Chrome.
 
 From the trial folder, install the included local mod:
 
@@ -91,7 +91,7 @@ Playwright may download Chromium on its first browser use.
 Inside Claude Code, run these commands separately:
 
 ```text
-/0-session-start 02
+/0-session 02
 /00-sessions-dashboard restart
 ```
 
@@ -126,8 +126,8 @@ A project started with `layer.py` names its remote `layer`: use `layer/main` and
 python3 scripts/check.py
 ```
 
-This parses 214 Python files and five JSON files.
-It runs 36 existing tests using isolated temporary fixtures.
+This parses 302 Python files and five JSON files.
+It runs 35 existing tests using isolated temporary fixtures.
 The checks passed on macOS with Python 3.12 and 3.14.
 The mod and marketplace were validated under Claude Code 2.1.316, for v1.0.0.
 Its documented local installation commands passed an isolated trial then.

@@ -64,7 +64,7 @@ Then check the shift. Type:
 python3 .claude/tools/ports.py free
 ```
 
-It lists the shift each project on this Mac holds, then the lowest free one: `Free: 20000`. If it prints another, put that one in the file, so no two projects ever share a port.
+It lists the shift each project two folders deep in your home folder holds, then the lowest free one. If another project holds 20000, put a free one in the file, so no two projects ever share a port. Otherwise keep 20000, whatever it prints as free: this guide counts on it.
 
 The name is how 1100 calls your project, on your phone too. The branch is the only one `/8-ship` commits. With no file, `/8-ship` commits only a branch named `work`, and the name is your folder's.
 
@@ -76,7 +76,7 @@ Then type:
 python3 .claude/lib/project.py
 ```
 
-It prints, as JSON, the twenty-four facts my layer reads. `name` and `branch` are yours, and `shift` and `fixed` read 20000. The twenty others keep their defaults, most of them empty, until you set them: `folders`, `roles` and `sites` for your ports; `band`, `command` and `match` for band 00; `database`, `docs`, `editor` and `workspace`; `color` and `glyph` for 1100's icon; then `home`, `own`, `hooks` and `usage`; `layer_folder` and `references`; `lanes` and `guards`. Document 20 says what each sets.
+It prints, as JSON, the thirty facts my layer reads. `name` and `branch` are yours, and `shift` and `fixed` read 20000. The twenty-six others keep their defaults, most of them empty, until you set them: `folders`, `roles` and `sites` for your ports; `band`, `command`, `match`, `shared`, `deployed`, `at_start` and `lists` for band 00; `database`, `docs`, `editor` and `workspace`; `color` and `glyph` for 1100's icon; then `home`, `own`, `hooks` and `usage`; `layer_folder` and `references`; `lanes`, `guards`, `minutes` and `reader`. Document 20 says what sets them.
 
 ## Install the zero-turn mod
 
@@ -97,7 +97,7 @@ Started from 00's line, you are in it already: you started it there.
 
 Plain `claude` starts on your first account, account 1. Document 04 starts the others.
 
-**The trust dialog** (your hands). The first `claude` in a new project asks: "Is this a project you created or one you trust?" It warns that my `.claude/settings.json` pre-approves 70 tool permissions: the browser's. "No, exit" is picked. Press Down, then Return: "Yes, I trust this folder".
+**The trust dialog** (your hands). The first `claude` in a new project asks: "Is this a project you created or one you trust?" It warns that my `.claude/settings.json` pre-approves 101 tool permissions: 70 for each session's hidden browser, 31 for your Chrome. "No, exit" is picked. Press Down, then Return: "Yes, I trust this folder".
 
 It asks once per project, on each account. A trusted folder above it never counts: my walks trusted `~/Projects`, and each new project there still asked. Skipped on an account, every launch there fails after 90 seconds: document 04.
 

@@ -34,7 +34,7 @@ Every decision a session needs from you waits on 1100 like this, under the sessi
 
 ## Each shape, by its own name
 
-Each ran in my walk with these words, each in under a minute and a half.
+In my walk, each took under a minute and a half.
 
 **Understood** says back each instruction, then acts only on your word:
 
@@ -44,22 +44,18 @@ Each ran in my walk with these words, each in under a minute and a half.
 
 It said back two items. I typed `Agree both.`, and it added the line.
 
-**Summary** says what is agreed, what is left to do, and what is still open:
+**Where we stand** takes five parts, in order: Happened, Agreed, Open, Next, then its own opinion:
 
 ```
 /clarify-where-we-stand the README at this folder's root
 ```
 
+Lost? The same shape answers. Say "I'm lost", or leave the subject out.
+
 **Steps** says what happens next, in order, each step with its owner:
 
 ```
 /clarify-steps saving this folder's README in git, with /8-ship
-```
-
-**Full picture** steps back in three sections, each zooming into the one before:
-
-```
-/clarify-where-we-stand I'm lost in this folder's work so far
 ```
 
 **Items** is the one you met above. An explaining item shows one idea, and rules nothing: it is the route above.

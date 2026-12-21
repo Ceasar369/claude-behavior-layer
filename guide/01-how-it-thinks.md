@@ -1,6 +1,6 @@
 # 01 — How it thinks
 
-Sessions, skills, hooks and 1100, through one real case. Then my three rule files.
+Sessions, skills, hooks and 1100, through one real case. Then my rule files.
 
 ## The words
 
@@ -20,7 +20,7 @@ A session whose name ends in `-advisor` or `-behaviour-lead` shows an Advise pan
 
 **A wave.** One round of decisions a session lays out for you. You answer on 1100, then press Send.
 
-**A plan.** A team lead's work, in stages A, B, C. A stage holds every mission that can run together, with no cap. A team's seats, nine, limit what runs at once. A mission is one session's whole work, written in one file. Every plan runs by need: a mission goes out once each mission it needs has stopped.
+**A plan.** A team lead's work, in stages 1, 2, 3. A stage holds every mission that can run together, nine at most. Nine also run at once, at most. A mission is one session's whole work, written in one file. It wears two letters for life: `AA` and `AB` sit in stage 1, `BA` in stage 2. Every plan runs by need: a mission goes out once each mission it needs has stopped.
 
 ## Two kinds of answer
 
@@ -54,10 +54,11 @@ Documents 05, 06 and 17 give you each of those lines.
 
 ## How the files are organised
 
-Seven kinds of file. Each has one job, and costs what its job needs.
+Eight kinds of file. Each has one job, and costs what its job needs.
 
 - **`CLAUDE.md`.** Every session loads it before its first word: every turn's shape, the front door, who holds authority. Every word is paid on every turn, so it stays short.
-- **`.claude/rules/`.** Loaded by every session too. `talking.md`: how a session speaks to you. `thinking.md`: how it reasons. Each rule is stated once.
+- **`.claude/rules/`.** Loaded by every session too. It holds one page, `how-we-work.md`.
+- **`.claude/moments/`.** Read only when a skill or a rule names one. `talking.md`: how a session speaks to you. `thinking.md`: how it reasons. `writing.md`: how it writes for another reader.
 - **`.claude/skills/`.** A menu. A family shares one digit: 1 team, 2 clarify, 3 thinker, 4 prototype, 5 coder, 6 verify, 7 behaviour. Its router, like `/1-team`, is the one you type. It calls the rest. Three more digits stand alone: 0 starts, 8 saves, 9 stops.
 - **`.claude/hooks/`.** What never needs judgment. Some answer a skill, like `/8-ship`. Others guard every session: `guard.py` runs before every shell command, and refuses `pkill`.
 - **`.claude/lib/` and `.claude/tools/`.** The code, in Python. A thing two files need lives once, in `lib/`.
@@ -74,7 +75,7 @@ The playbook sits apart, in `knowledge/0010-playbook/`. A family's router reads 
 
 ## Your step
 
-Read `CLAUDE.md`, `.claude/rules/talking.md` and `.claude/rules/thinking.md`, whole.
+Read `CLAUDE.md` and `.claude/rules/how-we-work.md`, whole. Then `talking.md` and `thinking.md`, in `.claude/moments/`.
 
 Note what you would keep, and what you would change. Document 20 is where you change it.
 
@@ -83,7 +84,7 @@ Note what you would keep, and what you would change. Document 20 is where you ch
 - A session's own Skill call, with and without the zero-turn mod. No walk tested either.
 - The advisor and its panel. No walk tested them.
 - `/team-answer` in any session. No walk tested it here.
-- The case above under today's names, like `/0-session` and `/9-stop`. My walk ran their older names.
+- The case above under today's names, like `/0-session` and `/9-stop`. My walk ran their older names, and named its stage A.
 
 ## Check
 

@@ -44,7 +44,7 @@ In 02, now the successor:
 /session-report
 ```
 
-It writes `.claude/state/sessions/02/report.md`: what you agreed, what is done with its proof, what is left to do, what is still open. Each ruling cites its turn. It also lays out Agreed, To do and Still open in chat, then waits. In my walk: four minutes.
+It writes `.claude/state/sessions/02/report.md`: Agreed, Done, Next and Open. Each ruling quotes your words, and each check its proof. It also says Agreed, Next and Open in chat, then waits. In my walk: four minutes.
 
 ## Unproven here
 

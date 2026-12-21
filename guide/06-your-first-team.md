@@ -38,7 +38,9 @@ A hook answers like this:
 UserPromptSubmit operation blocked by hook: Session 03 successfully ended. Kept N files in <its report>.
 ```
 
-03's process and pane are gone. Its files are kept in 02's report. What it wrote elsewhere, like `date.txt`, stays.
+03's process and pane are gone. Its files are kept in 02's report. What it wrote elsewhere stays.
+
+A stop first commits the files its session wrote. `date.txt` is new at your project's root, so the answer lists it as left out: "Save the work", below.
 
 02 never sees that answer: a hook gave it, not 02. If 02 later says 03 still runs, it is wrong.
 
@@ -58,15 +60,28 @@ This is how a session goes on once its context runs full. A drive hands its sess
 /8-ship
 ```
 
-In my walk, it answered:
+It answers like this:
 
 ```
 UserPromptSubmit operation blocked by hook: 3 paths successfully committed to main.
 ```
 
-It commits every change in your project, on the branch your `.claude/project.json` names: tracked or not, `.claude/` included, minus what `.gitignore` refuses. Your own unsaved changes go in too.
+It commits on the branch your `.claude/project.json` names, `.claude/` included, minus what `.gitignore` refuses. Your own unsaved changes go in too. Its answer lists what it left out:
 
-`/8-ship push` also pushes, once gitleaks finds no secret in what it sends. A project holding `code/checks/push-lint.ts` runs its lint lines too, and `tools/push-watch.py` then watches GitHub's checks.
+- A new file or folder at your project's root, until you add it by name.
+- A file another running session wrote. That session's stop saves it.
+- A file where gitleaks finds a secret.
+
+`date.txt` is new at the root. Add it, then ship again:
+
+```
+! git add date.txt
+/8-ship
+```
+
+Type each line alone. Do the same once for each new root folder, like `code/` in 08.
+
+`/8-ship push` also pushes, once gitleaks finds no secret in what it sends. It waits while another team still builds. `/8-ship push now` goes anyway. A project holding `code/checks/push-lint.ts` runs its lint lines too, and `.claude/tools/push-watch.py` then watches GitHub's checks.
 
 ## Stop
 
@@ -76,7 +91,7 @@ It commits every change in your project, on the branch your `.claude/project.jso
 
 Typed bare, it goes through the session's model first. The model checks that nothing you asked for still holds the session, then stops it. `/9-stop now` stops at once, with no check.
 
-The stop ends the session's ports, deletes its folder, and closes its pane. The pane closes at once, so its answer shows only in the session's transcript. Its answer reads like this:
+The stop commits the files the session wrote. If one cannot be saved, a bare stop is refused, and says why. Then it ends the session's ports, deletes its folder, and closes its pane. The pane closes at once, so its answer shows only in the session's transcript. Its answer reads like this:
 
 ```
 Session 02 successfully stopped. No port was running. Exiting.
@@ -90,6 +105,7 @@ Each next document starts in a session at your project's root. Start one as in 0
 
 - `/session-launch`, `/session-message` and `/9-stop` by their new names. My walk ran their older names.
 - `/8-ship push`. My walks had no remote.
+- What a save leaves out, in a real session. Only its hook ran, in a scratch folder.
 - The launch page moves, its Undo move and its two banners.
 - The Transcript buttons.
 

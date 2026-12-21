@@ -4,7 +4,7 @@ Your agenda: what you want worked on, under topics, and what waits on what.
 
 ## What it does
 
-`/agenda` keeps the items you dictate, each under a topic. 1100 draws them, under Agenda. Agenda sits under the utilities button on its rail, closed until you open it. Your agenda lives on your Mac, in `.claude/state/agenda/`. Each `/8-ship` copies it into `agenda-copy/agenda/`, which git keeps.
+`/agenda` keeps the items you dictate, each under a topic. 1100 draws them, under Agenda. Agenda sits under the utilities button on its rail, closed until you open it. Your agenda lives on your Mac, in `.claude/state/agenda/`. Each `/8-ship` copies it into `agenda-copy/agenda/`. Git keeps that copy once you type `! git add agenda-copy`, then `/8-ship` again: 06.
 
 ## Your first try
 

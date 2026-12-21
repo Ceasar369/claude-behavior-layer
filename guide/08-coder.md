@@ -24,14 +24,14 @@ A coder finds no word on your languages, versions or folders until you write it.
 
 ## Another coding hand
 
-No skill of mine hands a coding piece to Codex.
+Say "with Codex", and a Codex session writes the code, in a copy of its own. A fresh Claude session then reviews it, and brings it in. It needs a Codex account: 04.
 
-Codex sessions in your project read `AGENTS.md`. Keep it in step with `CLAUDE.md`.
+Codex sessions read `AGENTS.md`. It sends them to `CLAUDE.md` and `.claude/rules/`, then gives their own rules.
 
 ## Unproven here
 
-- A protocol's gate. Walk And Close names none.
 - `/verify-docs`, through `/6-verify`. My walk ran the older check.
+- Code written with Codex. No walk ran it.
 - A docs folder. `docs` in `.claude/project.json` names none, so the check searched the vault alone.
 
 ## Check

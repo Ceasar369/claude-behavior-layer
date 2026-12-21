@@ -22,9 +22,9 @@ One line to any session does both. A hook refuses a live edit of these files: th
 In CLAUDE.md, put this project's own name and words where the stand-in is: the title Claude Layer Trial, then one line, a throwaway trial of the layer, deleted after the walk. Then name main as the branch my sessions share, where it says work.
 ```
 
-Put your own name, words and branch in place of mine. It wrote both, then marked the doctor's finding built in `agreed.md`: 19. It left the two examples in `thinking.md` that name `work`: they are only examples.
+Put your own name, words and branch in place of mine.
 
-`AGENTS.md` is Codex's copy of `CLAUDE.md`, with one extra line telling it to read `.claude/rules/` first. Keep both files in step.
+`AGENTS.md` is Codex's. It sends Codex to `CLAUDE.md` and `.claude/rules/`, then gives its own rules. It needs nothing of yours.
 
 ## 3. Your project's facts: the other stand-ins
 
@@ -34,37 +34,41 @@ A line opening `> **Stand-in.**` waits for your project's facts. Find them:
 git grep -n "Stand-in"
 ```
 
-The twenty-three lines opening `> **Stand-in.**` are yours. The others belong to my code and skills, or to this guide: leave them. On a fresh download, they are these:
+The twenty-seven lines opening `> **Stand-in.**` are yours. The others belong to my code and skills, or to this guide: leave them. On a fresh download, they are these:
 
 | File | What goes there |
 |---|---|
 | `.claude/app-skills/start-app-link/SKILL.md:14` | Each of your project's names, its extension and its 1100, one step each |
-| `AGENTS.md:3` | Your project's name and what it is |
+| `.claude/skills/night-lead/SKILL.md:47` | Your project's own steps after its push, one row each: 17 |
 | `CLAUDE.md:3` | Your project's name and what it is |
+| `knowledge/0010-playbook/0011-teams/teams-protocols/mission-protocols/protocol-a-screen-check.md:16` | Your own walker, when you have one: how it walks each path at every size. 21 |
+| `knowledge/0010-playbook/0011-teams/teams-protocols/mission-protocols/protocol-a-screens-mission.md:22` | Your own walker, when you have one: how a mission writes its paths, and where its pictures go. 21 |
+| `knowledge/0010-playbook/0013-thinking/the-five-sources.md:15` | What a thinker reads on your product, one row each: what it holds, and where it lives |
 | `knowledge/0010-playbook/0013-thinking/the-parts.md:15` | Your project's parts that run nowhere, beside Behaviour |
-| `knowledge/0010-playbook/0015-coding/the-coding-axioms.md:45` | One layer of your project, and the one `code/` folder its session touches |
-| `knowledge/0010-playbook/0015-coding/the-stack/the-screen/the-screen-MOC.md:16` | Your own kinds of screen, one document each |
+| `knowledge/0010-playbook/0015-coding/the-coding-axioms.md:37` | One layer of your project, and the one `code/` folder its session touches |
+| `knowledge/0010-playbook/0015-coding/the-stack/the-screen/the-screen-MOC.md:19` | Your own kinds of screen, one document each |
 | `knowledge/0010-playbook/0015-coding/the-stack/the-stack-MOC.md:12` | `the-look.md`, once you write it: what every frontend looks like, and its token file |
-| `knowledge/0010-playbook/0015-coding/the-stack/the-tools.md:82` | The languages every frontend carries |
+| `knowledge/0010-playbook/0015-coding/the-stack/the-tools.md:80` | The languages every frontend carries |
 | `knowledge/0010-playbook/0019-targeted/the-map/outside-the-project.md:5` | What sits beside your project, and the one folder holding it |
 | `knowledge/0010-playbook/0019-targeted/the-map/outside-the-project.md:9` | That folder, by its full path |
 | `knowledge/0010-playbook/0019-targeted/the-map/outside-the-project.md:13` | The folders it holds |
 | `knowledge/0010-playbook/0019-targeted/the-map/outside-the-project.md:17` | Your archives, each folder and the trial it was |
 | `knowledge/0010-playbook/0019-targeted/the-map/outside-the-project.md:23` | Your references folder, by its full path |
 | `knowledge/0010-playbook/0019-targeted/the-map/outside-the-project.md:33` | Your references folder's section folders, when it has any |
-| `knowledge/0010-playbook/0019-targeted/the-map/running-locally.md:34` | Your port digits: each one, its folder, and what it is |
-| `knowledge/0010-playbook/0019-targeted/the-map/running-locally.md:49` | Any folder taking site digits in place of roles |
-| `knowledge/0010-playbook/0019-targeted/the-map/running-locally.md:59` | A session's port, from your project's digits |
-| `knowledge/0010-playbook/0019-targeted/the-map/running-locally.md:75` | One backend's port, and the band 00 address it calls |
-| `knowledge/0010-playbook/0019-targeted/the-map/running-locally.md:95` | Your database, when you have one: its port, and what writes to it |
-| `knowledge/0010-playbook/0019-targeted/the-map/the-browser.md:26` | Each Chrome profile on your Mac: its directory, and its Chrome label |
-| `knowledge/0010-playbook/0019-targeted/the-map/the-browser.md:32` | Each site you sign into, its address, and the profile holding its login |
-| `knowledge/0010-playbook/0019-targeted/the-map/the-repository.md:17` | Your folders under `code/`, each one and its layer |
+| `knowledge/0010-playbook/0019-targeted/the-map/running-locally.md:33` | Your port digits: each one, its folder, and what it is |
+| `knowledge/0010-playbook/0019-targeted/the-map/running-locally.md:48` | Any folder taking site digits in place of roles |
+| `knowledge/0010-playbook/0019-targeted/the-map/running-locally.md:58` | A session's port, from your project's digits |
+| `knowledge/0010-playbook/0019-targeted/the-map/running-locally.md:74` | One backend's port, and the band 00 address it calls |
+| `knowledge/0010-playbook/0019-targeted/the-map/running-locally.md:94` | Your database, when you have one: its port, and what writes to it |
+| `knowledge/0010-playbook/0019-targeted/the-map/the-browser.md:31` | Each Chrome profile on your Mac: its directory, and its Chrome label |
+| `knowledge/0010-playbook/0019-targeted/the-map/the-browser.md:37` | Each site you sign into, its address, and the profile holding its login |
+| `knowledge/0010-playbook/0019-targeted/the-map/the-browser.md:53` | Each inbox you read, the addresses it receives, its own address, and its profile |
+| `knowledge/0010-playbook/0019-targeted/the-map/the-repository.md:20` | Your folders under `code/`, each one and its layer |
 | `knowledge/MOC.md:12` | Your own vault areas, `0020` to `0090`, one line each |
 
 A project with no servers can leave the server lines as they are.
 
-Before any new research, `thinking.md` sends a session to your references folder, and files new research there. Fill that line first, if you keep research.
+Before any new research, `.claude/moments/thinking.md` sends a session to your references folder. Fill that line first, if you keep research.
 
 `the-stack/` holds my own stack's choices: its tools, its layout, its formats, its screens. Keep what fits your project, and rewrite the rest.
 
@@ -76,7 +80,7 @@ Document 03 set its name and branch. Every other key is optional too.
 |---|---|---|
 | `ports` | `folders` and `roles`: the first and second digits your servers' ports may take; `sites`: a folder's own second digits, in place of the roles | 1100 alone; roles `1` backend, `2` frontend; no sites |
 | `shift` | A shift every port always takes: 20000 puts 1100 on 21100. `flip` is then refused | The shift `flip` last wrote; else none |
-| `band` | `servers`, `command` and `match`: what `/00-sessions-dashboard` starts as band 00, the one command it runs, and how the memory guard knows it | 1100 runs alone |
+| `band` | `servers`, `command` and `match`: what `/00-sessions-dashboard` starts as band 00, the one command it runs, and how the memory guard knows it. `shared`, `deployed`, `at_start` and `lists` tell it of servers past this Mac, and of files it reads only as it starts | 1100 runs alone |
 | `database` | `port`, `name` and `pg_isready`: the one database 1100's System page shows a dot for | No dot |
 | `docs` | The docs folder `/verify-docs` counts | None |
 | `color` | The square of 1100's icon on your phone, as `#rrggbb` | Orange |
@@ -88,6 +92,9 @@ Document 03 set its name and branch. Every other key is optional too.
 | `outside` | Your folders outside the project: `layer`, the layer branch's, and `references`, your research's | None |
 | `lanes` | The command printing, as JSON, each package's folders and what its tests read. Your team lead asks it which green runs still hold | No run counts as proven |
 | `guards` | Each package's guard test files, and the command that starts one. Your team lead runs them at a check | None |
+| `minutes` | GitHub's test minutes: `allowance`, a month's, `floor`, under which a push waits for you, `since` and `pick` | Not counted |
+| `reader` | `host` and `about`: the web address an AI outside this Mac reads your project at, through Cloudflare, and what it is told | None |
+| `dock` | `workspace` and `editor`: the folder your project opens as, and your editor's command | Your project's folder; none |
 
 Your prototypes app writes its own `band` entry: 16.
 
@@ -114,7 +121,7 @@ Until you name your topics, one stands in: Behaviour. Name yours in `.claude/sta
 
 My `.claude/hooks/own-hooks.py` runs them, on a session's start, a prompt, a Skill call, a Write or an Edit, and a stop. A skill of yours that answers as a hook takes the two lines above.
 
-One more event is my layer's own: `AfterShip`. `/8-ship` runs each hook you name under it after a commit, and hands it the commit and its paths. Its last line joins the ship's answer. A project that publishes after a ship starts its publish there.
+One more event is my layer's own: `AfterShip`. `/8-ship`, and a session's stop, start each hook you name under it after a commit, and hand it the commit and its paths. They run once the answer is given, so it never holds their lines. A project that publishes after a ship starts its publish there.
 - **Your own folders.** `the-stack/` holds my stack's documents. Yours may sit in the same folder. Name it in `.claude/project.json`, and an update leaves it as you hold it:
 
 ```
@@ -181,6 +188,7 @@ Each break you meet is a fix for my layer too.
 - An `AfterShip` hook, and a folder named under `own`, in a real project.
 - Updating the zero-turn mod on each account. No walk tested it.
 - `git grep -n "Stand-in"` in a real project of yours. My walk ran it on a fresh trial.
+- `minutes`, `reader` and `dock`. No walk set them.
 
 ## Check
 
