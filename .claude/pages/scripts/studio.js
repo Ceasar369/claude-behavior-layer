@@ -852,7 +852,8 @@ html.pp-drawing, html.pp-drawing * { cursor:crosshair !important; touch-action:n
   }
   /* On my phone, the pointed part rises to the top of the page, clear of the panel. */
   function rise(f, el) {
-    const main = $("main");
+    // Opened alone, the page scrolls whole, its panel under the frame.
+    const main = D.ALONE ? $("main").parentElement : $("main");
     if (!touch) return;
     const scale = f.getBoundingClientRect().width / f.offsetWidth || 1;
     const top =
@@ -927,7 +928,7 @@ html.pp-drawing, html.pp-drawing * { cursor:crosshair !important; touch-action:n
   const AMBER = "#f59e0b";
   /* Each mark drawn, with the number the line names, on every frame of
      its own option and situation, Light or Dark, at any size: it survives
-     any change of view. On another size or zoom it stands as far across,
+     any change of view. On another size it stands as far across,
      in proportion; its line keeps the view it was drawn in. */
   function sketch(d) {
     const old = d.getElementById("pp-marks");
@@ -936,12 +937,12 @@ html.pp-drawing, html.pp-drawing * { cursor:crosshair !important; touch-action:n
     if (!f) return;
     const o = optOf(f),
       sit = sitOf(f),
-      wide = protoRead.wideOf(o.size);
+      wide = protoRead.sizeOf(o.size).w;
     const mine = marks
       .map((m, i) => [m, i + 1])
       .filter(([m]) => on(m, f) && m.sit === sit)
       .map(([m, n]) => {
-        const r = wide / (m.wide || protoRead.sizeOf(m.size).w);
+        const r = wide / protoRead.sizeOf(m.size).w;
         return r === 1 ? [m, n] : [{ ...m, x1: m.x1 * r, x2: m.x2 * r }, n];
       });
     if (drag && drag.doc === d) mine.push([drag, marks.length + 1]);
@@ -1018,7 +1019,6 @@ html.pp-drawing, html.pp-drawing * { cursor:crosshair !important; touch-action:n
     }
     // The mark keeps its own option, size and situation, and names them.
     Object.assign(m, optOf(m.f), { where: whereOf(m.f), sit: sitOf(m.f) });
-    m.wide = protoRead.wideOf(m.size);
     const screen = protoRead.sizeOf(m.size).name,
       head = `${optName(m)} · ${screen}${m.where ? ` · ${m.where}` : ""}`;
     if (m.kind === "box") {
@@ -2232,8 +2232,6 @@ html.pp-drawing, html.pp-drawing * { cursor:crosshair !important; touch-action:n
     else if (e.target.closest("#box")) setMode("box");
     else if (e.target.closest("#arrow")) setMode("arrow");
   });
-  // The zoom inside the frames moved: each mark is placed again.
-  addEventListener("proto-zoomed", () => refresh());
 
   live.ready(() => {
     read();

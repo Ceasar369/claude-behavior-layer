@@ -169,6 +169,54 @@ class Launching(World):
         self.assertEqual(run("ready", NN), (0, "AA\n"))
         self.assertIn("AB waits: AB's mission file is not written yet.", run("show", NN)[1].splitlines())
 
+    # Guards: a later part's mission, agreed with the plan, written or launched
+    # before the part it needs is built; a part I have not ruled holding missions.
+    def test_a_later_parts_mission_is_written_and_launched_once_its_part_is_built(self):
+        parts = [{"part": 1, "name": "a member's call", "builds": "the members call"},
+                 {"part": 2, "name": "a member's photo", "builds": "the photo page", "needs": [1]},
+                 {"part": 3, "name": "a member's export", "builds": "the export", "needs": [1, 2]},
+                 {"part": 4, "name": "a member's email", "ruled": False}]
+        p = plan([mission("AA", files=2, part=1), mission("AK", files=2, part=2), mission("AL", files=2, part=3)],
+                 [mission("BA", {"on": "AA", "result": "r"}, files=2, part=1)], parts=parts, narrow="r")
+        for k, m in missions_of(p).items():
+            m["file"] = os.path.join(self.w.work, NN, "missions", f"{k}-work.md")
+        self.stand(p)
+        self.w.put(NN, "missions/AA-work.md", "# AA\n")
+        self.assertEqual(run("write", NN), (0, "BA\n"))
+        self.assertEqual(run("parts", NN)[1].splitlines(), [
+            "Part 1 · a member's call · builds the members call · planned",
+            "Part 2 · a member's photo · builds the photo page · planned · written once part 1 is built",
+            "Part 3 · a member's export · builds the export · planned · written once parts 1 and 2 are built",
+            "Part 4 · a member's email · to rule"])
+        # Agreed, its file written early by mistake: it still waits on its part.
+        self.w.put(NN, "missions/AK-work.md", "# AK\n")
+        self.assertEqual(run("ready", NN), (0, "AA\n"))
+        self.assertIn("AK waits: part 1 is not built yet.", run("show", NN)[1].splitlines())
+
+        for k in ("AA", "BA"):
+            ran(missions_of(p)[k], GONE)
+        self.stand(p, holds=["AA", "BA"])
+        self.assertEqual(run("ready", NN), (0, "AK\n"))
+        self.assertEqual(run("write", NN), (0, "None to write now.\n"))
+        self.assertEqual(run("parts", NN)[1].splitlines()[:2], [
+            "Part 1 · a member's call · builds the members call · built",
+            "Part 2 · a member's photo · builds the photo page · planned"])
+        # Two small missions in line, of two parts, never merge.
+        line = plan([mission("AA", effort="medium", part=1)],
+                    [mission("BA", {"on": "AA", "result": "r"}, effort="medium", part=2)], parts=parts)
+        self.assertEqual(engine().lines(line), [])
+
+        wrong = plan([mission("AA", files=2), mission("AB", files=2, part=4), mission("AC", files=2, part=9)],
+                     parts=parts + [{"part": 5, "name": "x", "builds": "y", "needs": [8]}])
+        self.stand(wrong)
+        code, said = run("check", NN)
+        self.assertEqual(code, 1)
+        for line in ("AA names no part. Each mission of a plan in parts names its part.",
+                     "AB sits in part 4, which is still to rule. A part not ruled holds no mission.",
+                     "AC sits in part 9, and the plan holds no part 9.",
+                     "Part 5 needs part 8, and the plan holds no part 8."):
+            self.assertIn(line, said.splitlines())
+
 
 class Rewriting(World):
     # Guards: a queued or launched mission moved, cut from its session and its
@@ -442,6 +490,71 @@ class APlanHoldingNumbers(World):
         self.assertEqual(run("folds", NN), (0, "No checks wait alike: nothing folds.\n"
                                                "mission 01 and mission 05 run in line, both small: "
                                                "they merge into one session.\n"))
+
+
+class ATester(World):
+    """A plan naming protocols: builders, then the one tester of their stage."""
+
+    SERVER, SCREENS, TESTER = "protocol-a-server-mission", "protocol-a-screens-mission", "protocol-a-final-check"
+    MARKED = "- [x] Its code is in.\n  Run: `true` → nothing\n  Shown: nothing.\n"
+
+    def built(self) -> dict:
+        """Two builders at work, their tester, and one mission of the next stage."""
+        on = lambda k: {"on": k, "result": "its code, to test"}
+        p = plan([ran(mission("AA", files=4, protocol=self.SERVER), RUNS),
+                  ran(mission("AB", files=30, protocol=self.SCREENS), {**RUNS, "session": "12", "title": "12-other-work"}),
+                  mission("AC", on("AA"), on("AB"), files=0, protocol=self.TESTER)],
+                 [mission("BA", {"on": "AC", "result": "stage 1, green"}, files=5, protocol=self.SERVER)])
+        for k, m in missions_of(p).items():
+            m["file"] = os.path.join(self.w.work, NN, "missions", f"{k}-work.md")
+            self.w.put(NN, f"missions/{k}-work.md", f"# {k}\n")
+        return p
+
+    # Guards: a tester that could never start, since its builders stay open until it is green.
+    def test_a_tester_is_ready_once_each_builder_is_marked_never_before(self):
+        p = self.built()
+        self.assertEqual(engine().faults(p, NN), [])
+        self.assertEqual(engine().letters(p), {"AA": "1", "AB": "1", "AC": "1", "BA": "2"})
+        self.assertEqual(engine().waits(p, "AC", set(), set(), []), ["AA still runs", "AB still runs"])
+        self.w.put(NN, "missions/AA-objectives.md", self.MARKED)
+        self.w.put(NN, "missions/AB-objectives.md", self.MARKED + "- [ ] Its walk's steps are written.\n")
+        self.assertEqual(engine().waits(p, "AC", set(), set(), []), ["AB still runs"])
+        self.w.put(NN, "missions/AB-objectives.md", self.MARKED)
+        self.assertEqual(engine().ready(p, set(), set(), []), ["AC"])
+        self.assertEqual([engine().tester(p, k) for k in ("AA", "AC", "BA")], ["AC", "", ""])
+        # The next stage waits on the tester, marked or not, until it stopped, checked.
+        ran(missions_of(p)["AC"], {**RUNS, "session": "19", "title": "19-tester"})
+        self.w.put(NN, "missions/AC-objectives.md", self.MARKED)
+        self.assertEqual(engine().waits(p, "BA", set(), set(), []), ["AC still runs"])
+        self.assertEqual(engine().ready(p, {"AC"}, {"AC"}, []), ["BA"])
+        # A plan naming no protocol keeps the old way: a mark frees nothing.
+        old = self.built()
+        for m in missions_of(old).values():
+            del m["protocol"]
+        self.assertEqual(engine().waits(old, "AC", set(), set(), []), ["AA still runs", "AB still runs"])
+        self.assertEqual(engine().letters(old)["AC"], "2")
+
+    # Guards: a tester named into the next stage, or merged with the builder it tests.
+    def test_a_tester_takes_its_stages_letter_and_its_own_session(self):
+        p = plan([mission("AA", protocol=self.SERVER), mission("AB", protocol=self.SCREENS)])
+        self.stand(p)
+        self.assertEqual(run("pair", NN, "AA", "AB", "--tester"), (0, "AC\n"))
+        self.assertEqual(run("pair", NN, "AA", "AB"), (0, "BA\n"))
+        med = {"effort": "medium"}
+        alone = plan([mission("AA", protocol=self.SERVER, **med),
+                      mission("AB", {"on": "AA", "result": "r"}, protocol=self.TESTER, **med)])
+        self.assertEqual(engine().lines(alone), [])
+        self.stand(self.built())
+        self.assertIn("  It writes 4 to 30 files a mission: AB holds over twice the smallest, AA.", run("chain", NN)[1].splitlines())
+
+    # Guards: a mission sent to a protocol nobody wrote; a tester launched with nothing to test.
+    def test_a_protocol_nobody_wrote_and_a_tester_of_nothing_are_refused(self):
+        p = plan([mission("AA", files=1, protocol="protocol-a-phone-check"), mission("AB", files=0, protocol=self.TESTER)])
+        got = engine().faults(p, NN)
+        self.assertEqual(len(got), 2, got)
+        self.assertTrue(got[0].startswith("AA names protocol-a-phone-check, and no mission protocol wears that name."), got)
+        self.assertIn(self.SCREENS, got[0])
+        self.assertEqual(got[1], "AB tests a stage, and names no mission it tests.")
 
 
 if __name__ == "__main__":

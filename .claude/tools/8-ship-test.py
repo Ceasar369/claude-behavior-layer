@@ -339,27 +339,21 @@ class Ship(unittest.TestCase):
             f"3 paths successfully committed to {ship.BRANCH}.", ship.PASSED,
             "- src/named.ts, session 21's", "- src/styled.ts, no running session's"]))
 
-    # Guards: a file written by shell past lean.py's ceilings or comment rules, saved unchecked; a
-    # neighbour's breach holding a ship that never wrote it; a deleted file read as if shipped.
+    # Guards: a skill written by shell past its ceiling, saved unchecked; a neighbour's breach holding a ship that
+    # never wrote it; a deleted file read as if shipped.
     def test_a_ship_past_lean_words_saves_nothing_of_the_shipping_sessions(self):
-        self.write("src/long.py", '"""Line one.\n\nLine two."""\n')
-        self.write(".claude/skills/x/SKILL.md", "word " * 2001)
+        skill = ".claude/skills/x/SKILL.md"
+        self.write(skill, "word " * 2001)
         self.stub("writers", lambda files, session_id: {rel: "" for rel in files})
-        said = self.ship("push")
-        self.assertEqual(said, "\n".join([
-            "Nothing was saved or pushed.", ship.LEAN_RED,
-            "- .claude/skills/x/SKILL.md holds 2001 words, past its ceiling of 2000: cut 1 first",
-            "- src/long.py, line 1: the opening runs 3 lines; one line says the job"]))
-        self.assertEqual((self.pushed, self.kept()), (0, 0))
-        self.assertEqual(sorted(self.status()), ["?? .claude/skills/x/SKILL.md", "?? src/long.py"])
+        self.assertEqual(self.ship("push"), "\n".join([
+            "Nothing was saved or pushed.", ship.LEAN_RED, f"- {skill} holds 2001 words, past its ceiling of 2000: cut 1 first"]))
+        self.assertEqual((self.pushed, self.kept(), sorted(self.status())), (0, 0, [f"?? {skill}"]))
         # The same breach, in a file the shipping session never wrote: the save goes, naming it.
-        os.remove(os.path.join(self.root, ".claude/skills/x/SKILL.md"))
-        ship.writers = lambda files, session_id: {"src/long.py": "21"}
-        said = self.ship("")
-        self.assertEqual(said, "\n".join([
-            f"1 path successfully committed to {ship.BRANCH}.", ship.LEAN_PASSED, "- src/long.py, session 21's"]))
+        ship.writers = lambda files, session_id: {skill: "21"}
+        self.assertEqual(self.ship(""), "\n".join([
+            f"1 path successfully committed to {ship.BRANCH}.", ship.LEAN_PASSED, f"- {skill}, session 21's"]))
         # Its deletion is never read.
-        os.remove(os.path.join(self.root, "src/long.py"))
+        os.remove(os.path.join(self.root, skill))
         ship.writers = lambda files, session_id: {rel: "" for rel in files}
         self.assertEqual(self.ship(""), f"1 path successfully committed to {ship.BRANCH}.")
 
@@ -420,6 +414,35 @@ class Ship(unittest.TestCase):
         said = self.ship("push now")
         self.assertIn(ship.SENDS.format(sha=run(self.root, "rev-parse", "HEAD").strip()[:8]), said)
         self.assertEqual((self.pushed, self.proved), (1, []))
+
+    # Guards: a red's fix pushed unproven on GitHub's shape, red again: one more loop.
+    def test_after_githubs_red_the_next_push_waits_for_its_red_files_green_in_a_box(self):
+        self.with_lint()
+        self.stub("LINT", ["true"])
+        red = "code/app/backend/src/a.test.ts"
+        ship.red_files("--", [red, "code/app/backend/src/a.ts"])
+        # A project without the box's tool: its push never waits for a box.
+        self.write("src/clean.py", "x = 3\n")
+        self.assertNotIn(ship.UNBOXED.split("{")[0], self.ship("push"))
+        self.assertEqual(self.pushed, 1)
+        self.write(".claude/tools/red-box.py", "")
+        self.write("src/clean.py", "x = 1\n")
+        waits = ship.UNBOXED.format(files=red, nn="--")
+        self.assertIn(waits, self.ship("push"))
+        head = run(self.root, "rev-parse", "HEAD").strip()
+        # Green on another commit, or red on this one, still waits.
+        for sha, green in (("0" * 40, True), (head, False)):
+            ship.boxed("--", sha, green)
+            self.assertIn(waits, self.ship("push"))
+        self.assertEqual(self.pushed, 1)
+        ship.boxed("--", head, True)
+        self.assertEqual(self.ship("push"), "2 commits saved. " + ship.PROVES.format(sha=head[:8]))
+        # GitHub's green clears it: the next push goes as before.
+        ship.counted("--", False)
+        self.assertEqual(ship.reds(), {})
+        self.write("src/clean.py", "x = 2\n")
+        self.assertNotIn(ship.UNBOXED.split("{")[0], self.ship("push"))
+        self.assertEqual(self.pushed, 3)
 
     # Guards: 271 test files added in 13 days, and 194 test minutes before one push, seen by nobody; a fix taking
     # 124 minutes from its tests to my server, its slowest stage named by nobody.
@@ -676,10 +699,10 @@ class Ship(unittest.TestCase):
 
     # Guards: a short code fault and an old database file edited, each found nineteen hours late.
     def test_a_job_line_fault_and_an_applied_database_file_hold_their_own_sessions_commit(self):
-        mig = "code/app/backend/migrations/001.sql"
+        mig, mig_ts = "code/app/backend/migrations/001.sql", "code/app/backend/migrations/002.ts"
         self.stub("JOBS", ["sh", "-c", 'echo "code/app/a.ts: no first line saying its job." >&2; exit 1', "sh"])
-        self.stub("TAKE_AWAY", ["sh", "-c", f'echo "An applied database file changed: {mig}. Put it back."; exit 1',
-                                "sh"])
+        self.stub("TAKE_AWAY", ["sh", "-c", f'echo "An applied database file changed: {mig}. Put it back."; '
+                                f'echo "An applied database file changed: {mig_ts}. Put it back."; exit 1', "sh"])
         for name in (ship.JOB_FILE, ship.PROOF_FILE):
             self.write(name, "")
         run(self.root, "add", "-A")
@@ -687,11 +710,12 @@ class Ship(unittest.TestCase):
         before = self.kept()
         self.write("code/app/a.ts", "export const a = 1;\n")
         self.write(mig, "alter table t add c int;\n")
+        self.write(mig_ts, "// Adds c.\nexport const up = 1;\n")
         self.stub("writers", lambda files, session_id: {rel: "" for rel in files})
         said = self.ship("")
         self.assertEqual(said, "\n".join([
             "Nothing was saved.", ship.OWN_RED, "- code/app/a.ts: no first line saying its job.",
-            f"- {mig}: {ship.APPLIED_WHY}"]))
+            f"- {mig}: {ship.APPLIED_WHY}", f"- {mig_ts}: {ship.APPLIED_WHY}"]))
         self.assertEqual(self.kept(), before)
         # The same faults in files another session wrote: this one's save goes, naming each.
         self.stub("writers", lambda files, session_id: {rel: "21" for rel in files})
@@ -727,7 +751,7 @@ class Building(unittest.TestCase):
 class Writers(unittest.TestCase):
     """What lib/transcripts.py reads a session as writing, by shell or across a handover, as the ship ties files."""
 
-    FILES = {"walks/admin-console/a.md", "walks/shop-console/b.md", "walks-old/c.md", "src/d.py"}
+    FILES = {"walks/admin-console/a.md", "walks/web-console/b.md", "walks-old/c.md", "src/d.py"}
 
     # Guards: a folder deleted whole, tied to no session; a seat's half-done files riding a neighbour's ship
     # once it hands over; files tied to a session whose `rm` ran only in its own fix copy.
@@ -740,7 +764,7 @@ class Writers(unittest.TestCase):
                 ("cd walks && cd .. && rm -rf walks-old", {"walks-old/c.md"}),
                 (f"cd /tmp/elsewhere && cd {root} && rm -rf walks-old", {"walks-old/c.md"}),
                 ("rm -rf walks/admin-console", {"walks/admin-console/a.md"}),
-                ("git rm -r -q walks/ && echo done", {"walks/admin-console/a.md", "walks/shop-console/b.md"}),
+                ("git rm -r -q walks/ && echo done", {"walks/admin-console/a.md", "walks/web-console/b.md"}),
                 ("rm walks/admin-console/a.md", {"walks/admin-console/a.md"}),
                 ("cp notes.md walks/", set()),
                 ('grep -rn "git \\(add\\|rm\\)" . --exclude-dir=walks', set()),

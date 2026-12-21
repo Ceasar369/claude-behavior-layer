@@ -20,21 +20,15 @@ Every proposal is weighed five ways.
 
 A proposal that loses on one says so.
 
-## A shared tool never merges into one of its users
-
-Some tools serve many purposes. Thinking is one of their users.
-
-Two things that look alike are not the same thing.
-
 ## The steps serve the work
 
 A skill's steps are the normal path, not a gate.
 
 A skill's step that blocks the work is changed. Say what changed, in one line.
 
-A tool or hook that refuses an act is no step: `.claude/rules/thinking.md` rules it, under "A refusal stands".
+A tool or hook that refuses an act is no step: `.claude/moments/thinking.md` rules it, under "A refusal stands".
 
-Only a stop `.claude/rules/thinking.md` lists, under "Finish what was asked", stops the work.
+Only a stop `.claude/moments/thinking.md` lists, under "Finish what was asked", stops the work.
 
 ## A rule that needs an exception
 
@@ -60,10 +54,3 @@ A session reads an archive only when I name it.
 A fact from an archive carries that archive's name.
 
 A capture I name stays named for that whole subject.
-
-Every item in a discussion gets one look before a recommendation.
-
-Before anything builds on it, check it three ways.
-Against the vault's rules. Against itself. Against its own sources.
-
-Each conflict found is checked, as `.claude/rules/thinking.md` "Verify before you alarm" says. A conflict that holds becomes a first-round item naming both files. Neither side wins by default.

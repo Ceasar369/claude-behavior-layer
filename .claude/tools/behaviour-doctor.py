@@ -448,7 +448,7 @@ rule from its file, never from memory.
 
 - **Rulings.** A ruling the owner gave in a transcript that the files never
   carried, or carried changed. Its rule:
-  `.claude/rules/thinking.md`, under "A ruling is acted on before anything
+  `.claude/moments/thinking.md`, under "A ruling is acted on before anything
   else".
 - **Repeats.** One thing written in two skills, tools or hooks. Its rule:
   `knowledge/0010-playbook/0013-thinking/thinking-protocols/behaviour-protocols/the-behaviour-axioms.md`,
@@ -459,7 +459,7 @@ rule from its file, never from memory.
   protocols sit under `knowledge/0010-playbook/0013-thinking/thinking-protocols/`.
 - **Ripple.** A file still reasoning from a changed thing's old meaning, or
   naming a renamed or deleted thing. Its rule:
-  `.claude/rules/thinking.md`, under "A change that ripples is mapped
+  `.claude/moments/thinking.md`, under "A change that ripples is mapped
   first".
 - **Unheeded.** The owner corrects a session in a transcript on something a
   file already ruled at that time. The rule did not land.

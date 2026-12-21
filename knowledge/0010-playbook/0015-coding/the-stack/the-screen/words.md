@@ -64,7 +64,7 @@ A screen with no way forward names who helps next.
 Two screens in a row never share a heading. A state of one screen keeps
 it.
 
-An amount is named by what moves: a booking, a refund.
+A number is named by what it counts: files, messages.
 Never a line.
 
 An act takes the word the product already has for it. A screen never coins

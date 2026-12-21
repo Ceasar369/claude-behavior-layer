@@ -40,7 +40,7 @@ NAME_IT = "it names a person or a company. Name it by role or type."
 # What a save reads of its own code files beside them: the job-line rules, and a database file already applied.
 JOB_FILE = os.path.join("code", "checks", "job-lines.ts")
 JOBS = ["node", JOB_FILE]
-MIGRATION = re.compile(r"^code/[^/]+/backend/migrations/[^/]+\.sql$")
+MIGRATION = re.compile(r"^code/[^/]+/backend/migrations/[^/]+$")
 APPLIED = re.compile(r"^An applied database file changed: (\S+?)\.(?: |$)")
 APPLIED_WHY = "the sandbox server already ran it. Put it back, and write a new file."
 # The quick checks a push runs beside lint, each a command; the seconds the package check may take.
@@ -72,7 +72,7 @@ THEIRS = ("Commit {sha} read a test red, in a file you wrote: {files}. {red} "
           "It is yours: weigh it, then fix it.")
 # The check every Edit and Write passes, run again on what a ship saves: a shell write skips the hook.
 LEAN_FILE = os.path.join(os.path.dirname(os.path.abspath(__file__)), "lean.py")
-LEAN_RED = "lean.py is red on this session's own files. Coding axiom 5 and thinking.md's ceiling rule it:"
+LEAN_RED = "lean.py is red on this session's own files. thinking.md's ceiling rules it:"
 LEAN_PASSED = "lean.py is red on other sessions' files alone, so the ship went:"
 # What a ship says with no scanner on this Mac.
 NO_SCANNER = "gitleaks is not installed on this Mac. Install it: brew install gitleaks."
@@ -99,6 +99,13 @@ TRIES = os.path.join(".claude", "state", "8-ship", "tries.json")
 MOST = 3
 SPENT = (f"This session's pushes read red {MOST} times since GitHub's last green. "
          "Bring me each red and its fix: only my \"push now\" sends it.")
+# Each session's test files GitHub read red since its last green, and the box
+# run tools/red-box.py kept on them: GitHub's shape, before the next push.
+# A project without that tool has no box, so its push never waits for one.
+REDS = os.path.join(".claude", "state", "8-ship", "reds.json")
+BOX = os.path.join(".claude", "tools", "red-box.py")
+UNBOXED = ("GitHub read red on {files}. The next push leaves once they pass in a stock Ubuntu box, "
+           "on committed files: python3 .claude/tools/red-box.py {nn}. My \"push now\" sends it sooner.")
 # Each push's own seconds here, its scan, lint and push: one line as it
 # starts, one as it ends. 1100's Tests tab draws the push's bar from them.
 SHIPS = os.path.join(".claude", "state", "8-ship", "ships")
@@ -351,14 +358,14 @@ def lean(paths: list, session_id: str) -> tuple:
     spec.loader.exec_module(check)
     found = {}  # each breach, and the shipped files holding it
     for rel in paths:
-        if not (check.CODE.match(rel) or rel in check.SHARED[0] or fnmatch.fnmatch(rel, check.SKILL[0])):
+        if not (rel in check.SHARED[0] or fnmatch.fnmatch(rel, check.SKILL[0])):
             continue
         try:
             with open(os.path.join(hook.ROOT, rel), encoding="utf-8") as f:
                 text = f.read()
         except (OSError, UnicodeDecodeError):
             continue
-        for said in check.breaches(hook.ROOT, {rel: text}):
+        for said in check.ceilings(hook.ROOT, {rel: text}):
             found.setdefault(said, set()).add(rel)
     if not found:
         return "", ""
@@ -454,7 +461,55 @@ def counted(nn: str, red: bool) -> int:
     os.makedirs(os.path.dirname(path), exist_ok=True)
     with open(path, "w") as f:
         json.dump(got, f)
+    if not red:
+        kept_reds = reds()
+        if kept_reds.pop(nn, None) is not None:
+            keep_reds(kept_reds)
     return got[nn]
+
+
+def reds() -> dict:
+    """REDS: each session's red test files, and its last box run, {"sha", "green"}."""
+    try:
+        with open(os.path.join(hook.ROOT, REDS)) as f:
+            got = json.load(f)
+    except (OSError, ValueError):
+        return {}
+    return got if isinstance(got, dict) else {}
+
+
+def keep_reds(got: dict) -> None:
+    path = os.path.join(hook.ROOT, REDS)
+    os.makedirs(os.path.dirname(path), exist_ok=True)
+    with open(path, "w") as f:
+        json.dump(got, f, indent=1)
+
+
+def red_files(nn: str, files: list) -> None:
+    """Session NN's test files among FILES, GitHub read red: kept beside its earlier ones, its box run dropped."""
+    got = reds()
+    tests = sorted(set(got.get(nn, {}).get("files", [])) | {f for f in files if f.endswith(".test.ts")})
+    if tests:
+        got[nn] = {"files": tests}
+        keep_reds(got)
+
+
+def boxed(nn: str, sha: str, green: bool) -> None:
+    """Session NN's red test files, run in the box on commit SHA: green or not."""
+    got = reds()
+    if nn in got:
+        got[nn]["box"] = {"sha": sha, "green": green}
+        keep_reds(got)
+
+
+def unboxed(nn: str, sha: str) -> str:
+    """Why session NN's push of SHA waits for the box, or "" once its red files passed there on SHA, or no box exists."""
+    got = reds().get(nn, {})
+    if not os.path.isfile(os.path.join(hook.ROOT, BOX)):
+        return ""
+    if not got.get("files") or got.get("box") == {"sha": sha, "green": True}:
+        return ""
+    return UNBOXED.format(files=", ".join(got["files"]), nn=nn)
 
 
 def asked(transcript: str, pattern: str) -> bool:
@@ -1066,6 +1121,10 @@ def main() -> None:
         hook.done(f"Saved, not pushed: {count(len(ahead), 'commit')} kept on {BRANCH}.\n{SPENT}"
                   + "".join(f"\n{x}" for x in (copied, out) if x))
     sha = git("rev-parse", "HEAD").stdout.strip()
+    if not now and (waits := unboxed(nn, sha)):
+        kept("refused", session_id, began, "GitHub's red files not yet green in a box")
+        hook.done(f"Saved, not pushed: {count(len(ahead), 'commit')} kept on {BRANCH}.\n{waits}"
+                  + "".join(f"\n{x}" for x in (copied, out) if x))
     push_run(sha, session_id, code, began)
     hook.done(f"{count(len(ahead), 'commit')} saved. " + (PROVES if code else SENDS).format(sha=sha[:8])
               + "".join(f"\n{x}" for x in (priced, copied, passed, out) if x))

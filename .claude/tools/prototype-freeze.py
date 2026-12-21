@@ -27,8 +27,8 @@ USAGE = """\
   prototype-freeze.py copy <subject>                 the subject's own copy of the docs, to rework; prints its two places
   prototype-freeze.py docs NN <subject> <page> ...   each docs page frozen twice: today's, and the copy's
 
-A docs page is its address under /docs, as projects/change-a-project, or
-api/projects for the API tab. Today's comes from band 00, the reworked one
+A docs page is its address under /docs, as lists/rename-a-list, or
+api/lists for the API tab. Today's comes from band 00, the reworked one
 from the copy, whose pages and API file are free to edit. A mermaid chart,
 drawn after 1100's page, is missing.
 

@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 """Check every protocol names the skills that run it on its line six, and every skill naming a protocol is named back."""
 
+import json
 import os
 import re
 import tempfile
@@ -9,7 +10,7 @@ import unittest
 ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 PLAYBOOK = os.path.join("knowledge", "0010-playbook")
 SKILLS = os.path.join(".claude", "skills")
-RULES = os.path.join(".claude", "rules")
+RULES = os.path.join(".claude", "moments")
 # Line six of a protocol: Run by: `5-coder`, `team-mission`.
 RUN_BY = re.compile(r"^Run by: `[^`]+`(?:, `[^`]+`)*\.$")
 NAME = re.compile(r"`([^`]+)`")
@@ -98,7 +99,7 @@ TREE = {
     ".claude/skills/5-coder/SKILL.md": "Read `knowledge/0010-playbook/0015-coding/coding-protocols/protocol-testing.md`.\n",
     ".claude/skills/team-stages/SKILL.md": "Read `knowledge/0010-playbook/0015-coding/coding-protocols/coding-protocols-MOC.md`.\n",
     ".claude/skills/thinker-library/SKILL.md": "Read `library/library-MOC.md`.\n",
-    ".claude/rules/talking.md": "# Talking\n",
+    ".claude/moments/talking.md": "# Talking\n",
 }
 
 
@@ -116,6 +117,13 @@ class Links(unittest.TestCase):
                 with open(os.path.join(top, rel), "w") as f:
                     f.write(text)
             return problems(top)
+
+    # Guards: 89 skill descriptions loaded at every session's start.
+    def test_a_child_skill_lists_by_its_name_alone(self):
+        with open(os.path.join(ROOT, ".claude", "settings.json")) as f:
+            listed = json.load(f)["skillOverrides"]
+        shown = {name for name in skills(ROOT) if listed.get(name) != "name-only" and not name[0].isdigit()}
+        self.assertEqual(shown, {"agenda", "blurb", "session-message", "snippet"})
 
     def test_the_made_up_tree_holds(self):
         self.assertEqual(self.planted({}), [])

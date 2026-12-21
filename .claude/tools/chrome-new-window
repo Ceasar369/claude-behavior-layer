@@ -1,7 +1,7 @@
 #!/usr/bin/python3
 """chrome-new-window — opens Playwright's connect page in my Chrome, behind whatever I am using."""
 
-# .mcp.json hands it to each Chrome server as its browser. The page opens in the window its profile keeps for
+# chrome-servers.json hands it to each Chrome server as its browser. The page opens in the window its profile keeps for
 # sessions, lib/sessions_window.py's, so a session's tab group never sits in mine. Its background=true tells the
 # extension never to take the front: it still draws a hidden tab, so clicks land there.
 # My Chrome is started by macOS, never as a session's child: a server ending would otherwise take my Chrome with it.

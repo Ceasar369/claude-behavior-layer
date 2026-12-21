@@ -7,35 +7,22 @@ argument-hint: "[handover] — the report my successor reads first; omit for the
 
 # Session Report
 
-## Step 1 — Know my number
+No `record.json` in `.claude/state/sessions/NN/` → run the skill `0-session` first.
 
-No `record.json` in `.claude/state/sessions/NN/` → run the skill `0-session` first, then go on.
+## Which report
 
-## Step 2 — Take the time
+`handover` → the report below, written at once to `.claude/state/sessions/NN/handovers/report.md`, no objective checked. Say one line in chat: "My handover report is written." Then go on with `session-handover` when it called this skill.
 
-Run `date "+%Y-%m-%dT%H:%M:%S"`. Its line is the report's bookmark.
+Otherwise it is `.claude/state/sessions/NN/report.md`, replacing any before it. `mission-close.py` writes a mission's, a helper's and a builder's: write one only when its file, my lead or I ask it.
 
-## Step 3 — Take the work from what I hold
+My mission is the one whose `title` is my name, in `.claude/state/sessions/*/stages.json`, my team lead's folder. It names my mission's `file`. Its objectives sit beside it, `missions/<id>-objectives.md`.
 
-This conversation holds the work. Write from it alone. Never copy or read my own transcript, nor a file I already read.
+- A line still `- [ ]`, or with no `Shown:` line under it → no report. Say in chat which lines are unmarked, then mark them as `knowledge/0010-playbook/0011-teams/the-mission-rules.md` rules, under Objectives.
+- My lead stopped this mission before its end → write it all the same. Each unmarked line goes under "## Stopped before", word for word. Mark none of them.
 
-`handover` → write Step 4's report at once, to `.claude/state/sessions/NN/handovers/report.md`. Skip Step 3b. Say one line in chat: "My handover report is written." Then stop, or go on with `session-handover` when it called this skill.
+## Its shape
 
-Otherwise find my mission: `grep -l '"title": "<my name>"' .claude/state/sessions/*/stages.json`. A match is my plan, in my team lead's folder. Its mission with my name as `title` names my mission's `file`.
-
-## Step 3b — Check my objectives
-
-A mission found → its objectives file sits beside it, `missions/<id>-objectives.md` in the same folder. Read it whole.
-
-My lead stopped this mission before its end → write the report all the same. List each unmarked line under "## Stopped before", word for word. Mark none of them.
-
-Otherwise, any line still `- [ ]`, or with no `Shown:` line under it → write no report. Say in chat which lines are unmarked, then mark them as `knowledge/0010-playbook/0011-teams/the-mission-rules.md` rules, under Objectives.
-
-No mission, or no objectives file → go on.
-
-## Step 4 — Write the report
-
-Write `.claude/state/sessions/NN/report.md` with the Write tool. It replaces any report before it.
+Its bookmark is what `date "+%Y-%m-%dT%H:%M:%S"` prints before you write.
 
 ```
 # <the work, in a few words> · read to <the bookmark>
@@ -46,31 +33,31 @@ Stale once `python3 .claude/tools/transcript.py new NN --since <the bookmark>` p
 Then these sections, in order, each a `##`:
 
 - **Agreed** — what I ruled, or agreed to. Each quotes my words. A successor's report carries on what the one it read held, still true.
-- **Done** — what changed on disk, one line each, then each check with its proof.
+- **Done** — what changed on disk, one line each, then each check with its proof. A mission's Report section names more → each part goes here.
 - **Next** — what is left, and who does it. In a handover, the exact next step comes first, then each file it needs, by its path: my mission and its objectives, my plan, my open wave, my prototype, and what runs, with its command.
 - **Open** — each question I still rule on.
 
-A mission's Report section names more → each part goes under Done.
-
 An empty section → one line saying so.
 
-`.claude/rules/talking.md` rules its voice, under "Writing for another reader". This session's own work names its number, never "I".
+It follows `.claude/moments/writing.md`, under "Writing for another reader". This session's own work names its number, never "I".
 
-## Step 5 — Say it
+## In chat
 
-Say the report's Agreed, Next and Open in chat, in `clarify-where-we-stand`'s shape. Name the report under Done. Then wait.
+Say the report's Agreed, Next and Open, in `clarify-where-we-stand`'s shape. Name the report under Done. Then wait.
 
-A mission → the turn's Done line reads "`.claude/state/sessions/NN/report.md`: my final report. <id> is complete."
+A mission → the Done line reads "`.claude/state/sessions/NN/report.md`: my final report. <id> is complete."
 
 MM is my plan's folder. My lead drives my mission when `.claude/state/sessions/MM/drive.json` reads `"state"` running or paused, and its `"drive"` holds `plan`, my stage or my id.
 
-Driven → its move reads "Wait: session MM, my team's lead, checks <id>. Its report: `.claude/state/sessions/NN/report.md`."
+| My mission | Its move |
+|---|---|
+| Driven | "Wait: session MM, my team's lead, checks <id>. Its report: `.claude/state/sessions/NN/report.md`." |
+| Not driven | "Action: tell session MM <id> is complete. Its report: `.claude/state/sessions/NN/report.md`." |
+| Not driven, and Next holds steps for my hands | "Action: do steps 1 to N above. Then tell session MM <id> is complete. Its report: `.claude/state/sessions/NN/report.md`." |
 
-Not driven → its move reads "Action: tell session MM <id> is complete. Its report: `.claude/state/sessions/NN/report.md`."
+Steps for my hands are laid out whole above the move. Each names its clicks, its copy block inside it.
 
-Next holds steps for my hands → lay them out whole first, above the move. Each names its clicks, its copy block inside it. Driven, the move stays the Wait. Not driven, it reads "Action: do steps 1 to N above. Then tell session MM <id> is complete. Its report: `.claude/state/sessions/NN/report.md`."
-
-No mission → its move follows `.claude/rules/talking.md`.
+No mission → its move follows `.claude/moments/talking.md`.
 
 ## Never
 

@@ -35,4 +35,4 @@ Two writers meet at each gate run and walk, never between.
 
 Every session shares `knowledge/`.
 
-A shared part, folder or topic proves nothing alone, as `.claude/rules/thinking.md` rules under "A neighbour is not a block".
+A shared part, folder or topic proves nothing alone, as `.claude/moments/thinking.md` rules under "A neighbour is not a block".

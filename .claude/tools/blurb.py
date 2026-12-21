@@ -55,7 +55,7 @@ POINTERS = (("mention the project itself", "CLAUDE.md", ""),
             ("mention the vault", "knowledge/MOC.md", ""),
             ("mention my walks", "knowledge/0010-playbook/0017-walking/walking-protocols/protocol-i-walk-my-app.md", ""),
             ("mention what a word means", "library/library-MOC.md", ""),
-            ("ask for a session brief", ".claude/rules/talking.md",
+            ("ask for a session brief", ".claude/moments/writing.md",
              ', under "Writing for another reader". Write it in the chat itself. '
              'A session already holds CLAUDE.md: never retell it'))
 

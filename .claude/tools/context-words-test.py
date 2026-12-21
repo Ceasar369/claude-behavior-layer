@@ -1,14 +1,15 @@
 #!/usr/bin/env python3
-"""Check no skill, protocol or rule writes a context threshold's digits: lib/context.py holds each, and a file names it."""
+"""Check one handover value stands alone, in lib/context.py: no code holds a second, and no skill, protocol or rule writes its digits."""
 
 import glob
 import os
 import re
+import sys
 import unittest
 
 ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 # What names a threshold: every skill, every rule, every playbook protocol.
-READ = (".claude/skills/*/SKILL.md", ".claude/rules/*.md", "knowledge/0010-playbook/**/protocol-*.md")
+READ = (".claude/skills/*/SKILL.md", ".claude/rules/*.md", ".claude/moments/*.md", "knowledge/0010-playbook/**/protocol-*.md")
 # A percent in digits: "70 percent", "80%".
 PERCENT = re.compile(r"\b\d+\s*(?:percent\b|%)", re.I)
 # A code span is a state as a tool prints it, "`working, 52% of its context`", never a threshold.
@@ -40,6 +41,22 @@ class ContextWords(unittest.TestCase):
                     bad += [f"{os.path.relpath(path, ROOT)}:{x}" for x in found(f.read())]
         self.assertEqual(bad, [], "Name the threshold, never its digits: lib/context.py holds them.")
         print("none: no skill, rule or protocol writes a context threshold's digits")
+
+    # Bug: lib/context.py held a second value, 50, for driven seats, which System never showed me.
+    def test_one_handover_value_stands_alone_in_the_code(self):
+        sys.path.insert(0, os.path.join(ROOT, ".claude", "lib"))
+        import context
+        held = {k: v for k, v in vars(context).items() if type(v) is int and 1 <= v <= 99}
+        self.assertEqual(held, {"FALLBACK": 60})
+        # Every reader compares with that one: no file weighs a context's percent against digits of its own.
+        own = re.compile(r"\b(?:pct|percent|context\.(?:percent|share)\([^\n]*\))\s*(?:>=?|<=?)\s*\d")
+        bad = []
+        for path in sorted(glob.glob(os.path.join(ROOT, ".claude", "*", "*.py"))):
+            if not path.endswith("-test.py"):
+                with open(path) as f:
+                    bad += [f"{os.path.relpath(path, ROOT)}: {m.group(0)}" for m in own.finditer(f.read())]
+        self.assertEqual(bad, [])
+        print("one: lib/context.py's FALLBACK, 60, until System holds another")
 
 
 if __name__ == "__main__":

@@ -21,7 +21,7 @@ ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)
 FOLDER = os.path.join(ROOT, ".claude", "state", "show")
 ORDER = os.path.join(FOLDER, "order.json")
 # The rail's tools, as home's TOOLS names them.
-TOOLS = ("skills", "system", "agenda", "launch", "prototypes", "files", "library", "almanac", "groups")
+TOOLS = ("skills", "system", "agenda", "launch", "prototypes", "files", "library", "almanac", "walks", "walks-hunt", "groups")
 # A session's tab kinds, and its team tab.
 KINDS = (*page.TAB_KINDS, "plan")
 TARGET = re.compile(r"(\d{2})(?::([a-z]+))?")
@@ -125,6 +125,12 @@ def refused(target: str) -> str:
     return ""
 
 
+# Nothing calls it: a landing refuses to delete a function whose name is a plain word.
+def alone(target: str, place: str) -> tuple:
+    """A target as it stands: every prototype being drawn has its tab."""
+    return target, place
+
+
 def show(target: str, place: str = "", draft: str = "", mark: str = "", stay: bool = False, view="") -> str:
     """Order the home of `view` to show `target`, and inside it `place`; one sentence: what it shows, or why not."""
     # `place` is the end of the page's address naming one item: "#api-key", "?run=…", "/name".
@@ -138,7 +144,7 @@ def show(target: str, place: str = "", draft: str = "", mark: str = "", stay: bo
     if why := refused(target):
         return why
     at = max(int(time.time() * 1000), last() + 1)
-    order = {"target": target, "place": place, "at": at, **({"draft": draft} if draft else {}),
+    order = {"target": target,"place": place, "at": at, **({"draft": draft} if draft else {}),
              **({"mark": mark} if mark else {}), **({"stay": True} if stay else {})}
     registry.write_whole(stays() if stay else path(view), json.dumps(order) + "\n")
     return f"1100 shows {target}." if stay else f"1100 shows {target}, in view {view}."

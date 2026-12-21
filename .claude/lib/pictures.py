@@ -75,18 +75,65 @@ def steps(rows: list) -> bool:
 
 
 def compares(rows: list) -> bool:
-    """Whether a table lays what is proposed beside something else: a Proposed column, and two more at least."""
+    """Whether a table lays what is proposed beside something else: a Proposed or a proposes column, and two more."""
     heads = [re.sub(r"\W", "", c).lower() for c in rows[0]] if rows else []
-    return len(heads) >= 3 and "proposed" in heads[1:]
+    return len(heads) >= 3 and any(h == "proposed" or h.endswith("proposes") for h in heads[1:])
+
+
+# A proposal cell ends on the column it sits closest to, in braces: `{Today}`, or `{Today, My co-founder}` for
+# a tie, or `{New}`. Braces naming no column stay words.
+NEAR = re.compile(r"\s*\{([^{}]+)\}\s*$")
+# Each compared column's colour, the explanation page's chart colours; a peer named alone takes Peers'.
+COLOUR = {"Today": "#60a5fa", "Peers": "#22d3ee", "My co-founder": "#a78bfa", "Instead": "#fb923c", "New": "#facc15"}
+
+
+def closest(rows: list) -> tuple:
+    """The rows, each closest-column mark taken off, and each cell's look: (its colour, its chips' html)."""
+    # A heading's look is its dot; an underlined cell's, its colour alone; a proposal cell's, its chips alone.
+    heads = {h.lower(): h for h in rows[0][1:]} if rows else {}
+    colour = lambda h: COLOUR.get(h, COLOUR["Peers"])
+    plain, looks, named = [list(r) for r in rows], [[("", "")] * len(r) for r in rows], set()
+    for r, row in enumerate(rows[1:], 1):
+        for c, text in enumerate(row):
+            m = NEAR.search(text)
+            near = [heads.get(n.strip().lower(), "New" if n.strip().lower() == "new" else "")
+                    for n in m.group(1).split(",")] if m else []
+            if not near or "" in near:
+                continue
+            plain[r][c] = text[:m.start()]
+            word = lambda h: ("Near Today" if len(near) > 1 else "Same as Today") if h == "Today" else (
+                "New" if h == "New" else f"Near {h}")
+            looks[r][c] = ("", "".join(f'<span class="cc-chip" style="--cc:{colour(h)}">{html.escape(word(h))}</span>'
+                                       for h in near))
+            for h in near:
+                named.add(h)
+                if h != "New":
+                    k = list(rows[0]).index(h)
+                    looks[r][k] = (colour(h), looks[r][k][1])
+    if rows:
+        looks[0] = [(colour(h), "") if c and (h in COLOUR or h in named) else ("", "") for c, h in enumerate(rows[0])]
+    return plain, looks
+
+
+def dressed(inner: str, look: tuple, head: bool = False) -> str:
+    """One cell's drawn words, with its closest-column look: a heading's dot, an underline, or chips under it."""
+    tint, chips = look
+    if tint and head:
+        return f'<span class="cc-dot" style="--cc:{tint}"></span>{inner}'
+    if tint:
+        inner = f'<span class="cc-near" style="--cc:{tint}">{inner}</span>'
+    return inner + (f'<span class="cc-chips">{chips}</span>' if chips else "")
 
 
 def table(rows: list, words=html.escape) -> str:
-    """One table, drawn: its first row the heading, a `code span` kept as code."""
+    """One table, drawn: its first row the heading, a `code span` kept as code, each closest-column mark drawn."""
     # `words` draws the text around each span; the page passes its own, which links what it names.
-    def cell(text: str, tag: str) -> str:
+    rows, looks = closest(rows)
+
+    def cell(text: str, look: tuple, tag: str) -> str:
         parts = CODE.split(text)
         inner = "".join(f"<code>{html.escape(p)}</code>" if k % 2 else words(p) for k, p in enumerate(parts))
-        return f"<{tag}>{inner}</{tag}>"
-    row = lambda r, tag: "<tr>" + "".join(cell(c, tag) for c in r) + "</tr>"
-    return (f'<div class="nt"><div class="grid"><table class="{TABLE}"><thead>{row(rows[0], "th")}</thead>'
-            f'<tbody>{"".join(row(r, "td") for r in rows[1:])}</tbody></table></div></div>')
+        return f"<{tag}>{dressed(inner, look, tag == 'th')}</{tag}>"
+    row = lambda r, tag: "<tr>" + "".join(cell(c, look, tag) for c, look in zip(rows[r], looks[r])) + "</tr>"
+    return (f'<div class="nt"><div class="grid"><table class="{TABLE}"><thead>{row(0, "th")}</thead>'
+            f'<tbody>{"".join(row(r, "td") for r in range(1, len(rows)))}</tbody></table></div></div>')

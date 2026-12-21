@@ -20,7 +20,7 @@ Each profile keeps one window for sessions, behind mine. Their tabs sit there, g
 
 Each Chrome profile holds its own copy of the extension. It belongs to no Claude account.
 
-`.mcp.json` gives every session one server per profile, named for its directory.
+`.claude/chrome-servers.json` holds one server per profile, named for its directory. A session carries one only when launched to click, with `launch.py --chrome`. `session-chrome` launches it.
 
 A server connects with its profile's key, which `.claude/tools/chrome.py` reads from Chrome's own files.
 

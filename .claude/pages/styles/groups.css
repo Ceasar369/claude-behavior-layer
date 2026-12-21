@@ -49,6 +49,11 @@
   font-weight: 600;
   overflow-wrap: anywhere;
 }
+/* Why the group stands, under its title. */
+.gp .hd + .dim {
+  margin-top: -6px;
+  font-size: 12px;
+}
 .gp .in {
   flex: 1;
   display: flex;
@@ -119,6 +124,56 @@
   font-size: 12px;
   font-weight: 600;
 }
+/* Take out sits beside what it takes out. */
+.gp .line {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+.gp .line .row {
+  flex: 1;
+  min-width: 0;
+}
+.gp .line > .x,
+.gp .hd > .x,
+.gp .tt > .x,
+.gp .hd > .to,
+.gp .tt > .to {
+  flex: none;
+  margin-left: auto;
+}
+.gp .hd > .x,
+.gp .tt > .x {
+  font-weight: normal;
+}
+.gp .pick {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 0;
+  border: none;
+  border-radius: 5px;
+  background: none;
+  color: inherit;
+  font: inherit;
+  font-weight: 600;
+  text-align: left;
+  cursor: pointer;
+}
+.gp .pick .nm {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.gp .pick .role {
+  display: flex;
+  color: var(--dim);
+}
+.gp .pick[aria-pressed="true"] {
+  outline: 1px solid var(--text);
+  outline-offset: 3px;
+}
 .gp .add {
   margin-top: auto;
   min-height: 34px;
@@ -146,7 +201,15 @@
   border: 1px solid var(--line);
   border-radius: 8px;
 }
-/* The waiting moves and their messages: gold, a move asking for me. */
+/* A session picked, each one alone offers to start a group with it. */
+.gp .pool:has(.line) {
+  grid-template-columns: repeat(auto-fit, minmax(min(420px, 100%), 1fr));
+}
+.gp .pool .add {
+  flex: none;
+  margin-top: 0;
+}
+/* The waiting moves: gold, a move asking for me. */
 .gp .move {
   border: 1px solid var(--gold);
   border-radius: 8px;
@@ -181,38 +244,8 @@
 .gp .done svg {
   color: var(--green);
 }
-.gp .msgs {
-  display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(min(360px, 100%), 1fr));
-  gap: 12px;
-}
-.gp .msg {
-  display: flex;
-  flex-direction: column;
-  gap: 6px;
-}
-.gp textarea {
-  width: 100%;
-  min-height: 76px;
-  resize: vertical;
-  padding: 10px;
-  border-radius: 5px;
-  border: 1px solid var(--line);
-  border-left: 3px solid var(--blue);
-  background: var(--bg);
-  color: var(--text);
-  font:
-    14px / 1.45 ui-monospace,
-    Menlo,
-    monospace;
-}
-.gp .stale {
-  display: flex;
-  align-items: center;
-  flex-wrap: wrap;
-  gap: 8px;
-  color: var(--gold);
-  font-size: 12px;
+.gp .done span {
+  flex: 1;
 }
 .gp .x {
   min-height: 28px;
@@ -224,6 +257,32 @@
   font: inherit;
   font-size: 12px;
   cursor: pointer;
+}
+/* Each waiting move's switch, as the clarify page's. */
+.gp .switch {
+  display: inline-flex;
+  margin-left: auto;
+  border: 1px solid var(--grey);
+  border-radius: 5px;
+  overflow: hidden;
+}
+.gp .switch button {
+  min-height: 28px;
+  padding: 2px 12px;
+  border: 0;
+  background: none;
+  color: var(--dim);
+  font: inherit;
+  font-size: 12px;
+  font-weight: 600;
+  cursor: pointer;
+}
+.gp .switch button + button {
+  border-left: 1px solid var(--grey);
+}
+.gp .switch button[aria-checked="true"] {
+  background: var(--text);
+  color: var(--bg);
 }
 .gp .btns {
   display: flex;
@@ -258,16 +317,14 @@
     gap: 12px;
   }
   .gp .row,
+  .gp .pick,
   .gp .add,
   .gp .btn,
+  .gp .switch button,
   .gp .x {
     min-height: 44px;
   }
   .gp .btns .btn {
     flex: 1;
-  }
-  .gp textarea {
-    font-size: 16px;
-    min-height: 120px;
   }
 }

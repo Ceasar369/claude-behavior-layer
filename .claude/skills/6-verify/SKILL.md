@@ -17,9 +17,7 @@ My words name a child's job → call that child through Skill, and stop.
 | `verify-almanac-touched` | The almanac's flows citing what this session changed | Its own change | Bare |
 | `verify-docs` | The vault, the docs and code comments | The code as changed | Bare |
 | `verify-almanac` | The almanac's flows | The code | On my word alone |
-| `verify-security` | Our code | Known attacks | On my word alone |
-| `verify-sandbox` | My app on my server | One whole job | On my word alone |
-| `verify-walk` | My app, on my local sites | One almanac walk, taken whole | On my word alone |
+| This project's own | Its security, its server, its walks | Each its own | On my word alone |
 
 ## Step 1 — Verify the code
 

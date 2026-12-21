@@ -17,7 +17,6 @@ It refuses → say its line, and stop.
 
 It stops on clashes → the merge is left open. Each line names one file, and what clashes.
 
-1. Read both sides of each file: `git diff` shows them.
 2. Run `clarify-items`, one item per file. Its `today` quotes this project's lines and the layer's. Its `decision` names the side to keep, or the lines joining both.
 3. Settle each file as I rule, with Edit, then `git add` it.
 4. Every file settled → run `python3 .claude/tools/layer.py finish`.

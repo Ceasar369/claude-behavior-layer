@@ -1,8 +1,8 @@
 /* prototype.js — the subject's page: show, compare and pick variations and looks, and send my messages. */
-/* Live redraws keep this device's drafts, picks and view. A newer round resets
-   picks, leaving drafts and hand edits on their drawings. Since this script
-   draws the frames it owns sizing. Studio owns the marks inside them. */
 (() => {
+  /* Live redraws keep this device's drafts, picks and view. A newer round resets
+     picks, leaving drafts and hand edits on their drawings. Since this script
+     draws the frames it owns sizing. Studio owns the marks inside them. */
   const $ = (id) => document.getElementById(id);
   const all = (q, root = document) => [...root.querySelectorAll(q)];
   const join = (...parts) => parts.filter(Boolean).join(" · ");
@@ -37,6 +37,8 @@
      each side, `cap` a frame's caption with its gap. */
   const STRIP = { pad: 16, cap: 22 };
   const D = { BASE: "/proto/", VARIATIONS: {} };
+  // On my phone the panel covers the stage, but opened alone it stands under it.
+  const covers = () => touch() && !D.ALONE;
   let cur = "",
     pick = "",
     inView = "",
@@ -44,25 +46,20 @@
     lk = {};
   let who = "",
     step = "",
-    data = "",
-    look = "light",
-    whole = false;
+    look = "light";
   let tab = "review",
     open = true,
-    galleryOn = true,
+    galleryAs = "All variations",
     diffOn = false;
   let sent = false,
     typing = false,
     held = "",
     shown = "",
     galleryKey = "";
-  let high = 0,
-    trail = {},
-    said = { state: "now" };
+  let high = 0;
   // Only a newer round resets picks. A truncated file can reappear.
   const newest = () => parseInt(D.FIRST, 10) || 0;
   const gen = (k) => k.split("/")[0];
-  const walked = () => D.WALKS[gen(cur)];
   const keys = () =>
     Object.keys(D.VARIATIONS).filter((k) => gen(k) === gen(cur));
   const studio = () => window.studio || { line: () => "", clear: () => {} };
@@ -98,17 +95,11 @@
 
   // A walk the generation in view no longer holds starts over on its first step.
   function settle() {
-    const was = { who, step, data },
-      now = P.standing(walked().walk, was);
-    if (now === was) return;
-    ({ who, step, data } = now);
-    trail = {};
-    said = { state: "now" };
+    ({ who, step } = P.standing(D.WALKS[gen(cur)], { who, step }));
   }
-  function address(r, show, fill = data) {
+  function address(r, show) {
     const q = new URLSearchParams({ who });
     if (step) q.set("step", step);
-    if (fill) q.set("data", fill);
     if (show) q.set("show", show);
     q.set("look", look);
     return `${r}?${q}`;
@@ -123,7 +114,7 @@
     cap.append(span("", join(gName(k), l?.title || v.direction)));
     box.dataset.size = size;
     const label = P.label(size);
-    f.title = join(label, l ? `look ${n}` : "", who, step, data);
+    f.title = join(label, l ? `look ${n}` : "", who, step);
     Object.assign(f.dataset, { r: v.route, show: n });
     box.append(f, span("pp-w", label));
     const item = div("pp-frame", cap, box);
@@ -153,8 +144,7 @@
   // A theme change navigates existing frames. Other changes rebuild the strip.
   function stageKey(options) {
     const pages = options.map(({ v, n }) => [v.route, n, v.looks]);
-    const chart = whole && [walked(), trail];
-    const view = [who, step, data, layout, chart];
+    const view = [who, step, layout];
     return JSON.stringify([touch(), pages, P.picked(), view]);
   }
   function draw() {
@@ -172,10 +162,7 @@
       shown = key;
       stage.classList.toggle("strip", !touch());
       stage.dataset.layout = layout;
-      stage.replaceChildren(
-        ...(whole ? [flowChart()] : strip(options, P.picked())),
-      );
-      if (whole) drawChart();
+      stage.replaceChildren(...strip(options, P.picked()));
     }
     // A page can move itself without changing src. data-at tracks where it stands.
     for (const f of stageFrames()) {
@@ -189,341 +176,42 @@
     soon();
     fitFrames();
   }
-  // Only the user's own press advances a filled page.
-  function pressed(e) {
-    if (said.state !== "filled" || !e.target.closest?.("button, a")) return;
-    said.state = "pressed";
-    paintSteps();
-  }
   function loaded({ target: f }) {
     if (!f.matches?.("#stage iframe[data-at]")) return;
     f.dataset.loaded = "1";
     soon();
     fillGallery();
-    f.contentDocument?.addEventListener("click", pressed, true);
   }
   listen("load", loaded, true);
 
-  // A fill goes in by message. The page reports where its button led.
-  const HAPPY = "Happy path";
-  // Preserve a page's own navigation or fill without reloading it.
-  function standing(frames) {
-    for (const { dataset: d } of frames) d.at = frameAddress(d);
-    shown = stageKey(things());
-    changed();
+  const holds = (steps, s) =>
+    steps?.some((x) => x.ways.some((way) => way.screens.includes(s)));
+  // The way in view, and the same one in a language: "Saved · English" is "Saved · Spanish" too.
+  function spoken() {
+    const here = (way) => way.screens.includes(step),
+      ways = D.WALKS[gen(cur)][who].find((x) => x.ways.some(here))?.ways || [],
+      now = ways.find(here),
+      name = (to) => now?.name.replace(/\b(English|Spanish)\b/, to),
+      as = (to) =>
+        name(to)?.includes(to) && ways.find((way) => way.name === name(to));
+    return { now, as };
   }
-  function fillEnd(end) {
-    said = { state: "filled", end };
-    data = end.fill;
-    const frames = stageFrames();
-    const message = { proto: "fill", situation: data };
-    for (const f of frames)
-      f.contentWindow.postMessage(message, location.origin);
-    standing(frames);
-  }
-  const stepsOf = () => walked().walk[who];
-  function locate(steps, s) {
-    for (const [i, x] of steps.entries()) {
-      const w = x.ways.findIndex((way) => way.screens.includes(s));
-      if (w >= 0) return [i, w];
-    }
-  }
-  const place = () => locate(stepsOf(), step) || [0, 0];
+  // A page's own button moved it: the page says where, and is never loaded again for it.
   addEventListener("message", (e) => {
     if (e.origin !== location.origin || e.data?.proto !== "at") return;
     const f = stageFrames().find((one) => one.contentWindow === e.source);
     if (!f) return;
-    const { walk } = walked(),
+    const walk = D.WALKS[gen(cur)],
       s = String(e.data.step);
     const people = [e.data.who, who, ...Object.keys(walk)];
-    const next = people.find((name) => walk[name] && locate(walk[name], s));
+    const next = people.find((name) => holds(walk[name], s));
     if (!next || (s === step && next === who)) return;
-    const [i, w] = place(),
-      [j, v] = locate(walk[next], s);
-    if (next !== who) trail = {};
-    else if (i !== j || w !== v) trail[i] = stepsOf()[i].ways[w].name;
     who = next;
     step = s;
-    data = "";
-    said = { state: "moved", end: said.end };
-    standing([f]);
-  });
-  function goTo(i, w = 0, person = who) {
-    const way = walked().walk[person][i]?.ways[w];
-    if (!way) return;
-    for (const key of Object.keys(trail)) if (+key >= i) delete trail[key];
-    said = { state: "now" };
-    who = person;
-    step = way.screens[0];
-    data = "";
-    whole = false;
-    // Selecting the current step again empties it too.
-    for (const f of stageFrames()) delete f.dataset.at;
+    f.dataset.at = frameAddress(f.dataset);
+    shown = stageKey(things());
     changed();
-  }
-  const whereOf = (s, w) =>
-    s.ways.length > 1 ? `${s.name} · ${w.name}` : s.name;
-  // An end with no group is a state to look at, as a data set: nothing follows it.
-  const isState = (e) => e.drawn && !e.group;
-  // States stand alone. Otherwise offer the happy path unless already drawn here.
-  const happy = {
-    group: "well",
-    name: HAPPY,
-    fill: HAPPY,
-    drawn: true,
-    whole: true,
-  };
-  const enabled = (e) => e.drawn && (!e.screen || e.screen === step);
-  function endsHere() {
-    const [i, w] = place(),
-      { ends, press } = stepsOf()[i].ways[w];
-    const hasHappy = ends.some((e) => enabled(e) && e.fill === HAPPY);
-    if (ends.every(isState) || hasHappy) return ends;
-    return [{ ...happy, press }, ...ends];
-  }
-  const nextStep = (steps, i) => steps.find((s, n) => n > i && !s.asked);
-  function thenOf(e) {
-    const next = nextStep(stepsOf(), place()[0]);
-    if (e.fill === HAPPY && !e.whole && !e.stays && !e.to && next)
-      return `${next.name} opens`;
-    return e.then || (e.to ? `${e.to.split("/")[0]} opens` : "");
-  }
-  function choices(id, labels, selected, now = labels[selected]) {
-    const rows = labels.map((name, i) => {
-      const b = el("button", i === selected ? "on" : "", span("tick"), name);
-      b.dataset.v = id === "who" ? name : i;
-      return b;
-    });
-    $(id).replaceChildren(...rows);
-    $(`${id}-sw`).querySelector(".pp-now").textContent = now;
-  }
-  function paintSteps() {
-    const steps = stepsOf(),
-      [i, w] = place(),
-      at = steps[i],
-      people = Object.keys(walked().walk);
-    choices("who", people, people.indexOf(who));
-    const names = steps.map(
-      (s, j) => `${j + 1} · ${s.name}${s.asked ? ", when asked" : ""}`,
-    );
-    choices("where", names, i, `${i + 1} of ${steps.length} · ${at.name}`);
-    const ways = at.ways.map((x) => x.name);
-    choices("how", ways, w);
-    $("how-sw").hidden = at.ways.length < 2;
-    $("fl-back").disabled = i === 0;
-    $("fl-next").disabled = i === steps.length - 1;
-    const ends = endsHere(),
-      states = ends.every(isState);
-    // A screen of states starts on the first. Moving clears the highlight.
-    const { end, state } = said;
-    const on =
-      state === "now" && states ? ends[0] : state === "moved" ? null : end;
-    const list = $("fl-ends");
-    list.replaceChildren();
-    const labels = { ...D.GROUPS, state: "States", "": "Not drawn" };
-    for (const [key, label] of Object.entries(labels)) {
-      const box = div(`fl-group ${key}`, span("fl-head", label));
-      for (const [j, e] of ends.entries()) {
-        if ((isState(e) ? "state" : e.group) !== key) continue;
-        const cls = e.name === on?.name ? "fl-end on" : "fl-end";
-        const b = el("button", cls, e.name);
-        b.dataset.end = j;
-        b.disabled = !enabled(e);
-        b.title = b.disabled ? `On the ${e.screen} screen` : thenOf(e);
-        if (!e.drawn) b.title = "Not drawn yet";
-        box.append(b);
-      }
-      if (box.childElementCount > 1) list.append(box);
-    }
-    $("fl-fill").hidden = whole || !ends.length;
-    $("fl-then").hidden = whole || states;
-    $("fl-all").textContent = whole
-      ? "← Back to the page"
-      : `See all ${D.STEPS_TAB.toLowerCase()}`;
-    const line = $("fl-said");
-    line.className = end?.group || "";
-    if (state === "moved") {
-      const where = whereOf(at, at.ways[w]);
-      return line.replaceChildren(el("b", "", `Now on ${where}.`));
-    }
-    if (!end || state === "now")
-      return line.replaceChildren(span("dim", "Nothing filled yet."));
-    const then = thenOf(end);
-    if (state === "pressed")
-      return line.replaceChildren(then ? `${then}.` : "Pressed.");
-    const { press } = end;
-    let hint = press ? `Now press “${press}”.` : "Now press the page's button.";
-    if (press === "" || isState(end)) hint = "Nothing to press.";
-    line.replaceChildren(el("b", "", hint));
-    if (then) line.append(span("dim", `Then: ${then}.`));
-  }
-
-  const PAINT = {
-    session: "fill:#1e2b40,stroke:#60a5fa,stroke-width:3px,color:#e6e8ee",
-    assumed:
-      "fill:#2a2414,stroke:#fbbf24,stroke-width:2px,stroke-dasharray:5 3,color:#e6e8ee",
-    done: "fill:#1b3326,stroke:#4ade80,stroke-width:2px,color:#e6e8ee",
-    today: "fill:#1a1d26,stroke:#4b5162,stroke-width:1px,color:#8b91a3",
-    none: "fill:#14161c,stroke:#4b5162,stroke-width:1px,stroke-dasharray:5 3,color:#6b7180",
-    you: "fill:#3b2226,stroke:#f87171,stroke-width:2px,color:#e6e8ee",
-  };
-  const KEY = [
-    "%% session: Where they stand",
-    "%% assumed: Changed this round",
-    "%% done: Walked",
-    "%% today: Drawn",
-    "%% none: Not drawn on purpose; may already work",
-    "%% you: To judge",
-  ];
-  function flowChart() {
-    const mine = stepsOf(),
-      [i, w] = place(),
-      people = Object.values(walked().walk),
-      { judge, changed: gold } = walked(),
-      steps = [];
-    const index = (list, name) => list.findIndex((x) => x.name === name);
-    // People share a box per step. Insert a new step after that person's previous step.
-    for (const own of people) {
-      let at = -1;
-      for (const s of own) {
-        let k = index(steps, s.name);
-        if (k < 0) {
-          k = at < 0 ? steps.length : at + 1;
-          steps.splice(k, 0, { ...s, ways: [...s.ways] });
-        } else
-          for (const way of s.ways)
-            if (index(steps[k].ways, way.name) < 0) steps[k].ways.push(way);
-        at = k;
-      }
-    }
-    const cites = steps.some((s) => s.ways.some((x) => x.flows.length)),
-      id = (a, b) => `S${a}W${b}`,
-      clean = (words) => words.replace(/["`]/g, "'"),
-      lines = ["flowchart TB", ...KEY],
-      styles = [],
-      // Each class colours its box by a style line too: a class alone left markdown boxes grey.
-      box = (key, words, cls) => {
-        lines.push(`  ${key}["\`${words.map(clean).join("\n")}\`"]:::${cls}`);
-        styles.push(`  style ${key} ${PAINT[cls]}`);
-      };
-    judge.forEach((u, k) => {
-      const a = index(steps, u.step);
-      box(`J${k}`, [`To judge${u.id ? ` · ${u.id}` : ""}`, u.text], "you");
-      if (a >= 0) lines.push(`  J${k} -.- ${id(a, 0)}`);
-    });
-    const arrows = new Set();
-    for (const [a, s] of steps.entries()) {
-      const own = index(mine, s.name);
-      for (const [b, way] of s.ways.entries()) {
-        const here =
-          mine[i].name === s.name && mine[i].ways[w].name === way.name;
-        const key = id(a, b),
-          words = [`${a + 1} · ${whereOf(s, way)}${here ? " · here" : ""}`];
-        const { flows, ends } = way;
-        if (flows.length)
-          words.push(`Flow${flows.length > 1 ? "s" : ""} ${flows.join(", ")}`);
-        else if (cites) words.push("No flow cited");
-        const missing = [];
-        for (const e of ends) {
-          if (!e.drawn) missing.push(e.name);
-          else if (e.stays)
-            words.push([D.GROUPS[e.group], e.name].filter(Boolean).join(": "));
-        }
-        let cls = trail[own] === way.name ? "done" : "today";
-        if (gold.includes(s.name)) cls = "assumed";
-        box(key, words, here ? "session" : cls);
-        if (missing.length) {
-          const title = `Not drawn on purpose · ${missing.length}`;
-          box(`${key}N`, [title, ...missing], "none");
-          lines.push(`  ${key} -.- ${key}N`);
-        }
-      }
-    }
-    // Default arrows follow this person's next step. Explicit destinations can hand off.
-    for (const own of people)
-      for (const [k, s] of own.entries()) {
-        const a = index(steps, s.name),
-          after = index(steps, nextStep(own, k)?.name);
-        for (const way of s.ways) {
-          const from = id(a, index(steps[a].ways, way.name)),
-            leads = new Map();
-          for (const e of way.ends) {
-            if (!e.drawn || e.stays) continue;
-            const [to, by] = e.to.split("/"),
-              n = to ? index(steps, to) : after;
-            if (n < 0) continue;
-            const dest = id(n, by ? Math.max(0, index(steps[n].ways, by)) : 0);
-            if (!leads.has(dest)) leads.set(dest, []);
-            leads.get(dest).push(e.name);
-          }
-          // With no flow or named outcome the page's button leads on.
-          const implied = way.press !== "" && way.ends.every(isState);
-          if (!cites && after >= 0 && implied)
-            arrows.add(`  ${from} --> ${id(after, 0)}`);
-          for (const [dest, names] of leads) {
-            const label = clean(names.join("<br/>"));
-            arrows.add(`  ${from} -- "${label}" --> ${dest}`);
-          }
-        }
-      }
-    lines.push(...arrows);
-    const pre = el("pre", "wait", [...lines, ...styles].join("\n"));
-    const frame = div("fl-chart fill", pre);
-    frame.id = "items";
-    return frame;
-  }
-  /* The chart opens in the direction that draws it biggest in the stage,
-     both ways, top to bottom on a near tie. Its strip still flips it. It
-     waits as pre.wait, out of the charts' sight, until its direction is
-     known. CHROME is the strip's and the legend's height, about. */
-  const CHROME = 90;
-  async function direct() {
-    const pre = $("stage").querySelector(".fl-chart pre.wait"),
-      room = pre?.parentElement.clientWidth,
-      high = (pre?.parentElement.clientHeight || 0) - CHROME;
-    if (!room) return;
-    const src = pre.textContent,
-      size = (svg) => {
-        const m = svg.match(/viewBox="[-\d.]+ [-\d.]+ ([\d.]+) ([\d.]+)"/);
-        return m ? Math.min(1, room / +m[1], high > 0 ? high / +m[2] : 1) : 0;
-      };
-    try {
-      const tb = size(await svgOf(src, "TB")),
-        lr = size(await svgOf(src, "LR"));
-      DIR[src] ||= lr > tb * 1.05 ? "LR" : "TB";
-    } catch {}
-    pre.className = "mmd";
-  }
-  let chartsAsked = null;
-  // A dropped script or Mermaid response must not strand the chart.
-  function loadCharts() {
-    return new Promise((done, fail) => {
-      const s = el("script");
-      s.src = D.CHARTS;
-      s.onload = done;
-      s.onerror = () => {
-        s.remove();
-        chartsAsked = null;
-        fail();
-      };
-      document.head.append(s);
-    });
-  }
-  async function drawChart(tries = 0) {
-    try {
-      chartsAsked ||= loadCharts();
-      await chartsAsked;
-      await direct();
-      await charts();
-      if (!$("stage").querySelector(".fl-chart pre.pre")) return;
-    } catch {}
-    if (tries < 3)
-      setTimeout(() => {
-        if (!whole) return;
-        $("stage").replaceChildren(flowChart());
-        drawChart(tries + 1);
-      }, 2000);
-  }
+  });
 
   // Match siblings by tag and text, then tag within gaps. An inserted
   // block must not make all following parts appear different.
@@ -631,16 +319,21 @@
   function fitFrames() {
     const stage = $("stage");
     if (!stage.classList.contains("strip")) {
-      // Stacked phone frames fit the width, never enlarging phone sizes.
-      const room = stage.clientWidth - PADDING;
-      for (const box of all(".pp-fw", stage)) {
-        const s = P.sizeOf(box.dataset.size),
-          scale = room / s.w;
-        P.size(
-          box,
-          s.key,
-          Math.max(0.05, s.phone ? Math.min(1, scale) : scale),
-        );
+      // Phone frames share their line's width, never enlarging phone sizes.
+      for (const line of all(".pp-line", stage)) {
+        const boxes = all(".pp-fw", line),
+          room =
+            (stage.clientWidth - PADDING - STRIP.pad * (boxes.length - 1)) /
+            boxes.length;
+        for (const box of boxes) {
+          const s = P.sizeOf(box.dataset.size),
+            scale = room / s.w;
+          P.size(
+            box,
+            s.key,
+            Math.max(0.05, s.phone ? Math.min(1, scale) : scale),
+          );
+        }
       }
       return;
     }
@@ -653,24 +346,24 @@
     for (const line of lines)
       P.fitRow(all(".pp-fw", line), w, high - cap, pad, fitFrames);
   }
-  const THUMB = 72;
   function thumb(k, n, size) {
-    const { w, h } = P.sizeOf(size),
-      v = D.VARIATIONS[k],
+    const v = D.VARIATIONS[k],
       l = findLook(k, n);
+    // The tick sits in the picture: a caption wider than it would carry a thumb's corner outside.
     const pic = el("img"),
-      box = div("pp-fw waits", pic);
-    box.style.width = `${(w * THUMB) / h}px`;
-    box.style.height = `${THUMB}px`;
+      box = div("pp-fw waits", pic, span("pp-tick"));
     pic.alt = "";
     // Fills don't need their own still. File stamps invalidate stale ones.
     const of = address(v.route, n, "");
     const q = new URLSearchParams({ of, size, at: D.STAMPS[k] });
     pic.dataset.still = `${D.BASE}still?${q}`;
     pic.onload = () => box.classList.remove("waits");
-    const name = l ? join(l.group, n, l.title) : v.direction;
-    const cap = span("pp-tcap", join(k.split("/")[1], name));
-    const t = div("pp-thumb", box, span("pp-tick"), cap);
+    const cap = span(
+      "pp-tcap rows",
+      span("", join(k.split("/")[1], l && l.group, l && n)),
+      l ? span("", l.title) : span("said", v.direction),
+    );
+    const t = div("pp-thumb", box, cap);
     Object.assign(t.dataset, { k, n });
     t.title = "Click to show it, click again to take it off";
     return t;
@@ -684,9 +377,13 @@
     }
   }
   function paintGallery() {
-    panel("gallery", galleryOn, "gallery");
-    if (!galleryOn) return;
-    const ks = keys().filter((k) => D.VARIATIONS[k].route),
+    for (const b of all("#gallery-as button"))
+      b.classList.toggle("on", b.dataset.v === galleryAs);
+    $("gallery-sw").querySelector(".pp-now").textContent = galleryAs;
+    $("gallery").hidden = galleryAs === "Hidden";
+    if (galleryAs === "Hidden") return;
+    const every = galleryAs === "All variations",
+      ks = keys().filter((k) => D.VARIATIONS[k].route && (every || k === cur)),
       size = P.picked()[0];
     const pages = ks.map((k) => {
       const { route, direction, looks } = D.VARIATIONS[k];
@@ -756,6 +453,12 @@
     for (const t of all(".pk-tab")) t.hidden = t.id !== `tab-${tab}`;
   }
   const pickedLook = ({ k, g, n }) => !!g && lk[`${k}|${g}`] === n;
+  // The look a phone's bar picks: the one I picked if it shows, else the last shown, as Proposed beside Today.
+  function barLook() {
+    const here = things().filter(({ k, l }) => k === cur && l?.group);
+    const mine = here.find(({ k, l, n }) => pickedLook({ k, g: l.group, n }));
+    return (mine || here.at(-1))?.l;
+  }
   function paint() {
     for (const b of all("#layout [data-layout]"))
       b.classList.toggle("on", b.dataset.layout === layout);
@@ -777,26 +480,30 @@
       const d = f.dataset;
       f.classList.toggle("picked", d.k === pick && pickedLook(d));
     }
-    const title = gName(cur),
-      link = $("open"),
-      route = D.VARIATIONS[cur]?.route;
-    $("now").textContent = title;
-    link.hidden = !route;
-    if (route) link.href = address(route, shownOf());
-    for (const b of all("#look button")) {
-      const v = b.dataset.v,
-        on = v.toLowerCase() === look;
-      b.classList.toggle("on", on);
-      if (on) $("look-sw").querySelector(".pp-now").textContent = v;
-    }
+    $("now").textContent = gName(cur);
+    $("open").hidden = !things().length;
+    const { now, as } = spoken();
+    $("language-sw").hidden = !(as("English") && as("Spanish"));
+    for (const [id, says] of [
+      ["look", (v) => v.toLowerCase() === look],
+      ["language", (v) => as(v) === now],
+    ])
+      for (const b of all(`#${id} button`)) {
+        const v = b.dataset.v,
+          on = says(v);
+        b.classList.toggle("on", on);
+        if (on) $(`${id}-sw`).querySelector(".pp-now").textContent = v;
+      }
     P.paintSizes();
-    P.paintZoom();
-    paintSteps();
     paintPane();
     const bar = $("pickbar");
     if (bar) {
       const icon = span(),
-        on = pick === cur;
+        l = barLook(),
+        title = l ? join(String(l.n), l.title) : gName(cur),
+        on = l
+          ? pickedLook({ k: cur, g: String(l.group), n: String(l.n) })
+          : pick === cur;
       if (on) icon.innerHTML = CHECK;
       bar.classList.toggle("picked", on);
       bar.replaceChildren(icon, on ? `${title} picked` : `Pick ${title}`);
@@ -810,19 +517,24 @@
   const blocks = new WeakMap(),
     kept = () =>
       `draft:${$("watch")?.dataset.session || "page"}:${D.SUBJECT}:messages`;
-  // A new message is for every session here, bar a closed one.
+  // Every session here, bar a closed one.
   const everyone = () => {
     const open = D.HERE.filter((n) => D.SESSIONS[n]?.colour !== "grey");
     return open.length ? open : [...D.HERE];
   };
-  /* A phone's box names nobody, so there a new message is the holder's alone.
-     With several sessions here it starts from no drawing until I click: each
-     improves its own. */
-  const blank = () => ({
-    to: touch() ? [D.SESSION] : everyone(),
-    from: D.HERE.length > 1 ? [] : tickedKeys(),
-    words: "",
-  });
+  // Who drew the newest round and is open still; else the session holding it.
+  function drawers() {
+    const ks = Object.keys(D.VARIATIONS).filter((k) => gen(k) === gen(D.FIRST)),
+      drew = unique(ks.map((k) => D.VARIATIONS[k].drew?.n)),
+      open = everyone().filter((n) => drew.includes(n));
+    return open.length ? open : [D.SESSION];
+  }
+  /* A new message goes straight to who draws. For several, it starts from
+     no drawing until I click: each improves its own. */
+  const blank = () => {
+    const to = drawers();
+    return { to, from: to.length > 1 ? [] : tickedKeys(), words: "" };
+  };
   function recall() {
     try {
       messages = JSON.parse(JSON.parse(localStorage.getItem(kept())).v);
@@ -895,11 +607,20 @@
       return b;
     }
     const numbers = [...D.HERE, ...extra].filter((n) => D.SESSIONS[n]);
-    to.append(...numbers.map(square));
     const expand = () => (more ? opened.delete(m) : opened.add(m));
-    to.append(
-      press("sq plain add", more ? "−" : "+", "Another session", expand),
-    );
+    if (D.ALONE) {
+      // Its one drawer, named: nothing to choose.
+      for (const n of numbers) {
+        const chip = span("chip g", "");
+        chip.style.setProperty("--c", "var(--grey)");
+        chip.append(circle(D.SESSIONS[n].co), n);
+        to.append(chip, el("strong", "", D.SESSIONS[n].company));
+      }
+    } else
+      to.append(
+        ...numbers.map(square),
+        press("sq plain add", more ? "−" : "+", "Another session", expand),
+      );
     if (more) {
       const fresh = el("a", "word", "Launch new ↗");
       Object.assign(fresh, { href: "/p/launch/00", target: "_blank" });
@@ -946,8 +667,8 @@
       pics = $("pbar").querySelector(".att").cloneNode(true);
     for (const x of all(".chipf", pics)) x.remove();
     delete pics.dataset.held;
-    t.placeholder = "Feedback";
-    t.setAttribute("aria-label", "Feedback");
+    t.placeholder = D.ALONE ? `Feedback for ${D.SESSION}` : "Feedback";
+    t.setAttribute("aria-label", t.placeholder);
     t.value = m.words;
     t.oninput = () => {
       m.words = t.value;
@@ -979,6 +700,7 @@
     if (moved || home.childElementCount !== mine.length + 1) {
       const why = "For someone who should hear something else";
       const add = press("word more", "+ Another message", why, another);
+      add.hidden = D.ALONE;
       home.replaceChildren(...mine, add);
       heldPictures.draw();
     }
@@ -1002,7 +724,6 @@
     grip.setAttribute("aria-valuetext", `${said}% above`);
   }
   listen("pointerdown", (e) => {
-    dragging = e.target.id === "zoom-at";
     if (!gripOf(e) || e.button !== 0 || !e.isPrimary) return;
     e.preventDefault();
     const { top, height } = e.target.getBoundingClientRect();
@@ -1051,9 +772,13 @@
     b.classList.remove("gone");
     b.classList.toggle("busy", typing);
     b.classList.toggle("sent", sent);
-    const ready = all.length ? all.every((m) => m.to.length && m.words) : pick;
-    b.disabled = typing || (!sent && !ready);
-    b.textContent = sent ? "Sent" : "Send";
+    const ready = all.length ? all.every((m) => m.to.length && m.words) : pick,
+      left = groups(pick).find((g) => !lk[`${pick}|${g}`]);
+    b.disabled = typing || (!sent && (!ready || !!left));
+    // A pick waits until each of its groups has a look.
+    const to = D.ALONE ? ` to ${D.SESSION}` : "";
+    b.textContent =
+      left && !sent ? `Pick a look in ${left}` : (sent ? "Sent" : "Send") + to;
   }
   async function send() {
     const b = $("send"),
@@ -1123,17 +848,33 @@
     cur = k;
     inView = n;
     compare = [];
-    if (touch()) open = false;
+    if (covers()) open = false;
     startFrom();
+  }
+  // A variation opens on its first two looks side by side: one fix, Today then Proposed.
+  function pairOf(k) {
+    const two = optionsOf(k).slice(0, 2);
+    cur = k;
+    inView = two[0];
+    compare = two.length > 1 ? two.map((n) => `${k}|${n}`) : [];
+  }
+  function viewPair(k) {
+    pairOf(k);
+    if (covers()) open = false;
+    startFrom();
+  }
+  function showGallery(as) {
+    galleryAs = as;
+    if (as === "This variation") return viewPair(cur);
+    changed();
   }
   function choose(k, g, n) {
     if (g) {
       const id = `${k}|${g}`;
       lk[id] = lk[id] === n ? "" : n;
-      if (lk[id]) {
-        pick = k;
-        if (!ticked().includes(`${k}|${n}`)) return viewAlone(k, n);
-      }
+      // Its last look let go, the variation is picked no more: no button would say it was.
+      pick = groups(k).some((x) => lk[`${k}|${x}`]) ? k : "";
+      if (lk[id] && !ticked().includes(`${k}|${n}`)) return viewAlone(k, n);
     } else {
       pick = pick === k ? "" : k;
       if (pick && !tickedKeys().includes(k)) return viewAlone(k);
@@ -1167,49 +908,41 @@
     pick = "";
     lk = {};
     sent = false;
-    cur = D.FIRST;
-    inView = "";
-    compare = [];
+    pairOf(D.FIRST);
     if (!messages.some((m) => m.words)) messages = [blank()];
   }
   /* The hash names a variation, as 2/v3, or pick: the app door's show_page sets it. */
   function hashed() {
     const k = decodeURIComponent(location.hash.slice(1));
-    if (k in D.VARIATIONS) cur = k;
-    else if (k === "pick" && pick) cur = pick;
+    if (k in D.VARIATIONS) pairOf(k);
+    else if (k === "pick" && pick) pairOf(pick);
     else return;
-    inView = "";
-    if (touch()) open = false;
+    if (covers()) open = false;
     // No click of mine: a message with no words yet starts as a new one does.
     if (messages.length === 1 && !messages[0].words)
       messages[0].from = blank().from;
     changed();
   }
 
-  /* Open, while two compare: one tab each, the left one first. Chrome lets
-     one press open one tab, so a tab it holds back, 1100 opens itself. */
-  async function openBoth() {
-    const [left, right] = compare.map((t) => {
-      const [k, n] = t.split("|");
-      return address(D.VARIATIONS[k].route, n);
+  // The options in view, where they stand, each alone in the window: prototype-page.py's full_size().
+  function fullSize() {
+    const q = new URLSearchParams({
+      subject: D.SUBJECT,
+      session: D.SESSION,
+      who,
+      step,
+      look,
     });
-    window.open(left, "_blank");
-    if (window.open(right, "_blank")) return;
-    const got = await live.post({ act: "open", at: right }, location.pathname);
-    if (!got.ok) live.said(got.said);
+    for (const { k, n } of things()) q.append("show", `${k}|${n}`);
+    window.open(`${D.BASE}full?${q}`, "_blank");
   }
 
   listen("click", (e) => {
-    if (compare.length > 1 && e.target.closest("#open")) {
-      e.preventDefault();
-      openBoth();
-    }
     const t = e.target.closest(
-      ".pk-pick, .pp-thumb, #gallery-tog, .pk-row, .pk-card, #pickbar, #look button, " +
-        "#who button, #where button, #how button, #fl-back, #fl-next, .fl-end, #fl-all, .fl-chart g.node, " +
-        "#size [data-size], #zoom [data-zoom], #layout [data-layout], #diff, #pane-tog, #tabs [data-tab], #send, #back",
+      ".pk-pick, .pp-thumb, #gallery-as button, .pk-row, .pk-card, #pickbar, #look button, #language button, " +
+        "#size [data-size], #layout [data-layout], #open, #diff, #pane-tog, #tabs [data-tab], #send, #back",
     );
-    // Size and Zoom allow several presses before their menu closes.
+    // Size allows several presses before its menu closes.
     for (const m of all("details.pp-size[open]")) {
       if (!m.contains(e.target) || (t && m.matches(".pp-pick,#layout")))
         m.open = false;
@@ -1220,8 +953,9 @@
       return;
     }
     if (!$("proto")) return;
-    const { k, g, n, v, size, zoom, layout: mode, tab: next } = t.dataset;
+    const { k, g, n, v, size, layout: mode, tab: next } = t.dataset;
     if (t.id === "send") return send();
+    if (t.id === "open") return fullSize();
     if (next || t.id === "pane-tog") {
       if (next) tab = next;
       else open = !open;
@@ -1229,35 +963,23 @@
     }
     if (t.matches(".pk-pick")) return choose(k, g, n);
     if (t.matches(".pp-thumb")) return tick(k, n);
-    if (t.matches(".pk-row,.pk-card")) return viewAlone(k, n);
-    if (t.id === "gallery-tog") {
-      galleryOn = !galleryOn;
-      return paintGallery();
-    }
-    if (t.id === "pickbar") return choose(cur);
-    if (t.closest("#who")) return goTo(0, 0, v);
-    if (t.closest("#where")) return goTo(+v);
-    if (t.closest("#how")) return goTo(place()[0], +v);
-    if (t.id === "fl-back") return goTo(place()[0] - 1);
-    if (t.id === "fl-next") return goTo(place()[0] + 1);
-    if (t.matches(".fl-end")) return fillEnd(endsHere()[+t.dataset.end]);
-    if (t.matches(".fl-chart g.node")) {
-      const at = /S(\d+)W(\d+)/.exec(t.id);
-      if (at) goTo(+at[1], +at[2]);
-      return;
+    if (t.matches(".pk-row,.pk-card")) return viewPair(k);
+    if (t.closest("#gallery-as")) return showGallery(v);
+    if (t.id === "pickbar") {
+      const l = barLook();
+      return l ? choose(cur, String(l.group), String(l.n)) : choose(cur);
     }
     if (t.id === "diff") {
       diffOn = !diffOn;
       paint();
       return differences();
     }
-    if (t.id === "fl-all") {
-      whole = !whole;
-      // A phone's panel covers the stage.
-      if (touch()) open = false;
-    } else if (t.closest("#look")) look = v.toLowerCase();
-    else if (size) P.toggle(size);
-    else if (zoom) return zoomTo(+zoom);
+    if (t.closest("#look")) look = v.toLowerCase();
+    else if (t.closest("#language")) {
+      const { now, as } = spoken(),
+        to = as(v).screens;
+      step = to[now.screens.indexOf(step)] ?? to[0];
+    } else if (size) P.toggle(size);
     else if (mode) {
       layout = mode;
       localStorage.setItem("proto-layout", layout);
@@ -1275,30 +997,7 @@
     if (past > 0) list.style.left = `${-past / z}px`;
   }
   listen("toggle", slide, true);
-  /* The zoom inside the frames. The slider's drag snaps near a checkpoint;
-     its arrow keys and a scroll over the menu reach every value. The
-     frames stay loaded; studio.js draws its marks again. */
-  let dragging = false,
-    turned = 0;
-  function zoomTo(percent, near) {
-    P.zoomTo(percent, near);
-    fitFrames();
-    dispatchEvent(new Event("proto-zoomed"));
-  }
-  listen("pointerup", () => {
-    dragging = false;
-  });
-  function wheel(e) {
-    if (e.ctrlKey || !e.target.closest("#zoom")) return;
-    e.preventDefault();
-    turned -= e.deltaY / 5;
-    const by = Math.trunc(turned);
-    turned -= by;
-    if (by) zoomTo(Math.round(P.zoom() * 100) + by);
-  }
-  listen("wheel", wheel, { passive: false });
   listen("input", (e) => {
-    if (e.target.id === "zoom-at") zoomTo(Number(e.target.value), dragging);
     if (e.target.id === "fb") {
       // Typed in the phone's box: my first message's block takes it too.
       const first = messages[0],
@@ -1340,8 +1039,8 @@
   live.ready(() => {
     if (!read()) return;
     high = newest();
-    if (D.START) cur = D.START;
-    open = !touch();
+    pairOf(D.START || cur);
+    open = !covers();
     recall();
     for (const grip of all(".pk-grip")) cutAt(grip, cutOf(grip));
     // Pointed parts and hand edits change the line: studio.js says so.
@@ -1354,7 +1053,7 @@
       fit();
     });
     heldPictures.on(D.SESSION, () =>
-      touch() ? $("fb") : $("pk-feedback")?.querySelector("textarea"),
+      covers() ? $("fb") : $("pk-feedback")?.querySelector("textarea"),
     );
     heldPictures.draw();
     changed();

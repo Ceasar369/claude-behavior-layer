@@ -1,10 +1,13 @@
 """outside_talk.py — a Codex, Grok or Gemini session's conversation, kept as a transcript lib/transcripts.py reads."""
 # Each AI keeps its own: Codex and Gemini one file of lines a conversation, Grok one small database a session.
 # path() turns each new line into the records Claude Code writes, in ais.RUNS/<session id>.jsonl.
-# 1100 alone calls it. Its first call writes the file anew, every later one only adds, so a step keeps its place.
+# 1100 and every session's reading tool call it at once: a lock lets one process add at a time, and the place
+# read to is kept beside the file, so each adds only what none added before.
 
 import base64
+import contextlib
 import datetime
+import fcntl
 import glob
 import json
 import mimetypes
@@ -19,9 +22,8 @@ import registry
 import transcripts
 
 GROK, GEMINI = os.path.expanduser("~/.grok/agent-host/sessions"), os.path.expanduser("~/.gemini")
-# One reader at a time: two would each add the same new lines.
+# One reader at a time: two would each add the same new lines. The file lock holds other processes; this, threads.
 READING = threading.Lock()
-READERS: dict = {}
 
 
 # ---- the records Claude Code writes ---------------------------------------------
@@ -191,6 +193,9 @@ def codex_records(d: dict) -> list:
 
 
 class Codex:
+    # What a reader learned, kept between calls and processes.
+    KEEP = ("file", "at", "model", "effort", "used", "five")
+
     def __init__(self, rec: dict, run: dict):
         self.sessions = os.path.join(ais.folder(rec["ai"]), "sessions")
         self.since = run["startedAt"] / 1000
@@ -252,6 +257,7 @@ def grok_time(text: str) -> str:
 
 class Grok:
     """Grok dates my messages alone: its own words and steps wear the time of the message they answer."""
+    KEEP = ("row", "seen", "when")
 
     def __init__(self, rec: dict, run: dict):
         self.file = os.path.join(GROK, rec["session_id"], "session.sqlite")
@@ -364,6 +370,7 @@ def gemini_call(tool: str, args: dict) -> tuple:
 
 class Gemini:
     """Gemini's state, handed to its status line; its conversation file holds a line a step."""
+    KEEP = ("file", "at", "owed", "helpers", "working", "model", "effort", "used", "five")
 
     def __init__(self, rec: dict, run: dict):
         self.state = os.path.join(registry.folder(rec["number"]), registry.STATE)
@@ -447,29 +454,49 @@ class Gemini:
 KINDS = {"codex": Codex, "grok": Grok, "gemini": Gemini}
 
 
-def reader(rec: dict):
-    """The one reader of a running session's conversation, or None: Claude's, or one not running."""
-    sid = (rec or {}).get("session_id", "")
-    kind = KINDS.get(ais.company(rec))
-    if not kind or not sid:
-        return None
-    if sid not in READERS:
-        run = registry.claude_records().get(sid)
-        if not run:
-            return None
-        READERS[sid] = kind(rec, run)
-        registry.write_whole(kept(sid), "")
-    return READERS[sid]
-
-
 def kept(sid: str) -> str:
     return os.path.join(ais.RUNS, f"{sid}.jsonl")
 
 
+def place(sid: str) -> str:
+    """Where a session's reader stopped, and how long its kept file was then."""
+    return os.path.join(ais.RUNS, f"{sid}.place.json")
+
+
+def learned(mine) -> dict:
+    return {k: sorted(v) if isinstance(v := getattr(mine, k), set) else v for k in mine.KEEP}
+
+
+@contextlib.contextmanager
+def reader(rec: dict):
+    """A running session's one reader, at the place any process left it, held by this one alone; None for Claude's."""
+    sid = (rec or {}).get("session_id", "")
+    kind = KINDS.get(ais.company(rec))
+    run = registry.claude_records().get(sid) if kind and sid else None
+    if not run:
+        yield None
+        return
+    os.makedirs(ais.RUNS, exist_ok=True)
+    with READING, open(os.path.join(ais.RUNS, f"{sid}.lock"), "a") as lock:
+        fcntl.flock(lock, fcntl.LOCK_EX)
+        mine, out = kind(rec, run), kept(sid)
+        was = registry.loaded(place(sid)) or {}
+        # Another run's file, or one a crash left between its two writes, is read again from the start.
+        if was.get("since") == run["startedAt"] and os.path.exists(out) and was.get("size") == os.path.getsize(out):
+            for k, v in (was.get("learned") or {}).items():
+                setattr(mine, k, set(v) if isinstance(getattr(mine, k), set) else v)
+        else:
+            registry.write_whole(out, "")
+            was = {}
+        yield mine
+        now = {"since": run["startedAt"], "size": os.path.getsize(out), "learned": learned(mine)}
+        if now != was:
+            registry.write_whole(place(sid), json.dumps(now, ensure_ascii=False))
+
+
 def path(rec: dict) -> str:
     """A session's conversation as a transcript, brought up to date, or "" while nothing is said."""
-    with READING:
-        mine = reader(rec)
+    with reader(rec) as mine:
         if not mine:
             return ""
         out = kept(rec["session_id"])
@@ -481,8 +508,7 @@ def path(rec: dict) -> str:
 
 def running(rec: dict) -> tuple:
     """What a session runs on, as path() last read it; None untold, () for a session this reads none of."""
-    with READING:
-        mine = reader(rec)
+    with reader(rec) as mine:
         if not mine:
             return ()
         names = {word: name for word, name, _ in ais.offers(ais.company(rec))["models"]}
@@ -491,6 +517,5 @@ def running(rec: dict) -> tuple:
 
 def sources(rec: dict) -> list:
     """The AI's own files whose write adds to a session's conversation."""
-    with READING:
-        mine = reader(rec)
+    with reader(rec) as mine:
         return mine.sources() if mine else []

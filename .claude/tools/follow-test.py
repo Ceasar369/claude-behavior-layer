@@ -18,9 +18,15 @@ import drive  # noqa: E402
 import finish  # noqa: E402
 import follow  # noqa: E402
 import hear  # noqa: E402
+import launch  # noqa: E402
 import registry  # noqa: E402
 import successor  # noqa: E402
+import ties  # noqa: E402
 import transcripts  # noqa: E402
+import typist  # noqa: E402
+
+# The reader itself, which Seats puts made-up turns in place of.
+READ_TURNS = transcripts.turns
 
 
 def tool(name, path):
@@ -34,6 +40,7 @@ wait_tool = tool("transcript_tool_test", os.path.join(HERE, "transcript.py"))
 follow_tool = tool("follow_tool_test", os.path.join(HERE, "follow.py"))
 unwatched = tool("unwatched_test", os.path.join(os.path.dirname(HERE), "hooks", "unwatched.py"))
 successor_tool = tool("successor_tool_test", os.path.join(HERE, "successor.py"))
+stop_hook = tool("stop_hook_test", os.path.join(os.path.dirname(HERE), "hooks", "9-stop.py"))
 
 SID = {"01": "aaaaaaaa-0000-0000-0000-000000000001", "10": "aaaaaaaa-0000-0000-0000-000000000010",
        "11": "aaaaaaaa-0000-0000-0000-000000000011", "12": "aaaaaaaa-0000-0000-0000-000000000012"}
@@ -80,25 +87,16 @@ def fresh(test: unittest.TestCase) -> None:
 
 
 class DriveTest(Seats):
-    def said(self, *words):
-        """Seat 01's transcript: each of my words, one turn each, then its own reply."""
-        with open(self.held["01"]["transcript"], "w") as f:
-            for w in words:
-                f.write(json.dumps({"type": "user", "message": {"role": "user", "content": w}}) + "\n")
-                f.write(json.dumps({"type": "assistant", "message": {"content": [{"type": "text", "text": "ok"}]}})
-                        + "\n")
-
-    # Guards: a seat following another on a skill's step, not on my words; a driver typing
-    # into, or closing, another session that took a driven one's number; a resume line typed into a drive I paused.
-    def test_a_seat_follows_or_drives_only_on_my_words_and_only_the_same_session(self):
-        """Only my words take a follow."""
-        self.said("Launch team 10's row.", "/follow 12")
-        self.assertIn("only on my words", follow_tool.refused("01", "12", ""))
-        # Words I never typed, and words of mine naming another session, take none.
-        self.assertIn("only on my words", follow_tool.refused("01", "12", "Please watch session 12."))
-        self.assertIn("only on my words", follow_tool.refused("01", "12", "Launch team 10's row."))
-        self.assertEqual(follow_tool.refused("01", "12", "/follow 12"), "")
+    # Guards: a seat stopped to ask me to quote words before it could only watch; a driver typing into,
+    # or closing, another session that took a driven one's number; a resume line typed into a drive I paused.
+    def test_a_seat_follows_with_no_words_of_mine_and_only_the_same_session(self):
+        """A follow takes no words of mine; it still refuses itself, a free number and a session it drives."""
+        self.assertEqual(follow_tool.refused("01", "12", ""), "")
+        self.assertIn("it is this seat", follow_tool.refused("01", "01", ""))
+        successor.take("01", ["11"], "t")
+        self.assertIn("you drive it", follow_tool.refused("01", "11", ""))
         # A paused drive is never typed into.
+        fresh(self)
         follow.take("01", "10", "a", "b")
         with patch.object(drive, "state", return_value="paused"), patch.object(registry, "tail", return_value=[]):
             self.assertEqual(finish.driving(), {})
@@ -112,57 +110,6 @@ class DriveTest(Seats):
         follow.take("01", "10", "a", "b")
         self.claim("10", NEW)
         self.assertEqual(follow.following("01"), {})
-
-    # Guards: my "yes" to a Ruling asking a follow was refused, and its seat asked me to type the follow again.
-    def test_my_yes_to_a_ruling_naming_a_follow_takes_it(self):
-        """My yes takes the follow its Ruling named, and no other; a yes to no Ruling takes none."""
-        ruling = "Ruling: say yes, and I follow sessions 10 and 12."
-        with open(self.held["01"]["transcript"], "w") as f:
-            f.write(json.dumps({"type": "assistant", "message": {"content": [{"type": "text", "text": ruling}]}})
-                    + "\n")
-            f.write(json.dumps({"type": "user", "message": {"role": "user", "content": "yes"}}) + "\n")
-        asked = "I follow sessions 10 and 12"
-        self.assertEqual(follow_tool.refused("01", "10", asked), "")
-        self.assertEqual(follow_tool.refused("01", "12", asked), "")
-        self.assertIn("only on my words", follow_tool.refused("01", "11", asked))
-        self.said("yes")
-        self.assertIn("only on my words", follow_tool.refused("01", "10", asked))
-
-    # Guards: "keep an eye on" a session was refused, since it held no word follow;
-    # and my launch message's follow, hidden by my next message.
-    def test_my_own_wording_takes_a_follow_through_my_later_messages(self):
-        self.said("Please keep an eye on  session 12.\nSession 11 stays out.", "Thanks.", "I think this file is written.")
-        self.assertEqual(follow_tool.refused("01", "12", "keep an eye on session 12"), "")
-        self.assertIn("only on my words", follow_tool.refused("01", "11", "keep an eye on session 12"))
-        # A title names its session; its digits, and a path's, name none.
-        self.held["10"]["title"] = "10-block-12-thinker"
-        self.said("Be my advisor on block-12-thinker alone. Read waves/12/a.md. Follow it.")
-        named = "my advisor on block-12-thinker alone. Read waves/12/a.md. Follow it."
-        self.assertEqual(follow_tool.refused("01", "10", named), "")
-        self.assertIn("only on my words", follow_tool.refused("01", "12", named))
-        # A number names the session holding it when I typed, never a later one.
-        with open(self.held["01"]["transcript"], "w") as f:
-            f.write(json.dumps({"type": "user", "timestamp": "2026-10-28T12:00:00.000Z",
-                                "message": {"role": "user", "content": "Follow session 12."}}) + "\n")
-        self.assertIn("only on my words", follow_tool.refused("01", "12", "Follow session 12."))
-
-    # Guards: a follow my sent file asked was refused until I typed it again, its session unheard for half an hour.
-    def test_a_file_my_message_names_asks_a_follow_as_i_sent_it(self):
-        brief = os.path.join(self.work.name, "brief.md")
-        with open(brief, "w") as f:
-            f.write("Read the shared file first. Follow session 12.\n")
-        sent = time.mktime((2026, 10, 29, 17, 0, 0, 0, 0, -1))
-        line = {"type": "user", "timestamp": time.strftime("%Y-%m-%dT%H:%M:%S.000Z", time.gmtime(sent)),
-                "message": {"role": "user", "content": f"Read {brief} whole, then do what it says."}}
-        with open(self.held["01"]["transcript"], "w") as f:
-            f.write(json.dumps(line) + "\n")
-        with patch.object(registry, "ROOT", self.work.name):
-            os.utime(brief, (sent - 60, sent - 60))
-            self.assertEqual(follow_tool.refused("01", "12", "Follow session 12."), "")
-            self.assertIn("only on my words", follow_tool.refused("01", "11", "Follow session 11."))
-            # Written again since I sent it, it is no longer what I sent.
-            os.utime(brief, (sent + 60, sent + 60))
-            self.assertIn("only on my words", follow_tool.refused("01", "12", "Follow session 12."))
 
 
 class WaitTest(Seats):
@@ -229,13 +176,36 @@ class WaitTest(Seats):
             wait_tool.seat_main("01", SID["01"], 0)
         return out.getvalue()
 
-    # Guards: a session reading red for minutes after I had done what its Action asked.
-    def test_a_turn_finished_after_my_advisors_action_naming_it_wakes_it_and_no_other(self):
-        self.spoke("01", ("user", "Advise me.", 0), ("assistant", "**Your move**\n\nAction: send that yes to session 10.", 300),
+    # Guards: a session reading red for minutes after I had done what its Action asked; then one woken five
+    # times in four minutes by turns I had typed nothing for, only to repeat its Action.
+    def test_my_typing_where_my_advisors_action_sent_me_wakes_it_and_a_bare_turn_does_not(self):
+        self.spoke("01", ("user", "Advise me.", 0), ("assistant", "**Your move**\n\nAction: send that hold to session 10.", 300),
                    ("end", "", 301))
+        hold, before = "Launch nothing more.", ("user", "Build it.", 100)
+        ended = (("assistant", "**Your move**\n\nWait: team 30 builds.", 600), ("end", "", 600))
+        reads = patch.object(transcripts, "turns", READ_TURNS)
+        reads.start()
+        self.addCleanup(reads.stop)
+        self.spoke("10", before, ("user", hold, 400), *ended)
         said = self.waited(240)
         self.assertTrue(said.startswith("Woke on 10."), said)
         self.assertIn("Your Action named it", said)
+        print("woke: I typed into session 10 after the Action")
+        # The same line typed there by another session, or by my advisor itself, is none of mine.
+        for by in ("12", "01"):
+            with self.subTest(typed_by=by), patch.object(typist, "into", side_effect=lambda nn: [
+                    {"at": self.here(399), "by": by, "line": typist.digest(hold)}]), patch.object(
+                    successor, "typed_by", return_value={successor.plain(hold)} if by == "01" else set()):
+                self.assertTrue(self.waited(240).startswith("Woke at its limit"))
+        self.spoke("10", before, *ended)
+        # A question for me wakes it, typed or not.
+        said = self.waited(240, "asking", move="Ruling: I launch stage 2.")
+        self.assertTrue(said.startswith("Woke on 10."), said)
+        with self.subTest("nothing typed"):
+            said = self.waited(240)
+            self.assertTrue(said.startswith("Woke at its limit"), said)
+            print("slept: session 10 ended a turn, and I had typed nothing there")
+        self.spoke("10", before, ("user", hold, 400), *ended)
         # Quiet unless my advisor's Action names that session, and came first.
         for move, at in (("Wait: session 10 speaks next.", 300), ("Action: press Launch on 1100.", 300),
                          ("Ruling: I ready a fresh writer for seat 10.", 300), ("Action: send that yes to session 11.", 300),
@@ -244,6 +214,31 @@ class WaitTest(Seats):
                 self.spoke("01", ("user", "Advise me.", 0), ("assistant", f"**Your move**\n\n{move}", at), ("end", "", at + 1))
                 said = self.waited(240)
                 self.assertTrue(said.startswith("Woke at its limit"), said)
+
+    # Guards: an advisor that typed my ask into a session, then waited on its document, slept through its finish.
+    def test_a_turn_ending_on_work_its_advisor_waits_on_wakes_it(self):
+        finished = "Wait: you read the document; I stay idle meanwhile."
+        asked = "Write me one explanation document."
+        self.spoke("10", ("user", asked, 250), ("assistant", f"**Your move**\n\n{finished}", 600), ("end", "", 600))
+        waiting = "Wait: session 10 finishes the document. I'll tell you when."
+        self.spoke("01", ("user", "Ask it.", 0), ("assistant", f"**Your move**\n\n{waiting}", 300), ("end", "", 301))
+        said = self.waited(240, move=finished)
+        self.assertTrue(said.startswith("Woke on 10."), said)
+        self.assertIn("You wait on its work", said)
+        # Typing into it wakes the same, whatever the advisor's move.
+        self.spoke("01", ("user", "Ask it.", 0), ("assistant", "**Your move**\n\nWait: my agent reads it.", 300),
+                   ("end", "", 301))
+        with patch.object(successor, "typed_by", return_value={successor.plain(asked)}):
+            self.assertTrue(self.waited(240, move=finished).startswith("Woke on 10."))
+            # Its own run or agent still working is no finish: it waits, its bookmark kept.
+            with patch("wake.waiting", return_value=True):
+                self.assertTrue(self.waited(240, move=finished).startswith("Woke at its limit"))
+            self.assertEqual(follow.records(follow.path("01"))["10"]["bookmark"], self.here(240))
+        # A standing Wait on its next ask, or a Wait older than its finish's turn, stays quiet.
+        for move, at in (("Wait: session 10 next waits on you.", 300), (waiting, 700)):
+            with self.subTest(move, at=at):
+                self.spoke("01", ("user", "Ask it.", 0), ("assistant", f"**Your move**\n\n{move}", at), ("end", "", at + 1))
+                self.assertTrue(self.waited(240, move=finished).startswith("Woke at its limit"))
 
     # Guards: a Ruling overtaken by a message, never reaching its advisor.
     def test_an_ask_overtaken_by_the_next_turn_wakes_its_follower(self):
@@ -336,7 +331,7 @@ class WaitTest(Seats):
             f.write("sent: 2026-10-29T17:06:00\nclosed: 2026-10-29T17:09:00\n\n## 1 · An item\n")
         self.assertTrue(self.run_wait({"11": "asking"}, move=move).startswith("Woke on 11."))
         # Guards: a lead ending six turns on one same Wait, its missions closing beside it, each waking its driver.
-        for kind, move in (("waits", "Wait: the next mission closes."), ("done", "Wait for session 01's review.")):
+        for kind, move in (("waits", "Wait: session 01 checks the next mission."),("done", "Wait for session 01's review.")):
             fresh(self)
             self.read_once(kind, move)
             if kind == "waits":
@@ -380,7 +375,8 @@ class WaitTest(Seats):
 class DrivenFinishTest(Seats):
     """A driven session's real transcript, read by the real finish."""
 
-    def finished(self, move: str, asked: int = 60, ended: bool = False, wakes: bool = True) -> str:
+    def finished(self, move: str, asked: int = 60, ended: bool = False, wakes: bool = True,
+                 label: str = "**Your move**\n") -> str:
         """A driven seat answers my words, typed ASKED seconds ago, its turn over on MOVE, its run `ended` since; then the wait runs."""
         # Its run ended, the session reads idle a moment, then busy once its next turn opens, unless it never `wakes`.
         logged = os.path.join(registry.folder("01"), "wakes.log")
@@ -398,7 +394,7 @@ class DrivenFinishTest(Seats):
                        "message": {"role": "user", "content": "Run /session-report as the mission says, then wait."}},
                       {"type": "assistant", "uuid": "a1", "parentUuid": "u1", "timestamp": utc(30),
                        "message": {"role": "assistant", "content": [
-                           {"type": "text", "text": f"The report is written.\n\n**Your move**\n{move}"}]}},
+                           {"type": "text", "text": f"The report is written.\n\n{label}{move}"}]}},
                       {"type": "system", "subtype": "turn_duration", "uuid": "s1", "parentUuid": "a1",
                        "timestamp": utc(30)}) + (run if ended else ()):
                 f.write(json.dumps(d) + "\n")
@@ -480,8 +476,9 @@ class DrivenFinishTest(Seats):
             f.write("Done.\n")
         self.assertTrue(self.finished(own, ended=True).startswith("Woke on 11."))
         fresh(self)
+        # Its driver's own typing opened that turn: it still waits on its run, never on its driver.
         with patch.object(successor, "typed_by", return_value={"Run /session-report as the mission says, then wait."}):
-            self.assertTrue(self.finished(own, asked=40, ended=True).startswith("Woke on 11."))
+            self.assertTrue(self.finished(own, asked=40, ended=True).startswith("Woke at its limit"))
         for kind in ("error", "stopped"):
             fresh(self)
             at = time.strftime(wait_tool.STAMP)
@@ -493,6 +490,226 @@ class DrivenFinishTest(Seats):
         with patch.object(wait_tool, "SETTLE", 0):
             said = self.finished(own, ended=True, wakes=False)
         self.assertTrue(said.startswith("Nothing can wake this wait."), said)
+
+    # Bug: 57 of 88 wakes ended on almost no words: a note on the way read as a question, and a Wait on its own run.
+    def test_a_note_and_a_wait_on_its_own_run_wake_nobody_and_a_question_still_does(self):
+        quiet, woke, move_label = "Woke at its limit", "Woke on 11.", "**Your move**\n"
+        for label, move, heard in (
+                ("", "Still waiting on my two iPhone walks.", quiet),
+                ("", "All 121 of my last tests pass on the finished code.", quiet),
+                ("", "I told session 01 my tests pass.", quiet),
+                ("", "May I delete the old build copy?", woke),
+                ("", "May I delete the old build copy?\n\nI hold until you say.", woke),
+                ("", "Still waiting on session 01.", woke),
+                ("", "Ruling: I delete the old build copy.", woke),
+                (move_label, "Rule items 3 and 4 on my page.", woke),
+                (move_label, "Wait: the prototype command finishes, then I report which sessions draw.", quiet),
+                (move_label, "Wait: my driver reads my two pictures.", woke),
+                (move_label, "Wait: session 01, my driver, closes me.", woke),
+                (move_label, "Action: type `/9-stop`.", woke)):
+            with self.subTest(move=move, label=label):
+                fresh(self)
+                said = self.finished(move, label=label, ended="command finishes" in move)
+                self.assertTrue(said.startswith(heard), said)
+        # Named only after its own run, its driver moves later: that run wakes the session itself first.
+        page = "Wait: my test run wakes me, then I make the fix. Meanwhile session 01 holds the page."
+        code = "Wait: my two runs end, then session 01 says when the code is in."
+        for later, runs, heard in ((page, True, quiet), (code, True, quiet), (page, False, woke), (code, False, woke)):
+            with self.subTest(later, runs=runs), patch.object(finish.wake, "waiting", return_value=runs):
+                fresh(self)
+                said = self.finished(later)
+                self.assertTrue(said.startswith(heard), said)
+        # A report written beside a note is finished work.
+        fresh(self)
+        with open(os.path.join(registry.folder("11"), follow.REPORT), "w") as f:
+            f.write("Done.\n")
+        self.assertTrue(self.finished("All my tests pass.", label="").startswith(woke))
+
+    # Bug: 24 of a driver's 34 wakes were none of its own: an ask I answer on its session's page, a Wait on another
+    # session, a session I closed myself.
+    def test_a_driver_wakes_only_on_what_is_its_own(self):
+        def tied(with_me=True, **kept):
+            fresh(self)
+            self.held["11"].update(ties.tie("01", self.held, with_me))
+            if kept:
+                successor.take("01", ["11"])
+                follow.update("01", successor.path("01"), lambda d: d["11"].update(kept))
+        quiet, woke = "Woke at its limit", "Woke on 11."
+        ask = "Ruling: agree items 1 to 4 on session 11's page."
+        # A session it launched to work with me: its ask is mine, and so is one opening on "you".
+        for move, heard in ((ask, quiet), ("Wait: you rule both looks first.", quiet),
+                            ("Wait: session 34's report, then I judge it.", quiet),
+                            ("Wait: my successor lands both orders.", quiet),
+                            ("Answer, from session 01: may I edit its file?", woke),
+                            ("Wait: session 01, my driver, sends the word to build.", woke),
+                            ("Wait: session 01, my driver, closes me.", woke), ("Action: type `/9-stop`.", woke)):
+            tied()
+            self.assertTrue((said := self.finished(move)).startswith(heard), (move, said))
+        # A pane opened to test or to help, one driven on a topic, and work under a running drive ask their driver.
+        for kept in ({"for": "test"}, {"topic": "its start"}):
+            tied(**kept)
+            self.assertTrue((said := self.finished(ask)).startswith(woke), (kept, said))
+        tied()
+        with patch.object(drive, "state", return_value="running"):
+            self.assertTrue(self.finished(ask).startswith(woke))
+            # I talk with it myself → its ask is mine, even there.
+            tied()
+            with patch.object(typist, "talking", return_value=True):
+                self.assertTrue(self.finished(ask).startswith(quiet))
+        # A work session, and a team's lead, launched with no word of mine in it → their driver, unless I talk there.
+        tied(with_me=False)
+        self.assertTrue(self.finished(ask).startswith(woke))
+        tied()
+        with patch.object(launch, "teams", return_value={"1"}):
+            self.assertTrue(self.finished(ask).startswith(woke))
+        tied(with_me=False)
+        with patch.object(typist, "talking", return_value=True):
+            self.assertTrue(self.finished(ask).startswith(quiet))
+        # Past the handover threshold, the same ask wakes its driver once, to hand it over.
+        tied()
+        with patch.object(successor, "due", return_value=(61, 60, True)):
+            self.assertTrue(self.finished(ask).startswith(woke))
+            self.assertTrue(self.finished(ask).startswith(quiet))
+
+    # Bug: a lead I had told its launcher to drive asked me, its ask read as mine, and its driver slept.
+    def test_a_drive_i_ordered_wakes_its_driver_on_each_ask_always(self):
+        ask = "Ruling: agree item 7 on session 11's page."
+
+        def said(*words):
+            fresh(self)
+            self.held["11"].update(ties.tie("01", self.held, True))
+            at = lambda i: time.strftime("%Y-%m-%dT%H:%M:%S.000Z", time.gmtime(time.time() - 50 + i))
+            with open(self.held["01"]["transcript"], "w") as f:
+                f.writelines(json.dumps({"type": "user", "timestamp": at(i),
+                                         "message": {"role": "user", "content": w}}) + "\n" for i, w in enumerate(words))
+        for words, mine in ((["Drive session 11 fully, then tell me."], True), (["Is session 11 idle?"], False),
+                               (["Drive session 12."], False), (["Drive session 11.", "Thanks, what is next?"], True),
+                               (["Drive session 11.", "Stop driving session 11."], False)):
+            said(*words)
+            with patch.object(typist, "talking", return_value=True):
+                got = self.finished(ask)
+                self.assertTrue(got.startswith("Woke on 11." if mine else "Woke at its limit"), (words, got))
+                self.assertEqual(successor.taken("01")["11"]["order"], mine)
+        # A drive taken before its take kept this reads my words all the same.
+        said("Drive session 11 fully, then tell me.")
+        successor.take("01", ["11"])
+        follow.update("01", successor.path("01"), lambda d: d["11"].pop("order"))
+        self.assertFalse(follow.mine_to_answer("01", "11", successor.taken("01")["11"]))
+        # My press on a launch row orders it with no words.
+        said("Is session 11 idle?")
+        successor.take("01", ["11"], pressed=True)
+        successor.take("01", ["11"])
+        self.assertFalse(follow.mine_to_answer("01", "11", successor.taken("01")["11"]))
+
+    # Bug: I sent a lone session my feedback on its look, and its driver went on answering it.
+    def test_a_lone_session_i_speak_to_leaves_its_driver_once_and_a_teams_never_does(self):
+        import plans
+        stamp = lambda s: time.strftime("%Y-%m-%dT%H:%M:%S", time.localtime(time.time() + s))
+        utc = lambda s: time.strftime("%Y-%m-%dT%H:%M:%S.000Z", time.gmtime(time.time() + s))
+
+        def waits() -> str:
+            """What its driver's wait says, the driven session still mid-turn."""
+            out = io.StringIO()
+            with patch.object(finish, "read", return_value=finish.found("working")), redirect_stdout(out), \
+                    patch.object(hear, "until", side_effect=lambda check, *a, **k: check()):
+                wait_tool.seat_main("01", SID["01"], 0)
+            return out.getvalue()
+
+        def heard(line: str, by: str | None = None, *team: tuple) -> str:
+            """The same once LINE reached the driven session: mine, or kept as typed BY another, "" a press of mine."""
+            fresh(self)
+            for p in (patch.object(registry, "ROOT", self.work.name), patch.object(transcripts, "turns", READ_TURNS),
+                      *(patch.object(*t) for t in team)):
+                p.start()
+                self.addCleanup(p.stop)
+            successor.take("01", ["11"])
+            follow.update("01", successor.path("01"), lambda d: d["11"].update(
+                {"taken": stamp(-60), "bookmark": stamp(-50), "order": True}))
+            if by is not None:
+                typist.note("11", line, by)
+            with open(self.held["11"]["transcript"], "w") as f:
+                f.write(json.dumps({"type": "user", "timestamp": utc(2), "message": {"role": "user", "content": line}}) + "\n")
+            registry.TAILS.pop(self.held["11"]["transcript"], None)
+            return waits()
+        feedback = "g6/v1 — The spacing between the two steps looks weird."
+        for line, by in ((feedback, None), ("g6/v1 · A: look 2", ""), ("Make the steps even, please.", None)):
+            with self.subTest(line):
+                said = heard(line, by)
+                self.assertTrue(said.startswith("Woke on 11."), said)
+                self.assertIn("I spoke to it myself at", said)
+                self.assertIn('"Drive session 11."', said)
+                self.assertEqual(successor.taken("01"), {}, "let go")
+                self.assertTrue(waits().startswith("Following and driving nothing."), "told once")
+                # Handed back, my older line there never takes it again.
+                successor.take("01", ["11"])
+                follow.update("01", successor.path("01"), lambda d: d["11"].update({"taken": stamp(3)}))
+                self.assertTrue(waits().startswith("Woke at its limit"))
+        # One its driver launched: from here it hears only the stop, never a question, or two would answer it.
+        heard("/4-prototype")
+        follow.launched("01", "11")
+        with open(self.held["11"]["transcript"], "a") as f:
+            f.write(json.dumps({"type": "user", "timestamp": utc(2), "message": {"role": "user", "content": feedback}}) + "\n")
+        registry.TAILS.pop(self.held["11"]["transcript"], None)
+        self.assertTrue((said := waits()).startswith("Woke on 11."), said)
+        self.assertEqual((successor.taken("01"), follow.launches("01")["11"]["on"]), ({}, follow.STOP))
+        # Its driver's line, a lone command, and any other press of mine leave it driven.
+        for line, by in (("Make the steps even, please.", "01"), ("/4-prototype", None), ("Go on.", "")):
+            with self.subTest(line, by=by):
+                self.assertTrue((said := heard(line, by)).startswith("Woke at its limit"), said)
+                self.assertIn("11", successor.taken("01"))
+        # A team's mission, its lead, and work under a running drive keep their driver.
+        for team in ((plans, "team", lambda nn: "10" if nn == "11" else ""), (launch, "teams", lambda held: {"1"}),
+                     (drive, "state", lambda nn: "running")):
+            with self.subTest(team[1]):
+                self.assertTrue((said := heard(feedback, None, team)).startswith("Woke at its limit"), said)
+                self.assertIn("11", successor.taken("01"), "kept")
+
+    # Bug: three sessions I had just closed myself woke their driver.
+    def test_a_stop_i_typed_wakes_no_driver_and_a_sessions_own_stop_does(self):
+        mine = {"type": "user", "message": {"role": "user", "content": "/9-stop"}}
+        answered = {"type": "system", "content": f"{transcripts.HOOK_ANSWERED}\nSession 11 successfully stopped. Exiting."}
+        own = {"type": "user", "message": {"role": "user", "content": "Build it, then close yourself."}}
+        called = {"type": "assistant", "message": {"content": [{"type": "tool_use", "name": "Skill", "input": {"skill": "9-stop"}}]}}
+        for records, heard in (((own, mine, called), ""), ((own, called, answered), ""), ((own, called), "Woke on 11.")):
+            fresh(self)
+            successor.take("01", ["11"])
+            with open(self.held["11"]["transcript"], "w") as f:
+                f.write("".join(json.dumps(d) + "\n" for d in records))
+            ended, out = self.held.pop("11")["transcript"], io.StringIO()
+            with patch.object(transcripts, "by_id", return_value=[ended]), redirect_stdout(out), \
+                    patch.object(hear, "until", side_effect=lambda check, *a, **k: check()):
+                wait_tool.seat_main("01", SID["01"], 0)
+            self.assertTrue(out.getvalue().startswith(heard or "Following and driving nothing."), out.getvalue())
+            self.assertEqual(successor.taken("01"), {})
+
+
+    # Bug: a driver's own /9-stop woke it: a stop ends the session's record first, and its line reaches the
+    # transcript only once the hook returns.
+    def test_a_stop_typed_into_a_session_wakes_no_driver_as_it_ends(self):
+        for how, heard in (("UserPromptSubmit", "Following and driving nothing."), ("PreToolUse", "Woke on 11.")):
+            with self.subTest(how):
+                fresh(self)
+                successor.take("01", ["11"])
+                with open(self.held["11"]["transcript"], "w") as f:
+                    f.write(json.dumps({"type": "user", "message": {"role": "user", "content": "Build it."}}) + "\n")
+                ended, out = self.held["11"]["transcript"], io.StringIO()
+
+                def end(nn, sid, out=out):
+                    """The session's record goes, and its driver's wait looks at that very moment."""
+                    self.held.pop(nn)
+                    with redirect_stdout(out):
+                        wait_tool.seat_main("01", SID["01"], 0)
+                    return [], ""
+                with patch.object(transcripts, "by_id", return_value=[ended]), patch.object(registry, "end", end), \
+                        patch.object(registry, "number_of", return_value="11"), \
+                        patch.object(stop_hook.waves, "open_wave", return_value=(0, {}, [])), \
+                        patch.object(stop_hook, "off_tree", return_value=""), patch.object(stop_hook, "note"), \
+                        patch.object(stop_hook.panes, "me", return_value=""), patch.object(stop_hook.panes, "say"), \
+                        patch.object(stop_hook.hook, "done"), patch.object(stop_hook.hook, "answering", how), \
+                        patch.object(hear, "until", side_effect=lambda check, *a, **k: check()):
+                    stop_hook.itself({"session_id": SID["11"]})
+                self.assertTrue(out.getvalue().startswith(heard), out.getvalue())
+                self.assertEqual(successor.taken("01"), {})
 
 
 class WatchedTest(Seats):

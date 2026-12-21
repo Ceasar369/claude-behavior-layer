@@ -13,8 +13,9 @@ from unittest import mock
 HERE = os.path.dirname(os.path.abspath(__file__))
 ROOT = tempfile.mkdtemp(prefix="phone-test-")
 # The stand-in's settings, for this process and every keeper it starts: the phone idles out after 4 s.
-# No real phone boots, and no test touches the Mac's real turn: HOME is the test's own.
-os.environ.update(PHONE_HOME=os.path.join(ROOT, "home"), PHONE_XCRUN=os.path.join(ROOT, "xcrun"),
+# No real phone boots, and no test touches the Mac's real turn: HOME is the test's own, and it waits in no line.
+os.environ.update(TEST_LIMIT_HELD="this test",
+PHONE_HOME=os.path.join(ROOT, "home"), PHONE_XCRUN=os.path.join(ROOT, "xcrun"),
                   PHONE_AXE=os.path.join(ROOT, "axe"), PHONE_IDLE="4", PHONE_SETTLE="0.2",
                   STAND=os.path.join(ROOT, "stand"))
 

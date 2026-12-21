@@ -11,6 +11,7 @@ from unittest.mock import patch
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, os.path.join(os.path.dirname(HERE), "lib"))
 import stall_alarm  # noqa: E402
+import typist  # noqa: E402
 import unfinished  # noqa: E402
 
 
@@ -23,30 +24,19 @@ def night(clock: str) -> float:
     return at(clock, "2026-12-03")
 
 
-def fresh(test: unittest.TestCase) -> None:
-    """A new made-up drive for TEST, as its setUp builds it."""
-    test.doCleanups()
-    test.setUp()
+SILENT_22 = ("Stall alarm: Session silent. Session 22 sits silent since 15:11, and nothing it started runs. "
+             "Send it its answer, its next work, or its stop.")
 
 
 class Words(unittest.TestCase):
     # Guards: the alarm typing its line into the wrong session's pane, or under a name nobody knows.
     def test_each_line_opens_with_the_alarm_and_its_case(self):
-        self.assertEqual(stall_alarm.lines("standstill", "22", "20", at("15:11:23"), ["20", "06"]),
-                         [("20", "Stall alarm: Waiting on each other. Session 22 waits on you since 15:11."),
-                          ("06", "Stall alarm: Waiting on each other. Session 22 waits on session 20 since 15:11.")])
-        self.assertEqual(stall_alarm.lines("idle", "99", "", at("21:04:21"), ["99"]),
-                         [("99", "Stall alarm: Whole drive idle. Your whole drive sits idle since 21:04.")])
-        self.assertEqual(stall_alarm.lines("forgotten", "22", "20", at("15:11:23"), ["20"]),
-                         [("20", "Stall alarm: Session forgotten. Session 22 sits idle since 15:11, "
-                                 "and you sent it nothing.")])
+        self.assertEqual(stall_alarm.silent_line("22", at("15:11:23")), SILENT_22)
         self.assertEqual(stall_alarm.late_line("Deploy, try 2", at("13:13:08", "2026-11-28"), ""),
                          "Stall alarm: Run overdue. Your run \"Deploy, try 2\" is late: it started at 13:13, and no "
                          "usual time is kept for it. Read its log now, and tell me what holds it.")
         self.assertEqual(set(stall_alarm.CASES.values()), {
-            "Waiting on each other", "Frozen mid-turn", "Whole drive idle", "Drive waits on you", "Run overdue",
-            "Question unread", "Test run too slow", "Session forgotten", "Seat idle",
-            "No objective finished", "An hour in"})
+            "Session silent", "Frozen mid-turn", "Run overdue", "Test run too slow", "No objective finished", "An hour in"})
 
     # Guards: a turn the alarm's own line opened counted as work, so each stall looked new.
     def test_a_turn_the_alarm_opened_is_no_work(self):
@@ -60,6 +50,23 @@ class Words(unittest.TestCase):
         self.assertEqual(stall_alarm.worked(tail[2:]), stall_alarm.epoch(transcripts.stamp(tail[2])))
         self.assertEqual(stall_alarm.worked([]), 0.0)
 
+    # Guards: the alarm ringing while I work with an outside AI by hand, its record naming no transcript.
+    def test_my_line_in_an_outside_ai_is_heard(self):
+        import outside_talk
+        import registry
+        import transcripts
+        with tempfile.TemporaryDirectory() as top:
+            talk = os.path.join(top, "talk.jsonl")
+            line = {"type": "user", "timestamp": "2026-12-07T19:00:00.000Z", "message": {"content": "Fix the rail."}}
+            with open(talk, "w") as f:
+                f.write(json.dumps(line) + "\n")
+            mine = stall_alarm.epoch(transcripts.stamp(line)) + 59
+            for ai in ("codex-1", "gemini-1"):
+                with self.subTest(ai), patch.object(registry, "ROOT", top), patch.object(registry, "WORK", top), \
+                        patch.object(registry, "entries", lambda: {"08": {"number": "08", "ai": ai, "transcript": ""}}), \
+                        patch.object(outside_talk, "path", lambda rec: talk):
+                    self.assertEqual(stall_alarm.my_last("08", mine - 600), mine)
+
 
 class Bell(unittest.TestCase):
     """The alarm on a made-up drive: what it typed, and to whom."""
@@ -68,18 +75,18 @@ class Bell(unittest.TestCase):
         import page
         import panes
         import registry
-        self.typed, self.advisor = [], "01"
+        self.typed = []
         folder = tempfile.TemporaryDirectory()
         self.addCleanup(folder.cleanup)
         self.root = folder.name
         # When I last typed into each session, by number.
-        self.runs, self.late, self.mine = [], [], {}
+        self.runs, self.late, self.mine, self.sentences = [], [], {}, []
         tab = type("Tab", (), {"slow_runs": lambda _, now, limit: list(self.runs),
                                "late_runs": lambda _, now: list(self.late), "human": lambda _, s: s,
                                "late_at": lambda _, since, usual: since + 600})()
         for what, name, fake in ((stall_alarm, "STATE", folder.name), (unfinished, "STATE", folder.name),
                                  (registry, "folder", lambda nn: os.path.join(self.root, nn)),
-                                 (stall_alarm, "advisor", lambda drive: self.advisor if self.advisor not in drive else ""),
+                                 (typist, "sentences", lambda nn, since: [s for s in self.sentences if s >= since]),
                                  (page, "typable", lambda nn, ok: ("", {}, nn)),
                                  (page, "tool", lambda name: tab),
                                  (stall_alarm, "my_last", lambda nn, since: at_ if (at_ := self.mine.get(nn, 0)) >= since else 0),
@@ -105,11 +112,10 @@ class Bell(unittest.TestCase):
         """What one pass of every case typed, at NOW, as watch() runs them: RUNG keeps what each pass told."""
         self.typed.clear()
         with patch.object(stall_alarm, "picture", lambda: sessions):
-            stall_alarm.once(rung.setdefault("once", {}), now)
+            stall_alarm.silent_once(rung.setdefault("silent", {}), now)
+            stall_alarm.hang_once(rung.setdefault("hang", {}), now)
             stall_alarm.late_once(rung.setdefault("late", set()), now)
-            stall_alarm.ask_once(now)
-            stall_alarm.stall_once(rung.setdefault("stalls", {}), now)
-            stall_alarm.seat_once(rung.setdefault("seats", {}), now)
+            stall_alarm.slow_once(rung.setdefault("slow", {}), now)
         return list(self.typed)
 
 
@@ -127,22 +133,41 @@ def waiting(**changed) -> dict:
 
 
 class Cases(Bell):
-    # Guards: two sessions waiting on each other, nobody told.
-    def test_waiting_on_each_other_tells_each_seat_above_once(self):
-        rung = {}
-        self.assertEqual(self.look(at("15:14:22"), waiting(), rung), [])
-        self.assertEqual(self.look(at("15:14:23"), waiting(), rung), [
-            ("20", "Stall alarm: Waiting on each other. Session 22 waits on you since 15:11."),
-            ("06", "Stall alarm: Waiting on each other. Session 22 waits on session 20 since 15:11.")])
-        self.assertEqual(self.look(at("15:30:00"), waiting(), rung), [], "told once")
-        # A session starting work ends the silence: a stall after it is told again.
-        again = waiting(**{"22": {"closed": at("15:40:00"), "said": at("15:40:00"), "worked": at("15:35:00")}})
-        self.assertEqual(len(self.look(at("15:43:00"), again, rung)), 2)
+    # Bug: a session sat idle seven minutes, its turn's words matching none of the alarm's cases.
+    def test_any_silent_session_rings_its_driver_once_whatever_its_words(self):
+        for move in ("Wait: session 20, my team's lead, checks B2.", "Wait: GitHub's checks finish.",
+                     "Ruling: grant line 7 of that file.", "The screens are drawn.", ""):
+            with self.subTest(move):
+                rung, drive = {}, waiting(**{"20": {"closed": 0.0, "busy": True}, "22": {"move": move}})
+                self.assertEqual(self.look(at("15:14:22"), drive, rung), [])
+                self.assertEqual(self.look(at("15:14:23"), drive, rung), [("20", SILENT_22)])
+                # Its driver working on something else since never tells it twice.
+                drive["20"]["worked"] = at("15:20:00")
+                for clock in ("15:17:30", "15:30:00", "17:00:00"):
+                    self.assertEqual(self.look(at(clock), drive, rung), [], f"silent at {clock}")
+                # Its own work ends the silence: the next one is told again.
+                drive["22"] = {**drive["22"], "closed": at("17:40:00"), "worked": at("17:35:00")}
+                self.assertEqual([p for p, _ in self.look(at("17:43:00"), drive, rung)], ["20"])
+
+    # Guards: a ring on a session whose own command, agent, session or capped reset still brings it back.
+    def test_anything_a_session_started_keeps_it_from_ringing(self):
+        for running in ({"busy": True}, {"pending": True}, {"behind": True}, {"started": True}, {"gone": True},
+                        {"capped": at("15:40:00")}):
+            with self.subTest(running):
+                self.assertEqual(self.look(at("15:30:00"), waiting(**{"20": {"busy": True}, "22": running}), {}), [])
+        # Its cap lifted and nothing moved: the silence counts from the reset.
+        lifted = waiting(**{"20": {"busy": True}, "22": {"capped": at("15:40:00")}})
+        self.assertEqual(self.look(at("15:42:59"), lifted, {}), [])
+        self.assertEqual([p for p, _ in self.look(at("15:43:00"), lifted, {})], ["20"])
+        # A lead whose mission works is not silent. Both silent: each rings its own driver.
+        works = waiting(**{"22": {"closed": 0.0, "busy": True, "grew": at("15:29:00")}})
+        self.assertEqual(self.look(at("15:30:00"), works, {}), [])
+        self.assertEqual([p for p, _ in self.look(at("15:30:00"), waiting(), {})], ["06", "20"])
 
     # Guards: a session frozen mid-turn, silent, nobody told.
     def test_frozen_mid_turn_tells_each_seat_above_once(self):
         rung = {}
-        frozen = waiting(**{"22": {"closed": 0.0, "busy": True, "grew": at("15:00:00")}})
+        frozen = waiting(**{"20": {"behind": True}, "22": {"closed": 0.0, "busy": True, "grew": at("15:00:00")}})
         self.assertEqual(self.look(at("15:09:59"), frozen, rung), [])
         got = self.look(at("15:10:00"), frozen, rung)
         self.assertEqual([p for p, _ in got], ["20", "06"])
@@ -150,51 +175,12 @@ class Cases(Bell):
                             for _, line in got))
         self.assertEqual(self.look(at("15:30:00"), frozen, rung), [])
 
-    # Guards: a whole drive's sessions idle for minutes, no line.
-    def test_a_whole_drive_idle_tells_its_owner_once(self):
-        idle = {
-            "99": {"ups": [], "closed": at("21:04:18", "2026-11-27"), "said": at("21:04:18", "2026-11-27"),
-                   "move": "Wait: session 08 builds its command. Session 01 then refreshes your set."},
-            "01": {"ups": ["99"], "closed": at("21:04:09", "2026-11-27"), "said": at("21:04:09", "2026-11-27"),
-                   "move": "Wait: session 08 builds its command. I then refresh your set, and close it."},
-            "08": {"ups": ["01", "99"], "closed": at("21:04:21", "2026-11-27"), "said": at("21:04:21", "2026-11-27"),
-                   "move": "Wait: your last step on the kept set comes next."}}
-        rung = {}
-        self.assertEqual(self.look(at("21:07:20", "2026-11-27"), idle, rung), [])
-        self.assertEqual(self.look(at("21:07:21", "2026-11-27"), idle, rung),
-                         [("99", "Stall alarm: Whole drive idle. Your whole drive sits idle since 21:04.")])
-        self.assertEqual(self.look(at("21:30:00", "2026-11-27"), idle, rung), [])
-
-    # Guards: a team stood still for hours, its driver asking `/reaper 33`, nobody heard,
-    # and then my advisor reminded each 30 minutes.
-    def test_a_drive_waiting_on_me_tells_my_advisor_once_until_a_session_works(self):
-        self.put("03", "drive/drive.json", {"state": "running", "thinker": "05"})
-        ruling = "Ruling: I run `/reaper 33`. P3's work is kept."
-
-        def stood(**changed):
-            sessions = {
-                "03": {"ups": [], "title": "03-driver", "closed": night("02:45:49"), "move": ruling,
-                       "woke": {"30": night("02:45:00")}, "worked": night("02:40:00")},
-                "30": {"ups": ["03"], "closed": night("02:44:44"), "woke": {"33": night("02:44:00")},
-                       "move": "Wait: session 05 gives seat 33's route, through session 03."},
-                "33": {"ups": ["30", "03"], "closed": night("02:43:30"), "move": "Wait: session 30 checks this mission."}}
-            for nn, more in changed.items():
-                sessions[nn] = {**sessions[nn], **more}
-            return {nn: {**s, "said": min(s["closed"], night("02:43:30"))} for nn, s in sessions.items()}
-        rung = {}
-        self.assertEqual(self.look(night("02:48:48"), stood(), rung), [])
-        got = self.look(night("02:48:49"), stood(), rung)
-        self.assertEqual(got, [("01", 'Stall alarm: Drive waits on you. The drive of session 03, 03-driver, sits '
-                                      f'idle since 02:45, and its top seat asks me: "{ruling}"')])
-        for clock in ("03:18:49", "05:00:00", "09:14:00"):
-            self.assertEqual(self.look(night(clock), stood(), rung), [], f"silent at {clock}")
-        # A session of the drive works, and the drive stands idle again: told anew.
-        after = stood(**{"33": {"closed": night("09:20:00"), "worked": night("09:15:00")}})
-        self.assertEqual([p for p, _ in self.look(night("09:23:00"), after, rung)], ["01"])
-        # A hold of mine tells nobody.
-        fresh(self)
-        self.put("03", "drive/drive.json", {"state": "paused", "thinker": "05", "at": "40"})
-        self.assertEqual(self.look(night("02:48:49"), stood(), {}), [])
+    # Guards: a ring typed into a drive I had paused.
+    def test_a_hold_of_mine_rings_nobody(self):
+        self.put("06", "drive/drive.json", {"state": "running", "thinker": "05"})
+        self.assertEqual(len(self.look(at("15:30:00"), waiting(), {})), 2)
+        self.put("06", "drive/drive.json", {"state": "paused", "thinker": "05", "at": "40"})
+        self.assertEqual(self.look(at("15:30:00"), waiting(), {}), [])
 
     # Guards: a deploy waited at its door on a commit never pushed.
     def test_a_run_overdue_tells_its_own_session_once(self):
@@ -203,24 +189,92 @@ class Cases(Bell):
         self.assertEqual([p for p, _ in self.look(at("13:40:00", "2026-11-28"), {}, rung)], ["18"])
         self.assertEqual(self.look(at("13:50:00", "2026-11-28"), {}, rung), [])
 
-    # Guards: a mission's "Ruling: grant line 7" stood unread, its lead's wait never woke.
-    def test_a_question_unread_tells_its_seat_then_its_owner_each_once(self):
-        def asked():
-            return {"01": {"ups": [], "closed": night("16:45:00"), "said": night("16:45:00"), "woke": {},
-                           "move": "Wait: team 40 builds.", "busy": True},
-                    "40": {"ups": ["01"], "closed": night("16:30:43"), "said": night("16:30:43"),
-                           "woke": {"45": night("16:17:17")}, "move": "Wait: session 45 finishes."},
-                    "45": {"ups": ["40", "01"], "closed": night("16:49:02"), "said": night("16:49:02"), "woke": {},
-                           "move": "Ruling: grant line 7 of that file."}}
-        rung = {}
-        self.assertEqual(self.look(night("16:52:01"), asked(), rung), [])
-        self.assertEqual(self.look(night("16:52:02"), asked(), rung), [
-            ("40", 'Stall alarm: Question unread. Session 45 asks you since 16:49, unanswered: '
-                   '"Ruling: grant line 7 of that file."')])
-        self.assertEqual(self.look(night("16:55:01"), asked(), rung), [])
-        self.assertEqual([p for p, _ in self.look(night("16:55:02"), asked(), rung)], ["01"])
-        for clock in ("17:05:02", "17:30:00", "19:00:00"):
-            self.assertEqual(self.look(night(clock), asked(), rung), [], f"silent at {clock}")
+    # Bug: my press on a team's page held its idle lead's ring past ten minutes.
+    def test_only_a_sentence_i_typed_there_holds_a_silent_sessions_ring(self):
+        self.mine = {nn: at("15:10:00") for nn in ("06", "20", "22")}
+        works = waiting(**{"20": {"busy": True}})
+        self.assertEqual([p for p, _ in self.look(at("15:14:23"), works, {})], ["20"])
+        self.sentences = ["2026-11-23T15:10:00"]
+        self.assertEqual(self.look(at("15:14:23"), works, {}), [])
+
+    # Bug: a question its driver had already put to me was typed into that driver again, three times.
+    def test_a_question_its_driver_brought_me_never_rings(self):
+        day, sessions, rung = "2026-12-18", self.asks_me(), {}
+        sessions["02"].update(closed=0.0, busy=True)
+        sessions["04"].update(mine=False, shown=True)
+        for clock in ("14:49:00", "14:51:41", "15:08:42", "18:00:00"):
+            self.assertEqual(self.look(at(clock, day), sessions, rung), [], f"silent at {clock}")
+            # Its driver handed over since, and the conversation that told me gone: still told.
+            sessions["04"]["shown"] = False
+        self.assertEqual(self.rings(), ["asked of 04 since 14:48: its driver 02 brought it to me"])
+        # One its driver never brought me still rings.
+        self.assertEqual([p for p, _ in self.look(at("14:51:41", day), sessions, {})], ["02"])
+
+    # Bug: one bare line of a driver's told me of a question, with no move, and the alarm rang on it all the same.
+    def test_what_brings_me_a_question_is_a_sentence_to_me_naming_its_session(self):
+        for words in ("Session 04's drawing waits for your feedback, on its own page.",
+                      "# Your page is drawn\n\nSession 04 needs your look to build it.\n\n**Done**\n\n- Placed a note.",
+                      "**Running**\n\n- Session 07 builds.\n\n**Your move**\n\nAction: on session 04's tab, pick v1 or v2."):
+            self.assertTrue(stall_alarm.brings(words, "04"), words)
+        for words in ("Wait: session 04 builds its map.", "Session 05 needs your look.", "",
+                      "**Running**\n\n- Session 04 finishes your page; I asked for an hour.\n\n**Your move**\n\nWait: it ends.",
+                      "**Done**\n\n- Session 04 saved your words.\n\n**Your move**\n\nAction: send my verdicts on session 99's page."):
+            self.assertFalse(stall_alarm.brings(words, "04"), words)
+
+    def rings(self) -> list:
+        """Each line the alarm's log holds, its time aside."""
+        try:
+            with open(os.path.join(self.root, stall_alarm.LOG)) as f:
+                return [line.split(" ", 1)[1].strip() for line in f]
+        except FileNotFoundError:
+            return []
+
+    def asks_me(self) -> dict:
+        """A session launched to work with me asks me about its map; its launcher, idle, asks me something else."""
+        day = "2026-12-18"
+        return {"02": {"ups": [], "closed": at("15:03:22", day), "said": at("15:03:22", day), "woke": {},
+                       "move": "Ruling: the speed change stays."},
+                "04": {"ups": ["02"], "closed": at("14:48:41", day), "said": at("14:48:41", day), "woke": {},
+                       "worked": at("14:48:25", day), "mine": True, "move": "Action: send your feedback on the map."}}
+
+    # Guards: a question only I could answer, typed into the launcher of the session asking it.
+    def test_a_question_of_a_session_i_speak_with_tells_me_once_never_its_launcher(self):
+        day, sessions, rung = "2026-12-18", self.asks_me(), {}
+        self.assertEqual(self.look(at("15:03:40", day), sessions, rung), [])
+        self.assertEqual(self.rings(), [])
+        self.assertEqual(self.look(at("15:03:41", day), sessions, rung), [], "its launcher hears nothing")
+        self.assertEqual(self.rings(), ["asked of 04 since 14:48: told me"])
+        # My last line there grows old, so the session reads as its driver's again: the question was told.
+        sessions["04"]["mine"] = False
+        sessions["02"] = {**sessions["02"], "closed": 0.0, "busy": True}
+        for clock in ("15:06:42", "15:30:00"):
+            self.assertEqual(self.look(at(clock, day), sessions, rung), [], f"silent at {clock}")
+        self.assertEqual(len(self.rings()), 1)
+
+    # Guards: each restart of 1100 forgot what was told, so one question was typed twice in 65 seconds.
+    def test_a_restart_of_1100_tells_nothing_twice(self):
+        class Stopped(Exception):
+            pass
+
+        def run(clock: str, sessions: dict) -> list:
+            """Whom 1100, started at CLOCK and stopped after one round, typed to."""
+            self.typed.clear()
+            with patch.object(stall_alarm, "picture", lambda: sessions), \
+                    patch.object(stall_alarm.time, "time", lambda: at(clock, "2026-12-18")), \
+                    patch.object(stall_alarm.time, "sleep", side_effect=Stopped), self.assertRaises(Stopped):
+                stall_alarm.watch()
+            return [seat for seat, _ in self.typed]
+        driven = self.asks_me()
+        driven["02"].update(closed=0.0, busy=True)
+        driven["04"]["mine"] = False
+        self.late = [("18", "Proof", at("14:00:00", "2026-12-18"), "")]
+        self.assertEqual(run("15:08:42", driven), ["02", "18"])
+        self.assertEqual(run("15:09:47", driven), [])
+        # A new question, after new work, is told.
+        driven["04"].update(worked=at("15:12:00", "2026-12-18"), closed=at("15:13:00", "2026-12-18"),
+                            said=at("15:13:00", "2026-12-18"))
+        self.assertEqual(run("15:16:00", driven), ["02"])
+        self.assertEqual(run("15:17:00", driven), [])
 
     # Guards: one run of 59 files, near half an hour, with nothing to say so.
     def test_a_test_run_too_slow_tells_the_mission_and_its_lead_then_the_owner(self):
@@ -241,28 +295,6 @@ class Cases(Bell):
         got = self.look(night("17:08:01"), busy, {})
         self.assertIn('Your run "Walk · session 45" runs since 16:53, past 15 minutes. Let it go on', got[0][1])
         self.assertNotIn("Cut it", got[0][1])
-
-    # Guards: a driven session left idle by its driver, its driver woken only at 15 and 60 minutes.
-    def test_a_session_forgotten_tells_its_driver_once_at_three_minutes(self):
-        def left(**changed):
-            sessions = {"20": {"ups": [], "closed": 0.0, "busy": True, "woke": {"22": at("15:11:30")}},
-                        "22": {"ups": ["20"], "closed": at("15:11:23"), "said": at("15:11:23"),
-                               "move": "Wait: session 20, my team's lead, checks B2.", "worked": at("15:00:00")}}
-            for nn, more in changed.items():
-                sessions[nn] = {**sessions[nn], **more}
-            return sessions
-        rung = {}
-        self.assertEqual(self.look(at("15:14:22"), left(), rung), [])
-        self.assertEqual(self.look(at("15:14:23"), left(), rung), [
-            ("20", "Stall alarm: Session forgotten. Session 22 sits idle since 15:11, and you sent it nothing.")])
-        for clock in ("15:26:23", "16:11:23", "17:00:00"):
-            self.assertEqual(self.look(at(clock), left(), rung), [], f"silent at {clock}")
-        # Never one its driver has not read, one asking, or one driven on a topic alone.
-        for changed in ({"20": {"woke": {}}}, {"22": {"move": "Ruling: keep B2."}}, {"22": {"partial": True}},
-                        {"22": {"behind": True}}):
-            with self.subTest(changed):
-                got = self.look(at("15:20:00"), left(**changed), {})
-                self.assertFalse([line for _, line in got if "Session forgotten" in line])
 
     # Guards: 27 lines typed into a lead on its sessions, kept open for my
     # walk, with nothing to turn the alarm off.
@@ -293,7 +325,7 @@ class Cases(Bell):
             self.assertEqual(self.look(at("16:34:00", day), still, {}), [], "nor the whole drive")
             stall_alarm.turn_on(["12"])
             self.assertEqual([line.split(" sits")[0] for _, line in self.look(at("16:35:00", day), drive(0), {})],
-                             ["Stall alarm: Session forgotten. Session 12"])
+                             ["Stall alarm: Session silent. Session 12"])
             # Another session taking number 11 starts with its alarm on.
             held["11"] = {"title": "11-new", "session_id": "another"}
             self.assertEqual(len(self.look(at("16:36:00", day), drive(0), {})), 2)
@@ -305,13 +337,13 @@ class Cases(Bell):
     # Guards: the alarm typed into a lead while I worked with its team myself.
     def test_a_team_i_work_with_rings_only_fifteen_minutes_after_my_last_line(self):
         def left():
-            return {"20": {"ups": [], "closed": 0.0, "busy": True, "woke": {"22": at("15:11:30")}},
-                    "22": {"ups": ["20"], "closed": at("15:11:23"), "said": at("15:11:23"),
-                           "move": "Wait: session 20, my team's lead, checks B2."},
+            return {"20": {"ups": [], "closed": 0.0, "busy": True},
+                    "22": {"ups": ["20"], "closed": at("15:11:23"), "move": "Wait: session 20, my team's lead, checks B2."},
                     "23": {"ups": ["20"], "closed": 0.0, "busy": True, "grew": at("15:24:00")}}
         for typed_in in ("20", "22", "23"):
             with self.subTest(typed_in=typed_in):
                 self.mine, rung = {typed_in: at("15:10:00")}, {}
+                self.sentences = ["2026-11-23T15:10:00"]
                 self.late = [("23", "Proof", at("14:00:00"), "")]
                 self.assertEqual(self.look(at("15:25:00"), left(), rung), [], "I work with the team")
                 # What the Info panel says is coming is what then rings, and once rung, nothing is.
@@ -320,30 +352,24 @@ class Cases(Bell):
                                   {"at": at("15:25:00"), "about": ["23"], "to": ["23"]}])
                 got = self.look(at("15:25:01"), left(), rung)
                 self.assertEqual([p for p, _ in got], ["20", "23"], "fifteen minutes on, each stall rings")
-                told = {**rung["once"], **dict.fromkeys(rung["late"], {})}
+                told = {**rung["silent"], **dict.fromkeys(rung["late"], {})}
                 self.assertEqual(stall_alarm.coming(left(), at("15:26:00"), told), [])
                 self.assertEqual(self.look(at("15:30:00"), left(), rung), [], "once")
         # Another team's lines of mine silence nothing here.
-        self.mine = {"40": at("15:24:00")}
+        self.mine, self.sentences = {"40": at("15:24:00")}, []
         self.assertEqual(len(self.look(at("15:25:01"), left(), {})), 2)
 
-    # Guards: two seats sat idle while another checked, work ready.
-    def test_a_seat_idle_beside_ready_work_tells_its_owner_once(self):
-        day = "2026-12-09"
-
-        def sat(ready):
-            return {"01": {"ups": [], "closed": 0.0, "busy": True, "woke": {}},
-                    "10": {"ups": ["01"], "closed": at("18:13:00", day), "said": at("18:13:00", day),
-                           "move": "Wait: session 01 checks AZ.", "ready": ready, "worked": at("18:00:00", day)},
-                    "04": {"ups": ["10", "01"], "closed": at("18:13:00", day), "said": at("18:13:00", day),
-                           "move": "Wait: GitHub's checks finish.", "worked": at("18:00:00", day)}}
-        rung = {}
-        self.assertEqual(self.look(at("18:15:59", day), sat(["BC", "BD"]), rung), [])
-        self.assertEqual(self.look(at("18:16:00", day), sat(["BC", "BD"]), rung), [
-            ("01", "Stall alarm: Seat idle. Sessions 04 and 10 sit idle since 18:13, "
-                   "while session 10's plan holds BC and BD ready. Launch them.")])
-        self.assertEqual(self.look(at("18:30:00", day), sat(["BC", "BD"]), rung), [], "told once")
-        self.assertEqual(self.look(at("18:16:00", day), sat([]), {}), [], "no ready work, no ring")
+    # Guards: eight builders, each marked and waiting on its stage's tester, each rung as left idle.
+    def test_a_builder_waiting_on_its_tester_rings_nobody(self):
+        def stage(tester, *ready):
+            return {"01": {"ups": [], "closed": 0.0, "busy": True},
+                    "20": {"ups": ["01"], "closed": 0.0, "busy": True, "woke": {"22": at("15:11:30")}, "ready": list(ready)},
+                    "22": {"ups": ["20", "01"], "closed": at("15:11:23"), "said": at("15:11:23"), "tester": tester,
+                           "move": "Wait: mission AC tests my stage. Session 20, my lead, launches it."}}
+        self.assertEqual(self.look(at("15:20:00"), stage("AC", "BD"), {}), [])
+        # Its tester ready and never launched rings. So does a builder no tester holds.
+        for held in (stage("AC", "AC"), stage("")):
+            self.assertEqual(self.look(at("15:20:00"), held, {}), [("20", SILENT_22)])
 
     # Guards: an idle drive told 33 times in three hours, each line's own turn
     # restarting the stall's clock.
@@ -364,7 +390,7 @@ class Cases(Bell):
                 drive["03"] = {**drive["03"], "closed": now + 60, "said": now + 60}
             now += 60
         self.assertEqual(len(told), 1, told)
-        self.assertTrue(told[0][1].startswith("Stall alarm: Whole drive idle."))
+        self.assertTrue(told[0][1].startswith("Stall alarm: Session silent. Session 04 "))
 
 
 class Unfinished(Bell):
@@ -457,32 +483,6 @@ class NoBuzz(unittest.TestCase):
                 text = f.read()
             for word in ("import push", "nav.bell", "/sw.js", "%PUSH%"):
                 self.assertNotIn(word, text, f"{rel}: {word}")
-
-
-class Advisor(unittest.TestCase):
-    def found(self, held: dict, live: tuple, drive: set) -> str:
-        import follow
-        import registry
-        with tempfile.TemporaryDirectory() as root:
-            for nn, (_, listed) in held.items():
-                os.mkdir(os.path.join(root, nn))
-                if listed is not None:
-                    with open(os.path.join(root, nn, "advising.json"), "w") as f:
-                        json.dump({n: {"session": "s" + n} for n in listed}, f)
-            records = {nn: {"title": title, "session_id": "s" + nn} for nn, (title, _) in held.items()}
-            with patch.object(registry, "entries", lambda: records), \
-                    patch.object(registry, "folder", lambda nn: os.path.join(root, nn)), \
-                    patch.object(registry, "claude_records", lambda fresh=False: {"s" + n: {} for n in live}), \
-                    patch.object(follow, "copied", lambda nn: set()):
-                return stall_alarm.advisor(drive)
-
-    def test_the_seat_holding_the_list_is_the_one_that_lists_the_drive_else_the_first(self):
-        held = {"01": ("01-advisor", ["08"]), "02": ("02-advisor", ["03"]), "03": ("03-driver", None),
-                "04": ("04-x-second-advisor", ["03"])}
-        self.assertEqual(self.found(held, ("01", "02", "03", "04"), {"03"}), "02")
-        self.assertEqual(self.found(held, ("01", "03", "04"), {"03"}), "01")
-        self.assertEqual(self.found(held, ("03", "04"), {"03"}), "", "a second advisor never counts")
-        self.assertEqual(self.found(held, ("01", "02"), {"01", "02"}), "", "never a seat of the drive itself")
 
 
 if __name__ == "__main__":

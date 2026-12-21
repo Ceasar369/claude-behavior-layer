@@ -1,6 +1,6 @@
 ---
 name: 3-thinker
-description: Puts this session in the mindset to think a subject through with me, then thinks it with me in chat. "Let's think about …" means this skill.
+description: Puts this session in the mindset to think a subject through with me, then thinks it with me in chat. "Let's think about …", or any ask to look at how our peers or a company I name does something, means this skill.
 argument-hint: "[the subject] — omit for the subject in hand"
 allowed-tools: Read, Glob, Grep, Skill
 ---
@@ -8,8 +8,6 @@ allowed-tools: Read, Glob, Grep, Skill
 # 3 — Thinker
 
 A router. It picks the thinker the subject needs, then thinks with me.
-
-The subject is my words. Never a restatement of them.
 
 No words → my last words on the subject in hand.
 

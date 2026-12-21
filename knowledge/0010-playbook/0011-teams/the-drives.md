@@ -33,11 +33,9 @@ One seat owns a drive's speed. Slow or idle is its fault to find and mend.
 
 It keeps every seat working, and every ready mission going out.
 
-It settles how its drive runs, as `.claude/rules/thinking.md` rules under "Settled is decided by the session", and carries each small fix at once. It keeps each in its own `drive-rulings.md`, for the end's review wave, and asks nothing.
+It settles how its drive runs, as `.claude/moments/thinking.md` rules under "Settled is decided by the session", and carries each small fix at once. It keeps each in its own `drive-rulings.md`, for the end's review wave, and asks nothing.
 
 The stall alarm watches every drive's silence. [[protocol-a-stall|A Stall]] says whom it tells.
-
-A seat idle beside a ready mission is the alarm's Seat idle. Only the owner is told.
 
 ## An item no ruling answers
 
@@ -57,7 +55,7 @@ It goes to the session above. A lead under a driver answers all its plan and my 
 
 ## Two words
 
-System is 1100's System page. It sets the account rule and order, the model and effort, and the handover threshold. A driven session, a team's lead and its advisor hand over sooner, at the number `.claude/lib/context.py` holds for them.
+System is 1100's System page. It sets the account rule and order, the model and effort, and the one handover threshold, the same for every seat.
 
 A moment is one event a driving protocol answers: a target taken, finishing, asking, stalling, handed over, or every target ended.
 
@@ -71,3 +69,4 @@ A moment is one event a driving protocol answers: a target taken, finishing, ask
 | a thinker's row, "/team-drive take MM" | Several teams |
 | a team's row, "/team-drive take MM" | That team's plan |
 | my Follow press | One session, watching |
+| my Drive press | One session |

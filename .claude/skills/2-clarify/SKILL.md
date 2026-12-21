@@ -21,6 +21,7 @@ Only this router combines them. A clarify skill never calls another.
 | Where we stand | `clarify-where-we-stand` |
 | I'm lost | `clarify-where-we-stand` |
 | Every item I accepted in a session's waves, recapped | `clarify-recap-items` |
+| A session's open wave explained, with your verdict on each item | `clarify-wave-document` |
 | A thing explained to me | The smallest shape that holds it, below |
 | A set of things to decide | `clarify-items` |
 | What happens next, and in what order | `clarify-steps` |
@@ -29,7 +30,7 @@ A thing explained to me:
 
 | I stopped at | It takes |
 |---|---|
-| One word | One line in chat, written here, as `.claude/rules/talking.md` "Defining a named thing" says |
+| One word | One line in chat, written here, as `.claude/moments/talking.md` "Defining a named thing" says |
 | One idea, or a few building | Explaining items on my page, `clarify-items` Step 4b |
 | A subject whole, or one I send | `clarify-document` |
 
@@ -53,6 +54,3 @@ The rest follow my answer, one per turn. Then invoke `2-clarify` again with the 
 | One open | Its Your move asks it |
 | One it would open itself | Never: that is `clarify-items`' round |
 
-## Never
-
-The sections above hold each never.

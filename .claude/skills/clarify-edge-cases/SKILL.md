@@ -13,10 +13,6 @@ An argument → it is the message.
 
 No argument → my last message before this one.
 
-## Step 2 — Read what it touches
-
-Read every file it names, and every file the work would change.
-
 ## Step 3 — Ask the five Ws
 
 Ask each W of `knowledge/0010-playbook/0013-thinking/the-thinking-axioms.md`, under "Answer the five Ws", of the work my message asks for.
@@ -43,4 +39,3 @@ Then wait. The work starts once every item is agreed. Nothing else goes first.
 
 Never run it unless my words ask for it.
 
-Never fill an undecided W with a guess.

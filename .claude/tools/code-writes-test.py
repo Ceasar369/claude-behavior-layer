@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Check hooks/code-writes.py refuses a shell command writing a code file in this project, and passes every other."""
+"""Check hooks/code-writes.py refuses a shell write of code in the shared project, and passes one in a session's own copy or scratch."""
 
 import contextlib
 import importlib.util
@@ -30,6 +30,7 @@ def call(command: str) -> str:
     event = json.dumps({"session_id": "me", "cwd": ROOT, "tool_name": "Bash", "tool_input": {"command": command}})
     out = io.StringIO()
     with contextlib.redirect_stdout(out), patch("sys.stdin", io.StringIO(event)), \
+            patch.object(HOOK.registry, "number_of", lambda sid: "03"), \
             patch.dict(os.environ, {"CLAUDE_PROJECT_DIR": ROOT}), patch("os.path.realpath", lambda p: os.path.normpath(p)):
         try:
             HOOK.main()
@@ -43,7 +44,7 @@ class CodeWrites(unittest.TestCase):
     def test_refuses_each_shell_write_of_code(self):
         for command in (
                 STUDIO,
-                "sed -i '' 's/a/b/' code/api/src/fund.ts",
+                "sed -i '' 's/a/b/' code/api/src/save.ts",
                 "perl -pi -e 's/a/b/' .claude/hooks/guard.py",
                 "cat > code/prototypes/src/routes/x/g1/v1.tsx <<'EOF'\nexport {}\nEOF",
                 "echo 'x' >> .claude/pages/styles/prototype.css",
@@ -51,9 +52,22 @@ class CodeWrites(unittest.TestCase):
                 "python3 -c \"from pathlib import Path; Path('code/a.py').write_text('x')\"",
                 "node -e \"require('fs').writeFileSync('code/a.js', 'x')\"",
                 LOOP,
+                "cd /tmp/x && ls; cd /srv/App && echo x > code/a.ts",
         ):
             with self.subTest(command=command[:40]):
                 self.assertIn("Refused", call(command))
+        print("refused: a shell write in the shared project, a prototype's too, and in another session's copy")
+
+    def test_passes_a_shell_write_in_its_own_copy_and_in_scratch(self):
+        for command in (STUDIO.replace("fix-05", "fix-03"), LOOP.replace("fix-02", "fix-03"),
+                        "S=/tmp/walk; cat > $S/a.py <<'E'\nx\nE", 'T=$(mktemp -d) && echo x > "$T/a.sh"',
+                        "cat > /tmp/cut.py <<'E'\nopen(p, 'w').write(rd('code/a.ts'))\nE\nls",
+                        "python3 - <<'E'\nimport os\nos.chdir('/srv/App-fix-03')\nopen('a.py', 'w').write('x')\nE",
+                        "cd code && cd /tmp/x && echo x > a.py",
+                        "sed -i '' 's#a#see code/api/a.ts here#' /tmp/note.md"):
+            with self.subTest(command=command[:40]):
+                self.assertEqual("", call(command))
+        print("passed: a shell write in the session's own copy, and in a scratch folder")
 
     def test_passes_reads_copies_and_writes_outside(self):
         for command in (

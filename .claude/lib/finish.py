@@ -1,5 +1,5 @@
 """finish.py — how a session I drive finished, read one way for all who ask."""
-# A driven session ends each turn one of: done, asking, waits, capped, error, full, blocked, gone.
+# A driven session ends each turn one of: done, asking, waits, note, capped, error, full, blocked, gone.
 # Every kind is read live from what Claude Code already writes, so no mark outlives what it marked.
 # A wait's timeout is never a finish. Only what the session shows is.
 
@@ -25,16 +25,19 @@ import transcripts
 import wake
 
 # A move proposing its own stop, handing its team lead its report, or
-# waiting on its team lead to check it, as session-report sets: its work is
+# waiting on its team lead to check it, as session-report sets, or on its
+# driver to close it, as hooks/turn-reminder.py tells it: its work is
 # reported done.
 DONE = re.compile(r"^action: stop this session|/9-(?:session-)?stop|^action: .*tell session \d+ .*report\.md"
-                  r"|^wait: session \d+, my team.s lead, checks", re.I)
+                  r"|^wait: session \d+, my team.s lead, checks|^wait\b.*\bcloses me\b", re.I)
 # A move that waits. Naming a session, it finishes as waits, whatever the
 # session left running. Naming nobody, with work it sent to the background
 # still running, it is working: wake.waiting's. With none, its turn is
 # over: it finishes as waits, once, then sits idle. One naming its own
 # stop is done.
 WAIT = re.compile(r"^wait\b", re.I)
+# A line asking a question, whatever closes it.
+QUESTION = re.compile(r"\?[\"'”’)*`]*\s*$", re.M)
 
 # The words Claude Code ends a turn on once its context fills its window.
 FULL = re.compile(r"^prompt is too long", re.I)
@@ -50,7 +53,7 @@ LIFTED = "Your cap lifted. Arm your wait again."
 # Seconds after an API error before its one more try, so a busy server
 # has time to clear.
 RETRY = 60
-# A failing step's tries, its first among them, as .claude/rules/thinking.md
+# A failing step's tries, its first among them, as .claude/moments/thinking.md
 # gives them: a turn's before its error reaches me, a launch row's too.
 TRIES = 3
 
@@ -64,10 +67,20 @@ def found(kind: str, at=None, reset: int = 0, move: str = "") -> dict:
     return {"kind": kind, "at": at, "reset": reset, "move": move}
 
 
+def ending(said: str, move: str) -> str:
+    """Which finish a turn's last words tell, from them whole and their move, as transcripts.last_said() gives both."""
+    if DONE.search(move):
+        return "done"
+    if WAIT.search(move):
+        return "waits"
+    # With no move and no question, it asks nobody anything: a note on the way.
+    return "asking" if transcripts.move(said) or wake.asks(move) or QUESTION.search(said) else "note"
+
+
 def read(number: str, since: str = "") -> dict:
     """Session NN's finish, as {"kind", "at", "reset", "move"}."""
     # Gone and stopped carry no `at`, so every wait hears them.
-    # Done, asking and waits count only a turn ending after `since`; every other kind holds whatever the bookmark.
+    # Done, asking, waits and note count only a turn ending after `since`; every other kind holds whatever the bookmark.
     rec = registry.entries().get(number)
     if not rec:
         return found("stopped")
@@ -78,7 +91,8 @@ def read(number: str, since: str = "") -> dict:
     if status == "waiting":
         moved = live.get("statusUpdatedAt") or live.get("updatedAt") or 0
         return found("blocked", clock(moved / 1000))
-    # Another company's AI keeps no transcript here. Idle, its report.md is its finish; with none, its last words ask.
+    # Another company's AI ends no turn on a move its conversation marks. Idle, its report.md is its finish; with
+    # none, its last words, kept by tools/outside-stop.py, ask.
     if rec.get("ai"):
         if status == "busy":
             return found("working")
@@ -116,8 +130,7 @@ def read(number: str, since: str = "") -> dict:
                      transcripts.texts(hit.get("message") or {}).strip())
     said, at, move = transcripts.last_said(path)
     if said and transcripts.stamp(at) > since:
-        kind = "done" if DONE.search(move) else "waits" if WAIT.search(move) else "asking"
-        return found(kind, transcripts.stamp(at), move=move)
+        return found(ending(said, move), transcripts.stamp(at), move=move)
     return found("idle")
 
 
@@ -237,7 +250,7 @@ ASK = ["-p", "/usage", "--setting-sources", "project", "--no-session-persistence
 ASKED_FROM = os.path.join(tempfile.gettempdir(), "usage-ask")
 # Seconds between two asks of every account.
 ASK_EVERY = 600
-# "Current session: 4% used · resets Oct 9 at 6:10pm (America/Toronto)",
+# "Current session: 4% used · resets Oct 9 at 6:10pm (America/New_York)",
 # and the same for "Current week (all models)". A window not yet started
 # names no reset.
 USED = re.compile(r"^Current (session|week \(all models\)): (\d+(?:\.\d+)?)% used"
@@ -310,12 +323,14 @@ def asking() -> None:
 # ---- 1100's resume --------------------------------------------------------------
 
 def driving() -> dict:
-    """Every seat that drives or follows a session, with the reset of its last cap, or 0."""
+    """Every seat that drives, follows or launched a session it hears finish, with the reset of its last cap, or 0."""
     # A paused drive is left out, so nothing is ever typed into it.
+    import follow  # named at the first ask, as this module's other readers of it do
     out, held = {}, registry.entries()
     for nn, rec in held.items():
         state = drive.state(nn)
-        if state == "running" or state != "paused" and successor.watching(nn, held):
+        if state == "running" or state != "paused" and (
+                successor.watching(nn, held) or any(follow.hears(nn, n, held) for n in follow.launches(nn))):
             hit = cap(registry.tail(rec.get("transcript", "")))
             out[nn] = reset_of(hit, rec.get("account", "")) if hit else 0
     return out

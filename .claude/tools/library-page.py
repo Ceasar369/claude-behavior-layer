@@ -7,6 +7,7 @@
 import os
 import re
 import sys
+import urllib.parse
 
 sys.path.insert(0, os.path.join(
     os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "lib"))
@@ -15,6 +16,11 @@ import page  # noqa: E402
 import registry  # noqa: E402
 
 LIBRARY = os.path.join(registry.ROOT, "library")
+# My references: a page's picture is found in the library first, then here.
+CAPTURES = os.path.expanduser("~/Projects/references/captures")
+PICTURE = re.compile(r"!\[\[([^\]|]+)(?:\|[^\]]*)?\]\]")
+PICTURES_AT = "/library/pic/"
+SHOWN = (".png", ".jpg", ".jpeg", ".gif", ".webp")
 GRAPHS = "graphs"
 MOC = "library-MOC.md"
 HEADING = re.compile(r"(#{2,4}) +(.+?)\s*$")
@@ -177,6 +183,36 @@ def reviewed(key: str, marks: dict) -> str:
             f'<button type="button" class="btn rv-set" data-item="{page.esc(key)}" data-to="{to}">{press}</button></div>')
 
 
+def picture(rel: str):
+    """The picture file `rel` names, in the library or my references, or None outside both."""
+    for root in (LIBRARY, CAPTURES):
+        root = os.path.realpath(root)
+        path = os.path.realpath(os.path.join(root, rel))
+        if path.startswith(root + os.sep) and path.lower().endswith(SHOWN) and os.path.isfile(path):
+            return path
+    return None
+
+
+def raw(path: str):
+    """The picture a /library/pic/ address names, for serve.run to send in pieces, or None."""
+    return picture(urllib.parse.unquote(path[len(PICTURES_AT):])) if path.startswith(PICTURES_AT) else None
+
+
+def block(text: str) -> str:
+    """One block of a page: a peer's heading, a picture at its own size, or a paragraph."""
+    if text.startswith("### "):
+        return f"<h3>{page.esc(text[4:])}</h3>"
+    if not (m := PICTURE.fullmatch(text)):
+        return f"<p>{inline(text)}</p>"
+    rel = m.group(1).strip()
+    if not (path := picture(rel)):
+        return f'<p class="stand">No picture at {page.esc(rel)}</p>'
+    st = os.stat(path)
+    # Its address names its mark, so a browser keeps it until the file changes.
+    src = f"{PICTURES_AT}{urllib.parse.quote(rel)}?v={st.st_size}-{st.st_mtime_ns}"
+    return f'<img class="pic" src="{page.esc(src)}" alt="{page.esc(rel)}" loading="lazy" decoding="async">'
+
+
 def reading(slug: str, name: str, trail: list, text, graphs: list = (), marks: dict = None) -> str:
     """One word's page, hidden until opened; `graphs` are (slug, name, words) each."""
     steps = "".join(f"<span>{page.esc(t)}</span><i>›</i>" for t in trail)
@@ -185,7 +221,7 @@ def reading(slug: str, name: str, trail: list, text, graphs: list = (), marks: d
     if text is None:
         return f'<article class="reading" id="p-{slug}" hidden>{head}<p class="dim">No page for this word.</p>{explained(slug, graphs)}</article>'
     sections, source = parts(text)
-    said = "".join(f"<h2>{page.esc(h)}</h2>" + "".join(f"<p>{inline(p)}</p>" for p in ps) for h, ps in sections)
+    said = "".join(f"<h2>{page.esc(h)}</h2>" + "".join(block(p) for p in ps) for h, ps in sections)
     link = ""
     if source:
         src = page.esc(source)

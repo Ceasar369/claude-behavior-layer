@@ -16,6 +16,7 @@ import time
 sys.path.insert(0, os.path.join(
     os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "lib"))
 import drive  # noqa: E402
+import follow  # noqa: E402
 import hook  # noqa: E402
 import iterm  # noqa: E402
 import panes  # noqa: E402
@@ -23,6 +24,7 @@ import plans  # noqa: E402
 import ports  # noqa: E402
 import project  # noqa: E402
 import registry  # noqa: E402
+import shot_path  # noqa: E402
 import successor  # noqa: E402
 import transcripts  # noqa: E402
 import wake  # noqa: E402
@@ -76,6 +78,15 @@ def after(pid: int, pane: str, number: str) -> None:
                                          else "pane closed" if closed else "no pane to close"))
 
 
+def off_tree(number: str) -> str:
+    """One line naming each picture in session NUMBER's walk/ off the ruled tree, or ""; it never holds the stop."""
+    try:
+        bad = shot_path.stray(registry.folder(number))
+    except Exception:
+        return ""
+    return " Off the picture tree: " + "; ".join(f"{p} ({', '.join(f)})" for p, f in bad) + "." if bad else ""
+
+
 def itself(event: dict, saved: str = "") -> None:
     """This session's own stop: its seat ended, its shells, then /exit; SAVED is what its save said."""
     session_id = event.get("session_id") or ""
@@ -87,6 +98,11 @@ def itself(event: dict, saved: str = "") -> None:
         wave, head, left = waves.open_wave(number) if number else (0, {}, [])
     except Exception:  # a wave that will not read never holds the stop
         wave, head, left = 0, {}, []
+    off = off_tree(number) if number else ""
+    # A line typed it, mine or its driver's close: whoever drives or follows it lets go before its record does. Their
+    # waits read that record, and this stop's line reaches the transcript only once this hook returns.
+    if number and hook.answering == "UserPromptSubmit":
+        successor.let_go(number)
     stopped, aside = registry.end(number, session_id) if number else ([], "")
     for p in shells(pid) if pid else []:
         if p in (os.getpid(), os.getppid()):
@@ -98,6 +114,7 @@ def itself(event: dict, saved: str = "") -> None:
     me = panes.me()
     gone = (f" Its {kept} files of work were kept, in {os.path.relpath(aside, registry.ROOT)}." if aside else "")
     gone += f" {running(tests)}" if tests else ""
+    gone += off
     if wave:
         gone += (f" Wave {wave} kept, sent and never folded." if head.get("sent")
                  else f" Wave {wave} kept unsent" + (f", unanswered: {'; '.join(left)}." if left else "."))
@@ -247,6 +264,8 @@ def others(numbers: list, mine: str, more: dict | None = None) -> str:
         k = rec.get("title") or nn
         got = drive.keep(mine, k, nn, more)
         pane = panes.pane(rec) if rec else ""
+        # Let go before it ends: a launcher ending its own launch is never woken by it.
+        follow.release(mine, [nn])
         if pid:
             ports.end(pid)
         registry.end(nn, rec.get("session_id") or "")

@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""proven.py — whether a session's own green run still proves a test file, and the guard files each package has."""
+"""proven.py — whether a green run still proves a test file, and the guard files each package has."""
 
 import argparse
 import json
@@ -26,29 +26,38 @@ CODE = (".ts", ".tsx", ".js", ".mjs")
 ENDS = ("", ".ts", ".tsx", ".js", ".mjs", ".json")
 # What every test of a package reads beside its imports: its settings, and its runner where it has one.
 BESIDE = ("package.json", ".env.example", os.path.join("src", "run", "test.ts"))
+# What a test of my own tools reads: their three folders, whole. page.py loads tools by a name it never writes.
+TOOLS = (".claude/tools/", ".claude/hooks/", ".claude/lib/")
 # A package's two checks, as code/checks/test-limit.ts logs them.
 KINDS = ("typecheck", "lint")
 USAGE = """\
   proven.py files NN <test file> …   each file, named from the project's root: proven, or why it runs again
+  proven.py green <test file> …      the same, by any session's runs
   proven.py checks <package folder> …  each package's type and style checks: proven by any session's run, or why not
   proven.py guards [<changed path> …] the guard files' commands, for the packages of those paths; every package with none
 
 A team lead checking a mission runs again only what no run proves. A file is
 proven once its newest run by session NN, since NN claimed its seat, ended
 green, held every test of the file, and nothing the file reads changed after
-that run began, by anyone. A run is read from the limit's log, as
-tests-page.py reads it.
+that run began, by anyone. A run is read from the limit's log, or from
+tool-tests.py's for a test of my own tools, as tests-page.py reads both.
+code/checks/test-limit.ts and tool-tests.py ask `green` before each run: a
+file any session's newest run proves never runs again.
 
 What a file reads is what it imports: each file its imports reach, each file
 and folder one names by its own address, its package's package.json,
 .env.example and runner, and each file its lane names alone. A lane is
 project.py's LANES, which code/checks/lanes.ts holds. One reached file that
 reads a path it never names, starts a program, or imports a missing file,
-and the whole lane counts instead.
+and the whole lane counts instead. A package no lane names is its own lane:
+its folder, and the root files every lane names.
 
 Change is each file's own time on disk, so any tool's edit counts as a
-hand's does; a file added to or deleted from a counted folder shows in that
+hand's does; a file added to or deleted from a folder it reads shows in that
 folder's time.
+
+A test of my own tools reads its three folders, .claude/tools, .claude/hooks
+and .claude/lib, whole.
 
 A guard file is one project.py's GUARDS names, and no other, each with the
 command that starts it in its package. A lead runs each package's guards of
@@ -68,12 +77,17 @@ def lanes() -> list:
 
 
 def reads(path: str, held: list) -> list:
-    """Every path whose change the test file reads: its lane's, or []."""
+    """Every path whose change the test file reads: its lane's, its package's beside what every lane shares, or []."""
+    if path.startswith(".claude/"):
+        return list(TOOLS)
     out = []
     for lane in held:
         own = [f"code/{folder}/" for folder in lane.get("folders", [])] or [f"code/{lane.get('name')}/"]
         if any(path.startswith(folder) for folder in own):
             out += [run for run in lane.get("runs", []) if run not in out]
+    if not out and held and (home := package(path)):
+        shared = set.intersection(*({run for run in lane.get("runs", []) if not run.startswith("code/")} for lane in held))
+        out = [home + "/", *sorted(shared)]
     return out
 
 
@@ -155,7 +169,7 @@ def verdict(path: str, nn: str, runs: list, held: list, changed=newest) -> tuple
     mine = [t for t in runs if any(f == path or (tab.WILD.search(f) and tab.wildcard(f).match(path))
                                    for f in t.get("ran", []))]
     if not mine:
-        return False, f"session {nn} has no run of it"
+        return False, f"session {nn} has no run of it" if nn else "no session has run it"
     last = max(mine, key=lambda t: t["at"])
     if last["kind"] != "passed":
         return False, f"its newest run, at {tab.clock(last['at'])}, was red"
@@ -164,12 +178,16 @@ def verdict(path: str, nn: str, runs: list, held: list, changed=newest) -> tuple
     paths = reads(path, held)
     if not paths:
         return False, "no lane names it"
-    files, folders, wide = own(path)
-    at, name = changed(paths if wide else files + folders + [p for p in paths if not p.endswith("/")])
+    tool = path.startswith(".claude/")
+    files, folders, wide = ([], [], "") if tool else own(path)
+    at, name = changed(paths if wide or tool else files + folders + [p for p in paths if not p.endswith("/")])
+    if not name:
+        return False, "none of what it reads is found on disk"
     if at > last["at"]:
         return False, (f"{name} changed at {tab.clock(int(at))}, after its green run began at {tab.clock(last['at'])}"
                        + (f"; its whole lane counts: {wide}" if wide else ""))
-    return True, f"green at {tab.clock(last['at'])}, and nothing it reads changed since"
+    by = f", by session {last['seat']}" if last.get("seat") else ""
+    return True, f"green at {tab.clock(last['at'])}{by}, and nothing it reads changed since"
 
 
 def check_verdict(kind: str, folder: str, runs: list, held: list, changed=newest) -> tuple:
@@ -192,9 +210,11 @@ def check_verdict(kind: str, folder: str, runs: list, held: list, changed=newest
 
 
 def kept_runs() -> list:
-    """Every run of this project that kept a result."""
+    """Every run of this project that kept a result: the limit's, then tool-tests.py's, each a test of my own tools."""
     tab = page.tool("tests-page")
-    return [t for t in tab.ended_limit(tab.limit_lines(), tab.seats(), set()) if not t.get("elsewhere")]
+    seated = tab.seats()
+    tools = [{**t, "seat": seated.get(t["claude"]) or "", "ran": [t["name"]], "narrowed": False} for t in tab.ended_tools()]
+    return [t for t in tab.ended_limit(tab.limit_lines(), seated, set()) if not t.get("elsewhere")] + tools
 
 
 def runs_of(nn: str) -> list:
@@ -222,12 +242,15 @@ def main(argv: list) -> int:
         runs, held = kept_runs(), lanes()
         said = [(f"{kind}, {folder}", *check_verdict(kind, folder, runs, held))
                 for folder in map(os.path.normpath, argv[1:]) for kind in KINDS]
+    elif len(argv) > 1 and argv[0] == "green":
+        runs, held = kept_runs(), lanes()
+        said = [(path, *verdict(path, "", runs, held)) for path in map(os.path.normpath, argv[1:])]
     elif len(argv) > 2 and argv[0] == "files" and argv[1].isdigit() and len(argv[1]) == 2:
         nn, files = argv[1], [os.path.normpath(f) for f in argv[2:]]
         runs, held = runs_of(nn), lanes()
         said = [(path, *verdict(path, nn, runs, held)) for path in files]
     else:
-        print("proven.py files NN <test file> …, proven.py checks <package folder> …, "
+        print("proven.py files NN <test file> …, proven.py green <test file> …, proven.py checks <package folder> …, "
               "or proven.py guards [<changed path> …]", file=sys.stderr)
         return 2
     for path, ok, why in said:

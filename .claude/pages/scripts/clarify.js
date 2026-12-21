@@ -327,24 +327,34 @@
       fit(t);
     }
   }
+  /* The press answers before any save: the button reads Taken and pulses
+     once. 1100's own draw then keeps it, or the button goes back. */
+  function taking(button) {
+    if (!button || button.disabled) return;
+    const was = button.textContent;
+    button.textContent = "✓ Taken";
+    button.classList.add("took");
+    setTimeout(() => {
+      button.classList.remove("took");
+      if (button.isConnected && !button.disabled) button.textContent = was;
+    }, 600);
+  }
   /* Take it presses Agree, or writes one session's words as my feedback,
-     still mine to edit. Either moves on to the next open item, or my side
-     note. A note taken is added under my side note's words, and stays there. */
-  function takeIt(n, by) {
+     still mine to edit. Like every press, it leaves my view where it is. A
+     note taken is added under my side note's words, and stays there. */
+  function takeIt(n, by, button) {
     const it = own(n);
     const p = it?.opinions?.find((o) => o.by === by);
     if (!p || D.sent) return;
-    if (p.v === "agree") {
-      choose(it, "agree");
-      const k = next(it.n);
-      return k !== it.n && go(k);
-    }
+    taking(button);
+    if (p.v === "agree") return choose(it, "agree");
     const t = boxOf(n);
     if (!t) return;
     if (it !== NOTE) {
       choosing[n] = "feedback";
       input(t, p.words);
-      return go(next(n), false);
+      // Saved at once, not after the typing pause, so 1100 draws Taken sooner.
+      return flush();
     }
     const mine = t.value.trimEnd();
     const append = mine && !mine.includes(p.words.trim());
@@ -413,7 +423,7 @@
       if (!D.sent) live.post({ act: "skip", by: skip });
     } else if (choice !== undefined) choose(find(n), choice, true);
     else if (to.id === "send") send();
-    else if (take !== undefined) takeIt(take, by);
+    else if (take !== undefined) takeIt(take, by, to);
     else go(link || k);
   });
   function onBox(event, handle) {
@@ -446,10 +456,32 @@
     if (n === it.n && D.items.every(answered)) send();
     else go(n, true);
   });
+  /* What my finger or mouse went down on. Its press takes the cursor out of
+     a box first, and the box shrinks to its line: the screen moves back by
+     what it lost, so what I press stays exactly where it sat. iOS takes the
+     cursor out only after my finger lifts, so it is held until the click. */
+  let pressed = null;
+  document.addEventListener(
+    "pointerdown",
+    (e) => {
+      pressed = e.target.closest?.("button, a, summary") || null;
+    },
+    true,
+  );
+  const drop = () => setTimeout(() => (pressed = null));
+  document.addEventListener("click", drop);
+  document.addEventListener("pointercancel", drop);
   function focus(t, active) {
     if (active) typing = t.dataset.n;
     else if (typing === t.dataset.n) typing = null;
+    const held = !active && pressed?.isConnected ? pressed : null;
+    const was = held?.getBoundingClientRect().top;
     fit(t);
+    if (held) {
+      const m = main();
+      const scale = m.getBoundingClientRect().height / m.offsetHeight || 1;
+      m.scrollTop += (held.getBoundingClientRect().top - was) / scale;
+    }
     if (!active) flush();
     outline();
   }

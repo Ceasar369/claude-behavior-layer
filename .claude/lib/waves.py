@@ -29,7 +29,7 @@ HEAD = ("sent", "then", "closed", "reason", "answered", "replaces", "row",
 # What a session writes on an item. out is what agree leaves out. kind is
 # "explaining" on an explaining item, which shows me what exists and rules
 # nothing; a ruling item carries none. phase1 is what a person sees change
-# in Phase 1, on a ruling item of a group of my flows.
+# in the first release, on a ruling item of a group of my flows.
 GIVEN = ("kind", "question", "phase1", "decision", "why", "wrong", "from", "after", "show",
          "out", "today", "instead", "sources")
 
@@ -49,12 +49,8 @@ def folder(nn: str) -> str:
 
 def waves(nn: str) -> list:
     """Every wave in a session's waves/, as (number, path), oldest first."""
-    try:
-        names = os.listdir(folder(nn))
-    except OSError:
-        return []
-    return sorted((int(m.group(1)), os.path.join(folder(nn), n))
-                  for n in names if (m := WAVE.fullmatch(n)))
+    at = folder(nn)
+    return sorted((int(m.group(1)), os.path.join(at, n)) for n in registry.listing(at) if (m := WAVE.fullmatch(n)))
 
 
 def parse(text: str) -> tuple:
@@ -110,8 +106,21 @@ def newest(nn: str) -> tuple:
     if not found:
         return 0, "", {}, []
     wave, path = found[-1]
+    return (wave, path, *read(path))
+
+
+def read(path: str) -> tuple:
+    """One wave's file as (head, items), the caller's to change, parsed again only once it moved."""
+    got = registry.kept(path, parsed)
+    if got is None:
+        raise FileNotFoundError(path)
+    return dict(got[0]), [dict(it) for it in got[1]]
+
+
+def parsed(path: str) -> tuple:
+    """read(), straight from the file."""
     with open(path) as f:
-        return (wave, path, *parse(f.read()))
+        return parse(f.read())
 
 
 def answered(it: dict) -> bool:
@@ -138,10 +147,11 @@ def unvoiced(nn: str, by: str) -> list:
 
 
 def then(head: dict) -> str:
-    """The command Send types: the wave's own slash command while that skill exists, else /clarify-items."""
+    """The command Send types: the wave's own slash command while that skill exists, else /clarify-items-fold."""
+    # The session that wrote the wave holds clarify-items already: the fold's few lines point to it.
     line = " ".join(head.get("then", "").split())
     name = line[1:].split(" ", 1)[0] if line.startswith("/") else ""
-    return line if name and os.path.isfile(os.path.join(SKILLS, name, "SKILL.md")) else "/clarify-items"
+    return line if name and os.path.isfile(os.path.join(SKILLS, name, "SKILL.md")) else "/clarify-items-fold"
 
 
 def typed(head: dict) -> str:

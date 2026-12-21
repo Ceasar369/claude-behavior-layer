@@ -25,11 +25,24 @@ PORT = 1400 + project.SHIFT
 # 1100 frames it from its own origin: the Claude app's browser panel refuses any other local port.
 BASE = "/proto/"
 
+# The sizes a frame copies, the default first, for the Size menu and for the check of a round kept whole. Our
+# screens change layout at 768 and 1024 wide, and stop growing past 1440: each size proves one layout or one
+# edge. A phone's frame hides its scroll bar.
+SIZES = [
+    {"key": "wide", "name": "Widescreen", "w": 1920, "h": 1080},
+    {"key": "laptop", "name": "Laptop", "w": 1366, "h": 768},
+    {"key": "tablet-land", "name": "Tablet landscape", "w": 1024, "h": 768},
+    {"key": "tablet", "name": "Tablet portrait", "w": 768, "h": 1024},
+    {"key": "phone-land", "name": "Phone landscape", "w": 844, "h": 390, "phone": True},
+    {"key": "phone", "name": "Phone portrait", "w": 390, "h": 844, "phone": True},
+    {"key": "phone-small", "name": "Small phone", "w": 360, "h": 800, "phone": True},
+]
+
 # Folders of the app itself, which a subject's name can never take, and
-# my-look, the route showing each console's look.
-TAKEN = {"src", "node_modules", "public", "my-look"}
-# Where My look shows each console's look, and our hosted page's, under BASE.
-MY_LOOK = ("shop-console", "admin-console", "hosted-page")
+# my-look, the route showing each console's look, walks, my Walks page, and walks-hunt, its copy.
+TAKEN = {"src", "node_modules", "public", "my-look", "walks", "walks-hunt"}
+# Where My look shows each console's look, and our public page's, under BASE.
+MY_LOOK = ("web-console", "admin-console", "public-page")
 
 # The key a lock-in writes into the one generation it keeps.
 LOCKED = "locked"
@@ -40,6 +53,8 @@ STAMP = "session.json"
 BUILDER = "builder.json"
 # How often each variation was checked, beside its generations: prototype_check.py counts it.
 CHECKS = "checks.json"
+# My words, "sent" on each round, {"on": its generation, "words"}, beside them: the next round answers each.
+NOTES = "notes.json"
 # What a winner's file looks like inside a mission, or my words: its subject.
 WINNER_FILE = re.compile(r"code/prototypes/src/routes/([a-z0-9]+(?:-[a-z0-9]+)*)/")
 # What a winner's builder may save without landing it: the prototypes app itself.
@@ -64,8 +79,7 @@ def subject_file(nn: str) -> str:
 def subject_of(nn: str) -> str:
     """The subject session NN holds, or nothing."""
     try:
-        with open(subject_file(nn)) as f:
-            return f.read().strip()
+        return (registry.kept(subject_file(nn), registry.words) or "").strip()
     except OSError:
         return ""
 
@@ -132,6 +146,17 @@ def on_hub(nn: str) -> str:
     return subject
 
 
+def rounds(subject: str) -> dict:
+    """How many generations and variations a subject holds, and when its newest was written, or first claimed."""
+    home = os.path.join(APP, subject)
+    gens, drawn = generations(home), 0
+    for _, path in gens:
+        found = (registry.loaded(path) or {}).get("variations")
+        drawn += len(found) if isinstance(found, list) else 0
+    dated = [gens[-1][1]] if gens else glob.glob(os.path.join(home, "g*.claim"))
+    return {"generations": len(gens), "variations": drawn, "at": min(map(os.path.getmtime, dated), default=0)}
+
+
 def shelf() -> tuple:
     """1400's library, as (locked, saved), each newest first."""
     # Locked holds every winner; saved holds every other subject no hub frames.
@@ -161,13 +186,11 @@ def shelf() -> tuple:
         pick = winner(subject)
         first = (newest.get("variations") or [{}])[0]
         g = newest.get("generation", gens[-1][0])
-        maker, title_of, running = builder(subject, held, live)
-        entry = {"subject": subject, "number": number, "title": title, "generation": g,
-                 "variations": len(newest.get("variations") or []), "pick": pick,
+        maker = builder(subject, held, live)[0]
+        entry = {"subject": subject, "number": number, "title": title, **rounds(subject), "pick": pick,
                  "shown": f"g{g}/{first.get('id', '')}",
                  "route": first.get("route", "") if first.get("real", True) else "",
-                 "at": os.path.getmtime(gens[-1][1]),
-                 "builder": maker, "builder_title": title_of, "builder_runs": running}
+                 "builder": maker}
         (locked if pick or maker else saved).append(entry)
     newest_first = lambda xs: sorted(xs, key=lambda e: -e["at"])
     return newest_first(locked), newest_first(saved)

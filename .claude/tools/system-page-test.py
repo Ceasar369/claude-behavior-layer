@@ -134,6 +134,18 @@ class Presses(unittest.TestCase):
         self.assertIsInstance(got, serve.Said)
         self.assertEqual(str(got), "Ended warn-1")
 
+    # Guards: a clock watch's finding never reaching me, or its button reaching the guard, which can end a program.
+    def test_a_clock_finding_shows_beside_the_guards_and_offers_its_own_buttons_alone(self):
+        os.makedirs(system.clock_folder(), exist_ok=True)
+        self.s.write(os.path.join(system.clock_folder(), "unused.json"), {"findings": [
+            {"id": "unused", "level": "unused", "title": "Unused: 1 build copy", "line": "15:00 · Unused: 1 build copy.",
+             "lines": ["1 build copy: Job-build-07"], "buttons": [{"verb": "dismiss", "label": "Dismiss"}]}]})
+        drawn = system.memory_parts(system.findings())[1]
+        for words in ("2 GB free.", "Unused: 1 build copy.", "1 build copy: Job-build-07"):
+            self.assertIn(words, drawn)
+        self.assertEqual(system.pressed({"act": ["end"], "finding": ["unused"]}),
+                         "This finding offers no such button. Nothing was done.")
+
 
 # Every check, in each engine: its name, whether it held, and what was seen.
 BROWSERS = trial.SERVER + r"""

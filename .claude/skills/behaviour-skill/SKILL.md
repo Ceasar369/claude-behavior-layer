@@ -34,8 +34,6 @@ judgment is needed. It is a hook.
 **Judgment** — it reads, decides, or writes prose. It is a model skill.
 Its `SKILL.md` body carries the instructions.
 
-Say which, and why in one line, before writing anything.
-
 ## Step 4 — Choose the name
 
 The name says what the skill does, in words I already say.

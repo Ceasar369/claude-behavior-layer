@@ -1,22 +1,28 @@
-"""prototype_switches.py — the switches a drawing draws for itself that my Prototype tab already holds, as a browser reads them."""
+"""prototype_switches.py — the switches a drawing draws for itself that my Prototypes page or a variation already holds, as a browser reads them."""
 # A drawing holds only the thing I judge, as its user would see it. React keeps, on each part of a page, the file
 # that wrote it: a switch written in the drawing is its own, one a real screen or part of ours draws is the page's.
 # A page frozen from a real one carries no React, so what it holds is the page's too.
 
-# Each kind of switch, in the record's own word for it: what it is called, and where my tab holds it.
+# Each kind of switch, in the record's own word for it: what it is called, and where it sits instead.
 KINDS = {
-    "size": ("size switch", "the Size menu, in its top row"),
-    "look": ("light and dark switch", "the Look menu, in its top row"),
-    "language": ("language switch", "its Steps tab, each language one way of a step"),
-    "data": ("data switch", "its Steps tab, each data set under Fill"),
-    "which": ("\"which one\" switch", "its Steps tab, each one a step"),
-    "list": ("list of the things I judge", "its Steps tab, each one a step, one on the stage at a time"),
+    "size": ("size switch", "my Prototypes page's Size menu"),
+    "look": ("light and dark switch", "my Prototypes page's Look menu"),
+    "language": ("language switch", "my Prototypes page's Language menu, each language one way of a step"),
+    "data": ("data switch", "a variation of its own, since a drawing shows one case"),
+    "which": ("\"which one\" switch", "a variation of its own, since a drawing shows one thing"),
+    "list": ("list of the things I judge", "a variation each, since a drawing shows one thing"),
 }
 
 HOW = ("A drawing holds only the thing I judge, as its user would see it. Take each out, and draw what my tab picked: "
        "useSituation() says the look, useFlowWalk() the step and what fills it. Then check again. Its user truly has that "
        "switch → import the real part drawing it. No such part is built yet → name it in the round's record, as "
        "\"controls\": {\"language\": \"what its user does with it\"}, check again, and say so to me.")
+
+# In a page holding `base`, the app's address: whether the drawing itself wrote a part, from the file React kept on it.
+OWN = r"""const kept = (e, name) => e[Object.keys(e).find(k => k.startsWith(name))];
+  const from = fiber => { for (const line of String(fiber._debugStack?.stack || '').split('\n')) {
+    const m = line.match(/https?:\/\/[^/]+(\/[^?:)\s]*)/); if (m && !m[1].includes('/node_modules/')) return m[1]; } return ''; };
+  const drawn = fiber => { const file = from(fiber); return file.startsWith(base + 'src/') && !file.startsWith(base + 'src/shells/'); };"""
 
 # In the page: each kind found, with its words. SPEC holds the app's base, and the names the record gives its data
 # sets, then its ends and competing looks. A lone word of a kind is pressed, then read again: a menu opens, a
@@ -26,17 +32,14 @@ READ = r"""async ({base, data, names}) => {
   const WORDS = [
     ['size', /^(?:(phone|mobile)|(tablet)|(computer|desktop|laptop|widescreen))(?: (?:view|size|width|screen))?(?:\s*[,·(:].*)?$|^(\d{3,4}) ?px$/],
     ['look', /^(?:(light)|(dark))(?: (?:mode|theme|look|version))?(?:\s*[,·(:].*)?$/],
-    ['language', /^(?:(english|en|anglais)|(french|fr|français|francais))$/],
+    ['language', /^(?:(english|en|inglés)|(spanish|es|español|espanol))$/],
     ['which', /^(?:look|variation) ?(\d+)$|^(v\d+)$/],
   ];
   const meant = text => text.split(/\s*[\/|]\s*/).flatMap(word => [
     ...WORDS.flatMap(([kind, shape]) => { const m = word.match(shape); if (!m) return [];
       const n = m.findIndex((x, i) => i && x); return [[kind, /\d/.test(m[n]) ? m[n] : `${n}`]]; }),
     ...(data.includes(word) ? [['data', word]] : []), ...(names.includes(word) ? [['which', word]] : [])]);
-  const kept = (e, name) => e[Object.keys(e).find(k => k.startsWith(name))];
-  const from = fiber => { for (const line of String(fiber._debugStack?.stack || '').split('\n')) {
-    const m = line.match(/https?:\/\/[^/]+(\/[^?:)\s]*)/); if (m && !m[1].includes('/node_modules/')) return m[1]; } return ''; };
-  const drawn = fiber => { const file = from(fiber); return file.startsWith(base + 'src/') && !file.startsWith(base + 'src/shells/'); };
+  """ + OWN + r"""
   const says = (v, word, deep = 0) => typeof v === 'string' ? low(v) === word : !v || typeof v !== 'object' || deep > 3 ? false
     : Array.isArray(v) ? v.some(x => says(x, word, deep)) : v.$$typeof ? says(v.props?.children, word, deep + 1)
     : Object.values(v).some(x => says(x, word, deep + 1));
@@ -106,5 +109,5 @@ def allowed(generation: dict) -> dict:
 def faults(found: list, generation: dict) -> list:
     """Each switch READ found that the record does not name as its user's own, one line each."""
     fine = allowed(generation)
-    return [f"its own {KINDS[kind][0]}: {', '.join(words)}. My Prototype tab holds that: {KINDS[kind][1]}."
+    return [f"its own {KINDS[kind][0]}: {', '.join(words)}. It sits in {KINDS[kind][1]}."
             for kind, words in found if kind not in fine]

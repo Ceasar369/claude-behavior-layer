@@ -1,11 +1,12 @@
 #!/usr/bin/env python3
-"""Check hooks/stale-move.py holds a Wait naming an idle session, a turn that set a timer, and a hand-off to a session another session drives."""
+"""Check hooks/stale-move.py holds a Ruling my agree already covers, and passes every new one."""
 
 import contextlib
 import importlib.util
 import io
 import json
 import os
+import shutil
 import sys
 import tempfile
 import unittest
@@ -13,7 +14,6 @@ import unittest
 CLAUDE = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, os.path.join(CLAUDE, "lib"))
 import registry  # noqa: E402
-import successor  # noqa: E402
 import waves  # noqa: E402
 from unittest.mock import patch  # noqa: E402
 
@@ -28,73 +28,16 @@ for nn in ("01", "09", "10"):
     with open(os.path.join(WORK, nn, "record.json"), "w") as f:
         json.dump({"number": nn, "title": f"{nn}-made-up", "session_id": f"id-{nn}"}, f)
 registry.WORK = WORK
-stale.sits_idle = lambda nn: nn == "10"
 
 
 def turn(move: str) -> str:
     return f"# Session 10 checked\n\nIt holds.\n\n**Your move**\n\n{move}"
 
 
-def transcript(*calls) -> str:
-    """A made-up transcript: my prompt, then one assistant record making CALLS, each (tool, input)."""
-    path = os.path.join(tempfile.mkdtemp(), "t.jsonl")
-    with open(path, "w") as f:
-        f.write(json.dumps({"type": "user", "message": {"role": "user", "content": "Go on."}}) + "\n")
-        f.write(json.dumps({"type": "assistant", "message": {"content": [
-            {"type": "tool_use", "id": f"t{i}", "name": n, "input": given} for i, (n, given) in enumerate(calls)]}}) + "\n")
-    return path
-
-
-class GoneStops(unittest.TestCase):
-    # Guards: a move asked me to stop a session I had already closed.
-    def test_a_move_stopping_a_closed_session_is_held(self):
-        with patch.object(stale.registry, "claude_records", return_value={}), \
-                patch.object(stale.registry, "pid_of", side_effect=lambda rec, live: 4 if rec["number"] == "09" else 0):
-            self.assertEqual(stale.gone_stops("Action: stop session 10. Type `/9-stop 10` here."), ["10"])
-            self.assertEqual(stale.gone_stops("Action: stop session 09. Type `/9-stop 09` here."), [])
-            self.assertEqual(stale.gone_stops("Action: stop sessions 09 and 22. Type `/9-stop 09 22` here."), ["22"])
-            self.assertEqual(stale.gone_stops("Action: stop this session. Type `/9-stop`."), [])
-
-
-class StaleMove(unittest.TestCase):
-    # Guards: a session said another "still works" without reading it, and waited on it while it sat idle.
-    def test_a_wait_naming_an_idle_session_is_held(self):
-        got = stale.held(turn("Wait: session 10 still works."), "id-01")
-        self.assertIn("Your Wait names session 10, which sits idle at its prompt", got)
-        for move in ("Wait: session 09 finishes X6. Your ruling waits on session 10's wave 24.",
-                     "Ruling: session 10 takes the fix.", "Wait: session 01's tests run."):
-            self.assertEqual(stale.held(turn(move), "id-01"), "", move)
-        print("held: a Wait on idle session 10; passed: a working session, a wave, a Ruling, its own number")
-
-    # Guards: a session ended on "Answer: tell that session yes, in its pane.", and my page showed no button.
-    def test_a_move_asking_me_to_tell_a_session_with_no_hand_off_is_held(self):
-        got = stale.held(turn("Answer: tell session 09 yes, in its pane."), "id-01")
-        self.assertIn('"Send to session 09."', got)
-        handed = ("# Session 09 asks\n\nIt holds.\n\nSend to session 09.\n\n▼▼▼ START COPY ▼▼▼\n\nYes.\n\n"
-                  "▲▲▲ END COPY ▲▲▲\n\n**Your move**\n\nAction: send the message above to session 09.")
-        self.assertEqual(stale.held(handed, "id-01"), "")
-        self.assertEqual(stale.held(turn("Ruling: I tell session 09 to follow its team."), "id-01"), "")
-        got = stale.held(turn("Ruling: send my two feedbacks on session 09's page."), "id-01")
-        self.assertIn('"Action: send my verdicts on session 09\'s page."', got)
-        self.assertNotIn("End on a Wait", got)
-
-    # Guards: the same turn set a five-minute check, polling what a wait would hear.
-    def test_a_turn_setting_a_timer_is_held(self):
-        for call in (("ScheduleWakeup", {"delaySeconds": 300}), ("CronCreate", {"cron": "*/5 * * * *"}),
-                     ("Bash", {"command": "sleep 300; python3 .claude/tools/transcript.py new 10",
-                               "run_in_background": True})):
-            got = stale.held(turn("Wait: session 09 finishes X6. I answer its turn then."), "id-01",
-                             transcript(call))
-            self.assertIn("You set a timer this turn", got, call)
-        heard = transcript(("Bash", {"command": "python3 .claude/tools/transcript.py wait --awake",
-                                     "run_in_background": True}), ("Bash", {"command": "sleep 1"}))
-        self.assertEqual(stale.held(turn("Wait: session 09 finishes X6. I answer its turn then."), "id-01", heard), "")
-        print("held: ScheduleWakeup, CronCreate, a background sleep; passed: a wait, a foreground sleep")
-
-
-def stop(text: str, active: bool = False) -> str:
+def stop(text: str, active: bool = False, path: str = "") -> str:
     """The hook's answer as the made-up session's turn ends: its reason, or "" when it passes."""
-    event = {"session_id": "id-01", "last_assistant_message": text, "stop_hook_active": active}
+    event = {"session_id": "id-01", "last_assistant_message": text, "stop_hook_active": active,
+             "transcript_path": path}
     out = io.StringIO()
     with contextlib.redirect_stdout(out), patch("sys.stdin", io.StringIO(json.dumps(event))):
         try:
@@ -104,94 +47,125 @@ def stop(text: str, active: bool = False) -> str:
     return json.loads(out.getvalue())["reason"] if out.getvalue() else ""
 
 
-class Verdicts(unittest.TestCase):
-    # Guards: my advisor said agree on four items in chat, placed its side note alone, and ended on
-    # "send my verdicts". The page held none to send.
-    def test_a_send_move_is_held_until_each_item_holds_its_verdict(self):
-        mine = "agree\nby: 01"
-        items = [{"n": n, "title": "Yes. It holds.", "proposed": ""} for n in ("11", "12", "13", "14")]
-        items[3]["agree"] = "yes"  # Item 14 I answered myself: it needs no verdict.
+# A wave's first item answered by feedback, then the turn that folded it, in their own words.
+FEEDBACK = """Let me tell you exactly how I see it. This is an issue that I'm having with my actual flows that I'm trying to work on, which is that I'm having a hard time being able to define what I want to look at. Basically, I don't want to see everything on one map together, and even dividing it the way that you did is not good.
 
-        def page() -> None:
-            os.makedirs(os.path.join(WORK, "10", "waves"), exist_ok=True)
-            with open(os.path.join(WORK, "10", "waves", "wave-3.md"), "w") as f:
-                f.write(waves.dump(3, {"sent": "", "proposed": "feedback\nby: 01\n> Order the browser tests."}, items))
+For me, the way that I see it is that when a session is working, or what I'm trying to represent here, is a series of dots. Each dot is basically a behavior that it will do or something that will do, and each rectangle that you displayed in here, a new point is like it's a roundabout. It's a corner store where different things can happen after that.
 
-        said = turn("Action: send my verdicts on session 10's page.")
-        page()
-        got = stop(said)
-        self.assertIn("items 11, 12 and 13 hold no verdict signed 01", got)
-        self.assertIn("propose NN --item N --agree|--feedback --by 01", got)
-        items[0]["proposed"] = items[1]["proposed"] = mine
-        page()
-        # A second stop holds too, while one item still lacks its verdict.
-        self.assertIn("item 13 holds no verdict signed 01", stop(said, active=True))
-        # The move dropped, the turn ends: the item is named to me instead.
-        self.assertEqual(stop(turn("Answer: item 13's check flagged my agree, quoted above."), active=True), "")
-        items[2]["proposed"] = "agree\nby: 09\n" + mine
-        page()
-        self.assertEqual(stop(said), "")
-        self.assertEqual(stop(said, active=True), "")
-        print("held: items 11, 12 and 13 unsigned beside 01's side note; held again: item 13; let go: each item signed")
+The way that I'm trying to see you use this is because I'd like to be able, in time, to be like, "Oh, in this case, if this fails, I'd like for this to happen. If this fails, I'd like this to happen." With time, I see this as being able to maintain.
 
+Whenever a behavior fails, I'll have simply doctor add red dots in here. I'm like, "Hey, in this situation, it failed to do this. In this situation, it failed to do so." This way, implementing fixes at all times is so easy because I'm like, "Oh, here's a dot, here's all the situations, and we can fix it."
 
-class Paused(unittest.TestCase):
-    # Guards: a lead ended on "press Launch on rows BA, BB and BC" while its
-    # own drive sat paused. My press launched nothing, and no turn of its had named the pause.
-    def test_a_move_asking_a_launch_press_on_a_paused_drive_is_held(self):
-        said = turn("Action: press Launch on rows BA, BB and BC, on 1100.")
-        with patch.object(stale.drive, "state", side_effect=lambda nn: "paused" if nn == "01" else "running"):
-            got = stop(said)
-            self.assertIn("your drive is paused: my press launches nothing", got)
-            self.assertIn("Say 'Resume the drive.'", got)
-            self.assertEqual(stop(turn("Ruling: resume the drive when you choose. Say 'Resume the drive.'")), "")
-        with patch.object(stale.drive, "state", return_value="running"):
-            self.assertEqual(stop(said), "")
-        print(f"held: {got.splitlines()[0]}")
+But I need you to understand the concept of what you're trying to display and the different things that we're trying to display."""
+ASKED_WAVE = turn("Ruling: agree items 1 to 3, or correct item 1 first.")
+FOLDED = """# Roundabouts, dots, and red failures
 
+Wave 1 is closed: items 2 and 3 agreed. Your feedback on item 1 says this, as I understand it:
 
-HANDED = ("# Words for session 03\n\nSend to session 03.\n\n▼▼▼ START COPY ▼▼▼\n\nGo on with E2.\n\n"
-          "▲▲▲ END COPY ▲▲▲\n\n**Your move**\n\nAction: send the words above to session 03.")
+**1 · One roundabout at a time**
 
+Never everything on one map, nor cut up my way.
 
-class Held(unittest.TestCase):
-    # Guards: my advisor drafted a hand-off for me to send; the hook held it, since I had typed into
-    # its reader lately, and no session drove it.
-    def held(self, driver: str) -> str:
-        with patch.object(successor, "driven", return_value=driver):
-            return stale.held(HANDED, "id-01")
+**2 · A working session is a series of dots**
 
-    def test_a_hand_off_to_a_session_another_drives_is_held(self):
-        self.assertIn("Session 20 drives session 03. Say it to session 20, hand session 03 nothing.",
-                      self.held("20"))
+Each dot is one thing it does, or will do.
 
-    def test_a_draft_for_a_session_no_one_else_drives_passes(self):
-        for driver in ("", "01"):
-            self.assertNotIn("drives session 03", self.held(driver), driver)
+**3 · A rectangle is a roundabout**
+
+From it, different things can happen next: item 2's "moment".
+
+**4 · Each dot says what follows a failure**
+
+You set it there: "if this fails, do this."
+
+**5 · The doctor adds red dots**
+
+Each real failure lands on the roundabout where it happened.
+
+**6 · You fix from the red dot**
+
+You open it, see every situation there, then rule the fix.
+
+**7 · The same trouble sits in your product flows**
+
+There too, choosing what to look at is hard.
+
+So I was wrong that no dot leads anywhere.
+
+**Your move**
+
+"""
 
 
-def asking(prompt: str) -> str:
-    """A made-up transcript whose turn opens on my PROMPT."""
-    path = os.path.join(tempfile.mkdtemp(), "t.jsonl")
-    with open(path, "w") as f:
-        f.write(json.dumps({"type": "user", "message": {"role": "user", "content": prompt}}) + "\n")
-    return path
+class Covered(unittest.TestCase):
+    # Guards: after my Send, a turn restated my answers and asked me to agree them again before it drew.
+    def spoken(self, before: str, mine: str, *calls, then: str = "") -> str:
+        """A made-up transcript: a turn ending on BEFORE, then MINE, CALLS, each (tool, input), and a message THEN."""
+        path = os.path.join(tempfile.mkdtemp(), "t.jsonl")
+        use = [{"type": "tool_use", "id": f"t{i}", "name": n, "input": given} for i, (n, given) in enumerate(calls)]
+        said = [("user", "Discuss it with me."), ("assistant", [{"type": "text", "text": before}]), ("user", mine),
+                ("assistant", use or [{"type": "text", "text": "I read your answers first."}])]
+        said += [("user", then)] if then else []
+        with open(path, "w") as f:
+            for role, content in said:
+                f.write(json.dumps({"type": role, "timestamp": "2026-10-29T17:00:00.000Z",
+                                    "message": {"role": role, "content": content}}) + "\n")
+        return path
 
+    def wave(self, number: int = 1, **head) -> None:
+        folder = os.path.join(WORK, "01", "waves")
+        os.makedirs(folder, exist_ok=True)
+        self.addCleanup(shutil.rmtree, folder, True)
+        items = [{"n": "1", "kind": "explaining", "title": "Your behaviour is dots firing together.", "feedback": FEEDBACK},
+                 {"n": "2", "title": "Yes. Your behaviour is drawn as moments, never journeys.", "agree": "yes"},
+                 {"n": "3", "title": "Yes. You open one real turn's dots.", "agree": "yes",
+                  "decision": "You pick a session, then one of its turns."}]
+        with open(os.path.join(folder, f"wave-{number}.md"), "w") as f:
+            f.write(waves.dump(number, head, items))
 
-class Drafted(unittest.TestCase):
-    # Guards: a session wrote the drafts I asked as Rulings.
-    def test_a_turn_dropping_the_draft_i_asked_is_held(self):
-        ruled = turn("Ruling: session 09 goes on with E2.")
-        handed = HANDED.replace("03", "09")
-        with patch.object(successor, "driven", return_value=""):
-            got = stale.held(ruled, "id-01", asking("Draft the words for session 9 to go on."))
-            self.assertIn("I asked a draft for session 09, and this turn hands none", got)
-            self.assertEqual(stale.held(handed, "id-01", asking("Draft the words for session 9 to go on.")), "")
-            for prompt in ("/clarify-items Side note: draft words for session 09.", "Go on with E2."):
-                self.assertEqual(stale.held(ruled, "id-01", asking(prompt)), "", prompt)
-        with patch.object(successor, "driven", return_value="20"):
-            self.assertEqual(stale.held(ruled, "id-01", asking("Draft the words for session 09.")), "")
-        print("held: a Ruling where I asked a draft; passed: its copy block, Send's line, a driven session")
+    def test_a_ruling_asking_what_my_send_already_agreed_is_refused(self):
+        self.wave(sent="yes", closed="yes", then="/4-prototype")
+        path = self.spoken(ASKED_WAVE, "/4-prototype")
+        again = 'Ruling: agree these seven, and I draw one roundabout: "A turn ends".'
+        got = stop(FOLDED + again, path=path)
+        self.assertIn("My agree already covers it. Do it now", got)
+        print("refused:", again, "→", got.splitlines()[0])
+        for asked in ("Ruling: agree items 2 and 3.", "Ruling: you open one real turn's dots."):
+            self.assertIn("already covers it", stop(turn(asked), path=path), asked)
+        # A list of new choices, pointed at in the same words, is still mine to rule.
+        listed = ("# Three choices for the server\n\nThe nightly backup moves to another vendor.\n\nOld reports are "
+                  "deleted after one year.\n\nEach page keeps its own texts.\n\n**Your move**\n\nRuling: agree these three.")
+        self.assertEqual(stop(listed, path=path), "")
+        for new in ("Ruling: agree these seven, and I delete the old prototypes.", "Ruling: I delete the three journeys prototypes.", "Ruling: you never open one real turn's dots.",
+                    "Ruling: the doctor writes its red dots every night.", "Ruling: agree this plan and its four finish lines.",
+                    "Ruling: agree items 4 to 6, on my page.", "Wait: my agent draws the roundabout."):
+            self.assertEqual(stop(FOLDED + new, path=path), "", new)
+            print("passed:", new)
+
+    def test_a_new_wave_or_work_done_since_my_send_passes(self):
+        again = FOLDED + "Ruling: agree these seven."
+        self.wave(sent="yes", closed="yes", then="/4-prototype")
+        self.assertIn("already covers it", stop(again, path=self.spoken(ASKED_WAVE, "/4-prototype")))
+        drawn = self.spoken(ASKED_WAVE, "/4-prototype", ("Write", {"file_path": "/tmp/a/drawing.tsx", "content": "x"}))
+        self.assertEqual(stop(again, path=drawn), "")
+        self.assertEqual(stop(again, path=self.spoken(ASKED_WAVE, "What is a dot?")), "")
+        self.assertEqual(stop(again, path=self.spoken(ASKED_WAVE, "/4-prototype", then="No, do not draw yet.")), "")
+        self.wave(number=2)
+        self.assertEqual(stop(again, path=self.spoken(ASKED_WAVE, "/4-prototype")), "")
+
+    def test_a_ruling_asking_what_my_yes_already_agreed_is_refused(self):
+        was = turn("Ruling: I rename the themes page, then close its wave.")
+        path = self.spoken(was, "agreed")
+        for asked in ("Ruling: I rename the themes page.", "Ruling: say yes, and I rename the themes page now."):
+            self.assertIn("already covers it", stop(turn(asked), path=path), asked)
+        for new in ("Ruling: I delete the themes page.", "Ruling: I rename two themes pages."):
+            self.assertEqual(stop(turn(new), path=path), "", new)
+        # Held once, the turn then ends: a hold misread never loops.
+        with open(path, "a") as f:
+            f.write(json.dumps({"type": "user", "isMeta": True, "message": {
+                "role": "user", "content": "Stop hook feedback:\nMy agree already covers it."}}) + "\n")
+        self.assertEqual(stop(turn("Ruling: I rename the themes page."), active=True, path=path), "")
+        self.assertEqual(stop(turn("Ruling: I rename the themes page."), path=self.spoken(was, "no, not yet")), "")
 
 
 if __name__ == "__main__":

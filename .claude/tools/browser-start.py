@@ -391,9 +391,10 @@ def ask(cmd: list, version: str) -> tuple:
 
 
 def save() -> str:
-    """browser-tools.json written for every server .mcp.json runs through this."""
-    with open(os.path.join(ROOT, ".mcp.json")) as f:
-        servers = json.load(f)["mcpServers"]
+    """browser-tools.json written for every server .mcp.json or chrome-servers.json runs through this."""
+    sys.path.insert(0, os.path.join(ROOT, ".claude", "lib"))  # a server's start reads no library
+    import mcp
+    servers = mcp.servers(ROOT)
     kept, said = [], []
     for server in servers.values():
         args = shlex.split(server["args"][-1])

@@ -2,10 +2,12 @@
 """typist.py — who typed a line into a session's pane, when it was not me."""
 # A transcript shows every typed line as mine. Every line typed into a pane passes lib/panes.py's say,
 # which keeps it in path(), one file per reader's number: {"at", "by", "line": "<digest>"}.
+# An outside AI's first message rides its boot line instead: lib/launch.py's seated() keeps it.
 # `by` is the typer's number, LAUNCH for a launch no session asked, or TOOL for a tool typing with no session naming it.
 # Only the digest is kept. A kept line counts once, for the same words reaching the reader at or after `at`:
 # the same words typed again by me stay mine.
-# A line I type, press from 1100 or leave in a prompt is kept nowhere (lib/panes.py's pressed()).
+# A line a press of mine types is kept with `by` empty (lib/panes.py's pressed()): mine, yet no sentence I typed there.
+# A line I type, in a pane or in 1100's box, or leave in a prompt is kept nowhere.
 # A seat's lines go with it; lines before its claim are never read; a file whose session holds no record goes
 # at the next line typed anywhere; entries older than DAYS go too.
 
@@ -13,6 +15,7 @@ import fcntl
 import hashlib
 import json
 import os
+import re
 import time
 
 import registry
@@ -124,16 +127,31 @@ def into(nn: str) -> list:
         return []
 
 
-def typer(entries: list, line: str, at: str) -> str:
-    """Who typed LINE, reaching its reader at the stamp AT, by ENTRIES; "" when nobody kept it: it is mine."""
+def found(entries: list, line: str, at: str) -> dict:
+    """The entry ENTRIES keep of LINE, reaching its reader at the stamp AT; {} when nobody kept it."""
     # The newest entry before AT counts once: it leaves ENTRIES, so its words arriving again are another's.
     d = digest(line)
     for i in reversed(range(len(entries))):
         if entries[i]["line"] == d and entries[i]["at"] <= at:
-            return entries.pop(i)["by"]
+            return entries.pop(i)
     # A successor's first message is kept under the number it booted on, never the seat it takes.
     import launch  # launch's own imports reach this module's, so it is named at the first ask
-    return LAUNCH if launch.TAKES_SEAT.match(line) else ""
+    return {"by": LAUNCH} if launch.TAKES_SEAT.match(line) else {}
+
+
+def typer(entries: list, line: str, at: str) -> str:
+    """Who typed LINE, reaching its reader at the stamp AT, by ENTRIES; "" when it is mine."""
+    return found(entries, line, at).get("by", "")
+
+
+# A skill's line, as a pane or another company's AI takes it, its words after it.
+COMMAND = re.compile(r"(?:/\S+|Run the skill [\w-]+(?:, with these words:|\.?$))\s*")
+
+
+def sentence(line: str) -> bool:
+    """Whether LINE holds words I wrote, never a lone command."""
+    got = COMMAND.match(line.strip())
+    return not got or len(line.strip()[got.end():].split()) >= 3
 
 
 def mine_since(nn: str, path: str, since: str) -> list:
@@ -142,6 +160,45 @@ def mine_since(nn: str, path: str, since: str) -> list:
     kept = into(nn)
     return [(clock, lines[0]) for who, clock, lines, end in transcripts.turns(path, nn)
             if who == "User" and end >= since and lines and not typer(kept, lines[0], end)]
+
+
+def sentences(nn: str, since: str) -> list:
+    """When each sentence I typed into session NN since the stamp SINCE reached it, oldest first: no press, no command."""
+    path = transcripts.of(registry.entries().get(nn))
+    if not path or not os.path.isfile(path):
+        return []
+    kept = into(nn)
+    return [end for who, _, lines, end in transcripts.turns(path, nn)
+            if who == "User" and end >= since and lines and not found(kept, lines[0], end) and sentence(lines[0])]
+
+
+# My pick, as a prototype page's Send types it: g2/v1, its looks, its note.
+PICK = re.compile(r"g\d+/v\d+\b")
+
+
+def spoke(nn: str, since: str) -> str:
+    """When I last typed a sentence into session NN after the stamp SINCE, or sent my pick of a look there, or ""."""
+    path = transcripts.of(registry.entries().get(nn))
+    # A wait asks this at each write: the whole conversation is read only once its end holds a line of mine.
+    if not path or not os.path.isfile(path) or not any(
+            transcripts.stamp(d) > since and transcripts.mine(d) for d in transcripts.back(
+                path, lambda recs: any(transcripts.moment(d) and transcripts.stamp(d) <= since for d in recs))):
+        return ""
+    kept, last = into(nn), ""
+    for who, _, lines, end in transcripts.turns(path, nn):
+        if who != "User" or end <= since or not lines:
+            continue
+        # A press is kept with no typer: mine, and my pick alone speaks to the session.
+        by = found(kept, lines[0], end)
+        if PICK.match(lines[0]) and not by.get("by") or not by and sentence(lines[0]):
+            last = end
+    return last
+
+
+def talking(nn: str, driver: str) -> bool:
+    """Whether I talk with session NN: sentences() there within WITHIN minutes, and seat DRIVER typed nothing since."""
+    mine = sentences(nn, time.strftime(transcripts.STAMP, time.localtime(time.time() - WITHIN * 60)))
+    return bool(mine) and not any(e["at"] > mine[-1] for e in into(nn) if e["by"] == driver)
 
 
 def read(session_id: str) -> bool:
@@ -153,7 +210,7 @@ def read(session_id: str) -> bool:
         nn = registry.number_of(session_id, held)
         if not nn or nn in successor.topics(held) or not successor.driven(nn, held):
             return True
-        return bool(mine_since(nn, held[nn].get("transcript", ""), str(held[nn].get("claimed", ""))))
+        return bool(mine_since(nn, transcripts.of(held[nn]), str(held[nn].get("claimed", ""))))
     except (OSError, ValueError, KeyError):
         return True
 
@@ -163,8 +220,10 @@ def working(me: str, now: float | None = None) -> list:
     since = time.strftime(transcripts.STAMP, time.localtime((now or time.time()) - WITHIN * 60))
     live, out = registry.claude_records(), []
     for nn, rec in sorted(registry.entries().items()):
-        path = rec.get("transcript", "")
-        if nn == me or rec.get("session_id") not in live or not path or not os.path.isfile(path):
+        if nn == me or rec.get("session_id") not in live:
+            continue
+        path = transcripts.of(rec)
+        if not path or not os.path.isfile(path):
             continue
         said = mine_since(nn, path, since)
         if said:

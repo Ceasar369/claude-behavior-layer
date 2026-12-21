@@ -17,8 +17,7 @@ def finish_of(path: str, since: str = "") -> dict | None:
     said, at, move = transcripts.last_said(path)
     if not said or transcripts.stamp(at) <= since:
         return None
-    kind = "done" if finish.DONE.search(move) else "waits" if finish.WAIT.search(move) else "asking"
-    return finish.found(kind, transcripts.stamp(at), move=move)
+    return finish.found(finish.ending(said, move), transcripts.stamp(at), move=move)
 
 
 def reaches(f: dict) -> bool:

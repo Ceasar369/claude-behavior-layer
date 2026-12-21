@@ -24,8 +24,10 @@ import ais  # noqa: E402
 import fix as layer  # noqa: E402
 import hear  # noqa: E402
 import iterm  # noqa: E402
+import mcp  # noqa: E402
 import outside_talk  # noqa: E402
 import ports  # noqa: E402
+import prototype_asked  # noqa: E402
 import registry  # noqa: E402
 
 ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
@@ -100,6 +102,9 @@ def lock(seat: str = "") -> str:
     # It builds in its own copies alone, which Claude reviews and brings in: tools/build-copy.py's, and tools/fix.py's.
     if ais.company(record) == "codex":
         mine += [os.path.join(ROOT, "library"), ais.build_copy(seat), layer.home(ROOT, seat)]
+    # A console's change is drawn in a copy of my code, whoever draws it: the prototyping recipe's step 2.
+    elif prototype_asked.draws(seat):
+        mine.append(ais.build_copy(seat))
     # A team's mission marks its own objectives, in its lead's folder: that one file opens, lib/launch.py's seated().
     marks = record.get("objectives", "")
     marks = [os.path.join(ROOT, marks)] if re.fullmatch(MARKS, marks) else []
@@ -127,12 +132,9 @@ def locked(command: list, seat: str = "") -> list:
 # ---- a seat's AI, and its status ------------------------------------------------
 
 def browsers() -> list:
-    """Each browser server .mcp.json gives a Claude session, as Codex's -c settings, so a seat browses as Claude does."""
-    try:
-        with open(os.path.join(ROOT, ".mcp.json"), encoding="utf-8") as f:
-            servers = json.load(f)["mcpServers"]
-    except (OSError, ValueError, KeyError):
-        return []
+    """Each browser server a Claude session may have, as Codex's -c settings, so a seat browses as Claude does."""
+    # A Claude session carries my Chrome's servers only when launched to click; a seat clicks itself.
+    servers = mcp.servers(ROOT)
     # Claude's own names, said in the seat's: Codex hands a server only the variables env_vars lists.
     # Its pictures land in its own folder, the one the lock lets it write. Chromium cannot start its own
     # sandbox inside the lock's, so the hidden one runs without: the lock still holds it.

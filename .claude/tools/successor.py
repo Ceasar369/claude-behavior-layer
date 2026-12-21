@@ -13,12 +13,9 @@ take writes the drive down, in the driver's folder: lib/successor.py's
 FILE. One driver per session, and a thinker takes none. It says one line
 for each session, and fails on a refusal, writing nothing.
 
-A drive inside a flow's chain is taken on my one press: a session the
-seat launched, as lib/ties.py reads it, a mission on its plan, a team
-whose lead its drive seats, the thinker of a row of teams it holds, or
-one it drives already. Any other takes my latest words in the seat's own
-conversation: they ask a drive naming the session by its number, or say
-yes to a Ruling that did. Nothing else does: unasked().
+A drive is refused only when another seat drives the session, or when
+I spoke to that session myself since my latest words to this seat, and
+it sits in none of this seat's chains: unasked().
 
 A drive replaces the seat's follow of that session, and says so. The
 seat's one wait hears it, or hooks/unwatched.py arms one as the turn ends.
@@ -26,7 +23,7 @@ release lets each go when lib/successor.py's letgo() allows it.
 
 A driver or a follower asks due once each finish is handled, before it
 ends its turn: its own number, then each session it drives. It reads each
-one's context against its handover threshold, lib/successor.py's limit(),
+one's context against the one handover threshold, System's,
 and says one line for each, its own last. team-drive Step 6 lists them.
 
 hand has the seat write its handover report, then types /session-resume NN
@@ -89,74 +86,42 @@ STOP = "/9-stop now"
 TYPED = "I typed into it at"
 # Seconds close waits for a typed stop to end its session.
 STOPPING = 60
+# A last move asking only its own session's stop, its reason after a comma: "Ruling: I stop this session, since …".
+OWN_STOP = r"(?:ruling|action):\s*(?:(?:I\s+)?(?:stop|end|close)\s+(?:this session|session {nn}|me)" \
+           r"|type\s+`?/9-stop`?(?:\s+in session {nn})?)(?:,\s*(?:since|as|because)\b[^,;]*)?\.?"
 # A finish whose session is not done with its turn yet.
 BUSY = ("working", "blocked", "capped", "error", "full")
-# My pick, as a prototype page's Send types it: g2/v1, its looks, its note.
-PICK = re.compile(r"g\d+/v\d+\b")
-# My words asking a drive, and those ending one, which ask none.
-ASKS = re.compile(r"(?i)\bdriv(?:e|es|ing)\b")
-UNASKS = re.compile(r"(?i)\bstop\s+driving\b")
-# A file's sentence opening on that order, never one telling who drives whom.
-ORDERED = re.compile(r"(?im)(?:^(?:[\s>*-]|\d+\.\s)*|[.!?:]\s+)(?:please\s+)?(?:partially\s+)?drive\s[^.!?\n]*")
-# A session's number in my words: 22 in "drive 22.", never the 1 of C1 or /1-team.
-NUMBER = re.compile(r"(?<![\w/.-])(\d{1,2})(?![\w-]|\.\d)")
-# A drive's end, as its seat ran it: a release, or a close, naming the session.
-ENDS = re.compile(r"successor\.py\s+(?:release\s+\d{1,2}((?:\s+\d{1,2})+)|close\s+(\d{1,2}))")
-
-
-def asks(words: str, nn: str) -> bool:
-    """Whether WORDS ask a drive of session NN, naming it by its number."""
-    return bool(ASKS.search(words)) and not UNASKS.search(words) and int(nn) in map(int, NUMBER.findall(words))
-
-
-def ordered(text: str, nn: str) -> bool:
-    """Whether a sentence of TEXT, a file I sent, orders its reader to drive session NN."""
-    # A brief also tells who drives whom: only a sentence opening on the order is one.
-    return any(asks(m.group(0), nn) for m in ORDERED.finditer(text))
-
-
-def ended(path: str, nn: str, since: str) -> bool:
-    """Whether transcript PATH's seat released, closed or stopped NN since `since`."""
-    for d in transcripts.records(path):
-        if d.get("type") != "assistant" or transcripts.stamp(d) < since:
-            continue
-        for b in (d.get("message") or {}).get("content") or []:
-            command = str((b.get("input") or {}).get("command", "")) if isinstance(b, dict) else ""
-            hits = [int(n) for m in ENDS.finditer(command) for n in (m.group(1) or m.group(2)).split()]
-            hits += [int(m.group(1)) for m in successor.CLOSE.finditer(command)]
-            if int(nn) in hits:
-                return True
-    return False
+PICK = typist.PICK
+# How my words ask a drive, lib/successor.py's: the pages reading this tool take them here.
+ASKS = successor.ASKS
+UNASKS = successor.UNASKS
+NUMBER = successor.NUMBER
+asks = successor.asks
 
 
 def chained(mm: str, nn: str, held: dict) -> bool:
-    """Whether seat MM's drive of NN sits in a flow's chain, read from the records, never guessed."""
+    """Whether seat MM's drive of NN sits in a flow's chain, its launch aside, read from the records, never guessed."""
     row = drive.record(mm)
-    return (ties.launcher(nn, held) == mm or plans.owners(held).get(nn, ("", ""))[0] == mm
+    return (plans.owners(held).get(nn, ("", ""))[0] == mm
             or registry.driver_of(nn) == mm or successor.drivers(held).get(nn) == mm
             or bool(row.get("chain")) and str(row.get("answers") or row.get("thinker") or "") == nn)
 
 
-def unasked(mm: str, nn: str, held: dict) -> str:
-    """Why seat MM may not take NN, one line, or "" when it is in a chain or my latest words ask it."""
-    if chained(mm, nn, held):
+def mine_again(mm: str, nn: str, held: dict) -> str:
+    """When I last spoke to lone session NN myself, its opening line aside, or ""."""
+    path = transcripts.of(held.get(nn))
+    if follow.teamed(mm, nn) or not os.path.isfile(path):
         return ""
-    path = (held.get(mm) or {}).get("transcript", "")
-    got = yes.latest(path)
-    if got is None:
-        return (f"Refused {nn}: this seat's conversation cannot be read, so my latest words cannot be checked. "
-                "Nothing taken.")
-    at, words = got
-    if not asks(words, nn) and not any(ordered(text, nn) for text in yes.handed(words, at)):
-        return (f"Refused {nn}: my latest words ask no drive of session {nn}. A drive outside a flow's chain "
-                f"takes my words naming its session, or my \"yes\", \"confirmed\" or \"proceed\" to a Ruling "
-                f"naming that drive of session {nn}. Nothing taken.")
-    try:
-        if ended(path, nn, at):
-            return (f"Refused {nn}: a drive of it ended since my latest words. A new drive takes my words again. "
-                    "Nothing taken.")
-    except OSError:
-        return (f"Refused {nn}: this seat's conversation cannot be read, so my latest words cannot be checked. "
+    return typist.spoke(nn, next((transcripts.stamp(d) for d in transcripts.records(path) if transcripts.mine(d)), ""))
+
+
+def unasked(mm: str, nn: str, held: dict) -> str:
+    """Why seat MM may not take NN, one line, or "" when it is in a chain or I spoke to NN before my latest words to MM."""
+    if chained(mm, nn, held) or not (mine := mine_again(mm, nn, held)):
+        return ""
+    got = yes.latest((held.get(mm) or {}).get("transcript", ""))
+    if got is None or got[0] < mine:
+        return (f"Refused {nn}: I spoke to session {nn} myself since my latest words to this seat, so it is mine. "
                 "Nothing taken.")
     return ""
 
@@ -176,7 +141,7 @@ def lines(nn: str, mm: str, since: str) -> list:
     # so the line may share the take's stamp.
     held = registry.entries()
     rec = held.get(nn) or {}
-    path = rec.get("transcript", "")
+    path = transcripts.of(rec)
     if not os.path.isfile(path):
         return []
     theirs, out, first = successor.typed_by(mm, nn), [], True
@@ -193,7 +158,7 @@ def lines(nn: str, mm: str, since: str) -> list:
         if (at < since if since else opening) or transcripts.warms(d) or transcripts.REPORT.match(said) \
                 or said.startswith((stall_alarm.ALARM, stall_alarm.OLD)):
             continue
-        who = "command" if said.startswith("/") else "watcher" if said.startswith(transcripts.WATCH) \
+        who = "command" if said.startswith(("/", panes.SKILL)) else "watcher" if said.startswith(transcripts.WATCH) \
             else mm if plain(said) in theirs or opening and launched else by if by \
             else "pick" if locked and PICK.match(said) else "me"
         out.append((at, said, who))
@@ -201,10 +166,11 @@ def lines(nn: str, mm: str, since: str) -> list:
 
 
 def turned(nn: str, at: str) -> bool:
-    """Whether session NN's last turn is its own, ended after the stamp `at`."""
-    path = (registry.entries().get(nn) or {}).get("transcript", "")
+    """Whether session NN's last turn is its own, ended at the stamp `at` or after."""
+    # The order already says it follows my line; Grok stamps its answer with my line's own time.
+    path = transcripts.of(registry.entries().get(nn))
     said = transcripts.turns(path, nn) if os.path.isfile(path) else []
-    return bool(said) and said[-1][0] == f"Session {nn}" and said[-1][3] > at
+    return bool(said) and said[-1][0] == f"Session {nn}" and said[-1][3] >= at
 
 
 def speaks(nn: str, mm: str, f: dict) -> list:
@@ -218,15 +184,18 @@ def speaks(nn: str, mm: str, f: dict) -> list:
     moved = [f"{it['n']} · {it['title']}" for it in items
              if plain(str(it.get("feedback", ""))) == page.tool("clarify-page").MOVED]
     if moved:
-        sent = max([at for at, words, _ in said if words.startswith(waves.then(head))] or [""])
+        sent = max([at for at, words, _ in said if words.startswith(waves.then(head).removesuffix("-fold"))] or [""])
         if not any(who in ("me", mm) and at > sent for at, _, who in said):
             why.append(f"wave {k}'s item {'; '.join(moved)} moved to chat, and I have not answered it there")
-    if f["kind"] == "asking" and follow.ASKS.match(f.get("move") or ""):
+    # Its own stop, asked of me, is its closer's to give: the close is that stop.
+    own = re.fullmatch(OWN_STOP.format(nn=nn), (f.get("move") or "").strip(), re.I)
+    if f["kind"] == "asking" and follow.ASKS.match(f.get("move") or "") and not own:
         why.append(f"its last turn asks of me: {f['move']}")
     # Another session's line answers nothing of mine, so it never hides a line I typed before it.
+    # A turn of the session's own, ended after my line, answered it.
     talk = [(at, words, who) for at, words, who in said if who in ("me", mm)]
-    if talk and talk[-1][2] == "me":
-        why.append(f"{TYPED} {talk[-1][0][11:16]}, after its closer last did: "
+    if talk and talk[-1][2] == "me" and not turned(nn, talk[-1][0]):
+        why.append(f"{TYPED} {talk[-1][0][11:16]}, after its closer last did, and no turn of its ended since: "
                    f"\"{plain(talk[-1][1])[:80]}\"")
     noted = [at for at, _, who in said if who == "watcher"]
     if noted and not turned(nn, noted[-1]):
@@ -263,8 +232,10 @@ def close(nn: str, mm: str, more: dict | None = None) -> tuple:
         return [f"Refused {nn}: it is still {finish.word(f)}. Nothing closed. Close it again once its turn ends."], 1
     if why := speaks(nn, mm, f):
         out = [f"Refused {nn}: I still speak to session {nn}. " + "; ".join(why) + ". Nothing closed."]
-        # A typed line alone holds it, its report written: the refusal keeps its work, and names the route.
-        if len(why) == 1 and why[0].startswith(TYPED) and os.path.isfile(os.path.join(registry.folder(nn), follow.REPORT)):
+        # A typed line alone holds it, its report written, by itself or mission-close.py: the refusal keeps its work,
+        # and names the route.
+        if len(why) == 1 and why[0].startswith(TYPED) and any(os.path.isfile(os.path.join(at, follow.REPORT))
+                                                              for at in (registry.folder(nn), drive.report(mm, k))):
             out.append(f"{keep()} That line is a word of mine → it holds. No word of mine → `/9-stop {nn}` ends it, "
                        f"once you checked its work, and this refusal goes to the session above you and my advisor.")
         return out, 1
@@ -340,7 +311,7 @@ def main() -> None:
             sys.exit(1)
         what = f"a partial drive on {' '.join(args.topic.split())}" if args.topic.strip() else "a full drive"
         for nn in them:
-            print(f"Taken {nn}: {what}." + (" Its follow ends: the drive wakes you on its every turn."
+            print(f"Taken {nn}: {what}." + (" Its follow ends: the drive wakes you when you move next."
                                             if nn in followed else ""))
         print(f"Your one wait runs: it hears {follow.said(them)} now. Arm nothing." if successor.waits(me)
               else "Your one wait arms itself as your turn ends. Arm nothing.")

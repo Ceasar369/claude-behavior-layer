@@ -17,6 +17,7 @@ import time
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, os.path.join(os.path.dirname(HERE), "lib"))
+import heavy  # noqa: E402
 import registry  # noqa: E402
 
 # Everything the phone's turn keeps, outside every project: one turn on this Mac.
@@ -64,6 +65,7 @@ One phone runs on this Mac at a time: two booted at once took its load past
 command finding it taken prints "waits · behind session MM", and goes on once
 the turn is free. A phone booted outside the turn holds it too: the keeper
 boots only once no other phone reads Booted, looking again each LOOK seconds.
+Before it, the phone takes this Mac's one line for heavy work, lib/heavy.py's.
 
 Its keeper holds the turn while the phone runs. It lowers every program
 under the phone's launchd_sim to the lowest priority, on the slow cores. It
@@ -105,6 +107,11 @@ def holder() -> dict:
 
 def queued(nn: str) -> str:
     return os.path.join(HOME, f"queue-{nn}")
+
+
+def lined(nn: str) -> str:
+    """What session NN's keeper waits on in this Mac's line for heavy work."""
+    return os.path.join(HOME, f"line-{nn}")
 
 
 def stopping(nn: str) -> str:
@@ -243,8 +250,19 @@ def unplugged(udid: str) -> bool:
 # ---- the turn ------------------------------------------------------------------------
 
 def keep(nn: str) -> None:
-    """The keeper: takes the turn, boots the phone lowered and trimmed, holds it, and shuts it down."""
+    """The keeper: waits for this Mac's line, then holds the phone's turn."""
+    # The line first: a walk holding it may wait for the phone, never a phone for a walk.
     os.makedirs(HOME, exist_ok=True)
+    with open(lined(nn), "w") as told:
+        try:
+            with heavy.turn("the simulated iPhone", told):
+                held_by(nn)
+        finally:
+            os.remove(lined(nn))
+
+
+def held_by(nn: str) -> None:
+    """The phone's turn: boots it lowered and trimmed, holds it, and shuts it down."""
     turn = open(TURN, "a")
     fcntl.flock(turn, fcntl.LOCK_EX)
     udid, done, lowered = "", threading.Event(), set()
@@ -282,6 +300,15 @@ def keep(nn: str) -> None:
         turn.close()
 
 
+def waited(nn: str) -> str:
+    """The newest line the Mac's line told session NN's keeper, or ""."""
+    try:
+        with open(lined(nn)) as f:
+            return (f.read().splitlines() or [""])[-1]
+    except OSError:
+        return ""
+
+
 def take(nn: str) -> None:
     """Session NN holds the phone, booted and settled, once this returns; a wait is said once."""
     os.makedirs(HOME, exist_ok=True)
@@ -312,6 +339,9 @@ def take(nn: str) -> None:
             said = held["behind"]
             print(f"waits · behind {said}, a phone booted outside the turn · looks again each {LOOK:.0f} s",
                   flush=True)
+        elif not held and (line := waited(nn)) and said != line:
+            said = line
+            print(said, flush=True)
         try:
             with open(queued(nn)) as f:
                 pid = int(f.read())

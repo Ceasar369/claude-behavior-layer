@@ -21,7 +21,7 @@ FOLDER = "code/almanac/"
 # The publish, as the almanac's own package names it.
 PUBLISH = ["pnpm", "--filter", "almanac", "run", "publish"]
 # How its test script starts, and the same run kept, waiting on nothing.
-LIMITED, KEPT = "node ../host/test-limit.ts node ", "node ../host/test-limit.ts kept node "
+LIMITED, KEPT = "node ../checks/test-limit.ts node ", "node ../checks/test-limit.ts kept node "
 # What opens a red's line.
 RED = "The almanac is published, but its tests read red:"
 # A failed test's line in the runner's output, and a path its failure names.

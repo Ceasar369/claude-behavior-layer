@@ -22,7 +22,7 @@ def main() -> None:
     if not subject:
         hook.done("This session holds no prototype. Nothing was saved.")
     if pick := prototypes.winner(subject):
-        hook.done(f"{subject} is locked in, as {pick}. It already shows on 1400's Locked list. "
+        hook.done(f"{subject} is locked in, as {pick}. It already shows on my Prototypes page, under Picked. "
                   "Nothing was saved.")
     if why := prototype_shown.before_shown(number, subject):
         # The library shows what is saved, so this turn goes on, to check it first.
@@ -32,7 +32,8 @@ def main() -> None:
                   "words ask nothing more.")
     prototypes.stamp(number, subject)
     prototypes.release(number)
-    hook.done(f"Prototype {subject} successfully saved. 1400 lists it under Saved, as session {number}'s.")
+    hook.done(f"Prototype {subject} successfully saved. My Prototypes page lists it under Not picked, as session "
+              f"{number}'s.")
 
 
 if __name__ == "__main__":

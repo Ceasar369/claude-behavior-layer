@@ -10,6 +10,8 @@ import transcripts
 # My yes, however I type it: "yes", "agreed", "confirmed. proceed", "go ahead", "do it".
 YES = re.compile(r"^\s*(?:yes|yeah|yep|yup|agreed?|ok(?:ay)?|confirm(?:ed)?|proceed|go(?: ahead| on)?|do it"
                  r"|build it|perfect|sure|approved?|sounds good)\b", re.I)
+# A reply saying no, not or don't, which is never my yes, whatever opens it.
+NO = re.compile(r"\b(?:no|not|don'?t|do not|never)\b", re.I)
 # A file my message names for its reader to act on.
 NAMED = re.compile(r"[\w./-]+\.(?:md|txt)\b")
 
@@ -19,10 +21,18 @@ def ruling(text: str) -> str:
     return next((ln.split("Ruling:", 1)[1].strip() for ln in reversed(text.splitlines()) if "Ruling:" in ln), "")
 
 
+def agrees(words: str, asked: str) -> bool:
+    """Whether WORDS say yes to the Ruling ASKED: a yes word, or ASKED's own verb opening them, and no no."""
+    verb = re.match(r"(?:I\s+)?(\w+)", asked)
+    first = re.match(r"\s*(\w+)", words)
+    opens = bool(verb and first and first[1].lower() == verb[1].lower())
+    return bool(asked) and (bool(YES.match(words)) or opens) and not NO.search(words)
+
+
 def meant(words: str, before: str) -> str:
     """WORDS, and when they say yes, the Ruling of BEFORE they answer, on a line of its own."""
     asked = ruling(before)
-    return f"{words}\n{asked}" if asked and YES.match(words) else words
+    return f"{words}\n{asked}" if agrees(words, asked) else words
 
 
 def each(records) -> list:

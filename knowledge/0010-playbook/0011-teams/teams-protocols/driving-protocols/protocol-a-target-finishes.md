@@ -12,7 +12,7 @@ Run by: `team-drive`.
 3. **Give it its next work, or its stop.** Nothing sits idle on work you hold. Work waiting on another target goes as [[the-stages|The Stages]] rules, under "Every plan runs by need". Skill: `team-drive`.
 4. **Keep its work, then stop it.** Who stops it: [[the-teams-axioms|The Teams Axioms]], axiom 3. Skill: `9-stop`.
 5. **Capped: wait for its reset.** When the capped account is your own, "Resume the drive." is typed into you at the reset. A drive I paused stays paused. Skill: `team-drive`.
-6. **Error: retry, as `.claude/rules/thinking.md` rules under "Finish what was asked",** each try after a pause. Skill: `team-drive`.
+6. **Error: retry, as `.claude/moments/thinking.md` rules under "Finish what was asked",** each try after a pause. Skill: `team-drive`.
 7. **Blocked: type nothing into it.** A dialog holds it, and a Return there picks option 1. Only my hand answers it. Skill: `team-drive`.
 8. **Gone: keep its work, then bring it to me.** Skill: `team-drive`.
 9. **Past its threshold: hand it over, and answer at once.** [[protocol-handing-over-what-you-drive|Handing Over What You Drive]]. Skill: `team-drive`.
@@ -30,4 +30,4 @@ A lead never runs `drive.py keep` before `9-stop`.
 
 ## What reaches me
 
-A blocked or gone target, an error three times in a row, and steps a finished target leaves my hands. Every other target goes on, as `.claude/rules/thinking.md` rules under "A neighbour is not a block".
+A blocked or gone target, an error three times in a row, and steps a finished target leaves my hands. Every other target goes on, as `.claude/moments/thinking.md` rules under "A neighbour is not a block".

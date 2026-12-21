@@ -109,7 +109,8 @@ def home() -> str:
     """Every session, one line: number, name, working or waiting on me."""
     lines = []
     for nn, (colour, word, name) in sorted(page.colours().items()):
-        state = {"green": "working", "red": "waits on you"}.get(colour, "gone")
+        state = "waits on another session" if word == "awaiting" else {
+            "green": "working", "red": "waits on you"}.get(colour, "gone")
         lines.append(f"Session {nn}, {name}: {state}.")
     return "\n".join(lines) or "No session is running."
 
@@ -133,7 +134,7 @@ def last(nn: str, turn: str, start: str, count: str) -> tuple:
     said, at, move = transcripts.last_said(path)
     word = tp.state(nn)
     state = {"working": "is working", "idle": "waits on you", "waiting": "waits on you, a dialog open",
-             "shell": "waits on you, at its shell", "closed": "has closed its pane"}.get(word, "has ended")
+             "awaiting": "waits on another session", "queued": "waits its turn behind other sessions' runs", "shell": "waits on you, at its shell", "closed": "has closed its pane"}.get(word, "has ended")
     out = [f"Session {nn}, {title}, {state}."]
     out += [f"Its move: {move}", "", f"Its last words, at {transcripts.clock(at)}:", "", said] if said else [
         "It has said nothing since your last message. Its turns read the rest."]
@@ -211,7 +212,7 @@ def due(nn: str) -> list:
     held, running = registry.entries(), registry.claude_records()
     if nn not in held:
         return []
-    got = page.tool("handover-page").waiting(nn, held[nn], running, successor.limit(nn, held))
+    got = page.tool("handover-page").waiting(nn, held[nn], running, context.threshold())
     return [f"A handover waits: {got[0]}."] if got else []
 
 
@@ -531,10 +532,11 @@ def wave(nn: str, number: str, item: str) -> tuple:
         gave = {o["by"] for o in c.opinions(it)}
         lines = []
         for by in helpers:
-            colour = states.get(by, ("",))[0]
-            if by not in gave and colour in ("green", "red"):
-                lines.append(f"No opinion yet from session {by}, "
-                             + ("still working." if colour == "green" else "which waits on you."))
+            colour, word = states.get(by, ("", ""))[:2]
+            said = "which waits on another session." if word == "awaiting" else {
+                "green": "still working.", "red": "which waits on you."}.get(colour)
+            if by not in gave and said:
+                lines.append(f"No opinion yet from session {by}, {said}")
         return lines
 
     if item:
@@ -679,7 +681,7 @@ def ports_part(short: bool) -> list:
 
 
 def guard_part(short: bool) -> list:
-    """The memory guard's open findings, each its id, line and acts."""
+    """The open findings of the memory guard and the clock's watches, each its id, line and acts."""
     d = dash()
     found = d.findings()
     if found is None:
@@ -688,13 +690,14 @@ def guard_part(short: bool) -> list:
         return ["Memory guard: nothing is wrong."]
     try:
         if short:
-            return [f"Memory guard: {page.count(len(found), 'finding')} open.",
+            return [f"This Mac: {page.count(len(found), 'finding')} open.",
                     "; ".join(f["title"].removeprefix("Memory guard: ") for f in found) + "."]
         out = []
         for f in found:
             out.append(f"Finding {f['id']}, {d.LEVELS.get(f['level'], ('', f['level']))[1]}: {f['line']}")
             out.append("Its acts: " + "; ".join(f"{b['verb']}, {b['label']}" for b in f["buttons"]) + ".")
             out += [f"Idle: session {s['number']}, {s['gb']:.1f} GB, {s['idle']} minutes." for s in f.get("sessions", [])]
+            out += f.get("lines", [])
         return out
     except (KeyError, TypeError, AttributeError):
         return ["The memory guard's findings cannot be read."]
@@ -1478,7 +1481,7 @@ READS = {
     "launch": "read_launch", "prototype": None,
     "explanation": "read_explanation", "shots": None, "teams": None, "tests": None,
     "skills": "read_skills", "system": "read_system", "agenda": "read_agenda", "prototypes": None,
-    "files": "read_session_files", "library": "read_library", "groups": None,
+    "files": "read_session_files", "library": "read_library", "groups": None, "walks": None, "walks-hunt": None,
 }
 # Presses the door skips: each only keeps something on this Mac or the phone.
 DISPLAY_ONLY = {

@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Check band-start.py starts every dev script, passes no line itself, and ends as pnpm ended."""
+"""Check band-start.py starts every dev script, passes no line itself, and keeps the band up past one failure."""
 
 import importlib.util
 import json
@@ -40,7 +40,7 @@ class BandStart(unittest.TestCase):
         """The tool run on that workspace, as 1100 runs it: its log appended to, its own session."""
         code = ("import sys, importlib.util as u; "
                 f"s=u.spec_from_file_location('b', {TOOL!r}); m=u.module_from_spec(s); "
-                f"s.loader.exec_module(m); sys.exit(m.run({root!r}))")
+                f"s.loader.exec_module(m); m.PAUSE = 0.3; sys.exit(m.run({root!r}))")
         out = open(log, "ab")
         self.addCleanup(out.close)
         return subprocess.Popen([sys.executable, "-c", code], stdout=out, stderr=out, start_new_session=True)
@@ -58,13 +58,34 @@ class BandStart(unittest.TestCase):
         self.assertIn("code/a/node_modules/.bin", said)
         self.assertIn("from-b", said)
 
-    # Guards: one error ending them all, a server ending well let go, and TERM reaching
-    # what a shell started under it, as a chained script does.
-    def test_it_ends_as_pnpm_ended(self):
-        root = self.workspace({"a": "exit 3", "b": "sleep 60"})
-        began = time.time()
+    # Guards: one failing server taking the band down, its restarts past three, and 1100
+    # never told its error line.
+    def test_a_failed_server_is_restarted_alone_three_times_then_waits_red(self):
+        root = self.workspace({"a": "echo x >> ../starts; echo loading >&2; echo 'Error: no such file' >&2; "
+                                    "echo at main >&2; exit 3", "b": "sleep 60"})
+        p = self.start(root, os.path.join(root, "log"))
+        self.addCleanup(lambda: p.poll() is None and p.send_signal(signal.SIGTERM))
+        failed, got = load().failed(root), {}
+        for _ in range(60):
+            time.sleep(0.25)
+            if os.path.isfile(failed):
+                with open(failed) as f:
+                    got = json.load(f).get(os.path.join("code", "a"), {})
+            if got.get("waits"):
+                break
+        self.assertEqual((got.get("tries"), got.get("waits"), got.get("line")), (3, True, "Error: no such file"))
+        with open(os.path.join(root, "code", "starts")) as f:
+            self.assertEqual(f.read(), "x\n" * 4)
+        self.assertIsNone(p.poll())
+        p.send_signal(signal.SIGTERM)
+        self.assertEqual(p.wait(20), 0)
+
+        root = self.workspace({"a": "exit 3"})
         self.assertEqual(self.start(root, os.path.join(root, "log")).wait(20), 1)
-        self.assertLess(time.time() - began, 15)
+
+    # Guards: a server ending well let go, and TERM reaching what a shell started under it,
+    # as a chained script does.
+    def test_it_ends_on_term(self):
 
         root = self.workspace({"a": "true", "b": "sleep 60"})
         p = self.start(root, os.path.join(root, "log"))

@@ -66,7 +66,7 @@ tests it. Another names what it tests: `recipes-edges.test.ts`.
 
 A test program `pnpm test` must not run takes another name.
 
-One test file runs alone, from its package's folder. `pnpm test <file>` runs it in its session's turn, through the limit. A package with a runner runs it through its runner: `node src/run/test.ts <file>`. Any other runs it through the limit's `kept`, its package's `.env.example` loaded first where one exists: `set -a && . ./.env.example && set +a && node ../../host/test-limit.ts kept node --test --test-force-exit --test-timeout=120000 <file>`. The two flags end the run once its tests finish, and fail a test past two minutes. Both ways keep the run's result for 1100's Tests tab, and wait on nothing.
+One test file runs alone, from its package's folder. `pnpm test <file>` runs it in its session's turn, through the limit. A package with a runner runs it through its runner: `node src/run/test.ts <file>`. Any other runs it through the limit's `kept`, its package's `.env.example` loaded first where one exists: `set -a && . ./.env.example && set +a && node ../../checks/test-limit.ts kept node --test --test-force-exit --test-timeout=120000 <file>`. The two flags end the run once its tests finish, and fail a test past two minutes. Both ways keep the run's result for 1100's Tests tab. A light file starts at once, and a slow one takes its turn. A test, a check or a browser walk started directly takes its turn by itself.
 
 A test never leaves a row behind. It works in its own schema of its layer's
 staging database, dropped after, or makes its own rows, then drops them.

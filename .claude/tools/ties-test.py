@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 """Reason: a reused number grouped a dead session's launches under its successor. Check a launch tie follows its session, never a reused number, and that only lib/ties.py reads one."""
 
+import json
 import os
 import re
 import sys
@@ -13,6 +14,7 @@ sys.path.insert(0, os.path.join(CLAUDE, "lib"))
 import follow  # noqa: E402
 import registry  # noqa: E402
 import ties  # noqa: E402
+import transcripts  # noqa: E402
 
 # Any read of a "by" key. Records once kept their launcher's number there,
 # and nine files read it straight. Each file below reads a "by" that is no
@@ -21,10 +23,11 @@ import ties  # noqa: E402
 BY = re.compile(r"""\.get\(["']by["']|\[["']by["']\]""")
 OTHER_BY = {
     "lib/drive.py": 1,           # a drive's driver, read through drive.driver()
-    "lib/follow.py": 2,          # a session id
+    "lib/follow.py": 1,          # a session id
     "lib/handover.py": 3,        # a handover press's driver
     "lib/panes.py": 1,           # a typed line's typist
-    "lib/typist.py": 1,          # a typed line's typist
+    "lib/prototype_check.py": 1,  # the company that drew a variation
+    "lib/typist.py": 2,         # a typed line's typist
     "tools/app-door.py": 6,      # a wave opinion's author, or the app chat
     "tools/clarify-page.py": 22,  # a wave opinion's author
     "tools/decisions-page.py": 1,  # a wave opinion's author
@@ -61,6 +64,30 @@ class Launcher(unittest.TestCase):
         self.held["01"] = {"number": "01", "session_id": "successor-01"}
         with patch.object(follow, "copied", return_value={"old-01"}):
             self.assertEqual(ties.launcher("04", self.held), "01")
+
+    # Bug: every session its driver launched read as working with me, so no ask of a build woke its driver.
+    def test_only_a_launch_to_work_with_me_says_so(self):
+        for said, work, purpose, mine in (
+                ("Think my mission recipes through with me, then write them.", "", "", True),
+                ("Prototype a third colour, through /4-prototype, then build the look I lock.", "", "", True),
+                ("Run /thinker-almanac first. Done when: I agree your wave.", "", "", True),
+                ("Read the brief.", "Thinking with me", "", True), ("Read the brief.", "", "me", True),
+                ("Build two fixes to my behaviour, agreed with me on a wave. Run /5-coder first.", "", "", False),
+                ("I want the draft editable, as session 72 ruled it with me last night.", "", "", False),
+                ("Read your mission file whole, then do what it says.", "Almanac flows", "", False),
+                ("Prototype the Help page, through /4-prototype.", "", "test", False)):
+            self.assertEqual(ties.for_me(said, work, purpose), mine, said)
+        # A successor whose tie predates this reads its seat's first conversation, never its own first line.
+        with tempfile.TemporaryDirectory() as tmp:
+            first, own = os.path.join(tmp, "first.jsonl"), os.path.join(tmp, "own.jsonl")
+            for path, said in ((first, "Think my themes through with me."),
+                               (own, "First, run the skill `0-session` with exactly `04 keep`. It gives you its seat.")):
+                with open(path, "w") as f:
+                    f.write(json.dumps({"type": "user", "message": {"role": "user", "content": said}}) + "\n")
+            del self.held["04"][ties.KEY]["with_me"]
+            self.held["04"]["transcript"] = own
+            with patch.object(transcripts, "handed", return_value=[first]):
+                self.assertTrue(ties.with_me("04", self.held))
 
     def test_a_record_with_no_tie_has_no_launcher(self):
         self.assertEqual(ties.launcher("01", self.held), "")

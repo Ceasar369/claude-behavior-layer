@@ -18,12 +18,14 @@ import accounts
 import advising
 import ais
 import chart as models_chart
+import follow as follows
 import hear
 import iterm
-
+import mcp
 import panes
 import plans
 import ports
+import prototype_asked
 import prototypes
 import registry
 import ties
@@ -306,11 +308,15 @@ def problems(rows: list) -> list:
         elif r.get("account") and str(r["account"]) not in panes.CONFIG:
             out.append(f"Row {i}: account {r['account']} is not on this Mac's list. "
                        f"Pick one of {', '.join(sorted(panes.CONFIG))}.")
+        elif r.get("chrome") and not chrome_server(r):
+            out.append(f"Row {i}: no server in {mcp.CHROME} serves Chrome profile {r['chrome']}.")
         # An account left unnamed is taken at launch, so a stand-in checks the rest.
         elif not line({**r, "account": r.get("account") or accounts.FALLBACK}):
             out.append(f"Row {i}: its account, model or effort is refused.")
         elif r.get("work") and (off := charted(r)):
             out.append(f"Row {i}: {off}")
+        elif gone := [f"its {k}, {r[k]}," for k in RELATIONS if r.get(k) and str(r[k]) not in held]:
+            out.append(f"Row {i}: {' and '.join(gone)} no longer runs. Pick a running session, or no one.")
         elif why := ban_refusal(r):
             out.append(f"Row {i}: {why}")
         elif taken := prototypes.held(str(r.get("message", "")), n, lead_of(r)):
@@ -497,7 +503,15 @@ def line(row: dict) -> str:
         if not fork:
             return ""
     return panes.boot_line(named(row), row.get("account", ""), row.get("model") or now["model"],
-                           row.get("effort") or now["effort"], row.get("n", ""), fork)
+                           row.get("effort") or now["effort"], row.get("n", ""), fork, chrome_server(row))
+
+
+def chrome_server(row: dict) -> str:
+    """The one Chrome server a row's profile names, as the JSON --mcp-config takes, or empty."""
+    # A JSON string, not a file: it needs no file to outlive the launch, and the shell quotes it whole.
+    profile = str(row.get("chrome") or "")
+    server = mcp.chrome().get(mcp.name(profile)) if profile else None
+    return json.dumps({"mcpServers": {mcp.name(profile): server}}, separators=(",", ":")) if server else ""
 
 
 def cloned(nn: str) -> dict:
@@ -660,15 +674,15 @@ def gave(row: dict, line: str) -> None:
     note(row, row.get("pane", ""), "gave way", line)
 
 
-def start(row: dict, pane: str) -> None:
-    """Start what runs in a new pane: a browser named, a session's boot line typed."""
+def start(row: dict, pane: str, by: str = "") -> None:
+    """Start what runs in a new pane: a browser named, a session's boot line typed, its launcher BY."""
     # A session's account is given here, once its pane is open, so a launch that never opens takes no turn.
     if browser(row):
         if row.get("name") and not own_page(row):
             iterm.name(pane, row["name"], wait=True)
         return
     if outside(row):
-        seated(row, pane)
+        seated(row, pane, by)
         WATCHED[pane] = row
         panes.settle(pane)
         note(row, pane, "boot line typed", panes.say(pane, line(row)))
@@ -681,8 +695,8 @@ def start(row: dict, pane: str) -> None:
     note(row, pane, "boot line typed", panes.say(pane, line(row)))
 
 
-def seated(row: dict, pane: str) -> None:
-    """An outside AI's seat, its account, record and first message, made before its pane starts it."""
+def seated(row: dict, pane: str, by: str = "") -> None:
+    """An outside AI's seat, its account, record and first message, BY's, made before its pane starts it."""
     # Here, since no outside AI claims a number itself.
     n, co = row["n"], outside(row)
     if row["ai"] == co:
@@ -702,13 +716,15 @@ def seated(row: dict, pane: str) -> None:
                     **({"objectives": marks} if marks else {}),
                     "claimed": time.strftime("%Y-%m-%dT%H:%M:%S")})
     message = str(row.get("message", "")).strip() or "Wait for my first message. Until then, change nothing."
-    registry.write_whole(os.path.join(registry.folder(n), registry.FIRST),
-                         f"{registry.OPENS}{n}, named {title}. You read everything here, and write only "
-                         f".claude/state/sessions/{n}/{', library/' if co == 'codex' else ''} and code/prototypes/"
-                         f"{f', and mark {marks}' if marks else ''}"
-                         f"{f'. You build code only in your copy, {ais.build_copy(n)}' if co == 'codex' else ''}. "
-                         f"My Mac refuses the rest. A change "
-                         f"you would make elsewhere goes in your folder, as a proposal.\n\n{message}\n")
+    first = (f"{registry.OPENS}{n}, named {title}. You read everything here, and write only "
+             f".claude/state/sessions/{n}/{', library/' if co == 'codex' else ''} and code/prototypes/"
+             f"{f', and mark {marks}' if marks else ''}"
+             f"{f'. You build code only in your copy, {ais.build_copy(n)}' if co == 'codex' or prototype_asked.draws(n) else ''}. "
+             f"My Mac refuses the rest. A change "
+             f"you would make elsewhere goes in your folder, as a proposal.\n\n{message}\n")
+    registry.write_whole(os.path.join(registry.folder(n), registry.FIRST), first)
+    # It rides the boot line, so panes.say never sees it: its typer is kept here.
+    typist.note(n, first, by or typist.LAUNCH)
 
 
 def reusable(row: dict) -> bool:
@@ -792,10 +808,16 @@ def arrive(row: dict, pane: str, by: str = "") -> bool:
         return False
     note(row, pane, "claimed", rec.get("session_id", ""))
     if by and by != row["n"]:
+        held = registry.entries()
+        said, work, purpose = (str(row.get(k) or "") for k in ("message", "work", "for"))
         with open(os.path.join(registry.folder(row["n"]), registry.RECORD)) as f:
-            registry.write({**json.load(f), **ties.tie(by, registry.entries())})
+            registry.write({**json.load(f), **ties.tie(by, held, ties.for_me(said, work, purpose))})
         # Launched by my advisor, or a session on its list: it joins that list.
         advising.adopt(by, row["n"])
+        # Its finish wakes its launcher, with nothing armed by hand. An advisor's launch is refused without --for me,
+        # so there that flag alone keeps its finish and break waking it, never its question: lib/follow.py's unheard().
+        forced = purpose == "me" and advising.seated(str((held.get(by) or {}).get("title", "")))
+        follows.launched(by, row["n"], ties.for_me(said, work, "" if forced else purpose))
     registry.write_whole(os.path.join(registry.folder(row["n"]), NAMED),
                          json.dumps({k: row[k] for k in ("model", "effort") if row.get(k)}) + "\n")
     if outside(row):
@@ -872,8 +894,10 @@ ALONE = "alone"
 MINE = "00"
 
 # What a row may carry. Anything else in the file is dropped on save.
-KEYS = ("uid", "kind", "n", "name", "message", "ai", "account", "model", "effort", "drive", "clone", "mission",
-        "site", "win", "tab", "at", "pos", "status", "pane", "by")
+KEYS = ("uid", "kind", "n", "name", "message", "ai", "account", "model", "effort", "drive", "advisor", "driver",
+        "follower", "clone", "chrome", "mission", "site", "win", "tab", "at", "pos", "status", "pane", "by")
+# The running session each relation pill of a row names: successor.relate() sets each once it launches.
+RELATIONS = ("advisor", "driver", "follower")
 
 
 def path(nn: str) -> str:
@@ -1063,6 +1087,7 @@ def follow(nn: str, row: dict, pane: str, by: str, made: dict) -> None:
             try:
                 import successor  # it loads this module
                 successor.say_back(by, row["n"], str(row.get("message") or ""))
+                successor.relate(row["n"], row)
             except Exception:
                 traceback.print_exc()
             return
@@ -1189,7 +1214,7 @@ def opening(nn: str, waits: list) -> None:
                 mark(nn, r["uid"], None, {"pane": pane})
                 threading.Thread(target=start, args=(r, pane)).start()
             else:
-                start(r, pane)
+                start(r, pane, by)
                 # Its pane and account are saved, so a launch picked up resumes it.
                 mark(nn, r["uid"], "booting", {"pane": pane, **({"ai": r["ai"]} if outside(r) else
                                                                 {"account": r.get("account", "")})})

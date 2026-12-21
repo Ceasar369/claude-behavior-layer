@@ -19,6 +19,7 @@ Run by: `thinker-advisor`.
 One line each: how it shows, and the move it ends on. Any other situation ends on the move `talking.md` sets.
 
 - **A wave waits.** Its newest wave is not sent. Step 3.
-- **Done, waiting to stop.** It says its work is finished. Read what it did, in its own turns. Bring me what it leaves to do or open, as `.claude/rules/thinking.md` rules under "A leftover never waits". Then end on its stop.
+- **Done, waiting to stop.** It says its work is finished. Read what it did, in its own turns. Bring me what it leaves to do or open, as `.claude/moments/thinking.md` rules under "A leftover never waits". Then run `/9-stop NN` yourself, at once, whatever its move's words say: my ask is my word for it. A launch its move asks is readied first, by `thinker-advisor` Step 2b.
+- **It asks my yes alone.** Its move is a Ruling, nothing else asked. You agree, adding nothing → type "yes" into it, as me, through `session-message`, at once. Added information or disagreement → bring it to me first.
 - **Stuck or failing.** Errors, refused steps, failed proof, or a wait repeating. An Action to recover, or a Ruling on a repair.
 - **Sessions to order.** Two sessions meet on a file, or one waits on another. Inside one plan, a Ruling naming the need of the one that waits. Outside any plan, a Ruling on who goes first, or a Wait.

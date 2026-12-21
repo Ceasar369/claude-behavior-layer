@@ -9,9 +9,13 @@ Run by: `session-launch`, `4-prototype`, `prototype-generation`, `prototype-lock
 
 It is a session like any other: a number, a pane, a folder, my words. I work with it as I work with Claude.
 
-It holds no capability a Claude session lacks. One list, `.mcp.json`, gives both their servers.
+It holds no capability a Claude session lacks. Two lists, `.mcp.json` and `.claude/chrome-servers.json`, give both their servers. The outside AI carries every one.
 
 It reads everything, and thinks, researches, checks, debugs and draws with me. What it may write: `AGENTS.md`, under "You are a session".
+
+As my second opinion, it places its own verdicts and side note on another session's wave, at once, signed by its company's name: `thinker-second-opinion` Step 3. Nothing else of another's wave is its to write. As my second advisor, it types its worries to my first advisor itself: that skill, "My second advisor", point 5.
+
+An act only a Claude session does waits as a launch row on its own page, for my press: `AGENTS.md`, under "Its launch row". I never relay it by hand.
 
 It leads no team and drives nobody. `/blurb` stays for an AI outside this Mac.
 
@@ -19,34 +23,47 @@ It may take a team's mission, on my words "with Codex". Its plan names it, as `t
 
 ## With Codex
 
-My words "with Codex", on any work, hand it to Codex. Without them, nothing goes to Codex.
+Every prototype round goes to Codex, unsaid. My words "with Claude" keep a round on Claude. Other work goes to Codex on my words "with Codex" alone.
 
-| My words | Codex does | The Claude session behind it |
+| Work | Codex does | The Claude session behind it |
 |---|---|---|
-| A prototype, with Codex | Draws and checks each round | The one that held it builds my pick |
+| A prototype I ask for | Draws and checks every round, from my own words | None. A fresh one builds my pick |
+| A mission's prototype | Draws and checks each variation, Mac and phone | Hands over my words, sleeps, then builds my pick |
 | Code, with Codex | Writes it, in a copy | A fresh one reviews it, and brings it in |
 | Research or a library page, with Codex | Reads, or writes the page | The one that asked opens its proofs |
-| Nothing said | Nothing | Claude does it all |
+| Anything else, unsaid | Nothing | Claude does it all |
 
-Money, identity and the two machines, sensitive and logistics: their code stays Claude's.
+The most sensitive code stays Claude's.
 
 **Who launches it**
 
-The Claude session holding the work, itself, through `session-launch`, `--mine` quoting my words. It keeps its seat, and stands behind Codex.
+A prototype I ask for: `prototype.py ask`, by `4-prototype` Step 5. Gemini and Claude draw the same way, on my words "with Gemini" or "with Claude".
+
+Any other work: the Claude session holding it, itself, through `session-launch`. It keeps its seat, and stands behind Codex.
+
+A mission's prototype round launches by its work, `--work "A prototype round"`: `launch.py chart` prints its account, model and effort. My words naming others win, `--mine` quoting them. Other work launches on `--mine` quoting my words.
 
 An advisor hearing my words launches nothing. It passes them to the session holding the work, by `thinker-advisor` Step 5.
 
 **While it works**
 
-Codex shows me its rounds, and talks with me directly.
+A prototype I ask for: its drawer follows [[protocol-the-prototyping-recipe|The Prototyping Recipe]], and my words go straight to it.
 
-The session behind it runs `python3 .claude/tools/outside-ai.py wait NN` in the background. Each turn's end wakes it, naming what Codex left.
+A mission's prototype: the Claude session hands over my words and the recipe, by `4-prototype` Step 4. One Codex session draws every round, and shows me each. My words on a drawn round go straight to it. The Claude session sleeps until I lock a look.
+
+Other work: Codex shows me its work, and talks with me directly.
+
+The session behind it runs `python3 .claude/tools/outside-ai.py wait NN` in the background. Each turn's end wakes it, naming what Codex left. On a prototype, it waits for the first round alone.
 
 **How it ends**
 
-A prototype: I lock in a look, on Codex's page. The session behind it builds that look, by `prototype-lock-in` Step 5. Then it ends Codex's session: `/9-stop NN`.
+A prototype I ask for: I lock in a look on its page. One fresh Claude session starts, builds it, and ends its drawer's session.
+
+A mission's prototype: I lock in a look, on the Claude session's Prototype tab. That session builds it, by `prototype-lock-in` Step 5. Then it ends Codex's session: `/9-stop NN`.
 
 Code: "When it builds" says how.
+
+Any other end, a trial or a replaced drawing: `9-stop` rules it, under "How a session ends".
 
 Research: Codex leaves `report.md`, as `AGENTS.md` rules under "What you leave". A library page sits in `library/`. The session behind it opens each proof it uses, by "How it is checked".
 
@@ -79,7 +96,7 @@ It runs its test files there, through our test line, as `AGENTS.md` says. Its `r
 
 One fresh Claude session, launched once Codex's `report.md` is written. On a plan, it is a mission waiting on the stage's Codex missions, one for all.
 
-It reads Codex's `report.md` and `build-copy.py changes NN --diff` alone, never all Codex read.
+It reads Codex's `report.md` and `build-copy.py changes NN --diff`.
 
 - Right → `build-copy.py bring NN`, then it runs each changed test file in my code.
 - Small faults → it mends them in the copy with Edit, then brings it in.
@@ -95,8 +112,8 @@ Off a plan, the session holding the work launches the reviewer once Codex's `rep
 
 ## How it is checked
 
-Open the proof of each finding you use. Never read again all it read.
+Open the proof of each finding you use.
 
-A proof does not hold → drop the finding, and say so in one line. A finding with no proof follows `.claude/rules/thinking.md`, "Unproven is a word".
+A proof does not hold → drop the finding, and say so in one line. A finding with no proof follows `.claude/moments/thinking.md`, "Unproven is a word".
 
 A decision I made there is final, as if made here. It comes back to me in two cases alone: a file or the code contradicts it, or no words of mine stand behind it.

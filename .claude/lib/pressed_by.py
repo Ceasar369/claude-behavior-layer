@@ -8,18 +8,26 @@
 # This Mac asking there, while an outside AI runs, is refused whoever asked: it cannot be told apart.
 # A press whose asker left before the answer is told by nobody, so it passes.
 
+# One press passes from inside: an outside AI's own opinion on a session's wave, as a second opinion gives it.
+# It sits under an item, signed by its company's name, and answers nothing for me.
+
 import ctypes
 import os
+import re
 import socket
 import subprocess
 import traceback
 
+import ais
 import registry
 
 WHY = ("Refused: an outside AI presses nothing on my pages. Nothing was done. "
        "Say it to me in chat, and I press it.")
 MINE = ("Refused: an outside AI runs, and this press came from this Mac by my phone's address. Nothing was done. "
         "On this Mac, open the page at localhost.")
+# A session's wave, as 1100 draws it, and the names an outside AI signs an opinion by: Claude's are its sessions' numbers.
+WAVE = re.compile(r"/p/clarify/\d{2}")
+SIGNERS = {name for company, name in ais.COMPANIES.items() if company != "claude"}
 # The one thing the lock lets an AI write, then the one it never does.
 MAY, NEVER = (os.path.join(registry.ROOT, *p) for p in (("code", "prototypes", "package.json"), (".git", "config")))
 # sandbox_check's filter for a path, and its flag keeping each question out of the system's log.
@@ -46,11 +54,17 @@ def this_mac(address: str) -> bool:
         return False
 
 
-def refusal(port: int, forwarded: str) -> str:
-    """Why a press from local port PORT is refused, or ""; FORWARDED is who Tailscale says asked."""
+def opinion(form: dict, path: str) -> bool:
+    """Whether a press is an outside AI's own opinion on a session's wave, signed by its company's name alone."""
+    signed = [line[len("by: "):] for line in (form.get("text") or [""])[0].split("\n") if line.startswith("by: ")]
+    return bool(WAVE.fullmatch(path)) and form.get("act") == ["propose"] and len(signed) == 1 and signed[0] in SIGNERS
+
+
+def refusal(port: int, forwarded: str, form: dict, path: str) -> str:
+    """Why a press of FORM at PATH from local port PORT is refused, or ""; FORWARDED is who Tailscale says asked."""
     # A fault here is logged and lets the press through: it never stands between me and my pages.
     try:
-        return judged(port, forwarded)
+        return "" if opinion(form, path) else judged(port, forwarded)
     except Exception:
         traceback.print_exc()
         return ""

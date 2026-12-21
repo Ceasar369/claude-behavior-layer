@@ -19,6 +19,7 @@ import flow_charts  # noqa: E402
 import flow_paths  # noqa: E402
 import live  # noqa: E402
 import panes  # noqa: E402
+import prototype_check  # noqa: E402
 import prototypes  # noqa: E402
 import registry  # noqa: E402
 import serve  # noqa: E402
@@ -34,6 +35,10 @@ G2 = {"generation": 2, "who": [{"name": "Team member", "steps": ["Dashboard"]}],
      "looks": [{"n": "1", "title": "Tight", "group": "A"}, {"n": "2", "title": "Loose", "group": "A"},
                {"n": "3", "title": "Shown only"}]}]}
 G3 = {"generation": 3, "variations": [{"id": "v1", "real": False, "direction": "A third try."}]}
+
+
+# Why the newest round may not be shown, or "".
+UNFIT = [""]
 
 
 @contextlib.contextmanager
@@ -52,6 +57,7 @@ def made_up():
                 stack.enter_context(patch.object(owner, "APP", app))
                 stack.enter_context(patch.object(owner, "ROUTES", routes))
             stack.enter_context(patch.object(proto, "SHOTS", shots))
+            stack.enter_context(patch.object(proto.prototype_shown, "unfit", lambda subject: UNFIT[0]))
             w.put("05", registry.PROTOTYPE, "trial\n")
             for g, body in (("g1", G1), ("g2", G2)):
                 registry.rewrite(os.path.join(app, "trial", f"{g}.json"), json.dumps(body))
@@ -102,8 +108,8 @@ class Presses(unittest.TestCase):
         world = made_up()
         self.w, self.app = world.__enter__()
         self.addCleanup(world.__exit__, None, None, None)
-        self.typed = []
-        p = patch.object(panes, "say", lambda pane, line, **more: self.typed.append(line) or True)
+        self.typed, self.panes = [], []
+        p = patch.object(panes, "say", lambda pane, line, **more: self.typed.append(line) or self.panes.append(pane[:2]) or True)
         p.start()
         self.addCleanup(p.stop)
 
@@ -123,8 +129,38 @@ class Presses(unittest.TestCase):
     def test_no_session_types_nothing_and_an_open_group_types_no_lock_in(self):
         self.assertEqual(self.press(session="", act="send", pick="1/v1"), "There is no session 00. Nothing was typed.")
         self.assertEqual(self.typed, [])
-        self.assertEqual(self.press(act="send", pick="2/v1", looks="A:"), "")
-        self.assertEqual(self.typed, ["g2/v1 · A: open"])
+        self.assertEqual(self.press(act="send", pick="2/v1", looks="A:1,B:"), "Group B has no look picked. Nothing was typed.")
+        self.assertEqual(self.typed, [])
+
+    # Guards a flow I ruled, from its start to its end: my note reaches who draws, alone, its round claimed in that
+    # name, my words kept for its check; the session holding the prototype hears my lock-in, and nothing before.
+    def test_my_note_goes_straight_to_who_draws_and_my_lock_in_to_who_holds(self):
+        self.w.held["10"]["ai"] = "codex-1"
+        self.w.put("10", registry.RECORD, json.dumps(self.w.held["10"]))
+        home = os.path.join(self.app, "trial")
+        drawn = {**G2, "variations": [{**G2["variations"][0], "by": "Codex", "session": "10"}]}
+        registry.rewrite(os.path.join(home, "g2.json"), json.dumps(drawn))
+        mine = json.dumps([{"to": ["10"], "from": ["2/v1"], "words": "Make it smaller."}])
+        self.assertEqual(self.press(act="send", subject="trial", pick="2/v1", looks="A:2", messages=mine), "")
+        self.assertEqual(self.panes, ["10"])
+        line = self.typed[0]
+        self.assertTrue(line.startswith("g2/v1 · A: look 2 — Make it smaller. Start from g2/v1 "), line)
+        for part in ("Draw g3 now, yourself", "g3 is claimed already", '"by": "Codex" and "session": "10"', '"notes" listing'):
+            self.assertIn(part, line)
+        with open(os.path.join(home, "g3.claim")) as f:
+            self.assertEqual(f.read(), "10")
+        self.assertEqual(registry.loaded(os.path.join(home, prototypes.NOTES)), {"sent": [{"on": 2, "words": "Make it smaller."}]})
+        self.assertEqual(self.press(act="send", subject="trial", pick="2/v1", looks="A:2"), "")
+        self.assertEqual((self.panes[1:], self.typed[1:]), (["05"], ["g2/v1 · A: look 2 — I lock it in; this is my lock-in"]))
+
+    # Guards: a round in colours that were not mine, on my tab before its check had read it.
+    def test_a_round_not_proved_never_shows(self):
+        UNFIT[0] = "trial g2: never checked"
+        self.addCleanup(UNFIT.__setitem__, 0, "")
+        page = proto.drawn("subject=trial&session=05")
+        self.assertIn('<b>G2</b><span class="dim">Being drawn.', page)
+        self.assertNotIn("/trial/g2/v1", page)
+        self.assertIn("/trial/g1/v1", page)
 
 
 # The stage's frames drawn as a screen that itself frames an email, as the admin page's email
@@ -260,7 +296,8 @@ STAGE = r"""
         };
         click(`[data-layout="${layout}"]`);
         if (sizes > 1) click('#size [data-size]:not(.on)');
-        if (options > 1) click('.pp-thumb:not(:has(.pp-tick.on)) .pp-tick');
+        // A variation opens on its two looks: one option is the other taken off.
+        if (options < 2) click('.pp-thumb:has(.pp-tick.on) .pp-tick');
       }, {layout, sizes, options});
       await page.waitForTimeout(150);
       const seen = await page.evaluate(() => {
@@ -346,6 +383,85 @@ class Light(unittest.TestCase):
         self.assertEqual(seen, {"watches": ["/"], "stills": 3, "early": 0, "frames": 0})
 
 
+# My tab, drawn by Claude and Codex: its labels, its Picks, who a message is for, then Full size, the page alone.
+FULL = r"""
+(async () => {
+  const b = await engines[0].launch(), page = await tab(b), seen = {};
+  await page.goto(url);
+  seen.labels = await page.evaluate(() => [...document.querySelectorAll('#stage .pp-fw')].map((f) => {
+    const real = f.querySelector('iframe').getBoundingClientRect().width / 1920;
+    return f.querySelector('.pp-w').textContent.endsWith(` · ${Math.round(100 * real)}%`);
+  }));
+  seen.to = await page.evaluate(() => [...document.querySelectorAll('#pk-feedback .line.to .sq')].map((e) =>
+    e.firstChild.textContent + (e.classList.contains('on') ? ' on' : '')));
+  const picks = () => page.evaluate(() => [...document.querySelectorAll('.pk-pick')].map((p) => `${p.dataset.k} ${p.dataset.n || 'whole'}`));
+  seen.picks = await picks();
+  const pick = async (n) => {
+    await page.click(`.pk-pick[data-k="2/v1"][data-n="${n}"]`);
+    return page.evaluate(() => {
+      const b = document.getElementById('send');
+      return [document.querySelector('.pk-card[data-k="2/v1"]').classList.contains('picked'), b.textContent, b.disabled];
+    });
+  };
+  // Two groups: Send waits for the second, and names it.
+  seen.picked = [await pick(2), await pick(5)];
+  seen.let = [await pick(5), await pick(2)];
+  await page.click('.pk-row[data-k="2/v1"]');
+  await page.context().route('**/full?**', (r) => r.fulfill(html(fs.readFileSync(process.env.WINDOW, 'utf8'))));
+  const [alone] = await Promise.all([page.context().waitForEvent('page'), page.click('#open')]);
+  await alone.route('**/pages/**', (r) => r.fulfill({contentType: 'text/javascript', path: process.env.SCRIPTS + '/full-size.js'}));
+  await alone.route('**/g2/v1?**', (r) => r.fulfill(html('<div id="in" style="height:300px;overflow:auto"><p style="height:3000px">A page</p></div>')));
+  const asked = new URL(alone.url()).searchParams;
+  seen.asked = [asked.get('subject'), asked.get('session'), ...asked.getAll('show')];
+  await alone.setViewportSize({width: 1300, height: 700});
+  await alone.reload();
+  await alone.waitForFunction(() => [...document.querySelectorAll('iframe')].every((f) => f.contentDocument?.getElementById('in')));
+  const stands = () => alone.evaluate(() => [...document.querySelectorAll('iframe')].flatMap((f) =>
+    getComputedStyle(f).visibility === 'visible' ? [[f.title, f.contentWindow.innerWidth, f.contentWindow.innerHeight,
+      f.getBoundingClientRect().width, f.contentDocument.getElementById('in').scrollTop]] : []));
+  await alone.evaluate(() => { document.querySelector('iframe.on').contentDocument.getElementById('in').scrollTop = 400; });
+  seen.first = await stands();
+  await alone.click('#pill [data-at="1"]');
+  seen.second = await stands();
+  await alone.keyboard.press('1');
+  seen.key = await stands();
+  const closed = alone.waitForEvent('close');
+  await alone.click('#back');
+  await closed;
+  console.log(JSON.stringify(seen));
+  await b.close();
+})();
+"""
+
+
+class FullSize(unittest.TestCase):
+    # Guards a flow I ruled, whole, and two bugs that happened: a press on the whole variation's Pick sent
+    # no look, and a round Codex drew named no session, so To showed its holder alone.
+    def test_each_look_is_picked_alone_both_sessions_show_and_full_size_fills_the_window(self):
+        with made_up() as (w, app):
+            w.held["10"]["ai"] = "codex-1"
+            w.put("10", registry.RECORD, json.dumps(w.held["10"]))
+            record = os.path.join(app, "trial", "g2.json")
+            two = [{"n": n, "title": t, "group": g} for n, t, g in (
+                ("1", "Tight", "A"), ("2", "Loose", "A"), ("4", "Blue", "B"), ("5", "Red", "B"))]
+            drawn = {**G2, "variations": [{**G2["variations"][0], "by": "Codex", "looks": two}]}
+            registry.rewrite(record, json.dumps(drawn))
+            # Its holder's check signs nothing: the drawing is Codex's.
+            prototype_check.signed("05", record, registry.loaded(record))
+            self.assertNotIn("session", registry.loaded(record)["variations"][0])
+            prototype_check.signed("10", record, registry.loaded(record))
+            alone = proto.full_size("subject=trial&session=05&look=light&show=2/v1|1&show=2/v1|2")
+            page = proto.drawn("subject=trial&session=05")
+        [seen] = said(FULL, page, WINDOW=alone)
+        self.assertEqual(seen, {
+            "labels": [True, True], "to": ["All", "05", "10 on", "+"],
+            "picks": ["2/v1 1", "2/v1 2", "2/v1 4", "2/v1 5", "1/v1 whole", "1/v2 whole"],
+            "picked": [[True, "Pick a look in B", True], [True, "Send", False]],
+            "let": [[True, "Pick a look in B", True], [False, "Send", True]], "asked": ["trial", "05", "2/v1|1", "2/v1|2"],
+            "first": [["Tight", 1300, 700, 1300, 400]], "second": [["Loose", 1300, 700, 1300, 400]],
+            "key": [["Tight", 1300, 700, 1300, 400]]})
+
+
 # My messages' From against the gallery's ticks, click by click: drawn by
 # one session, then by several.
 FROM = r"""
@@ -366,6 +482,8 @@ FROM = r"""
     };
     const pic = (v) => `.pp-thumb[data-k="3/${v}"]`, pick = (v) => `.pk-pick[data-k="3/${v}"]`;
     await read('open');
+    // Ticks cross variations: the gallery shows every one.
+    await page.evaluate(() => document.querySelector('#gallery-as [data-v="All variations"]').click());
     await press('tick v2', pic('v2'));
     await page.evaluate(() => [...document.querySelectorAll('#pk-feedback .word')].find((w) => w.textContent === 'v3').click());
     await read('From v3');
@@ -413,11 +531,11 @@ class From(unittest.TestCase):
 CHART = """export default {
   chart: {
     mermaid: `flowchart TB
-    A["\\`1 · Your team\\`"] --> Q{What the directory finds?}
+    A["\\`1 · Your team\\`"] --> Q{What the search finds?}
     Q -- found --> B["\\`2 · Profile\\`"]
     Q -- "nothing found" --> C["\\`2 · The invite\\`"]
     Q -- archived --> T2[["\\`We can't continue\\`"]]
-    A --> T1[["\\`The directory does not answer
+    A --> T1[["\\`The search does not answer
     The app: asks again\\`"]]`,
 """
 # A step with two ways, an end that leads to the second, one that stays.
@@ -428,23 +546,22 @@ WHO ={"generation": 3, "flows": ["1"],
            {"name": "Welcome", "ways": [{"name": "On this device", "screens": ["Welcome"], "press": "Continue", "ends": [
                {"group": "well", "name": "Happy path", "then": "They read their steps"}]}]},
            {"name": "Your team", "ways": [
-               {"name": "In the directory", "screens": ["Your team"], "press": "Continue", "chart": ["1 Q · found", "1 T1"],
-                "ends": [{"group": "well", "name": "Happy path", "then": "The directory finds it"},
+               {"name": "In the list", "screens": ["Your team"], "press": "Continue", "chart": ["1 Q · found", "1 T1"],
+                "ends": [{"group": "well", "name": "Happy path", "then": "The search finds it"},
                          {"group": "fails", "name": "The directory lacks it", "then": "They send an invite",
                           "fill": "Not in the directory", "to": "Your team/By invite", "chart": "1 Q · nothing found"},
                          {"group": "fails", "name": "No answer", "then": "They try again", "stays": True, "chart": "1 T1"}]},
                {"name": "By invite", "screens": ["Waiting"]}]},
-           {"name": "Profile", "ways": [{"name": "By link", "screens": ["Profile"]}]}],
+           {"name": "Profile", "ways": [{"name": "By link · English", "screens": ["Profile"]},
+                                        {"name": "By link · Spanish", "screens": ["Perfil"]}]}],
        "unknowns": [{"id": "u1", "text": "Who sends the invite.", "step": "Your team"}],
        "changed": ["Profile"],
        "variations": [{"id": "v1", "route": "/trial/g3/v1", "direction": "Walked"}]}
-# The page inside, as the app's src/flow-walk.ts speaks: it shows its address and its fill, and moves itself by a button.
-INSIDE = """<p id="at"></p><p id="fill"></p><button>Continue</button><script>
-const q = new URLSearchParams(location.search), $ = (id) => document.getElementById(id);
-$('at').textContent = q.get('who') + ' / ' + q.get('step');
-addEventListener('message', (e) => { $('fill').textContent = e.data.situation; });
-document.querySelector('button').onclick = () => $('fill').textContent === 'No answer' ? 0
-  : parent.postMessage({proto: 'at', step: $('fill').textContent === 'Not in the directory' ? 'Waiting' : 'Profile'}, location.origin);
+# The page inside, as the app's src/flow-walk.ts speaks: it shows its address, and each button moves it by itself.
+INSIDE = """<p id="at"></p><button>Profile</button><button>Waiting</button><script>
+const q = new URLSearchParams(location.search);
+document.getElementById('at').textContent = q.get('who') + ' / ' + q.get('step');
+for (const b of document.querySelectorAll('button')) b.onclick = () => parent.postMessage({proto: 'at', step: b.textContent}, location.origin);
 </script>"""
 ASKED = r"""
 (async () => {
@@ -459,150 +576,51 @@ ASKED = r"""
   seen.push(['gone', threw.length]);
   await page.goto(url);
   const inner =() => page.frames().find((f) => f.url().includes('/trial/'));
+  // What the frame's own address last opened.
   const read = async (did) => {
     await page.waitForTimeout(200);
-    const line = await page.evaluate(() => [...['who', 'where', 'how'].map((id) => document.querySelector(`#${id}-sw .pp-now`).textContent),
-      document.getElementById('fl-said').textContent]);
-    seen.push([did, ...line, ...await inner().evaluate(() => [document.getElementById('at').textContent, document.getElementById('fill').textContent])]);
+    seen.push([did, await inner().evaluate(() => document.getElementById('at').textContent)]);
   };
-  const press = async (did, menu, words) => {
-    if (menu) await page.click(`#${menu}-sw summary`);
-    await page.click(menu ? `#${menu} button:has-text("${words}")` : words);
-    await read(did);
+  const menu = async (id, name) => {
+    await page.click(`#${id}-sw summary`);
+    await page.click(`#${id} button:has-text("${name}")`);
+    await read(name);
   };
+  const languages = async () => seen.push(['languages', await page.isVisible('#language-sw')]);
   seen.push(['tabs', ...await page.evaluate(() => [...document.querySelectorAll('#tabs button')].map((x) => x.textContent))]);
   await page.click('#tabs [data-tab=edit]');
   await page.focus('#tab-edit .pk-grip');
   await page.keyboard.press('ArrowDown');
   seen.push(['edit', ...await page.evaluate(() => [...[...document.getElementById('tab-edit').children].map((x) => x.id),
     document.getElementById('tab-edit').style.getPropertyValue('--cut')])]);
-  await page.click('#tabs [data-tab=steps]');
   await read('open');
-  seen.push(['one way', await page.isVisible('#how-sw')]);
-  await press('who', 'who', 'Team');
-  await press('next', '', '#fl-next');
-  seen.push(['stacked', ...await page.evaluate(() => {
-    const box = (s) => document.querySelector(s).getBoundingClientRect();
-    const who = box('#who-sw > summary'), walk = box('#tab-steps .pp-walk'), how = box('#how-sw > summary'), fill = box('#fl-fill');
-    return [walk.top - who.bottom, how.top - walk.bottom, fill.top - how.bottom].map(Math.round);
-  })]);
-  const ends = () => page.evaluate(() => [...document.querySelectorAll('#fl-ends .fl-head, #fl-ends .fl-end')]
-    .map((e) => e.textContent + (e.disabled ? ' (grey)' : e.matches('.on') ? ' (on)' : '')));
-  seen.push(await ends());
-  await press('fill', '', '.fl-end:has-text("The directory lacks it")');
-  await inner().click('button');
-  await read('my press');
-  await press('how', 'how', 'In the directory');
-  await press('fill, stays', '', '.fl-end:has-text("No answer")');
-  await inner().click('button');
-  await read('my press, stays');
-  await page.click('#fl-all');
-  await page.waitForTimeout(300);
-  const chart = await page.evaluate(() => document.querySelector('.fl-chart pre')?.textContent || '');
-  seen.push(['chart', chart.includes('2 · Your team · In the directory · here'), chart.includes('S1W0 -- "The directory lacks it" --> S1W1')]);
-  // What to test sits in the chart: the flows a way cites, its endings not drawn, an unknown by its step, a changed step.
-  seen.push(['to test', chart.includes('here\nFlow 1'), chart.includes('S1W0N["`Not drawn on purpose · 1\nArchived'),
-    chart.includes('J0 -.- S1W0'), /S2W0\["`[^`]*`"\]:::assumed/.test(chart)]);
-  await page.click('#fl-all');
-  // An older round keeps its own steps: a screen's data sets, then a record naming nobody.
+  await languages();
+  // Its own button moves it, never loaded again. A change of light then opens it where it stood.
+  await inner().click('button:has-text("Profile")');
+  await read('its button');
+  await menu('look', 'Dark');
+  // A step drawn in both languages alone brings the menu.
+  await languages();
+  await menu('language', 'Spanish');
+  await menu('language', 'English');
+  await inner().click('button:has-text("Waiting")');
+  await menu('look', 'Light');
+  // An older round keeps its own steps, one naming nobody too.
+  await page.click('#tabs [data-tab=review]');
   for (const k of ['2/v1', '1/v1']) {
-    await page.click('#tabs [data-tab=review]');
     await page.click(`.pk-row[data-k="${k}"][data-n=""]`);
-    await page.click('#tabs [data-tab=steps]');
     await read(k);
-    seen.push(await ends());
-    if (k === '2/v1') {
-      await press('a state', '', '.fl-end:has-text("Few")');
-      seen.push(await ends());
-    }
   }
   console.log(JSON.stringify(seen));
   await b.close();
 })();
 """
-
-# The reader's step A hands over to the editor's step B, which hands back to the reader's C.
-HANDED = {"generation": 3,
-          "who": [{"name": "Reader", "steps": ["A", "C"]}, {"name": "Editor", "steps": ["B"]}],
-          "steps": [
-              {"name": "A", "ways": [{"name": "As drawn", "screens": ["A"], "press": "Continue",
-                                      "ends": [{"group": "well", "name": "Happy path", "to": "B"}]}]},
-              {"name": "B", "ways": [{"name": "As drawn", "screens": ["B"], "press": "Continue",
-                                      "ends": [{"group": "well", "name": "Happy path", "to": "C"}]}]},
-              {"name": "C", "ways": [{"name": "As drawn", "screens": ["C"]}]}],
-          "variations": [{"id": "v1", "route": "/trial/g3/v1", "direction": "Handed over"}]}
-# A browser on the Steps tab of HANDED, its pages and scripts routed from the copy. `cut` says what a request meets.
-OPENED = r"""
-const mermaid = "export default {initialize() {}, registerLayoutLoaders() {}, render: async () => ({svg: '<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 400 300\"><g/></svg>'})};";
-async function opened(cut = () => false) {
-  const b = await engines[0].launch(), page = await tab(b, async (at, r) => {
-    if (cut(at.href)) { await r.abort(); return null; }
-    if (at.host.includes('jsdelivr')) return {contentType: 'text/javascript', headers: {'access-control-allow-origin': '*'}, body: mermaid};
-    return at.pathname === '/proto/still' ? still : html('<p>inside</p>');
-  });
-  await page.goto(url);
-  await page.click('#tabs [data-tab=steps]');
-  await page.waitForTimeout(200);
-  return [b, page];
-}
-"""
-HANDS = OPENED + r"""
-(async () => {
-  const [b, page] = await opened();
-  const said = await page.evaluate(() => [...document.querySelectorAll('#fl-ends .fl-end')].map((e) => e.textContent + ': ' + e.title));
-  await page.click('#fl-all');
-  await page.waitForTimeout(400);
-  const chart = await page.evaluate(() => document.querySelector('.fl-chart pre')?.textContent || '');
-  const name = {};
-  for (const m of chart.matchAll(/^\s+(S\d+W\d+)\["`\d+ · ([^`\n]+)/gm)) name[m[1]] = m[2].replace(/ · here$/, '');
-  const arrows = [...chart.matchAll(/(S\d+W\d+) -- "[^"]*" --> (S\d+W\d+)/g)].map((m) => name[m[1]] + ' -> ' + name[m[2]]);
-  console.log(JSON.stringify([said, Object.values(name).sort(), arrows.sort()]));
-  await b.close();
-})();
-"""
-# Each time a thing the chart needs is cut once, then answers: charts.js, then Mermaid's own file.
-LATE = OPENED + r"""
-(async () => {
-  const seen = [];
-  for (const need of ['nothing', '/pages/charts.js', 'cdn.jsdelivr.net/npm/mermaid']) {
-    let cutOnce = true;
-    const [b, page] = await opened((u) => u.includes(need) && cutOnce && !(cutOnce = false));
-    await page.click('#fl-all');
-    let drawn = false;
-    for (let i = 0; i < 80 && !drawn; i++) {
-      await page.waitForTimeout(100);
-      drawn = await page.evaluate(() => !!document.querySelector('#items .chart svg'));
-    }
-    seen.push([need, drawn]);
-    await b.close();
-  }
-  console.log(JSON.stringify(seen));
-})();
-"""
-
-
-class Steps(unittest.TestCase):
-    def drawn(self, script):
-        with made_up() as (_, app):
-            registry.rewrite(os.path.join(app, "trial", "g3.json"), json.dumps(HANDED))
-            page = proto.drawn("subject=trial&session=05")
-        return said(script, page)[0]
-
-    # Guards a hand-over drawn nowhere: See all steps drew one person's steps, so no arrow led to the other person's
-    # step and the happy path dropped off the chart; the tab named no step the hand-over opens.
-    def test_see_all_steps_draws_every_persons_steps_and_each_hand_over(self):
-        self.assertEqual(self.drawn(HANDS), [["Happy path: B opens"], ["A", "B", "C"], ["A -> B", "B -> C"]])
-
-    # Guards a chart that came late or never: a cut load of charts.js, or of Mermaid, was kept for the page's life.
-    def test_the_chart_draws_once_what_it_needs_answers_again(self):
-        self.assertEqual(self.drawn(LATE), [["nothing", True], ["/pages/charts.js", True], ["cdn.jsdelivr.net/npm/mermaid", True]])
 
 
 class Walk(unittest.TestCase):
-    # Guards a flow I ruled, from its start to its end: the Steps tab asks who, where and how, an end's button
-    # only fills, my own press moves the page, and every step shows as one chart. Edit holds Parts under it.
-    # The tab shows on every round, each with its own steps.
-    def test_every_round_is_walked_in_the_steps_tab(self):
+    # Guards a flow I ruled: a prototype's own buttons walk it, from one person's step to another's, on every round,
+    # each with its own steps. A step in both languages takes the Language menu. Edit holds Parts under it.
+    def test_a_prototype_is_walked_by_its_own_buttons(self):
         with tempfile.TemporaryDirectory(prefix="prototype-who-") as tmp:
             os.makedirs(os.path.join(tmp, "M1-a-team"))
             with open(os.path.join(tmp, "M1-a-team", "1-check-a-team.ts"), "w") as f:
@@ -610,39 +628,22 @@ class Walk(unittest.TestCase):
             with made_up() as (_, app), patch.object(flow_charts, "FLOWS", tmp):
                 registry.rewrite(os.path.join(app, "trial", "g3.json"), json.dumps(WHO))
                 page, gone = (proto.drawn(f"subject={one}&session=05") for one in ("trial", "gone"))
-                self.assertEqual(flow_paths.gaps(WHO), ["Your team, In the directory: Archived, not drawn"])
+                self.assertEqual(flow_paths.gaps(WHO), ["Your team, In the list: Archived, not drawn"])
         seen = said(ASKED, page, GONE=gone, INSIDE=INSIDE)
-        team, empty = "Team / Your team", "Nothing filled yet."
         self.assertEqual(seen[0], [
             ["gone", 0],
-            ["tabs", "Review", "Edit", "Steps"],
+            ["tabs", "Review", "Edit"],
             ["edit", "pk-edit", "", "pk-parts", "61%"],
-            ["open", "Reader", "1 of 2 · Welcome", "On this device", empty, "Reader / Welcome", ""],
-            # How hides while a step has one way.
-            ["one way", False],
-            ["who", "Team", "1 of 3 · Welcome", "On this device", empty, "Team / Welcome", ""],
-            ["next", "Team", "2 of 3 · Your team", "In the directory", empty, team, ""],
-            # Stacked from the top, the tab's own gap between each: no menu stretches to fill the tab.
-            ["stacked", 12, 12, 12],
-            ["Goes well", "Happy path", "Fails", "The directory lacks it", "No answer", "Not drawn", "Archived (grey)"],
-            # A fill stops at the page's button: the page stands where it stood.
-            ["fill", "Team", "2 of 3 · Your team", "In the directory",
-             "Now press “Continue”.Then: They send an invite.", team, "Not in the directory"],
-            ["my press", "Team", "2 of 3 · Your team", "By invite", "Now on Your team · By invite.", team,
-             "Not in the directory"],
-            ["how", "Team", "2 of 3 · Your team", "In the directory", empty, team, ""],
-            ["fill, stays", "Team", "2 of 3 · Your team", "In the directory",
-             "Now press “Continue”.Then: They try again.", team, "No answer"],
-            ["my press, stays", "Team", "2 of 3 · Your team", "In the directory", "They try again.", team, "No answer"],
-            ["chart", True, True],
-            ["to test", True, True, True, True],
-            ["2/v1", "Team member", "1 of 1 · Dashboard", "As drawn", empty, "Team member / Dashboard", ""],
-            ["States", "Empty (on)", "Few", "Full"],
-            ["a state", "Team member", "1 of 1 · Dashboard", "As drawn", "Nothing to press.",
-             "Team member / Dashboard", "Few"],
-            ["States", "Empty", "Few (on)", "Full"],
-            ["1/v1", "Anyone", "1 of 1 · The page", "As drawn", empty, "Anyone / null", ""],
-            []])
+            ["open", "Reader / Welcome"],
+            ["languages", False],
+            ["its button", "Reader / Welcome"],
+            ["Dark", "Reader / Profile"],
+            ["languages", True],
+            ["Spanish", "Reader / Perfil"],
+            ["English", "Reader / Profile"],
+            ["Light", "Team / Waiting"],
+            ["2/v1", "Team member / Dashboard"],
+            ["1/v1", "Anyone / null"]])
 
 
 if __name__ == "__main__":

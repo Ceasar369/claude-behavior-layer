@@ -15,11 +15,7 @@ An argument naming a subject → that subject only.
 
 No subject → the work in hand.
 
-## Step 2 — Ground it
-
-Read the conversation, the mission, and every file the scope names.
-
-## Step 3 — Sort into five parts
+## Step 2 — Sort into five parts
 
 **Happened** — what was built or done, each proven or unproven.
 
@@ -33,7 +29,7 @@ Read the conversation, the mission, and every file the scope names.
 
 A thing sits in one part only. A part with nothing says "None."
 
-## Step 4 — Answer
+## Step 3 — Answer
 
 In chat: the five parts in order, each under its bold label, alone on its line.
 

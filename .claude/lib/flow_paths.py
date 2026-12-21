@@ -1,4 +1,4 @@
-"""flow_paths.py — who walks a prototype, and their steps, from its generation's record: the Steps tab's one source."""
+"""flow_paths.py — who walks a prototype, and their steps, from its generation's record: the check's and my page's one source."""
 # A record names "who" walks and their "steps", each with its `ways`, `screens`, `press` and `ends`. One look of one
 # thing is one person, one step, one way. A step's charts hold more than its record draws: that shows too, not
 # drawn, so a chart that changes later changes the list and nothing hides.
@@ -10,7 +10,7 @@
 from flow_charts import happens
 
 GROUPS = {"well": "Goes well", "fails": "Fails", "rejected": "Rejected", "hold": "On hold"}
-# What a record naming nobody shows: the page itself, at its own address, so the tab is never empty.
+# What a record naming nobody shows: the page itself, at its own address, so a walk always has a step.
 NOBODY = {"Anyone": [{"name": "The page", "asked": False, "ways": [
     {"name": "As drawn", "screens": [""], "press": "", "flows": [], "ends": []}]}]}
 

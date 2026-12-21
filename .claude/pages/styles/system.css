@@ -68,6 +68,12 @@ body > main {
 .sites .place {
   display: none;
 }
+/* A band-00 server that failed: its error line, under its address. */
+.sites .fell {
+  padding: 4px 12px 0;
+  color: var(--red);
+  overflow-wrap: anywhere;
+}
 /* A Healthchecks.io check: its dot, its state, how long since its last ping. */
 .sites .check {
   display: flex;

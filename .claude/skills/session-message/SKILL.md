@@ -1,6 +1,6 @@
 ---
 name: session-message
-description: Types one paragraph into another session's pane, as me. Any words of mine asking to message or send, like "Message session 2 to …" or "send it", mean this skill, never SendMessage.
+description: Types one paragraph into another session's pane, as me. Any words of mine asking to message, tell or send, like "Tell session 2 to …" or "send it", mean this skill, never SendMessage.
 allowed-tools: Read, Glob, Grep
 argument-hint: "NN [what to say] — NN is the session number; omit what to say for my last message"
 ---
@@ -29,7 +29,7 @@ A message to a busy session carries no deadline.
 
 ## Step 2 — Write it
 
-`.claude/rules/talking.md` rules the
+`.claude/moments/writing.md` rules the
 voice, under "Writing for another reader". Follow it.
 
 One paragraph, no line break.
@@ -58,11 +58,7 @@ A slip that could change my meaning → ask me first, in one line. Then send.
 
 `knowledge/0010-playbook/0018-advising/advising-protocols/protocol-advising-a-group-of-flows.md`, under "A change", holds the rule.
 
-## Step 3 — Ground it
-
-Read every file the message names.
-
-## Step 4 — Type it in
+## Step 3 — Type it in
 
 ```
 .claude/tools/panes.py say --to NN --line "<the paragraph>"
@@ -72,9 +68,9 @@ It types the paragraph and presses return. It sends.
 
 `.claude/skills/team-drive/SKILL.md` Step 3 reads what `panes.py say` prints.
 
-## Step 5 — Report
+## Step 4 — Report
 
-Read the target's transcript. Its record names the file.
+Read the target's turns: `python3 .claude/tools/transcript.py new NN`.
 
 The paragraph shows there once → it landed.
 
@@ -86,8 +82,8 @@ Gone → say so, and hand me the paragraph instead: "Send to session NN.", above
 
 ## Never
 
-Never leave it unsent. I run this to send, not to draft.
+Never hand me a draft before `panes.py say` refuses the line.
 
-A message I want to read first is a hand-off in chat: "Send to session NN.", above a copy block. My next "send it" sends that draft unchanged, by Step 4.
+A message I want to read first is a hand-off in chat: "Send to session NN.", above a copy block. My next "send it" sends that draft unchanged, by Step 3.
 
 Never send to my own number.

@@ -6,6 +6,7 @@ import hashlib
 import html
 import os
 import re
+import stat
 import sys
 import threading
 import time
@@ -26,6 +27,9 @@ CHECK = 25
 # apart, are one draw, however fast its files are written. Every beat
 # reads them again, so no write and no look is ever passed over.
 YOUNG = 0.2
+# A watch takes the pulse's word that no file was written, and reads every
+# file itself once its last read is this many seconds old, the pulse's recheck.
+REREAD = 3
 # A page nobody asked about for this long is forgotten, its picture with it.
 FORGOTTEN = 600
 # A file a page names is heard for this long after its page was last asked about.
@@ -115,12 +119,24 @@ def failed(line: str) -> str:
 
 def mark(path: str):
     """One file's mark: which file it is, its size, and when it was last written; None while missing."""
-    # A folder's mark moves when a name in it is added, removed or renamed.
+    # A folder's mark moves when a name in it is added, removed, renamed or swapped, a status line's aside.
+    st = page.registry.stood(path)
+    if st is None:
+        return None
+    if stat.S_ISDIR(st.st_mode):
+        return st.st_ino, page.registry.kept(path, inside)
+    return st.st_ino, st.st_size, st.st_mtime_ns
+
+
+def inside(folder: str):
+    """Each name in a folder and which file it is, a session's status line and a file half swapped in aside."""
+    # Each running session swaps its status line in every few seconds, and the page showing one names that file.
     try:
-        st = os.stat(path)
+        with os.scandir(folder) as found:
+            return frozenset((e.name, e.inode()) for e in found if e.name != page.registry.STATUSLINE
+                             and not (e.name.startswith(".") and e.name.endswith(".tmp")))
     except OSError:
         return None
-    return st.st_ino, st.st_size, st.st_mtime_ns
 
 
 class Page:
@@ -145,6 +161,10 @@ class Page:
         except Exception as e:
             logged(f"files {path} {type(e).__name__}", f"the files of {path}")
             files = ((f"{type(e).__name__}: {e}", None),)
+        return files, self.looked(path)
+
+    def looked(self, path: str) -> list:
+        """What this page's looks read as now."""
         seen = []
         for look in self.looks:
             try:
@@ -152,7 +172,7 @@ class Page:
             except Exception as e:
                 logged(f"look {path} {type(e).__name__}", f"a look of {path}")
                 seen.append(f"{type(e).__name__}: {e}")
-        return files, seen
+        return seen
 
     def drawn(self, path: str, args: tuple):
         """This page's picture, drawn now. A draw that raises answers failed()."""
@@ -165,11 +185,19 @@ class Page:
 
 
 class Picture:
-    """One open page's last picture."""
-    __slots__ = ("key", "body", "marks", "drawn", "beat", "asked")
+    """One open page's last picture, and serve.COUNT as its files' marks were read, and when."""
+    __slots__ = ("key", "body", "marks", "drawn", "beat", "asked", "count", "read")
 
-    def __init__(self, key: str, body, marks: tuple, now: float, beat: int = 0):
+    def __init__(self, key: str, body, marks: tuple, now: float, beat: int = 0, count: int = -1,
+                 read: float = 0):
         self.key, self.body, self.marks, self.drawn, self.beat, self.asked = key, body, marks, now, beat, now
+        self.count, self.read = count, read
+
+    def moved(self) -> list:
+        """Each file whose mark moved, of those the pulse heard written since, or does not watch."""
+        heard, count = serve.HEARING.get, self.count
+        return [f for f, was in self.marks[0] if heard(f, count + 1) > count
+                and not (was is None and serve.absent(f, count)) and mark(f) != was]
 
 
 class Table:
@@ -208,16 +236,26 @@ class Table:
         if held and held.beat == beat and 0 <= now - held.drawn < YOUNG:
             held.asked = now
             return held
-        marks = page.marks(path, args)
-        if held and held.marks == marks and 0 <= now - held.drawn < CHECK:
+        count = serve.COUNT[0]
+        heard = held and getattr(serve.WATCHING, "on", False) and 0 <= now - held.read < REREAD
+        read = now
+        if heard and not held.moved():
+            marks, read = (held.marks[0], page.looked(path)), held.read
+        elif heard and 0 <= now - held.drawn < page.rest:
+            self.owe(path, page.rest - (now - held.drawn))
             held.asked = now
+            return held
+        else:
+            marks = page.marks(path, args)
+        if held and held.marks == marks and 0 <= now - held.drawn < CHECK:
+            held.asked, held.count, held.read = now, count, read
             return held
         if held and 0 <= now - held.drawn < page.rest:
             self.owe(path, page.rest - (now - held.drawn))
             held.asked = now
             return held
         body = page.drawn(path, args)
-        got = Picture(serve.worn(body), body, marks, now, beat)
+        got = Picture(serve.worn(body), body, marks, now, beat, count, read)
         if held and held.marks == marks and held.key != got.key and now - self.named.get(path, 0) >= 60:
             self.named[path] = now
             print(f"{serve.stamp()} live: {path} moved with no file it names written", file=sys.stderr, flush=True)

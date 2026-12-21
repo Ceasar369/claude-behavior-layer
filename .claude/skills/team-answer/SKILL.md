@@ -46,12 +46,6 @@ No such wave → its questions and its move, in the turns Step 2 printed.
 
 ## Step 4 — Weigh each point
 
-Read every file behind it, whole, or at the lines its source cites. Run what can be run.
-
-Judge it against my rulings and its mission.
-
-Read `knowledge/0010-playbook/0013-thinking/the-thinking-axioms.md` first, once a session.
-
 An agree passes three checks, as hard as a feedback's proof:
 
 - It breaks no rule of mine. An item asking an exception is a feedback.
@@ -62,11 +56,9 @@ One fails → a feedback. All hold → the agree's `--why` says what was checked
 
 My rulings sit in my flows' decisions, then in my agreed docs. A flow's decisions sit in its almanac file: `code/almanac/flows/<group>/<flow>.json`.
 
-Every session weighing a wave for me places its points this way. Each one's pace stays as its own steps set it.
-
-1. A verdict under an item holds only what I answer at first read: what a person sees, or the money.
+1. A verdict under an item holds only what I answer at first read: what a person sees, or the data.
 2. It is an agree, or a feedback in my words.
-3. A feedback needs a failed check, or a person or money ending wrong: each one costs me a wave.
+3. A feedback needs a failed check, or a person or data ending wrong: each one costs me a wave.
 4. A rare case never earns one: it goes in the side note.
 5. Every build point goes in one side note, for the session to settle: a file, a function, a key, a tool.
 
@@ -113,9 +105,9 @@ python3 .claude/tools/clarify-page.py propose NN --item 3 --feedback --by MM --w
 EOF
 ```
 
-A feedback lands only once checked. So does an agree, once I spoke to you since the wave. `propose` refuses it first, and writes its brief. Propose every verdict, then launch one `verdict-checker` agent, with the last line `propose` printed. Then propose each again, word for word.
+It lands at once, and `propose` says so. Proposing again replaces your own opinion, never another session's.
 
-Flagged → it still lands, each line it opposes in red above it. Say in your turn that it landed flagged. Nobody rules that item for me.
+It opposes a ruling of mine → add `--opposes "<the file and line> · <the ruling>"`. It lands in red. Say so in your turn. Nobody rules that item for me.
 
 The side note is weighed last, like an item: my own, and each one proposed, in the wave's file. A note on the whole wave goes in its side note: `propose NN --note --by MM`, its words on stdin. Words changing what any item rests on are a whole answer: `propose NN --note --whole --by MM`; a remark leaving every item standing stays a side note.
 
@@ -162,7 +154,7 @@ A wave's answer ends on `## Side note`: what it should hold, or "No side note."
 
 A question outside a wave takes one `##` each, the same way.
 
-A `> ` line goes to the session word for word, the same words its proposal carries. I never paste it: the page's Send types it, or you do, in a session I handed you. `.claude/rules/talking.md` rules its voice, under "Writing for another reader".
+A `> ` line goes to the session word for word, the same words its proposal carries. I never paste it: the page's Send types it, or you do, in a session I handed you. `.claude/moments/writing.md` rules its voice, under "Writing for another reader".
 
 ## Step 7 — Say it
 
@@ -172,14 +164,13 @@ A session you drive, through `1-team` drive or `team-drive`, is yours to send. M
 
 Outside a drive, I asked for your help, never your hands. I send each answer myself, from 1100. You send nothing.
 
-There, a chat move's words sit in a copy block, under its "Send to session NN.", as `.claude/rules/talking.md` shapes a hand-off.
+There, a chat move's words sit in a copy block, under its "Send to session NN.", as `.claude/moments/writing.md` shapes a hand-off.
 
 Your move is an Action naming each send, in order: "Action: on 1100, send <each mission>'s answer, in order. It rules each verdict." With no mission, it is the wave's own move, by who weighs it:
 
 | Who weighs the wave | Its move |
 |---|---|
 | A second opinion, following | A Wait on its thinker, session NN |
-| A second advisor, its own verdicts placed | "Action: ask session SS for its verdicts." |
 | Any other | "Action: send my verdicts on session NN's page." |
 
 ## Never

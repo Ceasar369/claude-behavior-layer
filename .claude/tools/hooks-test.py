@@ -165,6 +165,16 @@ class Guard(unittest.TestCase):
                 self.assertFalse(refuses(r), r.stdout + r.stderr[-300:])
         r = ask(f"kill {band.pid}", [("user", yes), ("assistant", "Ending it."), ("user", "Go on.")])
         self.assertTrue(refuses(r), r.stdout + r.stderr[-300:])
+        # My reply opening with the Ruling's own verb is my yes to it; another Ruling's, or a no, is my words alone.
+        stop = f"Your move\nRuling: stop session 03 and processes {band.pid}, 21628."
+        deploy = f"Your move\nRuling: I deploy b50e1eaa, then end pid {band.pid}."
+        for ruled, reply, lifts in ((stop, "stop them", True), (stop.replace("stop s", "I stop s"), "Stop them.", True),
+                                    (deploy, "stop them", False), (stop, "stop? not yet", False),
+                                    (stop, "Don't stop them", False), (stop, "No, stop nothing", False),
+                                    (stop, "Yes, but not now", False)):
+            with self.subTest(ruled=ruled, reply=reply):
+                r = ask(f"kill {band.pid}", [("assistant", ruled), ("user", reply)])
+                self.assertEqual(refuses(r), not lifts, r.stdout + r.stderr[-300:])
         os.makedirs(os.path.dirname(typed), exist_ok=True)
         with open(typed, "w") as f:
             f.write(json.dumps({"at": time.strftime("%Y-%m-%dT%H:%M:%S", time.localtime(time.time() - 60)),
@@ -200,57 +210,78 @@ class Guard(unittest.TestCase):
             self.assertIn(str(at), ports.sweep("77"))
         self.assertEqual([ports.alive(mine), ports.alive(theirs)], [False, True])
 
+    # Guards: a helper's two test servers started through env -i, which nobody but me could stop.
+    def test_a_program_started_with_a_wiped_environment_keeps_its_sessions_mark(self):
+        folder = tempfile.mkdtemp()
+        self.addCleanup(shutil.rmtree, folder)
+        script = os.path.join(folder, "run.sh")
+        with open(script, "w") as f:
+            f.write('env -i PATH="$PATH" HOME="$HOME" PORT=3903 node src/server.ts &\n')
+        for command in ('env -i PATH="$PATH" PORT=3903 node src/server.ts &',
+                        "cd /tmp && exec env --ignore-environment node x.js", "nohup env - node x.js &",
+                        f"bash {script}"):
+            with self.subTest(command=command):
+                r = self.ask(command)
+                self.assertTrue(refuses(r), r.stdout + r.stderr[-300:])
+                self.assertIn("env -i CLAUDE_CODE_SESSION_ID=", r.stdout)
+        for command in ('env -i CLAUDE_CODE_SESSION_ID="$CLAUDE_CODE_SESSION_ID" PORT=3903 node src/server.ts &',
+                        "env PORT=3903 node src/server.ts", "printenv PATH", "grep -n 'env -i' run.sh"):
+            with self.subTest(command=command):
+                self.assertFalse(refuses(self.ask(command)))
+
     # Guards: a test file started outside its turn, running beside others and freezing the Mac;
     # checks run around the limit's door, which 1100's Tests tab never showed;
     # checks restarted whole, 84 GitHub minutes spent to prove a setting.
-    def test_a_run_around_its_door_is_refused(self):
-        # A test file takes no turn by itself. Through tool-tests.py run it takes one, and a read of it starts nothing.
-        for command in ("python3 .claude/tools/clarify-page-test.py",
-                        "python3 .claude/hooks/close-session-test.py -v 2>&1 | tail -3",
-                        "cd .claude/tools && taskpolicy -c utility python3 -u clarify-page-test.py Browser",
-                        f"{TREE}/.claude/tools/clarify-page-test.py",
-                        "for i in 1 2 3; do python3 .claude/tools/drive-test.py; done"):
+    def test_a_run_started_directly_joins_the_line(self):
+        # A made-up project whose doors only say what they were asked to run.
+        tree = os.path.realpath(tempfile.mkdtemp(prefix="line-test-"))
+        self.addCleanup(shutil.rmtree, tree, True)
+        opener = os.path.join(tree, ".claude", "tools", "page-opener")
+        shutil.copytree(os.path.join(CLAUDE, "tools", "page-opener"), opener)
+        says = 'import os, sys\nprint("{}", *(os.path.basename(a) for a in sys.argv[1:]))\n'
+        loose = '#!/usr/bin/env node\nconsole.log("loose");\n'
+        for rel, text in {
+                "code/checks/test-limit.ts": 'console.log("door", ...process.argv.slice(2).map((a) => a.split("/").pop()));\n',
+                "code/checks/static-check.ts": loose, "code/pkg/run.js": loose, "bin/tsc": loose, "bin/biome": loose,
+                ".claude/tools/tool-tests.py": says.format("turn"), ".claude/tools/capped.py": says.format("capped"),
+                ".claude/tools/a-test.py": '#!/usr/bin/env python3\nprint("loose")\n',
+                ".claude/state/walk.py": "from playwright.sync_api import sync_playwright\n"}.items():
+            os.makedirs(os.path.dirname(os.path.join(tree, rel)), exist_ok=True)
+            with open(os.path.join(tree, rel), "w") as f:
+                f.write(text)
+            os.chmod(os.path.join(tree, rel), 0o755)
+        env = {k: v for k, v in os.environ.items() if not k.startswith(("TEST_LIMIT", "LINE_"))}
+        env["PATH"] = f"{opener}:{env['PATH']}"
+        for command, ran in {
+                "python3 .claude/tools/a-test.py -v": "turn run a-test.py",
+                "cd .claude/tools && taskpolicy -c utility python3 -u a-test.py Browser": "turn run a-test.py",
+                ".claude/tools/a-test.py": "turn run a-test.py",
+                "node --test a.test.ts": "door kept node --test a.test.ts",
+                "cd code/pkg && node --env-file-if-exists=.env --test a.test.ts": "door kept node --env-file-if-exists=.env --test a.test.ts",
+                "bin/tsc --noEmit": "door check typecheck node tsc --noEmit",
+                "cd code && ../bin/biome check src": "door check lint node biome check src",
+                "node code/checks/static-check.ts": "door check static node static-check.ts",
+                "python3 .claude/state/walk.py phone": "capped python3 walk.py phone",
+                "node - <<'E'\nconst { chromium } = require('playwright');\nE": "capped node -",
+                # What is light, writes, or holds its turn already starts as typed.
+                "bin/tsc -p x.json": "loose", "bin/biome check --write .": "loose", "node code/pkg/run.js --test": "loose",
+                "TEST_LIMIT_HELD=/x bin/tsc --noEmit": "loose",
+                "echo 'console.log(\"piped\")' | node": "piped",
+                "echo fed | python3 -c 'import sys; print(sys.stdin.read().strip())'": "fed",
+                "python3 - a <<'E'\nimport sys\nprint(sys.argv[1], 'chromium')\nE": "a chromium",
+                "cd /tmp && node --test no-such.test.ts | grep -c door": "0"}.items():
+            with self.subTest(command=command):
+                r = subprocess.run(["/bin/bash", "-c", command], cwd=tree, env=env, capture_output=True, text=True,
+                                   timeout=60, stdin=subprocess.DEVNULL)
+                self.assertEqual(r.stdout.strip(), ran, r.stderr[-500:])
+                self.assertFalse(refuses(self.ask(command)), command)
+        # One naming its interpreter by path or version never reaches the line.
+        for command in ("/opt/homebrew/bin/python3 .claude/tools/a-test.py", "python3.15 .claude/tools/a-test.py",
+                        "/usr/local/bin/node --test a.test.ts"):
             with self.subTest(command=command):
                 r = self.ask(command)
                 self.assertTrue(refuses(r), r.stdout + r.stderr[-300:])
-                self.assertIn("tool-tests.py run", r.stdout)
-        for command in ("python3 .claude/tools/tool-tests.py run .claude/tools/clarify-page-test.py",
-                        "python3 .claude/tools/tool-tests.py run .claude/tools/tool-tests-test.py",
-                        "grep -n waitForFunction .claude/tools/clarify-page-test.py",
-                        "cd /tmp/made-up && python3 .claude/tools/thing-test.py",
-                        "python3 -c 'print(1)' .claude/tools/clarify-page-test.py"):
-            with self.subTest(command=command):
-                self.assertFalse(refuses(self.ask(command)))
-        # A test, type check, lint or static check started by itself is refused. Through the door, or its
-        # package's script, it runs, and so does one outside this project or a look at one.
-        for command in ("node code/almanac/tools/static-check.ts",
-                        "cd code/almanac && node tools/static-check.ts | tail -3",
-                        "cd code/tokens && pnpm exec tsc --noEmit",
-                        "npx tsc --noEmit -p code/tokens",
-                        "taskpolicy -c utility node_modules/.bin/tsc --noEmit",
-                        "cd code/tokens && pnpm biome check .",
-                        "pnpm -w exec biome lint code/tokens",
-                        "cd code/tokens && node --test x.test.ts",
-                        "node --env-file-if-exists=.env --test --test-force-exit code/checks/lock.test.ts"):
-            with self.subTest(command=command):
-                r = self.ask(command)
-                self.assertTrue(refuses(r), r.stdout + r.stderr[-300:])
-                self.assertIn("test-limit.ts", r.stdout)
-        for command in ("pnpm --filter almanac static-check",
-                        "cd code/tokens && pnpm typecheck && pnpm lint && pnpm test x.test.ts",
-                        "pnpm -r typecheck",
-                        "node code/checks/test-limit.ts check static node code/almanac/tools/static-check.ts",
-                        "node ../host/test-limit.ts check lint sh -c 'biome check . && node ../host/job-lines.ts .'",
-                        "node ../../host/test-limit.ts kept node --test --test-force-exit x.test.ts",
-                        "cd code/shop-console/backend && node --env-file-if-exists=.env src/run/test.ts a.test.ts",
-                        "pnpm biome check --write .",
-                        "pnpm exec tsc -p code/library/tsconfig.build.json",
-                        "grep -n 'tsc --noEmit' code/tokens/package.json",
-                        "echo node --test",
-                        "cd /tmp/made-up && node --test a.test.ts"):
-            with self.subTest(command=command):
-                r = self.ask(command)
-                self.assertFalse(refuses(r), r.stdout)
+                self.assertIn("takes its turn by itself", r.stdout)
         for command in ("gh run rerun 47692033671",
                         "git remote -v && gh run rerun 1 --failed && sleep 25",
                         "gh -R a/b run rerun 1 --job 2",
@@ -282,7 +313,7 @@ class Guard(unittest.TestCase):
                  "pnpm --filter pkg run test",
                  "pnpm -r test",
                  "cd code/pkg && pnpm test -- 'src/routes/!(pass)/**/*.test.ts'",
-                 "cd code/pkg && node ../../host/test-limit.ts node src/run/test.ts 'src/**/*.test.ts'",
+                 "cd code/pkg && node ../../checks/test-limit.ts node src/run/test.ts 'src/**/*.test.ts'",
                  "cd code/pkg && node src/run/test.ts src/routes",
                  "pnpm -s proof --measure",
                  "pnpm -s whole-test-run --one-lane",
@@ -301,8 +332,8 @@ class Guard(unittest.TestCase):
                 self.assertFalse(refuses(r), r.stdout)
         for command in ("cd code/pkg && pnpm test src/a.test.ts src/b.test.ts",
                         "cd code/pkg && pnpm test:search src/routes/results.test.ts",
-                        "cd code/pkg && node ../../host/test-limit.ts node src/run/test.ts src/a.test.ts",
-                        "node ../../host/test-limit.ts kept node --test --test-force-exit x.test.ts",
+                        "cd code/pkg && node ../../checks/test-limit.ts node src/run/test.ts src/a.test.ts",
+                        "node ../../checks/test-limit.ts kept node --test --test-force-exit x.test.ts",
                         "node code/checks/whole-test-run.ts --wait /tmp/run-1",
                         "pnpm -s proof --after-push",
                         "echo pnpm test",
@@ -312,7 +343,7 @@ class Guard(unittest.TestCase):
                 self.assertFalse(refuses(self.ask(command)), command)
         # A test run slowed on purpose crawled past the two-minute cut: refused, a wide check's too.
         for session, command in (("made-up-id", "cd code/pkg && taskpolicy -c utility pnpm test src/a.test.ts"),
-                                 ("made-up-id", "cd code/pkg && taskpolicy -b node ../../host/test-limit.ts node src/run/test.ts a.test.ts"),
+                                 ("made-up-id", "cd code/pkg && taskpolicy -b node ../../checks/test-limit.ts node src/run/test.ts a.test.ts"),
                                  ("made-up-id", "taskpolicy -c maintenance pnpm test:search src/a.test.ts"),
                                  ("wide-id", "cd code/pkg && taskpolicy -c background pnpm test")):
             with self.subTest(slowed=command):
@@ -321,23 +352,8 @@ class Guard(unittest.TestCase):
                 r = run("guard.py", json.dumps(event))
                 self.assertTrue(refuses(r), r.stdout + r.stderr[-300:])
                 self.assertIn("normal priority", r.stdout)
-        # A walk in a hidden browser ran 20 minutes: it runs only through capped.py, which cuts it.
-        walks = os.path.join(TREE, ".claude", "state", "sessions", "78", "walk")
-        os.makedirs(walks, exist_ok=True)
-        with open(os.path.join(walks, "ends.py"), "w") as f:
-            f.write("from playwright.sync_api import sync_playwright\n")
-        for command in ("python3 .claude/state/sessions/78/walk/ends.py our-page phone",
-                        "cd .claude/state/sessions/78/walk && taskpolicy -c utility python3 ends.py",
-                        "node - <<'EOF'\nconst { chromium } = require('playwright');\nEOF"):
-            with self.subTest(walk=command):
-                r = self.ask(command)
-                self.assertTrue(refuses(r), r.stdout + r.stderr[-300:])
-                self.assertIn("capped.py", r.stdout)
-        for command in ("python3 .claude/tools/capped.py python3 .claude/state/sessions/78/walk/ends.py",
-                        "grep -n playwright .claude/state/sessions/78/walk/ends.py"):
-            with self.subTest(capped=command):
-                self.assertFalse(refuses(self.ask(command)), command)
-        env = {**os.environ, "WALK_CAP": "1"}
+        # A walk ran 20 minutes: capped.py cuts it. Inside a turn already, this one waits on no other session's.
+        env = {**os.environ, "WALK_CAP": "1", "TEST_LIMIT_HELD": "this test"}
         since = time.time()
         r = subprocess.run([sys.executable, os.path.join(CLAUDE, "tools", "capped.py"), "sleep", "30"],
                            capture_output=True, text=True, env=env, timeout=20)
@@ -420,28 +436,6 @@ class Guard(unittest.TestCase):
 
 class Realistic(unittest.TestCase):
     """Real-shaped events, and the decision each hook must give."""
-
-    # Guards: "send your co-founder the message from my last turn", asked for again.
-    # A move naming a wave still open on my page passes: the page holds it whole.
-    def test_a_move_pointing_back_is_held(self):
-        path = transcript("pointing-back.jsonl", [("user", "Go on.")])
-
-        def stop(move: str) -> subprocess.CompletedProcess:
-            return run("shown.py", json.dumps({
-                "hook_event_name": "Stop", "stop_hook_active": False, "session_id": SESSION,
-                "transcript_path": path,
-                "last_assistant_message": "# Message ready\n\nIt holds.\n\n1. Open it.\n2. Read it.\n3. Send it."
-                                          f"\n\n**Your move**\n\n{move}"}))
-        for move in ("Action: send your co-founder the message from my last turn.",
-                     "Ruling: keep the plan, as above."):
-            r = stop(move)
-            self.assertTrue(refuses(r), move)
-            self.assertIn("points me back to an earlier turn", r.stdout)
-        for move in ("Action: send my verdicts on session 02's wave 4, drafted earlier.",
-                     "Action: do steps 1 to 3 above."):
-            r = stop(move)
-            self.assertEqual((r.returncode, r.stdout), (0, ""), move + r.stderr)
-        print("held: a move pointing at its last turn, or as above; passed: an open wave, steps above it")
 
     # Guards: one session reaching another by SendMessage, which I never see; a file
     # sent out through SendUserFile, which every session is refused, and no other tool.
@@ -555,6 +549,31 @@ class Realistic(unittest.TestCase):
         r = call("Edit", {"old_string": "end", "new_string": "last"})
         self.assertEqual((r.returncode, r.stdout), (0, ""), r.stderr)
 
+    # Guards: one skill's 4,500 tokens loaded ten times into one conversation.
+    def test_a_skill_loads_once_then_again_only_when_it_changed(self):
+        work = tempfile.mkdtemp()
+        self.addCleanup(shutil.rmtree, work)
+        path = os.path.join(work, "t.jsonl")
+        skill = os.path.join(TREE, ".claude", "skills", "agenda")
+        os.makedirs(skill)
+        self.addCleanup(shutil.rmtree, skill)
+        with open(os.path.join(skill, "SKILL.md"), "w") as f:
+            f.write("# It\n")
+
+        def call(at: str, name: str = "agenda") -> str:
+            body = {"type": "user", "isMeta": True, "timestamp": at, "message": {"content": [
+                {"type": "text", "text": f"Base directory for this skill: /x/.claude/skills/{name}\n\n# It"}]}}
+            with open(path, "w") as f:
+                f.write(json.dumps(body, separators=(",", ":")) + "\n")
+            return run("skill-once.py", json.dumps({"hook_event_name": "PreToolUse", "tool_name": "Skill", "cwd": TREE,
+                                                    "session_id": SESSION, "transcript_path": path,
+                                                    "tool_input": {"skill": "agenda", "args": "add it"}})).stdout
+
+        self.assertIn("agenda is already above in this conversation, unchanged. Follow it again from its first step, "
+                      "with these words: add it", call("2999-01-01T00:00:00.000Z"))
+        self.assertEqual(call("2001-01-01T00:00:00.000Z"), "")
+        self.assertEqual(call("2999-01-01T00:00:00.000Z", "agenda-two"), "")
+
     # Guards: a session proposing to fix another session's file, with no door meeting the edit.
     def test_a_file_a_running_neighbour_wrote_is_refused_until_my_words_name_it(self):
         theirs, shared = os.path.join(TREE, "code", "neighbour.ts"), os.path.join(TREE, ".claude", "state", "x.md")
@@ -662,48 +681,13 @@ class Realistic(unittest.TestCase):
         self.assertFalse(refuses(run("early-compaction.py", json.dumps({**event, "trigger": "manual",
                                                                        "transcript_path": early}))))
 
-    WAVE = "python3 .claude/tools/clarify-page.py wave 78 <<'EOF'\n## Yes. A rule.\nEOF"
-
-    def working(self, records: list, call: str = "Read", command: str = ""):
-        """A made-up session, its wave 1 open on my page: the hook's answer to its next call."""
-        folder = os.path.join(TREE, ".claude", "state", "sessions", "78")
-        os.makedirs(os.path.join(folder, "waves"), exist_ok=True)
-        with open(os.path.join(folder, "record.json"), "w") as f:
-            json.dump({"number": "78", "session_id": "sid-78"}, f)
-        with open(os.path.join(folder, "waves", "wave-1.md"), "w") as f:
-            f.write("# Wave 1\nsent: \n\n## 1 · Yes. A rule.\nquestion: Which?\n")
-        path = os.path.join(TREE, "working.jsonl")
-        with open(path, "w") as f:
-            for kind, said in records:
-                if kind == "bash":
-                    d = {"type": "assistant", "message": {"content": [
-                        {"type": "tool_use", "name": "Bash", "input": {"command": said}}]}}
-                elif kind == "notice":
-                    d = {"type": "user", "origin": {"kind": "task-notification"}, "message": {"content": said}}
-                else:
-                    d = {"type": kind, "message": {"content": said if kind == "user" else [{"type": "text", "text": said}]}}
-                f.write(json.dumps(d) + "\n")
-        event = {"hook_event_name": "PreToolUse", "session_id": "sid-78", "transcript_path": path,
-                 "tool_name": call, "tool_input": {"command": command} if command else {"file_path": "x"}}
-        return run("wave-written.py", json.dumps(event))
-
-    # Guards: a wave I sent and no session folded, my answers lost unseen; a session
-    # building on items still waiting for my ruling, in the turn that asked them.
-    def test_a_wave_is_never_lost_nor_built_past(self):
+    # Guards: a wave I sent and no session folded, my answers lost unseen.
+    def test_a_wave_is_never_lost(self):
         r = run("wave-open.py", json.dumps({"hook_event_name": "UserPromptSubmit", "prompt": "ok",
                                             "session_id": SESSION}))
         self.assertEqual(r.returncode, 0)
         self.assertIn("Wave 1 was sent", json.loads(r.stdout)["hookSpecificOutput"]["additionalContext"])
         self.assertEqual(run("wave-open.py", json.dumps({"prompt": "ok", "session_id": "other"})).stdout.strip(), "")
-        r = self.working([("user", "Lock it in, then build it."), ("bash", self.WAVE),
-                          ("assistant", "Five rules wait on my page. Building meanwhile.")], call="Skill")
-        self.assertTrue(refuses(r), r.stdout + r.stderr)
-        self.assertIn("wave 1 is on my page", r.stdout)
-        self.assertTrue(refuses(self.working([("user", "go"), ("bash", self.WAVE)], call="Bash",
-                                             command="python3 .claude/tools/tool-tests.py run x")))
-        # A task's notice is no message of mine.
-        r = self.working([("user", "go"), ("bash", self.WAVE), ("notice", "<task-notification>done</task-notification>")])
-        self.assertTrue(refuses(r), r.stdout + r.stderr)
 
     # Guards: the audit's finding: prototype-route.py skipped no notice, and routed a task's
     # notice to /4-prototype as if I had typed it.

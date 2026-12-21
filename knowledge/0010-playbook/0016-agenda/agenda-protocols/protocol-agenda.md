@@ -17,7 +17,6 @@ Run by: `agenda`.
 ## The lessons
 
 - Big work enters as items. A team of teams grows too big.
-- Two items that must run side by side may deserve to be one.
 - Where an item sits is the drawing's. Placed by hand, lines cross more.
 - My agenda adapts to my work, never the reverse.
 - Finished work that matters to other items folds into their notes, as needed.

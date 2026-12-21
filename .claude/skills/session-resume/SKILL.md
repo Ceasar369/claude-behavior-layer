@@ -27,8 +27,6 @@ Its steps that take a seat or a number are skipped: the seat is held. Its line a
 
 ## Step 3 — Know where the work stands
 
-The report says it. Its Next names the files the work needs: open each once its step comes.
-
 No report → read each one that exists.
 
 - My mission. `grep -l '"title": "<my name>"' .claude/state/sessions/*/stages.json` finds my plan. Its mission with my name as `title` names my mission's `file`. Read it whole.
@@ -46,4 +44,4 @@ Invoke `clarify-steps`, with my work as its scope.
 
 ## Step 6 — Work on them
 
-Carry out each step this seat owns, a team lead's by `1-team`'s steps. `.claude/rules/thinking.md` says what stops you, under "Finish what was asked".
+Carry out each step this seat owns, a team lead's by `1-team`'s steps. `.claude/moments/thinking.md` says what stops you, under "Finish what was asked".

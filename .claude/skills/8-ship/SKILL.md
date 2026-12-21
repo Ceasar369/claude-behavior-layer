@@ -28,4 +28,4 @@ Each is typed by its own name. The hook routes none.
 
 | Child | Its job |
 |---|---|
-| `ship-deploy` | Sends one saved commit to my sandbox server |
+| This project's own deploy | Sends one saved commit to its server |

@@ -19,7 +19,7 @@ A launched session gets my words, says back what I asked in a few lines, then st
 | Name | One to three words | The subject, ending in "team" |
 | Message | My words, then the say-back line | Eight ordered parts, neighbours first |
 | Confirm word | None: it starts by itself | "Confirmed. Plan." |
-| Several at once, a group of flows included | Launch rows, each its own message | Rows with each team's seat |
+| Several at once, a group of flows included | One launch each, each its own message | One launch each, on its own seat |
 
 Default: one session, one message, no brief.
 
@@ -65,11 +65,11 @@ One paragraph, as me. Its parts, in order, each only when it applies:
 
 My words alone → Step 5.
 
-My words hand over this session's work too, its findings, its files, or my rulings, research or a thinking on a team's subject → Step 7.
+My words hand over this session's work too, its findings, its files, or my rulings, research or a thinking on a team's subject → Step 8.
 
 ## Step 5 — Write its message
 
-One paragraph, as me. `.claude/rules/talking.md` rules its voice, under "Writing for another reader".
+One paragraph, as me. `.claude/moments/writing.md` rules its voice, under "Writing for another reader".
 
 A session's holds my words, whole, and what you understood from me, with the context I gave. Its facts are my words. Nothing is read for them. It ends on its finish, as `session-launch` writes one under "Every message", taken from my words. Then: "Say back what you understood in a few lines, then start without waiting for me."
 
@@ -80,30 +80,22 @@ A team's is Step 3's parts.
 A session:
 
 ```
-python3 .claude/tools/launch.py session --name "<one to three words>" --message "<its message>"
+python3 .claude/tools/launch.py session --name "<one to three words>" --work "<its chart row>" --message "<its message>"
 ```
 
 A team:
 
 ```
-python3 .claude/tools/launch.py session --number SS --name "<subject> team" --message "<its message>"
+python3 .claude/tools/launch.py session --number SS --name "<subject> team" --work "Leading a team" --message "<its message>"
 ```
 
-Add a flag only for what I named: `--number`, `--account`, `--model`, `--effort` or `--where`.
+Its row, its roles and any other flag: `session-launch` Step 3.
 
 It prints the pane, then the number once the session holds its message.
 
-Two or more at once → rows in `.claude/state/sessions/NN/launch.json`, as `session-launch` Step 4 writes them. A team's row takes `n`, its seat. A row carries no brief.
+Two or more at once → one call each, `--from` the one before.
 
 Go to Step 10.
-
-## Step 7 — Clarify until I agree
-
-Invoke `clarify-where-we-stand` on what goes with my words: the session's name, what is agreed, what comes next, what is open.
-
-Ask in the body what I would add. The move is a Ruling: agree, and you launch it.
-
-My feedback → rework it, and invoke `clarify-where-we-stand` again. Only my agree goes on.
 
 ## Step 8 — Launch it, then write its folder
 
@@ -121,7 +113,7 @@ Then one short file per idea, numbered in reading order: `01-your-role.md`, or a
 
 A file from any folder in `.claude/state/sessions/` is copied into `.claude/state/sessions/NN/brief/sources/`. A vault or code file is named by its path, and never copied.
 
-`.claude/rules/talking.md` rules the voice, under "Writing for another reader".
+`.claude/moments/writing.md` rules the voice, under "Writing for another reader".
 
 A wait the brief asks names a file or a step another session makes.
 
@@ -145,15 +137,13 @@ It answers as `team-drive` Step 3 reads `panes.py say`.
 
 One session: "Session NN started." One team: "Team SS started, below me."
 
-Rows: list them, one line each, its name and seat. Your move is "Action: press Launch on 1100."
+Several: one such line each.
 
 ## Step 11 — Confirm a team's say-back, and stop
 
 A session starts by itself → stop here.
 
-One team → run `python3 .claude/tools/transcript.py wait NN` in the background. Rows → my next message after my Launch press starts this step: `python3 .claude/tools/transcript.py wait SS TT …`, each row's seat.
-
-Once it ends, read each say-back whole.
+A team, or several → run `python3 .claude/tools/transcript.py wait SS TT …` in the background, each team's seat.
 
 It holds my words → `python3 .claude/tools/panes.py say --to SS --line "Confirmed. Plan."`.
 

@@ -43,6 +43,27 @@ GAP = 0.3
 # Every beat this process's pulse has given. lib/live.py reads it: a
 # picture is answered unread only within the beat it was drawn in.
 BEATS = [0]
+# Each file this process's pulse watches, by its path: the count, COUNT's,
+# as its watch was set or its last write heard. A file counted no later than
+# a read of it stands as read, so lib/live.py asks the disk for no such file.
+HEARING: dict = {}
+COUNT = [0]
+# Set on a thread while it asks for a watch: a page opened reads its files.
+WATCHING = threading.local()
+
+
+# Each file named and not there: the nearest folder over it that is there
+# and watched, and COUNT as both were seen. Making the file, or a folder on
+# the way to it, writes that folder.
+MISSING: dict = {}
+
+
+def absent(path: str, count: int) -> bool:
+    """Whether a file missing as COUNT stood at `count` still is: the folder vouching for it heard no write since."""
+    folder, _ = MISSING.get(path, ("", 0))
+    return HEARING.get(folder, count + 1) <= count
+
+
 # A held /heard answers after this long, moved or not, and is asked again
 # at once. A tab closed mid-hold frees its thread by then.
 HOLD = 25
@@ -200,21 +221,44 @@ class Pulse:
 
     def unset(self) -> None:
         """The watch, taken off every file: the next beat sets it whole."""
-        for fd in self.held.values():
+        for path in list(self.held):
             with contextlib.suppress(OSError):
-                os.close(fd)
+                self.drop(path)
         self.held = {}
         if self.kq is not None:
             with contextlib.suppress(OSError):
                 self.kq.close()
         self.kq = None
 
+    def drop(self, path: str) -> None:
+        """The watch, taken off one file."""
+        HEARING.pop(path, None)
+        os.close(self.held.pop(path))
+
+    def count(self, path: str) -> None:
+        """One file's watch set, or its write heard: whatever was read of it before is read again."""
+        COUNT[0] += 1
+        HEARING[path] = COUNT[0]
+
+    def miss(self, path: str) -> None:
+        """One file not there, left to the nearest folder over it that is, when that one is watched already."""
+        # No folder is watched for this alone: /tmp, say, is written by everything.
+        below, folder = path, os.path.dirname(path)
+        while folder not in self.held and folder != os.path.dirname(folder) and not os.path.lexists(folder):
+            below, folder = folder, os.path.dirname(folder)
+        # Looked at once its folder is watched, so a name added meanwhile is never passed over.
+        if folder in self.held and not os.path.lexists(below):
+            MISSING[path] = (folder, COUNT[0])
+
     def heard(self, got: list) -> bool:
         """Whether `got` holds a file's write, a renew apart."""
         # A file swapped whole is a new file under its old name: the next beat sets the watch on it.
-        gone ={e.ident for e in got if e.filter == select.KQ_FILTER_VNODE and e.fflags & hear.GONE}
-        for path in [p for p, fd in self.held.items() if fd in gone]:
-            os.close(self.held.pop(path))
+        wrote = {e.ident: e.fflags & hear.GONE for e in got if e.filter == select.KQ_FILTER_VNODE}
+        for path in [p for p, fd in self.held.items() if fd in wrote] if wrote else ():
+            if wrote[self.held[path]]:
+                self.drop(path)
+            else:
+                self.count(path)
         return any(e.ident != self.renewed[0] for e in got)
 
     def once(self, hears, recheck: float) -> None:
@@ -237,17 +281,25 @@ class Pulse:
         except Exception:
             paths = {}
         for path in [p for p in self.held if p not in paths]:
-            os.close(self.held.pop(path))
+            self.drop(path)
+        for path in [p for p in MISSING if p not in paths]:
+            del MISSING[path]
+        gone = []
         for path in paths:
-            if path in self.held:
+            if path in self.held or path in MISSING and absent(path, MISSING[path][1]):
                 continue
+            MISSING.pop(path, None)
             try:
                 fd = os.open(path, hear.EVENTS)
             except OSError:
+                gone.append(path)
                 continue
             self.held[path] = fd
             self.kq.control([select.kevent(fd, select.KQ_FILTER_VNODE,
                                            select.KQ_EV_ADD | select.KQ_EV_CLEAR, hear.WRITTEN)], 0)
+            self.count(path)
+        for path in gone:
+            self.miss(path)
         self.bump()
         # A renew alone sets the watch again at once. A write waits out
         # its burst first.
@@ -482,8 +534,12 @@ def run(skill: str, port: int, render, take=None, route=None,
         return other if other is not None else render()
 
     def cheap(path: str):
-        """The page's key without drawing it, or None when only a draw tells."""
-        return keyof(path) if keyof else None
+        """The page's key as its watch asks it, or None when only a draw tells."""
+        WATCHING.on = True
+        try:
+            return keyof(path) if keyof else None
+        finally:
+            WATCHING.on = False
 
     def drawn(path: str, left=None, opened: bool = False):
         """A page drawn now, or the draw its key was read from this beat; None once its asker hung up."""
@@ -666,8 +722,8 @@ def run(skill: str, port: int, render, take=None, route=None,
             except (BrokenPipeError, ConnectionResetError):
                 pass
 
-        def stream(self, file: str) -> None:
-            """One file, whole or the Range a player asks for, in pieces."""
+        def stream(self, file: str, lasts: bool = False) -> None:
+            """One file, whole or the Range a player asks for, in pieces; `lasts` when its address names its mark."""
             self.answered = True
             try:
                 size = os.path.getsize(file)
@@ -687,6 +743,8 @@ def run(skill: str, port: int, render, take=None, route=None,
             self.send_response(206 if asked and size else 200)
             self.send_header("Content-Type", mimetypes.guess_type(file)[0] or "application/octet-stream")
             self.send_header("Accept-Ranges", "bytes")
+            if lasts:
+                self.send_header("Cache-Control", "max-age=31536000, immutable")
             self.send_header("Content-Length", str(end - start + 1))
             if asked and size:
                 self.send_header("Content-Range", f"bytes {start}-{end}/{size}")
@@ -732,7 +790,7 @@ def run(skill: str, port: int, render, take=None, route=None,
         def get(self):
             bare, _, query = self.path.partition("?")
             if raw and (file := raw(bare)):
-                return self.stream(file)
+                return self.stream(file, query.startswith("v="))
             # A page's own scripts are in hand. Behind the draws in line, they left a page blank for seconds.
             if still and (got := still(self.path)):
                 return self.send(*got[:2], lasts=got[2])
@@ -789,10 +847,10 @@ def run(skill: str, port: int, render, take=None, route=None,
             # A take that raises answers in one sentence, as a refusal does,
             # never with a dropped connection, and its error goes to the log.
             # A line a press types is mine: lib/panes.py's pressed().
-            # One from inside an outside AI's lock is refused: lib/pressed_by.py.
+            # One from inside an outside AI's lock is refused, but its own signed opinion: lib/pressed_by.py.
             try:
                 with panes.pressed():
-                    why = pressed_by.refusal(self.client_address[1], self.headers.get("X-Forwarded-For", ""))
+                    why = pressed_by.refusal(self.client_address[1], self.headers.get("X-Forwarded-For", ""), form, bare)
                     if not why:
                         with turns.take(PRESS):
                             why = take(form, bare) if route else take(form)

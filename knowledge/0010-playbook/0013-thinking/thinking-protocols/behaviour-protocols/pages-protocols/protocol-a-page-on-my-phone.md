@@ -20,9 +20,9 @@ Every page rule naming a phone holds, atop `.claude/lib/page.py`.
 3. Does each line give its width to what matters? The main thing on each line takes most of its width. A column sized by its widest cell takes that width from every row. On the phone, each row sizes its own. A rail, a column or a gap with nothing in it gives its width back. A word never stands one letter per line.
 4. Does it stay light? [[protocol-a-fast-page|A Fast Page]] says how. A page redrawn at every move stays light. My phone fetches it whole, over Tailscale.
 5. Does it hold in a hidden browser posing as my phone? Drive it yourself: an iPhone 13 upright, 390 by 844, touch on. Open it through 1100's home, at its own tab, on real data. Then held sideways. Show it empty, and crowded. A stand-in row says it is one. Check that nothing runs past the right edge, and that every tap is 44 by 44.
-6. Does it hold on the iOS Simulator? Open the page there, in Safari, through `.claude/tools/phone.py`: open, turn, picture, read the screen. Upright and sideways, save each picture, and judge it. Its taps on a page, typing and scrolling are unproven.
+6. Does it hold on the iOS Simulator? Open the page there, in Safari, through `.claude/tools/phone.py`: open, turn, picture, read the screen. Upright and sideways, save each picture, for one `verify-helper` to read. Its taps on a page, typing and scrolling are unproven.
 7. Is the Mac's look unchanged? Check it on a Mac-sized window.
-8. Where do its screenshots go? Save each for my Screenshots tab, as `.claude/rules/talking.md` rules. Done names its journey.
+8. Where do its screenshots go? Save each for my Screenshots tab, as `.claude/moments/talking.md` rules. Done names its journey.
 
 ## The lessons
 

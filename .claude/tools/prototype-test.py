@@ -121,9 +121,9 @@ class Start(unittest.TestCase):
     def test_a_button_starts_with_its_drawing_its_record_its_look_and_its_rules(self):
         root = tempfile.mkdtemp(prefix="start-")
         self.addCleanup(shutil.rmtree, root, ignore_errors=True)
-        app, part = os.path.join(root, "code", "prototypes"), "code/shop-console/frontend/src/parts/button.tsx"
+        app, part = os.path.join(root, "code", "prototypes"), "code/web-console/frontend/src/parts/button.tsx"
         for path, text in {part: 'export const SIZES = [];\nexport function Button() { return <b className={`button button-${size}`} />; }\n',
-                           "code/shop-console/frontend/src/base/styles.css": ".button { color: red; }\n.button-sm { top: 0 }\n.rail { left: 0; }\n",
+                           "code/web-console/frontend/src/base/styles.css": ".button { color: red; }\n.button-sm { top: 0 }\n.rail { left: 0; }\n",
                            os.path.join(begin.STACK, "the-look.md"): "# The Look\n"}.items():
             os.makedirs(os.path.dirname(os.path.join(root, path)), exist_ok=True)
             with open(os.path.join(root, path), "w") as f:
@@ -131,7 +131,7 @@ class Start(unittest.TestCase):
         with patch.object(begin, "APP", app), patch.object(begin, "ROUTES", os.path.join(app, "src", "routes")), \
                 patch.object(begin.registry, "ROOT", root):
             printed = begin.start("save-button", part, "Team member", ["Outline", "Solid"])
-            for again in (("save-button", part), ("other", "code/shop-console/backend/src/x.ts")):
+            for again in (("save-button", part), ("other", "code/web-console/backend/src/x.ts")):
                 with self.assertRaises(SystemExit):
                     begin.start(*again, "Team member", [])
         for words in (".button {", ".button-sm {", "# The Look", "export function Button"):
@@ -139,11 +139,36 @@ class Start(unittest.TestCase):
         self.assertNotIn(".rail", printed)
         with open(os.path.join(app, "src", "routes", "save-button", "g1", "v1.tsx")) as f:
             drawing = f.read()
-        self.assertIn('import { Button } from "../../../../../shop-console/frontend/src/parts/button.tsx";', drawing)
+        self.assertIn('import { Button } from "../../../../../web-console/frontend/src/parts/button.tsx";', drawing)
         self.assertEqual(drawing.count("<Button />"), 2)
         with open(os.path.join(app, "save-button", "g1.json")) as f:
             record = json.load(f)
         self.assertEqual((prototype_shown.outdated(record), [l["title"] for l in record["variations"][0]["looks"]]), ("", ["Outline", "Solid"]))
+
+    # Guards: two looks named in two --looks, the first dropped, the check then measuring one.
+    def test_a_new_page_starts_in_its_consoles_frame_and_each_look_named_is_drawn(self):
+        root = tempfile.mkdtemp(prefix="start-")
+        self.addCleanup(shutil.rmtree, root, ignore_errors=True)
+        app = os.path.join(root, "code", "prototypes")
+        for path, text in {"code/prototypes/src/shells/admin-console.tsx": "export function AdminConsoleShell() {}\n",
+                           os.path.join(begin.STACK, "the-look.md"): "# The Look\n"}.items():
+            os.makedirs(os.path.dirname(os.path.join(root, path)), exist_ok=True)
+            with open(os.path.join(root, path), "w") as f:
+                f.write(text)
+        with patch.object(begin, "APP", app), patch.object(begin, "ROUTES", os.path.join(app, "src", "routes")), \
+                patch.object(begin.registry, "ROOT", root), patch.object(proto, "APP", app), patch.object(proto, "hold"):
+            # A mission claims its drawer's first round before it opens.
+            proto.claim("team-days")
+            printed = said("start", "08", "team-days", "operator", "--who", "Operator", "--looks", "List", "--looks", "Month")
+        self.assertIn("export function AdminConsoleShell", printed)
+        with open(os.path.join(app, "src", "routes", "team-days", "g1", "v1.tsx")) as f:
+            drawing = f.read()
+        self.assertIn('import { AdminConsoleShell } from "../../../shells/admin-console.tsx";', drawing)
+        self.assertIn('<AdminConsoleShell screen="/team-days"', drawing)
+        self.assertIn('label: "Team days"', drawing)
+        with open(os.path.join(app, "team-days", "g1.json")) as f:
+            record = json.load(f)
+        self.assertEqual((prototype_shown.outdated(record), [l["title"] for l in record["variations"][0]["looks"]]), ("", ["List", "Month"]))
 
 
 class Builder(unittest.TestCase):
@@ -195,7 +220,7 @@ class Builder(unittest.TestCase):
         root, report = prototypes.registry.ROOT, self.mission.replace("missions/AD-dashboard", "report")
         shutil.copy(os.path.join(root, self.mission), os.path.join(root, report))
         self.assertEqual(prototypes.told(f"Read the end of {report}.", "s05"), [])
-        self.assertEqual(prototypes.landed({"09"}, ["code/shop-console/src/dashboard.tsx"]), [])
+        self.assertEqual(prototypes.landed({"09"}, ["code/web-console/src/dashboard.tsx"]), [])
         self.assertEqual([prototypes.ends("trial", nn) for nn in ("07", "09")], [False, True])
         # A fresh session on a gone builder's number never deletes its look; that seat's own successor does.
         seat, before = prototypes.registry.entries()["09"], []
@@ -213,7 +238,7 @@ class Builder(unittest.TestCase):
             with open(os.path.join(folder, "stages.json"), "w") as f:
                 json.dump({"stages": [{"missions": [{"id": "AA", "name": "one", "session": "07", "title": "07-seat"},
                                                     {"id": "AB", "name": "two", **second}]}]}, f)
-        saved = ["code/shop-console/src/dashboard.tsx"]
+        saved = ["code/web-console/src/dashboard.tsx"]
         with patch.dict(prototypes.registry.entries(), {"10": {"session_id": "s10", "title": "10-lead"}}):
             stand({})
             prototypes.mark("trial", "07")

@@ -18,7 +18,7 @@ spec.loader.exec_module(answers)
 FIRST = """# Answers, 8 December
 
 ## Flow 48 · point 14
-Hold the Return until the full check.
+Hold the export until the full check.
 
 More words.
 
@@ -90,7 +90,7 @@ class AlmanacAnswers(unittest.TestCase):
         self.publish({"answers/2026-12-08.md": FIRST})
         code, said = self.run_tool("list")
         self.assertEqual(code, 0)
-        self.assertIn("answers/2026-12-08.md · ## Flow 48 · point 14 · Hold the Return until the full check.", said)
+        self.assertIn("answers/2026-12-08.md · ## Flow 48 · point 14 · Hold the export until the full check.", said)
         self.assertIn("answers/2026-12-08.md · ## Flow 48 · opinion · The page reads well.", said)
         self.assertNotIn("Answers, 8 December", said)
 

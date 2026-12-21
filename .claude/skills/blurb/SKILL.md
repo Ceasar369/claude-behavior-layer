@@ -21,19 +21,13 @@ What the AI can open picks its reader. Its name is never needed, and never asked
 
 My words say "on this Mac", or name a coding agent → `mac`. They name Muse → `muse`. Anything else, a name or none → `any`, which every AI reads.
 
-## Step 1 — Take my line as the instruction
-
-1. Read what the AI does from my line, and the files or pages it names.
-2. Trust it.
-
-## Step 2 — Gather what the reader needs
+## Step 1 — Gather what the reader needs
 
 `any`:
 
 1. Leave my rules out. The tool adds them first.
 2. Add every file the work touches: vault documents, code, session files.
 3. Order them as you give them. Files I named lead.
-4. Pick through the vault's MOCs and the code's tree. Read only what picking needs.
 5. Never add a `.env` file. The tool refuses one.
 
 `mac`: pick alike. The tool writes each file's path, never its words.
@@ -45,15 +39,14 @@ My words say "on this Mac", or name a coding agent → `mac`. They name Muse →
 3. A session's explanation document I name: its file under `.claude/state/sessions/NN/explanations/`.
 4. A session's decisions I name: run `clarify-recap-items` for that session, then add its recap file.
 
-## Step 3 — Write it as me
+## Step 2 — Write it as me
 
-1. Follow `.claude/rules/talking.md`, under "Writing for another reader".
-2. Ground every fact as `.claude/rules/talking.md` rules.
+1. Follow `.claude/moments/writing.md`, under "Writing for another reader".
 3. `any` and `mac`: say what the AI does, and what it hands back.
 4. `any` and `muse`: name a file by its absolute path, as its header shows it.
 5. `muse`: say what we talk through. Muse talks with me, and never ends the talk itself.
 
-## Step 4 — Write the file
+## Step 3 — Write the file
 
 Run the reader's command. The blurb alone goes on stdin:
 
@@ -65,7 +58,7 @@ EOF
 
 Each file is repo-relative, or absolute outside the repo. It prints the file's path, and for `any` its code word.
 
-## Step 5 — Name it in chat
+## Step 4 — Name it in chat
 
 One line, as the table's last column says. I named no AI → "into your AI."
 

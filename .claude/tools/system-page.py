@@ -15,6 +15,7 @@ from concurrent.futures import ThreadPoolExecutor
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "lib"))
 import accounts  # noqa: E402
 import chart  # noqa: E402
+import clock_watch  # noqa: E402
 import context  # noqa: E402
 import finish  # noqa: E402
 import healthchecks  # noqa: E402
@@ -53,6 +54,24 @@ def band_state() -> dict:
         return {}
     with ThreadPoolExecutor(max_workers=len(PORTS)) as pool:
         return dict(zip(PORTS, pool.map(ports.answering, PORTS)))
+
+
+# Where band-start.py names each failed server, by its package's folder.
+FAILED = page.tool("band-start").failed(serve.ROOT)
+
+
+def fallen() -> dict:
+    """Each band-00 port whose server failed, with band-start.py's entry for it."""
+    try:
+        with open(FAILED) as f:
+            got = json.load(f)
+    except (OSError, ValueError):
+        return {}
+    # A port's package sits at code/<its layer>/<its part>, or code/<its layer> when they share a name.
+    slug = lambda words: words.lower().replace(" ", "-")
+    folder = lambda label, name: os.path.join("code", slug(label), *([] if name == label else [slug(name)]))
+    return {p: got[folder(label, name)] for label, group in BAND for p, name in group
+            if folder(label, name) in got}
 
 
 def processes(pids) -> dict:
@@ -278,7 +297,13 @@ GUARD = ["/usr/bin/python3", os.path.join(HERE, "memory-guard.py")]
 # Each level's dot, and the word a screen reader says for it. Stand-in, G3
 # v1's.
 LEVELS = {"warn": ("gold", "Warning"), "stop": ("red", "Stopped"), "hold": ("gold", "Frozen"),
-          "slow": ("blue", "Slow"), "thawed": ("green", "Went on")}
+          "slow": ("blue", "Slow"), "thawed": ("green", "Went on"), "unused": ("blue", "Unused")}
+
+
+def clock_folder() -> str:
+    """Where the clock's two watches keep their findings: beside the guard's folder, wherever that stands."""
+    return os.path.join(os.path.dirname(os.path.dirname(FINDINGS)), "clock-watch")
+
 
 # Rail size: the rail's own zoom, on this device, apart from the page's.
 # Its −, + and percent wear a chart's zoom tools; system.js keeps its pick
@@ -315,20 +340,20 @@ def marks_part(stand: list) -> str:
 
 
 def findings():
-    """The guard's open findings in order: [] when calm, None when its file cannot be read."""
+    """The guard's open findings in order, then the clock's: [] when calm, None when the guard's file cannot be read."""
     try:
         with open(FINDINGS) as f:
             got = json.load(f)
     except FileNotFoundError:
-        return []
+        got = {"findings": []}
     except (OSError, ValueError):
         return None
     found = got.get("findings") if isinstance(got, dict) else None
-    return found if isinstance(found, list) else None
+    return found + clock_watch.findings(clock_folder()) if isinstance(found, list) else None
 
 
 def row(f: dict) -> str:
-    """One finding: a dot, its line, its buttons, and a memory warning's idle sessions."""
+    """One finding: a dot, its line, its buttons, and a memory warning's idle sessions or a clock watch's lines."""
     colour, word = LEVELS.get(f["level"], ("grey", f["level"]))
     acts, ask = [], ""
     for b in f["buttons"]:
@@ -345,7 +370,8 @@ def row(f: dict) -> str:
             f'<span class="dot" role="img" aria-label="{page.esc(word)}" style="--c:var(--{colour})"></span>'
             f'{page.esc(f["line"])}</span><span class="bs">{"".join(acts)}</span>{ask}</div>'
             + "".join(f'<div class="idle">{page.esc(s["number"])} · {s["gb"]:.1f} GB · idle {s["idle"]} min</div>'
-                      for s in f.get("sessions", [])))
+                      for s in f.get("sessions", []))
+            + "".join(f'<div class="idle">{page.esc(line)}</div>' for line in f.get("lines", [])))
 
 
 def memory_parts(found) -> tuple:
@@ -361,7 +387,8 @@ def memory_parts(found) -> tuple:
         bars, rows = "", ('<p class="calm">The guard\'s findings cannot be read: '
                           '.claude/state/memory-guard/findings.json</p>')
     return ((f'<div class="bars">{bars}</div>' if bars else ""),
-            f'<div class="lbl">Memory</div><div class="grp mem" id="mem">{rows}</div>')
+            f'<div class="lbl">{"Findings" if any(f"f-{name}" in bars for name in clock_watch.NAMES) else "Memory"}</div>'
+            f'<div class="grp mem" id="mem">{rows}</div>')
 
 
 def act(fid: str, verb: str, read=None):
@@ -376,7 +403,12 @@ def act(fid: str, verb: str, read=None):
         return "This finding is already closed. Nothing was done."
     if not offered:
         return "This finding offers no such button. Nothing was done."
-    asked = [*GUARD, "act", fid, verb]
+    clock = fid in clock_watch.NAMES
+    asked = [sys.executable, os.path.join(HERE, f"{fid}-watch.py"), "act", verb] if clock else [*GUARD, "act", fid, verb]
+    if verb == "wake":
+        # A session takes up to a minute to open, so it opens beside; the finding then names it.
+        threading.Thread(target=subprocess.run, args=(asked,), kwargs={"capture_output": True}, daemon=True).start()
+        return serve.Said("Starting a session on it. It can take a minute.")
     if verb == "logging-off":
         threading.Thread(target=subprocess.run, args=(asked,), kwargs={"capture_output": True}, daemon=True).start()
         return serve.Said("Asked iTerm2 to turn its logging off. It can take a minute.")
@@ -422,7 +454,7 @@ def whole() -> str:
              + marks_part(roads.stand()) + defaults_part(chosen, level)
              + chart_part(chart.rows(), accounts.rule(), accounts.bans())
              + rule_part(accounts.rule(), accounts.bans())
-             + f'<div class="lbl">Sites</div><div class="grp sites-card">{sites_part(state, *reached(), checks)}</div>'
+             + f'<div class="lbl">Sites</div><div class="grp sites-card">{sites_part(state, *reached(), checks, fallen())}</div>'
              + checks_part(checks) + section(f"Other ports · {len(mine)}", rows(mine)) + folded
              + guard)
     # The chart's pickers: each model and effort, with its shade.
@@ -470,13 +502,13 @@ def reached() -> tuple:
     return REMOTE.last() if REMOTE.started else (None, {})
 
 
-def address(href: str, up, place: str, port: int = 0) -> str:
+def address(href: str, up, place: str, port: int = 0, red: bool = False) -> str:
     """One address of a site, as a link: its dot, its address, and down when it is. `up` None is unread."""
     said = re.sub(r"^\w+://", "", href)
     return (f'<a class="port" href="{page.esc(href)}"' + (f' data-port="{port}"' if port else "")
             + f' target="_blank" title="{"up" if up else "down" if up is False else "not read yet"}">'
             f'<span class="lbl place">{place}</span>'
-            f'<span class="dot" style="--c:var(--{"green" if up else "grey"})"></span>'
+            f'<span class="dot" style="--c:var(--{"green" if up else "red" if red else "grey"})"></span>'
             f'<span class="nm">{page.esc(said)}</span>{"<span class=dim>down</span>" if up is False else ""}</a>')
 
 
@@ -499,20 +531,30 @@ def check_cell(check: dict | None, error: str, read: int) -> str:
             f'style="--c:var(--{dot})"></span>{page.esc(check["state"])}{since}</span>')
 
 
-def sites_part(state: dict, tunnel, deployed: dict, checks: tuple = ({}, [], "never read", 0)) -> str:
-    """Every site, one row each, the database first: its addresses and its own Healthchecks.io check."""
+def fell_line(entry: dict) -> str:
+    """A failed server's error line, and whether the band still restarts it."""
+    tries = (f"Waits for a fix, after {page.count(entry['tries'], 'restart')}" if entry.get("waits")
+             else f"Restarting, try {entry['tries'] + 1} of 3")
+    return f'<div class="fell">{tries}: {page.esc(entry.get("line", ""))}</div>'
+
+
+def sites_part(state: dict, tunnel, deployed: dict, checks: tuple = ({}, [], "never read", 0),
+               fell: dict | None = None) -> str:
+    """Every site, one row each, the database first: its addresses, its own Healthchecks.io check, and its failure."""
     names, held = project.SHARED["names"], project.DEPLOYED
     sites, others, error, read = checks
     rows = ""
     for label, group in [*([DATABASE] if DATABASE else []), *BAND]:
         for p, name in group:
+            down = (fell or {}).get(p) if not state[p] else None
             site = label if name == label else f"{label} · {name}"
             shared = address(names[p], None if tunnel is None else tunnel and state[p], "Cloudflare") if p in names else ""
             out = address(held[p], deployed.get(p), "Deployed") if p in held else ""
             own = check_cell(sites.get(label), error, read) if name == "Backend" and label in healthchecks.SITES else ""
             own = f'<span class="check"><span class="lbl place">Healthchecks</span>{own}</span>' if own else ""
             rows += (f'<tr><th scope="row">{page.esc(site)}</th>'
-                     f'<td>{address(f"http://localhost:{p}", state[p], "This Mac", p)}</td>'
+                     f'<td>{address(f"http://localhost:{p}", state[p], "This Mac", p, bool(down))}'
+                     f'{fell_line(down) if down else ""}</td>'
                      f'<td>{shared}</td><td>{out}</td><td>{own}</td></tr>')
     return ('<table class="sites" aria-label="Sites"><thead><tr><th class="lbl" scope="col">Site</th>'
             '<th class="lbl" scope="col">This Mac</th><th class="lbl" scope="col">Cloudflare</th>'
@@ -540,7 +582,9 @@ def files() -> list:
     out += [accounts.EFFORT, accounts.MODEL, accounts.RULE, accounts.BANS, chart.FILE, os.path.dirname(accounts.RULE),
             healthchecks.FILE, os.path.dirname(healthchecks.FILE),
             context.FILE, models.FILE, *roads.heard()]
-    return out + [os.path.dirname(FINDINGS), FINDINGS]
+    clock = clock_folder()
+    out += [clock, *(clock_watch.path(name, clock) for name in clock_watch.NAMES)]
+    return out + [os.path.dirname(FINDINGS), FINDINGS, os.path.dirname(FAILED), FAILED]
 
 
 # What a press System takes none of answers.

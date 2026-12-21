@@ -237,6 +237,8 @@ class Reader:
 
     def __init__(self):
         self.found = []
+        # Each command's words as typed, the words that only launch it still there.
+        self.raw = []
         self.vars = {}
 
     def read(self, text: str, cwd, depth: int = 0) -> None:
@@ -257,6 +259,7 @@ class Reader:
                 fed = core(feeds)[0] if feeds else []
                 if kind == "sub" or (fed and os.path.basename(fed[0]) in SHELLS):
                     self.read(body, cwd, depth + 1)
+            self.raw.append(words)
             words, assigns = core(words)
             for k, v in assigns.items():
                 self.vars[k] = self.value(v, inner)

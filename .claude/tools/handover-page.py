@@ -6,11 +6,15 @@ import json
 import os
 import subprocess
 import sys
+import time
 
 sys.path.insert(0, os.path.join(
     os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "lib"))
 import accounts  # noqa: E402
+import advising  # noqa: E402
 import context  # noqa: E402
+import drive  # noqa: E402
+import finish  # noqa: E402
 import handover  # noqa: E402
 import launch  # noqa: E402
 import live  # noqa: E402
@@ -20,6 +24,8 @@ import plans  # noqa: E402
 import registry  # noqa: E402
 import serve  # noqa: E402
 import successor  # noqa: E402
+import transcripts  # noqa: E402
+import typist  # noqa: E402
 
 launcher = page.tool("launch-page")
 
@@ -54,7 +60,7 @@ def take(nn: str, form: dict) -> str:
     why, mine, pane = page.typable(nn, handover.SAFE)
     if why:
         return why
-    since = context.crossed(mine.get("transcript", ""), successor.limit(nn))
+    since = context.crossed(mine.get("transcript", ""), context.threshold())
     handover.note(nn, step="saving", since=since)
     spawn([*PRESS, nn, pane, str(since), pick["account"], pick["model"], pick["effort"]])
     return ""
@@ -89,6 +95,27 @@ def pressed(nn: str, form: dict) -> str:
     return take(nn, form)
 
 
+# Seconds since my last line in a session before it hands itself over.
+PAUSE = 10 * 60
+
+
+def unpressed() -> list:
+    """One look of 1100's: each full seat nobody drives is handed over with no press of mine; those begun."""
+    # A seat that drives hands itself over between two wakes, as team-drive rules, and an advisor never does.
+    # A press that failed waits for mine, so nothing is typed there again and again.
+    held, running, out = registry.entries(), registry.claude_records(), []
+    since = time.strftime(transcripts.STAMP, time.localtime(time.time() - PAUSE))
+    for nn, mine in held.items():
+        if (handover.progress(nn) or not waiting(nn, mine, running, context.threshold()) or successor.driving(nn, held)
+                or advising.seated(mine.get("title", "")) or drive.held(plans.owners(held).get(nn, (nn,))[0])
+                or page.live_state(running.get(mine.get("session_id")), mine)[0] not in ("idle", "awaiting")
+                or finish.read(nn)["kind"] == "done" or typist.mine_since(nn, transcripts.of(mine), since)):
+            continue
+        if not take(nn, {}):
+            out.append(nn)
+    return out
+
+
 # ---- what waits -----------------------------------------------------------------
 
 def waiting(nn: str, mine: dict, running: dict, limit: int):
@@ -114,7 +141,7 @@ def world(nn: str) -> dict:
     if by := accounts.ruled(*(kept.get(k) or system[k] for k in ("model", "effort"))):
         kept = {"account": by, **kept}
     return {"nn": nn, "tag": plans.label(nn, plans.owners(held)),
-            "ctx": context.percent(mine, running), "threshold": successor.limit(nn, held),
+            "ctx": context.percent(mine, running), "threshold": context.threshold(),
             "live": page.word(rec),
             "press": handover.progress(nn), "order": accounts.read(), "fallback": accounts.FALLBACK,
             "kept": kept, "system": system}
@@ -150,7 +177,7 @@ def draw(d: dict, watch: str) -> str:
         return page.render(f"{nn}-handover", [("", watch + page.blank("No handover waits") + scripts({}))],
                            page.head("handover", d["tag"]), refresh=0)
     off = " disabled" if step in PRESSED else ""
-    busy = not off and d["live"] == "working"
+    busy = not off and d["live"] in ("working", "queued")
     tip = WORKING if busy else f"Types {handover.RESUME_LINE} {nn} with these settings into {nn}'s pane."
     sent = ' class="sent"' if step == "done" else ""
     go = (f'<button id="go"{sent}{" disabled" if off or busy else ""} '

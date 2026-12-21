@@ -202,13 +202,16 @@ class SelfArmedTest(Seat):
         code, said = self.armed({"11": "done"})
         self.assertIn(TOLD, said)
         # Guards: one ask woke its seat four times in ten seconds: it answered each from the wake's own words.
-        waiting = {"type": "queue-operation", "operation": "enqueue", "timestamp": utc(time.time() + 5), "content": said}
+        at = lambda s: {"type": "queue-operation", "timestamp": utc(time.time() + s)}
+        waiting = {**at(5), "operation": "enqueue", "content": said}
         reached = {"type": "attachment", "timestamp": utc(time.time() + 5),
                    "attachment": {"type": "queued_command", "prompt": f"<task-notification>\n{said}"}}
-        for record, again in ((waiting, True), (reached, False)):
+        # Bug: a finish told twice, its first wake still in line as its seat's turn ended. One dropped from the line
+        # reached nobody, and is told again.
+        for records, again in (([waiting], False), ([waiting, {**at(-60), "operation": "remove"}], True), ([reached], False)):
             with open(self.held["01"]["transcript"], "w") as f:
-                f.write(json.dumps(record) + "\n")
-            self.assertEqual("Woke on 11" in self.armed({"11": "done"})[1], again, record["type"])
+                f.write("".join(json.dumps(d) + "\n" for d in records))
+            self.assertEqual("Woke on 11" in self.armed({"11": "done"})[1], again, records)
         fresh(self)
         successor.take("01", ["11"])
         self.armed({"11": "done"})

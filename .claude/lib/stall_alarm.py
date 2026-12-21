@@ -1,7 +1,8 @@
 #!/usr/bin/env python3
-"""stall_alarm.py — the stall alarm: one line typed once per stall, to the seat above, then its owner."""
+"""stall_alarm.py — the stall alarm: one line typed once per stall, to the seat that can move it."""
 
 # Plain code deciding nothing. It never reads what lib/told.py tells a wait, so one failing never silences the other.
+# A silent session is timed, never judged by its words: they only tell a question I already saw, which stays quiet.
 
 import json
 import os
@@ -9,7 +10,7 @@ import re
 import time
 import traceback
 
-# Seconds a stall stands before the alarm tells it, and before its owner hears.
+# Seconds a session sits silent before its driver hears, and a slow run stands before its owner does.
 STILL = 3 * 60
 # Seconds a session mid-turn may stay silent, no command of its own
 # running. Measured over 86 turns of one drive, the longest such silence
@@ -17,28 +18,26 @@ STILL = 3 * 60
 HUNG = 10 * 60
 # Seconds a mission's one test run may take before the alarm tells it.
 SLOW = 5 * 60
-# Seconds after my last line in a drive before anything rings about it.
+# Seconds after my last line in a drive before anything slow or frozen rings about it.
 MINE = 15 * 60
 # A move asking me something.
 ASK = re.compile(r"^(ruling|action|answer)\b", re.I)
-# My hold, as a paused drive asks me to lift it.
-HOLD = re.compile(r"\bresume the drive\b", re.I)
 
 # What opens every line the alarm types. tools/successor.py's close reads it
 # as the alarm's, never mine, and a turn it opens is no work.
 ALARM = "Stall alarm: "
 # The opening the alarm typed before its name: transcripts already written hold it.
 OLD = "My timer: "
-CASES = {"standstill": "Waiting on each other", "hang": "Frozen mid-turn", "idle": "Whole drive idle",
-         "ask": "Drive waits on you", "late": "Run overdue", "asked": "Question unread",
-         "slow": "Test run too slow", "forgotten": "Session forgotten", "seat": "Seat idle",
+CASES = {"silent": "Session silent", "hang": "Frozen mid-turn", "late": "Run overdue", "slow": "Test run too slow",
          "unfinished": "No objective finished", "hour": "An hour in"}
 
 HERE = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 STATE = os.path.join(HERE, "state", "stall-alarm")
 LOG = "rings.log"
-# Each ask told, by its top seat: {"03": {"move", "since", "rang"}}. Kept, so a restart of 1100 tells none twice.
-ASKS = "asks.json"
+# Each stall told, as [its key, what its pass keeps of it]. Kept, so a restart of 1100 tells none twice.
+TOLD = "told.json"
+# Whom the log names when a question is mine: nothing is typed.
+ME = "me"
 # Each session the alarm is off for, by number, as tools/stall-alarm.py
 # writes it: {"11": {"title", "session"}}. EVERY turns it off whole.
 OFF = "off.json"
@@ -46,10 +45,6 @@ EVERY = "every"
 # What coming() found at 1100's last pass: a session's Info panel reads it.
 NEXT: list = []
 STAMP = "%Y-%m-%dT%H:%M:%S"
-
-# One wake in a seat's wakes.log, as tools/transcript.py writes it:
-# "2026-11-23T15:28:53 woke on 22 · 22 done".
-WOKE = re.compile(r"^(\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d) woke on ([\d, ]+)")
 
 
 def epoch(stamp: str) -> float:
@@ -66,16 +61,6 @@ def say(kind: str, words: str) -> str:
     return f"{ALARM}{CASES[kind]}. {words}"
 
 
-def woke(lines: list) -> dict:
-    """When a seat's wait last woke on each session, from its wakes.log lines: {"22": epoch}."""
-    out = {}
-    for line in lines:
-        if got := WOKE.match(line):
-            for n in re.findall(r"\d{2}", got.group(2)):
-                out[n] = max(out.get(n, 0.0), epoch(got.group(1)))
-    return out
-
-
 def worked(tail: list) -> float:
     """When a session last started working: its last turn opened by anything but the alarm's own line."""
     import transcripts
@@ -89,144 +74,38 @@ def worked(tail: list) -> float:
     return epoch(transcripts.stamp(tail[0])) if tail else 0.0
 
 
-def waits_on(nn: str, move: str, ups: list) -> str:
-    """The seat above session NN, among `ups`, nearest first, its closed turn's last line waits on, or ""."""
-    import finish
-    import follow
-    if not ups or not move:
-        return ""
-    if finish.DONE.search(move):
-        return ups[0]
-    if not finish.WAIT.search(move):
-        return ""
-    return next((u for u in ups if follow.names(u, move)), "")
+def runs(nn: str, seen: dict, now: float, above: frozenset = frozenset()) -> bool:
+    """Whether session NN's turn is open, or anything it started runs: a command, an agent, a session."""
+    s = seen.get(nn)
+    if not s or s.get("gone") or nn in above:
+        return False
+    # A capped session goes on by itself at its reset.
+    if not s.get("closed") or s.get("capped", 0) > now or any(
+            s.get(k) for k in ("busy", "pending", "behind", "started")):
+        return True
+    return any(runs(k, seen, now, above | {nn}) for k, d in seen.items() if (d.get("ups") or [""])[0] == nn)
 
 
-def stills(sessions: dict, now: float) -> list:
-    """Every pair waiting on each other, as (session, the seat it waits on, since when), from picture()."""
+def silent(seen: dict, now: float, still: float = STILL) -> list:
+    """Every driven session silent STILL seconds, nothing it started running, as (session, its driver, since)."""
     out = []
-    for nn, s in sorted(sessions.items()):
-        if not s.get("closed"):
+    for nn, s in sorted(seen.items()):
+        ups = s.get("ups")
+        if not ups or s.get("gone") or runs(nn, seen, now):
             continue
-        up = waits_on(nn, s.get("move", ""), s.get("ups", []))
-        above = sessions.get(up)
-        if not above or not above.get("closed"):
+        # A builder its stage's tester holds is idle by its lead's own plan, until that tester is ready to launch.
+        if s.get("tester") and s["tester"] not in (seen.get(ups[0]) or {}).get("ready", ()):
             continue
-        if above.get("woke", {}).get(nn, 0.0) >= s["said"]:
-            continue
-        since = max(s["closed"], above["closed"])
-        if now - since >= STILL:
-            out.append((nn, up, since))
+        since = max(s["closed"], s.get("capped", 0))
+        if now - since >= still:
+            out.append((nn, ups[0], since))
     return out
 
 
-def forgotten(sessions: dict, now: float) -> list:
-    """Every driven session its driver woke on, then left idle STILL seconds, as (session, its driver, since)."""
-    def asks_me(nn: str) -> bool:
-        s = sessions.get(nn) or {}
-        return bool(s.get("closed")) and bool(ASK.search(s.get("move") or ""))
-    out = []
-    for nn, s in sorted(sessions.items()):
-        ups, move = s.get("ups") or [], s.get("move") or ""
-        if (not ups or s.get("partial") or not s.get("closed") or ASK.search(move)
-                or any(s.get(k) for k in ("busy", "pending", "behind"))):
-            continue
-        if waits_on(nn, move, ups) != ups[0] or asks_me(ups[0]) or asks_me(ups[-1]):
-            continue  # a drive whose top seat asks me waits on me
-        if (sessions.get(ups[0]) or {}).get("woke", {}).get(nn, 0.0) < s["said"]:
-            continue
-        if now - s["closed"] >= STILL:
-            out.append((nn, ups[0], s["closed"]))
-    return out
-
-
-def still_drives(sessions: dict, now: float) -> list:
-    """Every drive whose sessions all sit idle STILL seconds, as (its top seat, its sessions, since when)."""
-    out = []
-    for top, s in sorted(sessions.items()):
-        if s.get("ups"):
-            continue
-        drive = [top] + [nn for nn, d in sorted(sessions.items()) if d.get("ups") and d["ups"][-1] == top]
-        if len(drive) < 2:
-            continue
-        if any(not sessions[nn].get("closed") or sessions[nn].get(k) for nn in drive
-               for k in ("busy", "pending", "behind")):
-            continue
-        since = max(sessions[nn]["closed"] for nn in drive)
-        if now - since >= STILL:
-            out.append((top, drive, since))
-    return out
-
-
-def idles(sessions: dict, now: float) -> list:
-    """Every still drive whose top seat's `move` is a Wait, as (its top seat, the seats driving another, since)."""
-    import finish
-    return [(top, sorted({sessions[nn]["ups"][0] for nn in drive if sessions[nn].get("ups")}), since)
-            for top, drive, since in still_drives(sessions, now)
-            if finish.WAIT.search(sessions[top].get("move") or "")]
-
-
-def seat_idles(sessions: dict, now: float) -> list:
-    """Every drive holding a seat idle beside ready work, as (top seat, idle seats, since, lead, ready ids)."""
-    whole = {top for top, _, _ in still_drives(sessions, now)}  # a whole drive idle is that case's alone
-    out = []
-    for top, s in sorted(sessions.items()):
-        if s.get("ups") or top in whole:
-            continue
-        drive = [top] + [nn for nn, d in sorted(sessions.items()) if (d.get("ups") or [""])[-1] == top]
-        lead = next((nn for nn in drive if sessions[nn].get("ready")), "")
-        idle = [nn for nn in drive[1:] if sessions[nn].get("closed") and not sessions[nn].get("partial")
-                and not any(sessions[nn].get(k) for k in ("busy", "pending", "behind"))
-                and not ASK.search(sessions[nn].get("move") or "") and now - sessions[nn]["closed"] >= STILL]
-        if lead and idle:
-            out.append((top, idle, min(sessions[nn]["closed"] for nn in idle), lead, sessions[lead]["ready"]))
-    return out
-
-
-def seat_line(idle: list, since: float, lead: str, ready: list) -> str:
-    """The alarm's words for a drive's owner: the seats idle, since when, and the ready missions."""
-    def listed(ids: list) -> str:
-        return " and ".join(", ".join(ids).rsplit(", ", 1))
-    one = len(idle) == 1
-    return say("seat", f"Session{'' if one else 's'} {listed(idle)} {'sits' if one else 'sit'} idle since "
-                       f"{hour(since)}, while session {lead}'s plan holds {listed(ready)} ready. "
-                       f"Launch {'it' if len(ready) == 1 else 'them'}.")
-
-
-def owner(top: str, drive: set) -> str:
-    """Whom a drive's speed belongs to, by the-drives.md's table."""
-    import drive as drives
-    return advisor(drive) if drives.record(top).get("chain") else top
-
-
-def heads(nn: str) -> bool:
-    """Whether session NN is my driver, or a team's lead: a zero seat holding its plan."""
-    import launch
-    return launch.driver(nn) or bool(launch.teams([nn]))
-
-
-def asks(sessions: dict, now: float) -> list:
-    """Every still drive whose top seat heads() and asks me, but one driven on topics alone."""
-    return [(top, drive, since) for top, drive, since in still_drives(sessions, now)
-            if ASK.search(sessions[top].get("move") or "")
-            and not all(sessions[nn].get("partial") for nn in drive[1:]) and heads(top)]
-
-
-def advisor(drive: set) -> str:
-    """The running advisor an idle drive's ask tells, one listing its sessions first, or ""."""
-    import advising
-    import follow
-    import registry
-    held = registry.entries()
-    found = [(not any(n in drive and follow.same(r, held.get(n), n) for n, r in listed.items()), nn)
-             for nn, listed in advising.lists(held) if nn not in drive]
-    return min(found)[1] if found else ""
-
-
-def ask_line(top: str, title: str, since: float, move: str) -> str:
-    """The alarm's words for my advisor: the drive, since when, and its top seat's move."""
-    return say("ask", f"The drive of session {top}, {title}, sits idle since {hour(since)}, "
-                      f'and its top seat asks me: "{move}"')
+def silent_line(nn: str, since: float) -> str:
+    """The alarm's words for a silent session's driver."""
+    return say("silent", f"Session {nn} sits silent since {hour(since)}, and nothing it started runs. "
+                         "Send it its answer, its next work, or its stop.")
 
 
 def hangs(sessions: dict, now: float) -> list:
@@ -236,50 +115,21 @@ def hangs(sessions: dict, now: float) -> list:
             and s.get("grew") and now - s["grew"] >= HUNG]
 
 
-def unanswered(sessions: dict, now: float) -> list:
-    """Every driven session's ask its seat left unanswered STILL seconds, as (session, seat above, since)."""
-    import finish
-    out = []
-    for nn, s in sorted(sessions.items()):
-        ups, move = s.get("ups") or [], s.get("move") or ""
-        above = sessions.get(ups[0]) if ups else None
-        if (not above or s.get("partial") or not s.get("closed") or not ASK.search(move)
-                or HOLD.search(move) or finish.DONE.search(move)):
-            continue
-        # The seat works on it, or carried it up: its own ask is its own seat's.
-        if not above.get("closed") and above.get("woke", {}).get(nn, 0.0) >= s["said"]:
-            continue
-        if above.get("closed", 0.0) >= s["closed"] and ASK.search(above.get("move") or ""):
-            continue
-        if now - s["closed"] >= STILL:
-            out.append((nn, ups[0], s["closed"]))
-    return out
+def hang_line(nn: str, since: float) -> str:
+    """The alarm's words for each seat above a session frozen mid-turn."""
+    return say("hang", f"Session {nn} is silent since {hour(since)}, in the middle of a turn.")
 
 
-def slow(sessions: dict, runs: list) -> list:
+def slow(sessions: dict, held: list) -> list:
     """Each slow run a team lead's mission holds, as (session, its lead, the run, its start, its limit)."""
     import launch
     out = []
-    for nn, what, since, limit in runs:
+    for nn, what, since, limit in held:
         s = sessions.get(nn) or {}
         ups = s.get("ups") or []
         if ups and not s.get("partial") and launch.teams([ups[0]]):
             out.append((nn, ups[0], what, since, limit))
     return out
-
-
-def lines(kind: str, nn: str, up: str, since: float, ups: list) -> list:
-    """Whom the alarm tells, nearest seat first up to the owner, and its words, as [(seat, line)]."""
-    at = hour(since)
-    if kind == "idle":
-        return [(u, say(kind, f"Your whole drive sits idle since {at}.")) for u in ups]
-    if kind == "hang":
-        return [(u, say(kind, f"Session {nn} is silent since {at}, in the middle of a turn.")) for u in ups]
-    if kind == "forgotten":
-        return [(up, say(kind, f"Session {nn} sits idle since {at}, and you sent it nothing."))]
-    rest = ups[ups.index(up) + 1:] if up in ups else []
-    return [(up, say(kind, f"Session {nn} waits on you since {at}."))] + [
-        (u, say(kind, f"Session {nn} waits on session {up} since {at}.")) for u in rest]
 
 
 def late_line(what: str, since: float, usually: str) -> str:
@@ -302,16 +152,53 @@ def pending(tail: list) -> bool:
     return bool(asked - answered)
 
 
+# What opens a turn's account of work, where a session's name brings me nothing, and what ends it.
+ACCOUNT = re.compile(r"^\s*\*\*(?:Done|Running)[.:]?\*\*", re.I)
+LABEL = re.compile(r"^\s*\*\*[^*]+\*\*\s*$")
+TO_ME = re.compile(r"\byou(?:rs?)?\b", re.I)
+
+
+def brings(words: str, nn: str) -> bool:
+    """Whether a driver's closing WORDS bring me session NN's question: a sentence to me names it."""
+    import follow
+    account = False
+    for line in words.splitlines():
+        account = bool(ACCOUNT.match(line)) or account and not LABEL.match(line)
+        if not account and any(follow.names(nn, said) and (TO_ME.search(said) or ASK.match(said))
+                               for said in re.split(r"(?<=[.!?])\s+", line)):
+            return True
+    return False
+
+
+def brought(up: str, nn: str, since: str) -> bool:
+    """Whether driver UP told me of session NN's question in a turn it closed since the stamp SINCE."""
+    import registry
+    import transcripts
+    # A driver handed over since told me in the conversation before this one.
+    return any(brings(words, nn) for path in [*transcripts.handed(up), transcripts.of(registry.entries().get(up))]
+               if path and os.path.isfile(path) for _, words in transcripts.closings(path, since))
+
+
 def picture() -> dict:
-    """Every session of a running, unpaused drive, as stills() and hangs() read it."""
+    """Every session of a running, unpaused drive, as runs(), silent() and hangs() read it."""
+    import wake
+    with wake.once():
+        return drawn()
+
+
+def drawn() -> dict:
+    """picture(), from one reading of this Mac's processes."""
     import drive
     import finish
+    import follow
     import registry
     import successor
+    import ties
     import transcripts
     import wake
     held, live = registry.entries(), registry.claude_records()
     over, topics = successor.driven_all(held), successor.topics(held)
+    testers, pushing = held_by_testers(held), wake.pushing()
 
     def ups(nn: str) -> list:
         found = []
@@ -319,6 +206,17 @@ def picture() -> dict:
             found.append(nn)
         return found
 
+    def ended(rec: dict, claude: dict):
+        """When the session's last turn closed, in epoch seconds, or 0 while one runs."""
+        if rec.get("ai"):  # another company's AI closes no turn in a transcript: its program says when it fell idle
+            return 0.0 if claude.get("status") == "busy" else (claude.get("statusUpdatedAt") or 0) / 1000
+        path = rec.get("transcript", "")
+        return epoch(transcripts.closed_at(path) or "") if os.path.isfile(path) else 0.0
+
+    # Each session holding one it launched, driven or not, that still works.
+    started = {ties.launcher(nn, held) for nn, rec in held.items() if (claude := live.get(rec.get("session_id")))
+               and (claude.get("status") == "busy" or not ended(rec, claude)
+                    or wake.working(int(claude.get("pid") or 0)))}
     out = {}
     for nn in sorted(set(over) | set(over.values())):
         rec, chain = held.get(nn) or {}, ups(nn)
@@ -326,21 +224,42 @@ def picture() -> dict:
             continue
         path = rec.get("transcript", "")
         claude = live.get(rec.get("session_id")) or {}
-        closed = transcripts.closed_at(path) if os.path.isfile(path) else None
+        closed, pid, tail = ended(rec, claude), int(claude.get("pid") or 0), registry.tail(path)
         said, at, move = transcripts.last_said(path) if closed else ("", {}, "")
-        try:
-            with open(os.path.join(registry.folder(nn), wake.LOG)) as f:
-                log = f.read().splitlines()
-        except OSError:
-            log = []
-        tail = registry.tail(path)
-        out[nn] = {"ups": chain, "title": rec.get("title", ""), "partial": nn in topics,
-                   "closed": epoch(closed or ""), "said": epoch(transcripts.stamp(at)) if said else 0.0,
-                   "move": move, "woke": woke(log), "busy": claude.get("status") == "busy",
-                   "behind": wake.working(int(claude.get("pid") or 0)),
+        kept = successor.taken(chain[0]).get(nn) if chain else None
+        # A move asking its own stop is its driver's to close, never a question of mine.
+        asks = bool(closed and ASK.search(move) and not finish.DONE.search(move))
+        cap = finish.cap(tail)
+        reset = finish.reset_of(cap, rec.get("account", "")) if cap else 0
+        out[nn] = {"ups": chain, "partial": nn in topics, "gone": not claude, "closed": closed, "move": move,
+                   "mine": bool(kept and asks and follow.mine_to_answer(chain[0], nn, kept)),
+                   "shown": bool(chain and asks and brought(chain[0], nn, transcripts.stamp(at))),
+                   "busy": claude.get("status") == "busy",
+                   "behind": wake.working(pid), "started": nn in started or bool(closed) and (
+                       wake.testing(claude) or not pushing.isdisjoint({nn, pid})),
                    "grew": os.path.getmtime(path) if os.path.isfile(path) else 0.0,
-                   "pending": pending(tail), "failed": bool(finish.failed(tail)), "worked": worked(tail),
-                   "ready": ready(nn)}
+                   "pending": pending(tail), "failed": bool(finish.failed(tail)),
+                   "capped": reset + finish.AFTER if reset else 0,
+                   "worked": closed if rec.get("ai") else worked(tail),
+                   "ready": ready(nn), "tester": testers.get(nn, "")}
+    return out
+
+
+def held_by_testers(held: dict) -> dict:
+    """Each session whose mission is marked whole and waits on its stage's tester, by number: that tester's id."""
+    import needs
+    import page
+    import plans
+    out, stopped = {}, {}
+    for nn, (lead, k) in plans.owners(held).items():
+        p = plans.plan(lead)
+        t = needs.tester(p, k)
+        if not t or not needs.marked(plans.mission(lead, k)):
+            continue
+        if lead not in stopped:
+            stopped[lead] = page.tool("needs").seen(lead, p)[0]
+        if t not in stopped[lead]:
+            out[nn] = t
     return out
 
 
@@ -377,14 +296,10 @@ def tell(what: str, seat: str, line: str) -> bool:
     return True
 
 
-def worked_since(seen: dict, seats, told: float) -> bool:
-    """Whether a session among `seats` started working after `told`."""
-    return any((seen.get(nn) or {}).get("worked", 0.0) > told for nn in seats)
-
-
 def silenced(rung: dict, seen: dict) -> None:
     """Each stall told is forgotten once one of its sessions starts working."""
-    for key in [k for k, kept in rung.items() if worked_since(seen, kept["seats"], kept["told"])]:
+    for key in [k for k, kept in rung.items()
+                if any((seen.get(nn) or {}).get("worked", 0.0) > kept["told"] for nn in kept["seats"])]:
         del rung[key]
 
 
@@ -427,8 +342,9 @@ def off(*numbers: str) -> bool:
 def my_last(nn: str, since: float) -> float:
     """When my newest line reached session NN at or after `since`, to its minute's end, or 0."""
     import registry
+    import transcripts
     import typist
-    path = (registry.entries().get(nn) or {}).get("transcript", "")
+    path = transcripts.of(registry.entries().get(nn))
     said = typist.mine_since(nn, path, time.strftime(STAMP, time.localtime(since))) if os.path.isfile(path) else []
     if not said:
         return 0.0
@@ -445,8 +361,16 @@ def with_them(seen: dict, now: float, *numbers: str) -> float:
 
 
 def quiet(seen: dict, now: float, *numbers: str) -> bool:
-    """Whether nothing rings about these sessions now: turned off, or I typed into their drive lately."""
+    """Whether nothing slow or frozen rings about these sessions now: turned off, or I typed into their drive lately."""
     return off(*numbers) or bool(with_them(seen, now, *numbers))
+
+
+def talked(nn: str, now: float) -> float:
+    """When I last typed a sentence into session NN, in the last MINE seconds, or 0."""
+    import typist
+    # My line into its driver, my Send or my button leaves its silence to that driver: only sentences there hold it.
+    said = typist.sentences(nn, time.strftime(STAMP, time.localtime(now - MINE)))
+    return epoch(said[-1]) if said else 0.0
 
 
 def coming(seen: dict, now: float, rung: dict) -> list:
@@ -454,33 +378,20 @@ def coming(seen: dict, now: float, rung: dict) -> list:
     # A frozen session or a late run shows only STILL seconds from its ring, so work going well shows none.
     import drive as drives
     import page
-    tab, far = page.tool("tests-page"), now + 86400
-
-    def whole(top: str) -> list:
-        return [top, *(nn for nn, s in seen.items() if (s.get("ups") or [""])[-1] == top)]
-    found = [(("standstill", nn), [nn], seen[nn]["ups"], since + STILL) for nn, _, since in stills(seen, far)]
+    tab = page.tool("tests-page")
+    # A question that is mine, or that I saw, is typed nowhere, so no line of it comes.
+    found = [(("silent", nn), [nn], [up], since + STILL) for nn, up, since in silent(seen, now, 0)
+             if not seen[nn].get("mine") and not seen[nn].get("shown") and not drives.held(seen[nn]["ups"][-1])]
     found += [(("hang", nn), [nn], seen[nn]["ups"], since + HUNG) for nn, since in hangs(seen, now + HUNG - STILL)]
-    first = {nn for _, about, to, _ in found for nn in (*about, *to[:1])}
-    found += [(("forgotten", nn), [nn], [up], since + STILL) for nn, up, since in forgotten(seen, far)
-              if not first & {nn, up}]
-    first = {nn for _, about, to, _ in found for nn in (*about, *to[:1])}
-    found += [(("idle", top), whole(top), [top], since + STILL) for top, seats, since in idles(seen, far)
-              if not drives.held(top) and not first & {top, *seats}]
-    found += [(("ask", top), drive, [advisor(set(drive))], since + STILL) for top, drive, since in asks(seen, far)
-              if not drives.held(top) and not HOLD.search(seen[top]["move"])]
-    found += [(("seat", top), [nn for nn in idle if not off(nn)], [owner(top, set(whole(top)))], since + STILL)
-              for top, idle, since, _, _ in seat_idles(seen, far) if not drives.held(top)]
-    told = [(("asked", nn), [nn], [up], since + STILL) for nn, up, since in unanswered(seen, far)]
-    told += [(("slow", nn, what, int(since)), [nn], [nn, up], since + limit)
-             for nn, up, what, since, limit in slow(seen, tab.slow_runs(now + STILL, SLOW))]
-    for key, about, to, at in told:
-        top, kept = seen[key[1]]["ups"][-1], rung.get(key)
+    for nn, up, what, since, limit in slow(seen, tab.slow_runs(now + STILL, SLOW)):
+        key, to, at = ("slow", nn, what, int(since)), [nn, up], since + limit
+        top, kept = seen[nn]["ups"][-1], rung.get(key)
         if drives.held(top):
             continue
         # Told already, its owner is told STILL seconds on, once.
         if kept and "owner" not in kept and top not in to:
             key, to, at = (*key, "owner"), [top], kept["told"] + STILL
-        found.append((key, about, to, at))
+        found.append((key, [nn], to, at))
     found += [(("late", nn, what, int(since)), [nn], [nn], tab.late_at(since, usual))
               for nn, what, since, usual in tab.late_runs(now + STILL)]
     import unfinished
@@ -491,9 +402,9 @@ def coming(seen: dict, now: float, rung: dict) -> list:
               and not drives.held(seen[nn]["ups"][-1])]
     out = []
     for key, about, to, at in found:
-        if key in rung or not about or not any(to) or off(*about):
+        if key in rung or not any(to) or off(*about):
             continue
-        mine = with_them(seen, now, *about)
+        mine = talked(about[0], now) if key[0] == "silent" else with_them(seen, now, *about)
         out.append({"at": max(at, mine + MINE if mine else 0), "about": about, "to": to})
     return sorted(out, key=lambda r: r["at"])
 
@@ -503,106 +414,92 @@ def next_for(nn: str) -> dict:
     return next((r for r in NEXT if nn in r["about"] or nn in r["to"]), {})
 
 
-def stall_once(rung: dict, now: float = 0) -> list:
-    """One pass: each question unread and slow run told once, to its seat, then its owner; returns what rang."""
+def silent_once(rung: dict, now: float = 0) -> list:
+    """One pass: each silent session told once, to its driver; a question I saw, or mine to answer, to nobody."""
+    import drive
+    now = now or time.time()
+    seen = picture()
+    silenced(rung, seen)
+    rang = []
+    for nn, up, since in silent(seen, now, 0):
+        key, s = ("silent", nn), seen[nn]
+        told = {"told": now, "seats": [nn]}
+        if key in rung:
+            continue
+        if s.get("shown"):
+            # Kept at once: its driver's conversation may be gone by the next look.
+            rung[key] = told
+            log(f"asked of {nn} since {hour(since)}: its driver {up} brought it to me")
+            continue
+        if now - since < STILL or drive.held(s["ups"][-1]) or off(nn) or talked(nn, now):
+            continue
+        if s.get("mine"):
+            if now - since >= MINE:
+                rung[key] = told
+                log(f"asked of {nn} since {hour(since)}: told {ME}")
+                rang.append((nn, ME))
+            continue
+        what = f"silent of {nn} since {hour(since)}"
+        if tell(what, up, silent_line(nn, since)):
+            rung[key] = told
+            log(f"{what}: told {up}")
+            rang.append((nn, up))
+    return rang
+
+
+def hang_once(rung: dict, now: float = 0) -> list:
+    """One pass: each session frozen mid-turn told once, to each seat above it; returns what rang."""
+    now = now or time.time()
+    seen = picture()
+    silenced(rung, seen)
+    rang = []
+    for nn, since in hangs(seen, now):
+        if ("hang", nn) in rung or quiet(seen, now, nn):
+            continue
+        what = f"hang of {nn} since {hour(since)}"
+        typed = [up for up in seen[nn]["ups"] if tell(what, up, hang_line(nn, since))]
+        if typed:
+            rung["hang", nn] = {"told": now, "seats": [nn]}
+            log(f"{what}: told {', '.join(typed)}")
+            rang.append((nn, since))
+    return rang
+
+
+def slow_once(rung: dict, now: float = 0) -> list:
+    """One pass: each slow run told once, to its session and lead, then its owner; returns what rang."""
     import drive
     import page
     now = now or time.time()
     seen = picture()
     silenced(rung, seen)
-    found = {}
-    for nn, up, since in unanswered(seen, now):
-        move = seen[nn]["move"]
-        found[("asked", nn)] = (
-            [(up, say("asked", f'Session {nn} asks you since {hour(since)}, unanswered: "{move}"'))],
-            say("asked", f'Session {nn} asks session {up} since {hour(since)}, unanswered: "{move}"'), since)
-    for nn, up, what, since, limit in slow(seen, page.tool("tests-page").slow_runs(now, SLOW)):
-        advice = (f"Let it go on unless it is stuck, or ask session {up}." if what.startswith("Walk") else
-                  f"Cut it to the files you changed and your objectives name, or ask session {up} to let it go on.")
-        found[("slow", nn, what, int(since))] = (
-            [(nn, say("slow", f'Your run "{what}" runs since {hour(since)}, past {limit // 60} minutes. {advice}')),
-             (up, say("slow", f'Session {nn}\'s run "{what}" runs since {hour(since)}. Say go on, or cut it.'))],
-            say("slow", f'Session {nn}\'s run "{what}" runs since {hour(since)}, under session {up}.'), since)
-    for key in [k for k in rung if k[0] == "slow" and k not in found]:
+    found = {("slow", nn, what, int(since)): (nn, up, what, since, limit)
+             for nn, up, what, since, limit in slow(seen, page.tool("tests-page").slow_runs(now, SLOW))}
+    for key in [k for k in rung if k not in found]:
         del rung[key]
     rang = []
-    for key, (first, owner_line, since) in found.items():
-        kind, nn = key[0], key[1]
-        owner = seen[nn]["ups"][-1]
-        what = f"{kind} of {nn} since {hour(since)}"
-        if drive.held(owner) or quiet(seen, now, nn):
+    for key, (nn, up, what, since, limit) in found.items():
+        top, at = seen[nn]["ups"][-1], hour(since)
+        if drive.held(top) or quiet(seen, now, nn):
             continue
+        named = f"slow of {nn} since {at}"
         if key not in rung:
-            told = [seat for seat, line in first if tell(what, seat, line)]
+            advice = (f"Let it go on unless it is stuck, or ask session {up}." if what.startswith("Walk") else
+                      f"Cut it to the files you changed and your objectives name, or ask session {up} to let it go on.")
+            first = [(nn, f'Your run "{what}" runs since {at}, past {limit // 60} minutes. {advice}'),
+                     (up, f'Session {nn}\'s run "{what}" runs since {at}. Say go on, or cut it.')]
+            told = [seat for seat, words in first if tell(named, seat, say("slow", words))]
             if told:
                 rung[key] = {"told": now, "seats": [nn, *seen[nn]["ups"]]}
-                log(f"{what}: told {', '.join(told)}")
-                rang.append((kind, nn, told))
+                log(f"{named}: told {', '.join(told)}")
+                rang.append((nn, told))
             continue
-        kept, seats = rung[key], [seat for seat, _ in first]
-        if owner in seats or "owner" in kept or now - kept["told"] < STILL:
+        kept = rung[key]
+        if top in (nn, up) or "owner" in kept or now - kept["told"] < STILL:
             continue
-        if tell(what, owner, owner_line):
+        if tell(named, top, say("slow", f'Session {nn}\'s run "{what}" runs since {at}, under session {up}.')):
             kept["owner"] = now
-            log(f"{what}: told the owner {owner}")
-            rang.append((kind, nn, [owner]))
-    return rang
-
-
-def once(rung: dict, now: float = 0) -> list:
-    """One pass: each standstill, hang, forgotten session and idle drive told once; returns what rang."""
-    import drive
-    now = now or time.time()
-    seen = picture()
-    silenced(rung, seen)
-    found = [("standstill", nn, up, since, [nn, *seen[nn]["ups"]]) for nn, up, since in stills(seen, now)
-             if not quiet(seen, now, nn)] + [
-        ("hang", nn, (seen[nn]["ups"] or [""])[0], since, [nn]) for nn, since in hangs(seen, now)
-        if not quiet(seen, now, nn)]
-    # A drive idle whose sessions rang already is told once, by that.
-    told = {nn for _, nn, _, _, _ in found} | {up for _, _, up, _, _ in found}
-    for nn, up, since in forgotten(seen, now):
-        if not told & {nn, up} and not quiet(seen, now, nn):
-            found.append(("forgotten", nn, up, since, [nn, up]))
-    told |= {nn for _, nn, _, _, _ in found} | {up for _, _, up, _, _ in found}
-    for top, seats, since in idles(seen, now):
-        whole = [top, *(nn for nn, s in seen.items() if (s.get("ups") or [""])[-1] == top)]
-        if not drive.held(top) and not told & {top, *seats} and not quiet(seen, now, *whole):
-            found.append(("idle", top, "", since, whole))
-    rang = []
-    for kind, nn, up, since, seats in found:
-        key, what = (kind, nn), f"{kind} of {nn} since {hour(since)}"
-        if key in rung:
-            continue
-        ups = [nn] if kind == "idle" else seen[nn]["ups"]
-        typed = [seat for seat, line in lines(kind, nn, up, since, ups) if tell(what, seat, line)]
-        if not typed:
-            continue
-        rung[key] = {"told": now, "seats": seats}
-        log(f"{what}: told {', '.join(typed)}")
-        rang.append((kind, nn, up, since))
-    return rang
-
-
-def seat_once(rung: dict, now: float = 0) -> list:
-    """One pass: each seat idle beside ready work told once to its drive's owner; returns what rang."""
-    import drive as drives
-    now = now or time.time()
-    seen = picture()
-    silenced(rung, seen)
-    rang = []
-    for top, idle, since, lead, ids in seat_idles(seen, now):
-        key = ("seat", top)
-        drive = {top, *(nn for nn, s in seen.items() if (s.get("ups") or [""])[-1] == top)}
-        idle = [nn for nn in idle if not quiet(seen, now, nn)]
-        if not idle or key in rung or drives.held(top) or not (to := owner(top, drive)):
-            continue
-        what = f"seat idle in {top}'s drive since {hour(since)}"
-        if not tell(what, to, seat_line(idle, since, lead, ids)):
-            continue
-        rung[key] = {"told": now, "seats": [*idle, lead]}
-        log(f"{what}: told {to}")
-        rang.append((top, to, since))
+            log(f"{named}: told the owner {top}")
+            rang.append((nn, [top]))
     return rang
 
 
@@ -670,58 +567,48 @@ def unfinished_once(now: float = 0) -> list:
     return rang
 
 
-def standing() -> dict:
-    """Each ask ASKS keeps, or {} when it holds none."""
+def told_before() -> dict:
+    """Each stall TOLD keeps, by its key, or {} when it holds none."""
     try:
-        with open(os.path.join(STATE, ASKS)) as f:
-            got = json.load(f)
-    except (OSError, ValueError):
+        with open(os.path.join(STATE, TOLD)) as f:
+            return {tuple(key): kept for key, kept in json.load(f)}
+    except (OSError, ValueError, TypeError):
         return {}
-    return got if isinstance(got, dict) else {}
 
 
-def ask_once(now: float = 0) -> list:
-    """One pass: each idle drive's ask told once to my advisor; returns what rang."""
-    import drive as drives
+def keep_told(told: dict) -> None:
+    """Every stall told, kept for 1100's next start, written only when one changed."""
     import registry
-    now = now or time.time()
-    seen, before = picture(), standing()
-    kept = {top: dict(a) for top, a in before.items()
-            if top in seen and not worked_since(seen, [top, *(nn for nn, s in seen.items()
-                                                             if (s.get("ups") or [""])[-1] == top)],
-                                                a.get("rang", 0.0))}
-    rang = []
-    for top, drive, since in asks(seen, now):
-        move = seen[top]["move"]
-        if top in kept or quiet(seen, now, *drive) or drives.held(top) or HOLD.search(move) or not (to := advisor(set(drive))):
-            continue
-        if not tell(f"ask of {top}", to, ask_line(top, seen[top].get("title", ""), since, move)):
-            continue
-        kept[top] = {"move": move, "since": since, "rang": now}
-        log(f"ask of {top} since {hour(since)}: told my advisor {to}")
-        rang.append((top, to, since))
-    if kept != before:
-        registry.write_whole(os.path.join(STATE, ASKS), json.dumps(kept, indent=1) + "\n")
-    return rang
+    if told != told_before():
+        registry.write_whole(os.path.join(STATE, TOLD), json.dumps([[k, v] for k, v in told.items()], indent=1) + "\n")
 
 
 def watch(every: int = 60) -> None:
     """1100's stall alarm, for good: every pass each `every` seconds, one failing never silencing another."""
     # Time passing writes no file, so this is a timer, on a thread 1100 alone starts.
-    rung: dict = {}
-    late: set = set()
-    stalls: dict = {}
-    seats: dict = {}
+    # My pause in a full session is time passing too: its handover starts here.
+    import page
+    before = told_before()
+
+    def of(kind: str) -> dict:
+        return {key: kept for key, kept in before.items() if key[0] == kind}
+    silences, frozen, slows = of("silent"), of("hang"), of("slow")
+    # Nothing clears a late run's key while 1100 runs, so a start drops those a day old.
+    late = {key for key in of("late") if time.time() - key[3] < 86400}
     while True:
-        for a_pass in (lambda: once(rung), lambda: late_once(late), ask_once, lambda: stall_once(stalls),
-                       lambda: seat_once(seats), unfinished_once):
+        for a_pass in (lambda: silent_once(silences), lambda: hang_once(frozen), lambda: late_once(late),
+                       lambda: slow_once(slows), unfinished_once, lambda: page.tool("handover-page").unpressed()):
             try:
                 a_pass()
             except Exception:
                 traceback.print_exc()
+        told = {**silences, **frozen, **slows, **dict.fromkeys(late, {})}
         try:
-            NEXT[:] = coming(picture(), time.time(), {
-                **rung, **stalls, **seats, **dict.fromkeys(late, {}), **{("ask", top): {} for top in standing()}})
+            keep_told(told)
+        except Exception:
+            traceback.print_exc()
+        try:
+            NEXT[:] = coming(picture(), time.time(), told)
         except Exception:
             NEXT.clear()
             traceback.print_exc()

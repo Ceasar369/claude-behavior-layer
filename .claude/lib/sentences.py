@@ -7,17 +7,23 @@
 
 import re
 
-from items import HEADING, QUOTE, numbers
+from items import HEADING, QUOTE
 
 TITLE_MAX, SENTENCE_MAX, BODY_MAX = 5, 9, 8
-# A sentence is held only past SENTENCE_HOLD words, so a slip of one or two
-# passes. Its refusal still asks SENTENCE_MAX, the rule a session writes to.
+# An item's sentence is held only past SENTENCE_HOLD words: rewriting reads its whole conversation again.
+# A turn's sentence past TURN_HOLD words, and its body past BODY_MAX sentences, leave a lesson; a body
+# past BODY_HOLD is still held.
 SENTENCE_HOLD = 11
+TURN_HOLD = 14
+BODY_HOLD = 16
 # Every Stop hook's hold ends on this. I never see a held turn, so an answer to a hold
 # must stand whole, never pointing at items "above".
 UNSEEN = ("I never see a held turn, only the one after it: write your whole answer again, "
         "fixed, then end your turn.")
 SEND_TO = r"Send to session (\d{2})"
+# talking.md's five hand-off shapes, each as it opens its line, its closing full stop left to the reader.
+HANDOFF_SHAPE = (rf"(?:{SEND_TO}|" r"Send my verdicts on session \d{2}['’]s page|"
+                 r"Type `[^`\n]+`(?: here| in session \d{2})?|Paste `[^`\n]+` into [^\n]+?)")
 
 FENCE = re.compile(r"^\s*```")
 LABEL = re.compile(r"^\s*\*\*[^*]+\*\*\s*$")
@@ -91,53 +97,4 @@ def sentences(line: str) -> list:
     for part in SPLIT.split(held.strip()):
         shown = MARKER.sub("", HELD.sub(lambda m: kept[int(m.group(1))], part)).strip()
         out.append((shown, words(part)))
-    return out
-
-
-# hooks/shown.py's two readers of a named thing, as talking.md rules: "Each
-# number, question, page or coined word it names is restated or defined there."
-
-# A numbered label: "fix 3", "steps 1 to 5". "Member Type 1" is our own name, never one.
-NUMBERED = re.compile(r"(?<!member )\b(fix(?:es)?|types?|steps?|options?|points?|missions?)\s+"
-                      r"(\d+(?:\s*(?:,\s*|\s+and\s+|\s+to\s+|–|-)\s*\d+)*)\b", re.I)
-# A line laying one out: "3 · its title", "**Fix 3: …**", or a numbered list's "3. …".
-LAID = re.compile(r"^[\s>*#-]*(?:(?:item|fix|type|step|option|point|mission)\s+)?(\d+)\s*(?:·|:|[.)]\s|—|–)",
-                  re.I | re.M)
-# What opens a label's own words, right after its number: "fix 3, the login copy".
-OWN_WORDS = (",", "·", ":", "(", "—", "–")
-
-
-def unlaid(text: str, whole: str) -> list:
-    """Each numbered label TEXT names, as "fix 3", that WHOLE, the turn, never lays out."""
-    shown = {int(m.group(1)) for m in LAID.finditer(whole)}
-    out = []
-    for line in outside(text):
-        line = QUOTE.sub("", CODE.sub("", line))
-        for m in NUMBERED.finditer(line):
-            if line[m.end():m.end() + 3].lstrip()[:1] in OWN_WORDS:
-                continue
-            if not set(numbers(m.group(2))) <= shown:
-                out.append(m.group(0))
-    return list(dict.fromkeys(out))
-
-
-# Words a session coined that I could not follow, each met in a break: "the
-# stash", "the bell", "a card". It grows with each break. "Seat" and "fold"
-# stay off: my own skills and tools type both, so every turn naming a seat
-# would be held.
-COINED = ("stash", "bell", "card", "builder session", "library")
-# A card I pay with is plain.
-PAID = re.compile(r"\b(?:credit|debit|payment|bank)\s+cards?\b", re.I)
-
-
-def undefined(text: str, whole: str) -> list:
-    """Each coined word TEXT names that WHOLE, the turn, never defines, as "stash is …"."""
-    said = "\n".join(QUOTE.sub("", CODE.sub("", PAID.sub("", line))) for line in outside(text))
-    whole = PAID.sub("", whole)
-    out = []
-    for word in COINED:
-        named = rf"\b{word}(?:s|es)?"
-        if re.search(rf"{named}\b", said, re.I) and not re.search(
-                rf"{named}\s*(?:[:(]|\s(?:is|are|means)\b)", whole, re.I):
-            out.append(word)
     return out

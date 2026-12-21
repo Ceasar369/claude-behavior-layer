@@ -39,6 +39,7 @@ arms it at each turn's end, with --rewake: every session it follows, by
 lib/follow.py, and drives, by lib/successor.py. A bookmark moves once its
 session read the wake: never read, the next arm says "told before, never
 read". What wakes a driver, and what moves quietly, is lib/follow.py's.
+A lone session I speak to myself wakes its driver once, let go: "yours".
 """
 
 import argparse
@@ -63,6 +64,8 @@ import handover  # noqa: E402
 import hear  # noqa: E402
 import registry  # noqa: E402
 import successor  # noqa: E402
+import ties  # noqa: E402
+import transcripts  # noqa: E402
 import typist  # noqa: E402
 import wake  # noqa: E402
 import waves  # noqa: E402
@@ -97,8 +100,11 @@ def dead(n: str, mark: str) -> dict:
 def unwakeable(me: str, numbers: list, marks: dict, same=lambda: True) -> dict:
     """Each session's last finish, once seat ME drives every one and each reads dead, SETTLE seconds on too, else {}."""
     # An idle session is dead to its driver alone, who moves it. One only followed is moved by others, so its wait runs.
+    # So is one whose Wait another hand ends, or whose wake still waits in line for ME: neither is its driver's to move.
     driven = successor.taken(me)
-    if not numbers or not all(n in driven and dead(n, marks[n]) for n in numbers):
+    if not numbers or not all(
+            n in driven and not driven[n].get("read") and (f := dead(n, marks[n]))
+            and not (f["kind"] == "waits" and follow.elsewhere(me, n, driven[n], f["move"], numbers)) for n in numbers):
         return {}
     time.sleep(SETTLE)
     last = {n: dead(n, marks[n]) for n in numbers}
@@ -117,6 +123,21 @@ def nothing_wakes(me: str, last: dict) -> None:
     wake.log(me, "nothing can wake this wait · " + dead_lines(last).replace("\n", "; "))
 
 
+def watched(numbers) -> tuple:
+    """Each file whose write can move these sessions' finishes, and their processes."""
+    held, live = registry.entries(), registry.claude_records()
+    files, pids = [], []
+    for n in numbers:
+        rec = held.get(n) or {}
+        pid = (live.get(rec.get("session_id")) or rec).get("pid")
+        files += [rec.get("transcript", ""), registry.folder(n)] + [
+            os.path.expanduser(f"{base}/sessions/{pid}.json") for base in registry.LIVE if pid]
+        # Another company's AI publishes its state among ais.RUNS, and finishes in its folder: lib/finish.py.
+        files += [os.path.join(ais.RUNS, f"{pid}.json")] if pid and rec.get("ai") else []
+        pids += [pid] if pid else []
+    return files, pids
+
+
 def wait(numbers: list, marks: dict, limit: int, me: str) -> tuple:
     """Each session's finish once one is new, whether no finish ended it, and each last finish when nothing can wake ME."""
     if last := unwakeable(me, numbers, marks):
@@ -129,14 +150,7 @@ def wait(numbers: list, marks: dict, limit: int, me: str) -> tuple:
             got[n] = finish.read(n, marks[n])
         return any(finish.new(got[n], marks[n]) for n in numbers)
 
-    held, live = registry.entries(), registry.claude_records()
-    files, pids = [], []
-    for n in numbers:
-        rec = held.get(n) or {}
-        pid = (live.get(rec.get("session_id")) or rec).get("pid")
-        files += [rec.get("transcript", "")] + [
-            os.path.expanduser(f"{base}/sessions/{pid}.json") for base in registry.LIVE if pid]
-        pids += [pid] if pid else []
+    files, pids = watched(numbers)
     heard()
     start = time.time()
     while True:
@@ -156,7 +170,9 @@ def state(f: dict, mark: str) -> str:
 
 
 # The finishes a turn's own move ends: only they carry one.
-MOVED = ("done", "asking", "waits")
+MOVED = ("done", "asking", "waits", "note")
+# The finishes a session sits on its open wave by: once read, an ask reads as idle.
+SITS = ("asking", "note", "idle")
 
 
 # Said of a finish a wake already told, whose words its seat never read.
@@ -211,14 +227,8 @@ def wait_all(paths: list, marks: dict, limit: int) -> tuple:
             return (seen() != at or any(k in STUCK for k in fresh_now)
                     or len(paths) == sum(k != "capped" for k in fresh_now))
 
-        held, live = registry.entries(), registry.claude_records()
-        files, pids = [*paths, *{os.path.dirname(os.path.abspath(p)) for p in paths}], []
-        for n in filter(None, who.values()):
-            rec = held.get(n) or {}
-            pid = (live.get(rec.get("session_id")) or rec).get("pid")
-            files += [rec.get("transcript", "")] + [
-                os.path.expanduser(f"{base}/sessions/{pid}.json") for base in registry.LIVE if pid]
-            pids += [pid] if pid else []
+        files, pids = watched(filter(None, who.values()))
+        files += [*paths, *{os.path.dirname(os.path.abspath(p)) for p in paths}]
         ended = hear.until(heard, files, pids, max(0.0, start + limit - time.time()))
         if seen() != at:
             continue
@@ -282,13 +292,18 @@ def standing(n: str, kept: dict, held: dict, mark: str) -> dict:
 
 
 def left_open(me: str, n: str, r: dict) -> dict:
-    """The wave session N sits on with an item neither I nor driver ME answered, once told to this session of ME; else {}."""
+    """The wave session N sits on, an item of it ME's to answer and unanswered, told once to this session of ME; else {}."""
     items, sid = waves.unvoiced(n, me), (registry.entries().get(me) or {}).get("session_id")
-    if not items:
+    if not items or follow.mine_to_answer(me, n, r):
         return {}
     now, told = {"wave": follow.newest_wave(n), "items": items, "by": sid}, r.get("open") or {}
     same = all(told.get(k) == now[k] for k in ("wave", "by")) and set(items) <= set(told.get("items", []))
     return {} if same else now
+
+
+def heavy(n: str, r: dict, held: dict) -> bool:
+    """Whether driven session N is past the handover threshold, and its driver was not told yet."""
+    return r.get("heavy") != (held.get(n) or {}).get("session_id") and successor.due(n)[2]
 
 
 def seat_wait(me: str, limit: int, known: str | None = None) -> tuple:
@@ -297,12 +312,13 @@ def seat_wait(me: str, limit: int, known: str | None = None) -> tuple:
     # A take or a release while it runs is heard. A session stopped or reused wakes it, and a gone one too, once
     # gone GRACE seconds and never told before. A session sitting idle never wakes it: lib/stall_alarm.py tells
     # its driver. The last finish is read once, after its first read moved what it moves quietly.
-    start, gone, logged, checked = time.time(), {}, False, False
+    start, gone, logged, checked, paths = time.time(), {}, False, False, {}
     while True:
         on = seat(me)
         if not on:
             return {}, {}, {}, [], False, {}
-        marks = {n: r.get("bookmark", "") for n, (_, r) in on.items()}
+        # A wake still in line for its seat counts as read: lib/follow.py's armed().
+        marks = {n: max(r.get("bookmark", ""), (r.get("read") or {}).get("to", "")) for n, (_, r) in on.items()}
         if not logged:
             wake.log(me, "armed · seat · " + " · ".join(f"{n} since {marks[n] or 'the start'}" for n in on)
                      + f" · limit {limit} s")
@@ -316,9 +332,15 @@ def seat_wait(me: str, limit: int, known: str | None = None) -> tuple:
                 return True
             held, now = registry.entries(), time.time()
             for n, (f, r) in on.items():
+                if n in held and follow.same(r, held[n], n):
+                    paths[n] = held[n].get("transcript", "")
                 got[n] = standing(n, r, held, marks[n])
                 if on_waves(f, r):
                     got[n] = follow.helped(me, n, got[n], marks[n])
+                # Whatever a lone session I spoke to does next, one voice answers it: mine.
+                elif (f == successor.path(me) and got[n]["kind"] not in ("gone", "stopped", "reused")
+                      and (at := follow.taken_back(me, n, r, marks[n]))):
+                    got[n] = finish.found("yours", at)
                 if got[n]["kind"] != "gone":
                     gone.pop(n, None)
                 elif n not in gone:
@@ -326,10 +348,18 @@ def seat_wait(me: str, limit: int, known: str | None = None) -> tuple:
                     moved.append(n)
             if moved:
                 return True
+            # One ended by a stop typed into it, mine or its driver's close, is no news: it is let go quietly.
+            closed = [n for n, (_, r) in on.items() if got[n]["kind"] in ("stopped", "reused")
+                      and follow.stop_typed(r, paths.get(n, ""))]
+            if closed:
+                let_go(me, closed)
+                wake.log(me, "quiet · " + " · ".join(f"{n} {got[n]['kind']}, by a stop typed into it" for n in closed))
+                moved.append(me)
+                return True
             # A driven session sitting on its wave, an item holding neither my answer nor my verdict,
-            # wakes its driver at once, and once. Once read, an ask reads as idle.
+            # wakes its driver at once, and once.
             asks = [n for n, (f, r) in on.items() if f == successor.path(me)
-                    and got[n]["kind"] in ("asking", "idle") and left_open(me, n, r)]
+                    and got[n]["kind"] in SITS and left_open(me, n, r)]
             if asks:
                 woke[:] = asks
                 return True
@@ -337,22 +367,30 @@ def seat_wait(me: str, limit: int, known: str | None = None) -> tuple:
             # bookmark there, quietly, and the wait goes on: the change is heard.
             # A driven session's ask repeating the one its driver already
             # read, nothing closed or reported since, moves quietly too. So
-            # does its Wait naming not its driver, no report written since.
+            # does what lib/follow.py's aside() reads as none of its driver's.
+            # Past the handover threshold, it wakes its driver all the same, once.
             quiet = {n: (f, got[n]["at"]) for n, (f, r) in on.items()
                      if got[n]["at"] and got[n]["kind"] not in ("gone", "stopped", "reused")
                      and finish.new(got[n], marks[n])
                      and (on_waves(f, r) and not follow.wakes(n, r, got[n])
+                          or on_stop(f, r) and not asks_launcher(me, got[n])
+                          or on_finish(f, r) and follow.unheard(me, n, r, got[n], marks[n])
                           or f == successor.path(me) and (follow.repeats(me, n, r, got[n])
-                                                          or follow.aside(me, n, got[n], marks[n])))}
+                                                          or follow.aside(me, n, r, got[n], marks[n]))
+                          and not heavy(n, r, held))}
             if quiet:
                 for p in {f for f, _ in quiet.values()}:
                     follow.update(me, p, lambda d, p=p: [d[n].update({"bookmark": at})
                                                          for n, (f, at) in quiet.items() if f == p and n in d])
                 wake.log(me, "quiet · " + " · ".join(
                     f"{n} {got[n]['kind']} at {at}, "
-                    + (f"no new wave, no move on me or naming {me}" if f == follow.path(me)
+                    + (f"launched by {me}, no stop, no Wait naming {me}" if on_stop(f, on[n][1])
+                       else f"launched by {me}, driven by another seat or its work still going" if on_finish(f, on[n][1])
+                       else f"no new wave, no move on me or naming {me}, no work {me} waits on" if f == follow.path(me)
                        else "its ask repeated, nothing closed or reported" if follow.repeats(me, n, on[n][1], got[n])
-                       else f"its Wait names not {me}, no report since")
+                       else "its ask is mine to answer, on its own page" if got[n]["kind"] == "asking"
+                       else "a note, asking nothing" if got[n]["kind"] == "note"
+                       else f"its Wait names not {me} next, no report since")
                     for n, (f, at) in quiet.items()))
                 moved.append(me)
                 return True
@@ -363,15 +401,8 @@ def seat_wait(me: str, limit: int, known: str | None = None) -> tuple:
                        or got[n]["kind"] != "gone" and finish.new(got[n], marks[n])]
             return bool(woke)
 
-        held, live = registry.entries(), registry.claude_records()
-        files, pids = [registry.folder(me)], []
-        for n in on:
-            rec = held.get(n) or {}
-            pid = (live.get(rec.get("session_id")) or rec).get("pid")
-            files += [rec.get("transcript", ""), registry.folder(n)] + [
-                os.path.expanduser(f"{base}/sessions/{pid}.json") for base in registry.LIVE if pid]
-            files += [os.path.join(ais.RUNS, f"{pid}.json")] if pid and rec.get("ai") else []
-            pids += [pid] if pid else []
+        files, pids = watched(on)
+        files.append(registry.folder(me))
         if heard():
             if moved:
                 continue
@@ -400,6 +431,37 @@ def on_waves(file: str, r: dict) -> bool:
     return file.endswith(follow.FILE) and r.get("on") == "waves"
 
 
+def on_stop(file: str, r: dict) -> bool:
+    """Whether a record is a launch its seat only hears stop."""
+    return file.endswith(follow.FILE) and r.get("on") == follow.STOP
+
+
+def on_finish(file: str, r: dict) -> bool:
+    """Whether a record is a launch its seat hears finish, ask and break."""
+    return file.endswith(follow.FILE) and r.get("on") == follow.FINISH
+
+
+def asks_launcher(me: str, f: dict) -> bool:
+    """Whether a launched session's finish is a Wait naming its launcher ME."""
+    return f["kind"] in ("waits", "done") and follow.names(me, follow.PAGED.sub("", f.get("move") or ""))
+
+
+def let_go(me: str, numbers: list) -> None:
+    """Seat ME lets each ended session go, its drive and its follow alike, so one end is never told twice."""
+    follow.release(me, numbers)
+    successor.release(me, numbers)
+
+
+def filed(me: str, r: dict) -> str:
+    """The report session R's record names filed in ME's folder since ME launched or took it, or ""."""
+    path = os.path.join(drive.report(me, r.get("title") or ""), drive.REPORT)
+    try:
+        wrote = time.strftime(STAMP, time.localtime(os.path.getmtime(path)))
+    except OSError:
+        return ""
+    return os.path.relpath(path, registry.ROOT) if wrote >= r.get("taken", "") else ""
+
+
 def role(file: str, r: dict, n: str = "", f: dict | None = None) -> str:
     """What the seat does with one session, as its block's head says it."""
     if on_waves(file, r):
@@ -415,17 +477,32 @@ def role(file: str, r: dict, n: str = "", f: dict | None = None) -> str:
                     "Check it still waits on me, then thinker-advisor's Step 5")
         if f and follow.asks(f):
             return "you are its second opinion. Its move waits on me. Advise me on it by thinker-advisor's Step 5"
+        if f and f.get("awaited"):
+            return ("you are its second opinion. You wait on its work, or typed into it, and its turn ended. "
+                    "Tell me what it did, by thinker-advisor's Step 6")
         if f and f.get("acted"):
-            return ("you are its second opinion. Your Action named it, and it ended a turn since. "
+            return ("you are its second opinion. Your Action named it, I typed there since, and its turn ended. "
                     "Read whether I did it, by thinker-advisor's Step 6")
         return "you are its second opinion. Nothing of it waits on me"
+    if on_stop(file, r):
+        if f and f["kind"] in ("waits", "done"):
+            return "you launched it. Its Wait names you: your part starts now"
+        return "you launched it, and hear its stop"
+    if on_finish(file, r):
+        if f and f["kind"] == "asking":
+            return "you launched it. It asks: answer it from my rulings, or bring it to me"
+        if f and f["kind"] in ("done", "waits", "note"):
+            return "you launched it. Its turn is over: check its work, then close it, or type what it owes"
+        if ties.with_me(n, registry.entries()):
+            return "you launched it for me to work with, and hear its finish and its break"
+        return "you launched it, and hear its finish, its question and its break"
     if file.endswith(follow.FILE):
         return (f"you follow it for: {r.get('for') or 'no task named'}. "
                 f"It ends when: {r.get('ends') or 'it stops, or I stop it'}")
     return f"you drive it on: {r['topic']}" if r.get("topic") else "you drive it fully"
 
 
-def seat_block(n: str, file: str, r: dict, f: dict, mark: str, late: str, first: bool) -> str:
+def seat_block(me: str, n: str, file: str, r: dict, f: dict, mark: str, late: str, first: bool) -> str:
     """One session's block in the one wait; returns its next bookmark, or "" when it keeps it."""
     # A gone one is told whole the `first` time.
     # A record keeps the title it took: the number may hold another now.
@@ -434,12 +511,17 @@ def seat_block(n: str, file: str, r: dict, f: dict, mark: str, late: str, first:
         print(f"{head}\n\nState: another session holds {n} now, {f['title']}. The wait released it.\n")
         return ""
     if f["kind"] == "stopped":
-        print(f"{head}\n\nState: stopped. The wait released it.\n")
+        said = filed(me, r)
+        print(f"{head}\n\nState: stopped. " + (f"Its report: `{said}`. " if said else "") + "The wait released it.\n")
+        return ""
+    if f["kind"] == "yours":
+        print(f"{head}\n\nState: I spoke to it myself at {f['at'][11:16]}, so you drive it no more: the wait let it go. "
+              f"Tell me so this turn, in one line, with what hands it back: \"Drive session {n}.\"\n")
         return ""
     if f["kind"] == "working":
         print(f"{head}\n\nState: working\n")
         return ""
-    path = (registry.entries().get(n) or {}).get("transcript", "")
+    path = transcripts.of(registry.entries().get(n))
     said = turns(path, n) if os.path.isfile(path) else []
     start = next((i for i, t in enumerate(said) if t[3] > mark), len(said))
     print(head + "\n")
@@ -502,7 +584,10 @@ def self_armed(me: str, sid: str, limit: int) -> int:
         elif known:
             os.remove(dead)
         print(f"{text.split(chr(10) + '# ', 1)[0].strip()}\n\nRead `{os.path.relpath(path, ROOT)}` whole, then act "
-              "by `team-drive` Step 2. Your wait arms itself again as your turn ends.", file=sys.stderr)
+              "by `team-drive` Step 2. I must act, something broke or a work went live → say it. Otherwise handle it, "
+              f"and answer one plain line alone, like \"{transcripts.QUIET}\", no title and no move: "
+              "my next message asks you for the list. "
+              "Your wait arms itself again as your turn ends.", file=sys.stderr)
         return 2
 
 
@@ -560,19 +645,23 @@ def seat_run(me: str, sid: str, limit: int, known: str | None = None) -> None:
     woken(woke, got, marks, told)
     for n, (file, r) in on.items():
         f, first = got[n], got[n]["kind"] == "gone" and n in woke
-        then = seat_block(n, file, r, f, marks[n], late, first)
+        then = seat_block(me, n, file, r, f, marks[n], late, first)
         if f["kind"] in ("stopped", "reused"):
-            (follow.release if file.endswith(follow.FILE) else successor.release)(me, [n])
+            let_go(me, [n])
+        elif f["kind"] == "yours":
+            follow.give_back(me, n)
         elif then:
             read.setdefault(file, {})[n] = then
             if on_waves(file, r):
                 seen[n] = {"wave": follow.newest_wave(n)}
             elif file == successor.path(me) and f["kind"] in ("asking", "waits", "done"):
                 seen[n] = {"move": follow.move_of(f), "work": follow.work(n)}
+            if file == successor.path(me) and n in woke and heavy(n, r, held):
+                follow.update(me, file, lambda d, n=n: d.get(n, {}).update({"heavy": held[n]["session_id"]}))
             # A gone session moves as before: only its first gone wakes.
             if out and f["kind"] != "gone":
                 seen.setdefault(n, {}).update({"out": out, "woke": at})
-        if file == successor.path(me) and f["kind"] in ("asking", "idle") and (open_now := left_open(me, n, r)):
+        if file == successor.path(me) and f["kind"] in SITS and (open_now := left_open(me, n, r)):
             follow.update(me, file, lambda d, n=n, o=open_now: d.get(n, {}).update({"open": o}))
         if first:
             gone.append((file, n, (held.get(n) or {}).get("session_id", "")))

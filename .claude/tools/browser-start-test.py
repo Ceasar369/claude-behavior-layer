@@ -117,7 +117,7 @@ class BrowserStart(unittest.TestCase):
         self.assertEqual(self.heard().count("STARTED"), 2)
 
     # Guards: words no kept list is for still browse, the real server started at once; every
-    # server .mcp.json runs through the stand-in finds its kept list; profiles share one kept
+    # server .mcp.json or chrome-servers.json runs through the stand-in finds its kept list; profiles share one kept
     # list, since a profile names no other tools.
     def test_only_words_with_a_kept_list_are_held_back(self):
         p = self.open([*WORDS, "--vision"])
@@ -125,8 +125,10 @@ class BrowserStart(unittest.TestCase):
         self.ask(p, id=1, method="tools/list")
         self.assertEqual(self.answer(p, 1)["result"], {"tools": ["real"]})
 
-        with open(os.path.join(os.path.dirname(os.path.dirname(HERE)), ".mcp.json")) as f:
-            servers = json.load(f)["mcpServers"]
+        sys.path.insert(0, os.path.join(os.path.dirname(HERE), "lib"))
+        import mcp
+        servers = mcp.servers(os.path.dirname(os.path.dirname(HERE)))
+        self.assertIn("chrome-profile-6", servers)
         sys.path.insert(0, HERE)
         start = __import__("browser-start")
         for name, server in servers.items():

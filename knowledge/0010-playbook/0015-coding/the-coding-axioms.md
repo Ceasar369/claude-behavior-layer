@@ -6,9 +6,11 @@ What a session always respects when it codes, on top of `.claude/rules/`.
 
 ## 1. Code is written with Write and Edit
 
-The shell only copies, moves and deletes files.
+In the shared project, prototypes included, the shell only copies, moves and deletes files.
 
 Write and Edit refuse a file not read first. The shell writes blind, in a tree several sessions write at once.
+
+In a session's own fix copy, or a scratch folder, the shell writes code too.
 
 ## 2. Band 00 runs the working tree, and each session its own ports
 
@@ -60,9 +62,7 @@ A workflow is any process of how a thing works: a customer's, an end user's, or 
 
 A bug is first shown failing, as [[protocol-testing|Testing]] rules. It is fixed at its cause, never where it showed.
 
-Two fixes failing the same way: their shared assumption is tested first.
-
-A bug nobody can show failing is reported as `.claude/rules/thinking.md` rules under "Unproven is a word".
+A bug nobody can show failing is reported as `.claude/moments/thinking.md` rules under "Unproven is a word".
 
 ## 8. Outside data is checked at the door
 

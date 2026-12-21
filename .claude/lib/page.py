@@ -4,11 +4,11 @@
 # The page fills the glass. No column is centred and nothing is capped, because
 # every pixel it does not use is one I cannot read.
 #
-# Every page keeps seventy-eight rules, and the shell carries each one it can.
+# Every page keeps seventy-nine rules, and the shell carries each one it can.
 #
 #   1  No scrollbar shows, bar a chart's own window, the advisor's rows,
-#      the prototype stage and its Review tab's two sections, only while
-#      each runs past that edge. Wheel and trackpad still scroll.
+#      the transcript's turns, the prototype stage, its Review tab's two sections and a screenshot's
+#      frame, only while each runs past that edge. Wheel and trackpad still scroll.
 #   2  A page's tools sit together, in one place.
 #   3  A fact shows once per screen. Under 1100's tab, a page's head drops
 #      its family and its session: the tab names its family, its place the
@@ -95,7 +95,7 @@
 #      never scrolls sideways.
 #   47 A part with nothing in it never shows.
 #   48 Green and red mark a state alone, never emphasis. A move asking
-#      for me wears yellow instead.
+#      for me wears yellow as a chip. No session's state wears it.
 #   49 A command to type sits in a blue-barred block, as a paste does,
 #      its buttons under it.
 #   50 A page never scrolls sideways, on my Mac or my phone. A table, a
@@ -164,6 +164,8 @@
 #   78 A page inspecting one picture or drawing at a time wears the
 #      Prototype tab's frame: a left tray holding tabs, a top rail holding
 #      the selection and every button, a gallery under the stage.
+#   79 A session shows its state by colour alone. What it waits on shows in
+#      its Info panel alone, on its Transcript tab.
 
 import hashlib
 import html
@@ -174,7 +176,10 @@ import re
 import time
 import traceback
 
+import advising
+import awaited
 import hear
+import in_line
 import panes
 import plans
 import registry
@@ -182,10 +187,12 @@ import wake
 
 # What a session's colour means. Two colours, and grey for gone.
 #   green  working. Nothing is needed from me. A session whose turn ended
-#          on its background wait, or on a test of its own or its push's
-#          still running, its move asking me nothing, works too.
-#   red    its turn is over, and it waits on me: for a wave, a gate, a
-#          launch, a page, anything.
+#          on a command, an agent or a test of its own, or its push's,
+#          still running, its move asking me nothing, works too. So does one
+#          whose own commands only wait their turn behind other sessions'
+#          runs: in_line.py says how many.
+#   red    its turn is over, whoever moves next: me, or another session,
+#          awaited.py says which. Its Info panel alone names them.
 #   grey   gone, drawn dashed.
 # Blue marks no session's state. A count keeps its own two: red waits on
 # me, grey only counts.
@@ -200,6 +207,9 @@ STATES = {
     # work still running, its move asking me nothing, reads working:
     # live_state.
     "shell": ("idle", "red"),
+    # No status of Claude Code's: live_state reads both.
+    "awaiting": ("awaiting", "red"),
+    "queued": ("queued", "green"),
 }
 
 
@@ -226,10 +236,22 @@ def live_state(rec, mine: dict, open_ids=None) -> tuple:
             open_ids is None or p in open_ids
             for p in registry.browsers(mine.get("transcript", ""))):
         status = "waiting"
-    # Background work, a test, a push or a launch booting reads working.
-    if status in ("idle", "shell") and (
-            wake.waiting(rec, mine) or wake.launched(rec, mine) or wake.pushed(rec, mine)):
-        status = "busy"
+    # Background work, a test, a push or a launch booting reads working; a command only waiting its turn, mid-turn
+    # too, queued; a wait on sessions alone, awaiting.
+    found, turn = [], {}
+    if status == "busy":
+        turn = in_line.waits(rec, mine)
+    elif status in ("idle", "shell"):
+        if wake.launched(rec, mine) or wake.pushed(rec, mine):
+            status = "busy"
+        elif not awaited.asks(mine) and (turn := in_line.waits(rec, mine)):
+            pass
+        elif awaited.works(rec, mine):
+            status = "busy"
+        elif found := awaited.sessions(rec, mine):
+            status = "awaiting"
+    status = "queued" if turn else status
+    awaited.LAST[awaited.number(mine)], in_line.LAST[awaited.number(mine)] = found, turn
     return (*STATES.get(status, STATES["idle"]), "")
 
 
@@ -253,7 +275,7 @@ def colours() -> dict:
 
 
 def reddened(acts: list, hold: float = 900, kept: str = "") -> None:
-    """Each act(nn, word, name) for each session turning from green to red, for as long as 1100 runs."""
+    """Each act(nn, word, name) for each session whose turn ends, by its colour, for as long as 1100 runs."""
     # An act that raises is logged, and keeps no other act from its turn.
     # `hold` is the safety net: the colours are read again after that long, heard or not.
     # `kept` holds the colours, so a session that turned red while 1100 was down is still acted on, once.
@@ -269,12 +291,17 @@ def reddened(acts: list, hold: float = 900, kept: str = "") -> None:
             time.sleep(60)
 
 
+# Each turn's end the watch acts on, as (before, now): a colour, or awaiting, red too, whose turn to me is heard.
+ENDS = {("green", "red"), ("green", "awaiting"), ("awaiting", "red")}
+
+
 def acted(was: dict, acts: list, kept: str = "") -> dict:
-    """One look of the colour watch: each act for each session gone from green to red since `was`."""
+    """One look of the colour watch: each act for each session gone through one of ENDS since `was`."""
     # A session's colour is kept once its acts ran, so a 1100 stopped mid-look acts again on the one in hand alone.
+    stood = lambda kept: "awaiting" if "awaiting" in kept[1:2] else kept[0]
     now = colours()
     for nn, (colour, word, name) in now.items():
-        if colour == "red" and was.get(nn, ("",))[0] == "green":
+        if (stood(was.get(nn, ("",))), stood(now[nn])) in ENDS:
             for act in acts:
                 try:
                     act(nn, word, name)
@@ -331,11 +358,14 @@ PATHS = {
     # The rail's Almanac: Lucide's workflow.
     "almanac": '<rect width="8" height="8" x="3" y="3" rx="2"/><path d="M7 11v4a2 2 0 0 0 2 2h4"/>'
                '<rect width="8" height="8" x="13" y="13" rx="2"/>',
+    # The rail's Walks: Lucide's route.
+    "walks": '<circle cx="6" cy="19" r="3"/><path d="M9 19h8.5a3.5 3.5 0 0 0 0-7h-11a3.5 3.5 0 0 1 0-7H15"/>'
+             '<circle cx="18" cy="5" r="3"/>',
     # The rail's Groups: Lucide's users.
     "groups": '<path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/>'
               '<path d="M22 21v-2a4 4 0 0 0-3-3.87"/><path d="M16 3.13a4 4 0 0 1 0 7.75"/>',
-    "utilities": '<rect width="7" height="7" x="3" y="3" rx="1"/><rect width="7" height="7" x="14" y="3" rx="1"/>'
-                 '<rect width="7" height="7" x="14" y="14" rx="1"/><rect width="7" height="7" x="3" y="14" rx="1"/>',
+    # The rail's Behaviour, which opens Skills: a graduation cap.
+    "behaviour": '<path d="m2 9 10-5 10 5-10 5z"/><path d="M6 11v5c3 3 9 3 12 0v-5M22 9v7"/>',
     "files": '<path d="M20 10a1 1 0 0 0 1-1V6a1 1 0 0 0-1-1h-2.5a1 1 0 0 1-.8-.4l-.9-1.2A1 1 0 0 0 15 3h-2'
              'a1 1 0 0 0-1 1v5a1 1 0 0 0 1 1Z"/><path d="M20 21a1 1 0 0 0 1-1v-3a1 1 0 0 0-1-1h-2.9a1 1 0 0 1'
              '-.88-.55l-.42-.85a1 1 0 0 0-.92-.6H13a1 1 0 0 0-1 1v5a1 1 0 0 0 1 1Z"/>'
@@ -466,7 +496,7 @@ def blank(line: str) -> str:
 
 
 # The steps 1100's two zooms take, one a press: the page's, by the rail's
-# foot buttons, and the rail's, by Rail size on System.
+# buttons under Information, and the rail's, by Rail size on System.
 ZOOMS = [0.5, 0.67, 0.75, 0.8, 0.9, 1, 1.1, 1.25, 1.5, 1.75, 2]
 
 
@@ -541,7 +571,7 @@ SEND_TO = re.compile(r"\bsend (?:it |this )?to session (\d{2})\b", re.I)
 def into(nn: str) -> str:
     """A send button's class, by its receiver: gold for a team lead or the advisor, else white."""
     title = (registry.entries().get(nn) or {}).get("title", "")
-    return "btn ask" if title.endswith("-advisor") or plans.plan(nn).get("stages") else "btn go"
+    return "btn ask" if advising.seated(title) or plans.plan(nn).get("stages") else "btn go"
 
 
 # A hand-off's Copy, the same on every page: COPY's copied() presses it.
@@ -691,8 +721,9 @@ def absent(nn: str) -> str:
     return ""
 
 
-def typable(nn: str, ok: tuple) -> tuple:
+def typable(nn: str, ok: tuple, show: bool = False) -> tuple:
     """Whether a page may type into session NN's pane now, as (why, mine, pane); `why` is "" when safe."""
+    # `show` is my own press: a background session with no pane is shown in a new one first.
     mine = registry.entries().get(nn)
     if not mine:
         return f"There is no session {nn}. Nothing was typed.", {}, ""
@@ -709,6 +740,8 @@ def typable(nn: str, ok: tuple) -> tuple:
         return f"{why} Nothing was typed.", {}, ""
     open_ids = panes.ids()
     pane = panes.pane(mine, int(rec["pid"]), panes.FRESH)
+    if not pane and show and (bg := panes.background(int(rec["pid"]))):
+        pane, open_ids = panes.attach(bg, mine.get("account", "")), panes.ids()
     if not pane or (open_ids is not None and pane not in open_ids):
         return gone(nn), {}, ""
     return "", mine, pane

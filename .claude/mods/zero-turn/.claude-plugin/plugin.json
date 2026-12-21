@@ -3,7 +3,7 @@
   "version": "0.1.1",
   "description": "Shows a session's own call to a hook-run skill as the result it is, never a hook error.",
   "author": {
-    "name": "Ceasar Haddad"
+    "name": "claude-behavior-layer"
   },
   "license": "MIT"
 }

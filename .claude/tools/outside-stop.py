@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""outside-stop.py — my checks on a turn's words, and on the prototype round it shows, run as Codex, Gemini or Grok ends one."""
+"""outside-stop.py — my checks on a turn's words, run as Codex, Gemini or Grok ends one."""
 
 import argparse
 import importlib.util
@@ -34,36 +34,22 @@ def last_reply(path: str) -> str:
 
 
 def told(text: str) -> str:
-    """What both checks hold against TEXT, or "": each one's own words for it."""
-    plain, shape = hook("plain"), hook("turn-shape")
-    paths, bare, words = plain.faults(text)
-    found = shape.faults(text)
-    out = [what for _, _, what in found]
-    redo = shape.MOVE_IT if any(kind == "body" for kind, _, _ in found) else shape.REDO
-    out += [f"Your turn shows me {', '.join(sorted(set(paths)))}. Say each in plain words."] if paths else []
-    out += [f"Your turn names {'; '.join(dict.fromkeys(bare))} with no title. Give each its title."] if bare else []
-    out += [f"Your turn says {', '.join(words)} undefined. Define each in plain words."] if words else []
-    return "\n".join([*out, shape.WHY, redo, shape.UNSEEN]) if out else ""
-
-
-def rounds(seat: str | None, again: bool) -> str:
-    """Why this seat's turn may not end on the prototype round it shows me, or "": hooks/prototype-hold.py's own words."""
-    if not seat:
-        return ""
-    sys.path.insert(0, os.path.join(os.path.dirname(HOOKS), "lib"))
-    import prototype_shown
-    return prototype_shown.holds(seat, again)
+    """What holds TEXT, or "": the faults of hooks/turn-shape.py that hold a turn, each in its own words."""
+    # A wording slip holds nothing there: no next message of its own carries a lesson to these AIs.
+    shape = hook("turn-shape")
+    held = shape.holds(shape.faults(text))
+    more = [shape.MOVE_IT] if any(kind == "body" for kind, _, _ in held) else []
+    return "\n".join([*(what for _, _, what in held), *more, shape.UNSEEN]) if held else ""
 
 
 def main() -> None:
     argparse.ArgumentParser(
-        description="My checks on a turn's words, and on the prototype round it shows, run as Codex, Gemini or Grok ends one.",
+        description="My checks on a turn's words, run as Codex, Gemini or Grok ends one.",
         epilog="  outside-stop.py codex|gemini|grok     its own Stop event on stdin, its own answer on stdout\n\n"
                ".codex/hooks.json, .agents/hooks.json and .grok/hooks/turn-words.json call it.\n"
-               "hooks/plain.py and hooks/turn-shape.py judge the words, unchanged: what they find goes back to\n"
-               "the AI, once, in the form it reads. Codex and Grok hand their last reply over; Gemini hands only\n"
-               "its conversation's file, so the reply is read from it. A prototype round its check never read, or\n"
-               "refused, holds the turn first, by lib/prototype_shown.py. Any failure lets the turn end.",
+               "hooks/turn-shape.py judges the words: the faults that hold a turn go back to\n"
+               "the AI, once, in the form it reads; a wording slip holds nothing. Codex and Grok hand their last reply over; Gemini hands only\n"
+               "its conversation's file, so the reply is read from it. Any failure lets the turn end.",
         formatter_class=argparse.RawDescriptionHelpFormatter).parse_known_args()
     company = sys.argv[1]
     event = json.load(sys.stdin)
@@ -73,7 +59,7 @@ def main() -> None:
         with open(os.path.join(os.environ["LAYER_ROOT"], ".claude", "state", "sessions", seat, "last-words.md"), "w") as f:
             f.write(text.strip() + "\n")
     again = bool(event.get("stop_hook_active") or event.get("continuationActive"))
-    why = rounds(seat, again) or ("" if again else told(text))
+    why = "" if again else told(text)
     if why:
         print(json.dumps({"decision": AGAIN[company], "reason": why}))
 

@@ -15,6 +15,7 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, os.path.join(os.path.dirname(HERE), "lib"))
 import finish  # noqa: E402
 import hear  # noqa: E402
+import outside_talk  # noqa: E402
 import page  # noqa: E402
 import panes  # noqa: E402
 import registry  # noqa: E402
@@ -162,8 +163,7 @@ class CloseTest(unittest.TestCase):
                 self.talk(SESSION, [typed("13:40", "/clarify-items", 2), said("13:41", "Folded.", 2)])),
             "a ruling its last turn asks of me": lambda: self.state.update(
                 kind="asking", move="Ruling: keep the name `close`."),
-            "my own typing since": lambda: self.talk(
-                SESSION, [typed("13:50", "Also rename the flag, please.", 3), said("13:52", "Renamed.", 3)]),
+            "my own typing since": lambda: self.talk(SESSION, [typed("13:50", "Also rename the flag, please.", 3)]),
         }
         named = {"a wave of its own not closed": "its wave 1 is not closed",
                  "an item it moved to chat": "moved to chat",
@@ -191,10 +191,78 @@ class CloseTest(unittest.TestCase):
                 self.assertEqual(self.typed, [])
                 self.assertIn(SESSION, self.held)
 
+    # Guards: a driven session's own stop asked of me, which refused its driver's close and cost me two turns.
+    def test_a_last_turn_asking_only_its_own_stop_never_holds_its_drivers_close(self):
+        for move in ("Ruling: I stop this session, since nothing else waits on it.",
+                     f"Ruling: stop session {SESSION}.", "Action: type `/9-stop`.",
+                     f"Wait: session {DRIVER}, my driver, stops me."):
+            with self.subTest(move=move):
+                self.fresh()
+                self.reported()
+                self.state.update(kind="asking", move=move)
+                out, code = self.close()
+                self.assertEqual(code, 0, out)
+                self.assertEqual(self.typed, [(f"pane-{SESSION}", tool.STOP)])
+        for move in (f"Ruling: I stop session {SESSION} and processes 21627, 21628.",
+                     "Ruling: I stop this session, then deploy b50e1eaa."):
+            with self.subTest(move=move):
+                self.fresh()
+                self.reported()
+                self.state.update(kind="asking", move=move)
+                out, code = self.close()
+                self.assertEqual(code, 1, out)
+                self.assertIn(f"its last turn asks of me: {move}", out)
+
+    # Guards: a driver's close refused over my line, though a turn of the session had already answered it.
+    def test_a_line_of_mine_holds_the_close_only_until_a_turn_of_the_session_ends_after_it(self):
+        self.reported()
+        self.talk(SESSION, [typed("13:50", "Also rename the flag, please.", 3)])
+        out, code = self.close()
+        self.assertEqual(code, 1, out)
+        self.assertIn("I typed into it at 13:50", out)
+        self.assertIn(SESSION, self.held)
+        self.talk(SESSION, [said("13:52", "Renamed.\n\nYour move: Wait: session 09 checks E3.", 3)])
+        out, code = self.close()
+        self.assertEqual(code, 0, out)
+        self.assertIn((f"pane-{SESSION}", tool.STOP), self.typed)
+        self.assertNotIn(SESSION, self.held)
+
+    # Guards: a close never reading my line in another company's AI, its record naming no transcript. Grok dates its
+    # answer at my line's own time.
+    def test_a_line_of_mine_in_an_outside_ai_holds_its_close_until_answered(self):
+        for ai, answered in (("codex-1", "13:52"), ("gemini-1", "13:52"), ("grok", "13:50")):
+            with self.subTest(ai):
+                self.fresh()
+                self.reported()
+                talk = self.held[SESSION]["transcript"]
+                self.talk(SESSION, [typed("13:50", "Also rename the flag, please.", 3)])
+                self.held[SESSION].update(ai=ai, transcript="")
+                with patch.object(outside_talk, "path", return_value=talk):
+                    out, code = self.close()
+                    self.assertEqual(code, 1, out)
+                    self.assertIn("I typed into it at 13:50", out)
+                    with open(talk, "a") as f:
+                        f.write(json.dumps(said(answered, "Renamed.", 3)) + "\n")
+                    out, code = self.close()
+                self.assertEqual(code, 0, out)
+                self.assertNotIn(SESSION, self.held)
+        # A skill a button of mine asks for, in words there, is a command, as its slash is in Claude's.
+        self.fresh()
+        self.reported()
+        talk = self.held[SESSION]["transcript"]
+        self.held[SESSION].update(ai="codex-1", transcript="")
+        line = panes.spoken("/session-report", SESSION)
+        self.assertEqual(line, "Run the skill session-report.")
+        with open(talk, "a") as f:
+            f.write(json.dumps(typed("13:50", line, 3)) + "\n")
+        with patch.object(outside_talk, "path", return_value=talk):
+            out, code = self.close()
+        self.assertEqual(code, 0, out)
+
     # Guards: a close refused over a seat's own launch line, and its team still for hours.
     def test_a_refusal_keeps_the_work_and_names_its_route_only_when_no_word_of_mine_is_owed(self):
         self.reported()
-        self.talk(SESSION, [typed("13:50", "Read your mission, E3.", 3), said("13:52", "Read.", 3)])
+        self.talk(SESSION, [typed("13:50", "Read your mission, E3.", 3)])
         out, code = self.close()
         self.assertEqual(code, 1, out)
         self.assertIn("I typed into it at 13:50", out)
@@ -204,13 +272,15 @@ class CloseTest(unittest.TestCase):
         # A refusal I am owed names no route.
         self.fresh()
         self.reported()
-        self.talk(SESSION, [typed("13:50", "Read your mission, E3.", 3), said("13:52", "Read.", 3)])
+        self.talk(SESSION, [typed("13:50", "Read your mission, E3.", 3)])
         self.state.update(kind="asking", move="Ruling: keep the name `close`.")
         self.assertNotIn("/9-stop", self.close()[0])
-        # A refusal with no report names no route.
+        # A refusal with no report names no route; one mission-close.py wrote in the closer's folder does.
         self.fresh()
-        self.talk(SESSION, [typed("13:50", "Read your mission, E3.", 3), said("13:52", "Read.", 3)])
+        self.talk(SESSION, [typed("13:50", "Read your mission, E3.", 3)])
         self.assertNotIn("/9-stop", self.close()[0])
+        self.put(os.path.relpath(os.path.join(self.kept(), "report.md"), registry.WORK), "# E3\n")
+        self.assertIn("/9-stop", self.close()[0])
 
     # Guards: a session's report and conversation lost when its close stops it; a close copying every file by
     # habit, or keeping a file its closer named with no reason; a session stopped before it wrote its report,
@@ -293,6 +363,8 @@ class CloseTest(unittest.TestCase):
     # Guards: a closer's line sharing its command with a heredoc read as mine, refusing the close; another
     # session's loop typing one line into two seats; lines typed through say.py; a line a session typed that
     # is neither the closer nor driven by it, read as mine.
+    # No turn answers a line here: an answered line of mine holds nothing, so only whose line it is decides.
+    @patch.object(tool, "turned", lambda nn, at: False)
     def test_close_never_reads_its_closers_or_another_sessions_line_as_mine(self):
         line = "Fold in the answer, then write your report."
         say = f'python3 .claude/tools/panes.py say --to {SESSION} --line "{line}"'
@@ -440,6 +512,7 @@ class CloseTest(unittest.TestCase):
     # shell; a line kept for one session's say hiding my own typing of the same words; an earlier line of mine
     # taken for a session's; a first line nobody kept as a launch's; a prototype's picks before the lock-in, or
     # words after it.
+    @patch.object(tool, "turned", lambda nn, at: False)
     def test_close_still_refuses_my_own_words_beside_any_other_line(self):
         self.reported()
         self.moved()
@@ -586,7 +659,7 @@ class CloseTest(unittest.TestCase):
         self.assertEqual(tool.successor.launched(DRIVER), [])
 
     def planned(self, lead: str) -> None:
-        """The made-up session is mission A1 of LEAD's plan, a plan ruled, never handed: no drive.json."""
+        """The made-up session is mission A1 of LEAD's plan, no drive of it running: no drive.json."""
         self.seat(lead, "lead", [])
         self.held[SESSION]["title"] = f"{SESSION}-a1-drive-chain"
         self.put(f"{lead}/stages.json", {"stages": [{"name": "Stage A", "missions": [
@@ -674,102 +747,29 @@ class TakeTest(unittest.TestCase):
         self.assertEqual(len(out.strip().splitlines()), 1, out)
         self.assertNotIn(OTHER, self.driven())
 
-    # Guards: a drive I never asked, which would answer a session as me; an older ask of mine, since spent, still
-    # opening a drive; a drive already ended taken again on the same words of mine; a yes of mine to something
-    # else, or a no, opening a drive; a late yes of mine opening a drive an older turn asked about; a drive
-    # opened with my words unread; a refused take still taking some of its sessions
-    def test_a_custom_drive_my_latest_words_never_asked_is_refused_whole(self):
-        for words in ((), ("Looks good.",), ("Follow session 22.",), ("Stop driving session 22.",),
-                      ("/1-team drive C2",), ("Read the docs of session 22.",), ("Partially drive 23 on the docs.",)):
-            with self.subTest(words):
-                self.setUp()
-                self.said(*words)
-                self.refused(*self.take(OTHER, topic="the docs"), "my latest words ask no drive of session 22")
-        # Only my last message counts: an older one asking the drive is spent.
+    # Guards: a drive refused until I typed words a parser accepted; a drive taken over another
+    # seat's, or over a session I spoke to myself since.
+    def test_a_drive_is_refused_only_when_another_seat_drives_it_or_i_spoke_to_it_since(self):
+        # No words of mine at all: taken.
+        out, code = self.take(OTHER, topic="the docs")
+        self.assertEqual(code, 0, out)
+        self.assertIn(OTHER, self.driven())
+        # Another seat drives it: refused.
         self.fresh()
-        self.said("Partially drive 22 on the docs.", "Thanks, that is all.")
-        self.refused(*self.take(OTHER, topic="the docs"), "my latest words ask no drive of session 22")
-        # A drive of it ended since my latest words.
-        for command in (f"python3 .claude/tools/successor.py release {LEAD} {OTHER}",
-                        f"python3 .claude/tools/successor.py release {LEAD} 31 {OTHER}",
-                        f"python3 .claude/tools/successor.py close {OTHER} --by {LEAD}",
-                        f'python3 .claude/tools/panes.py say --to {OTHER} --line "/9-stop now"'):
-            with self.subTest(command):
-                self.setUp()
-                self.said("Partially drive 22 on the docs.", hh_mm="14:00")
-                self.talk(LEAD, [said("14:05", "Released.", 9, command)])
-                self.refused(*self.take(OTHER, topic="the docs"), "a drive of it ended since my latest words")
-        # Any other yes, or a no.
-        for ruling, yes in (("Ruling: I drive session 23 on its docs.", "Yes"),
-                            ("Ruling: keep the name `close`.", "Yes"),
-                            ("Action: press Launch on 1100.", "Yes"),
-                            ("Ruling: I drive session 22 on its docs.", "No, wait."),
-                            ("Ruling: I stop driving session 22.", "Yes")):
-            with self.subTest(ruling=ruling, yes=yes):
-                self.setUp()
-                self.ruled(ruling, yes)
-                self.refused(*self.take(OTHER, topic="the docs"), "my latest words ask no drive of session 22")
-        # A yes to an older turn's Ruling: only the last turn's Ruling counts, and a later turn with no Ruling
-        # stands between.
-        self.fresh()
-        self.ruled("Ruling: I drive session 22 on its docs.", "Wait, what does the topic cover?")
-        self.talk(LEAD, [said("14:03", "It covers the docs pages.\n\n**Your move**\n\nAnswer: say yes.", 2),
-                         typed("14:04", "Yes", 3)])
-        self.refused(*self.take(OTHER, topic="the docs"), "my latest words ask no drive of session 22")
-        # A conversation that cannot be read.
-        for make in (lambda: os.remove(self.held[LEAD]["transcript"]),
-                     lambda: self.held[LEAD].pop("transcript"),
-                     lambda: os.chmod(self.held[LEAD]["transcript"], 0)):
-            with self.subTest(make):
-                self.setUp()
-                self.said("Partially drive 22 on the docs.")
-                make()
-                self.refused(*self.take(OTHER, topic="the docs"), "this seat's conversation cannot be read")
-        # A refused take takes none of the others.
-        self.fresh()
-        self.seat(MISSION, "agenda-rules", [typed("13:00", "Read your mission, A1.", 1)])
-        self.held[MISSION].update(ties.tie(LEAD, self.held))
-        out, code = self.take(MISSION, OTHER)
+        self.seat("41", "docs-lead", [])
+        tool.successor.take("41", [OTHER], "")
+        out, code = self.take(OTHER)
         self.assertEqual(code, 1, out)
-        self.assertEqual(self.driven(), {})
-
-    def ruled(self, ruling: str, yes: str) -> None:
-        """I ask a partial drive, the lead's turn ends on RULING, and my latest words answer it: YES."""
-        self.talk(LEAD, [typed("14:00", "Partially drive session 22 on the docs.", 1),
-                         said("14:01", f"Topic: the docs.\n\n**Your move**\n\n{ruling}", 1),
-                         typed("14:02", yes, 2)])
-
-    # Guards: my "confirmed. proceed" refused, though my yes was plain; a refusal
-    # leaving me to guess which words it takes.
-    def test_a_custom_drive_my_confirm_or_proceed_is_my_yes_and_a_refusal_names_them(self):
-        for yes in ("confirmed. proceed", "Confirm", "Proceed.", "Go ahead", "Sure"):
-            with self.subTest(yes=yes):
-                self.setUp()
-                self.ruled("Ruling: I drive session 22 on its docs.", yes)
-                out, code = self.take(OTHER, topic="the docs")
-                self.assertEqual(code, 0, out)
-                self.assertIn(OTHER, self.driven())
+        self.assertIn(f"Refused {OTHER}: session 41 drives it.", out)
+        # I spoke to it since my latest words to this seat: refused, whoever launched it.
         self.fresh()
-        self.ruled("Ruling: I drive session 22 on its docs.", "No, wait.")
-        out, _ = self.take(OTHER, topic="the docs")
-        self.assertIn('"yes", "confirmed" or "proceed"', out)
-
-    # Guards: a drive I asked made to wait on my second yes; a file only describing another seat's drive opening one.
-    def test_a_file_my_latest_message_names_asks_a_drive_only_as_an_order(self):
-        brief = os.path.join(self.root.name, "brief.md")
-        for text, taken in (("Read the plan first. Drive session 22 to its end.", True),
-                            ("1. Drive 22 until its docs land.", True),
-                            ("Session 90 drives session 22. Never drive session 22 yourself.", False),
-                            ("Advise me on session 22.", False)):
-            with self.subTest(text):
-                self.setUp()
-                brief = os.path.join(self.root.name, "brief.md")
-                with open(brief, "w") as f:
-                    f.write(text + "\n")
-                os.utime(brief, (0, 0))
-                self.said(f"Read {brief} whole, then do what it says.")
-                _, code = self.take(OTHER)
-                self.assertEqual(code, 0 if taken else 1)
+        self.held[OTHER].update(ties.tie(LEAD, self.held))
+        self.said("Thanks.", hh_mm="13:30")
+        self.talk(OTHER, [typed("14:00", "Make the steps even, please.", 2)])
+        self.refused(*self.take(OTHER), "I spoke to session 22 myself since")
+        # My words to this seat since then hand it back, whatever they say.
+        self.said("Thanks.", hh_mm="14:30")
+        self.assertEqual(self.take(OTHER)[1], 0)
 
     # ---- a take and the seat's one wait ---------------------------------------
 
@@ -810,16 +810,6 @@ class TakeTest(unittest.TestCase):
         out, _ = self.take_beside("python3 .claude/tools/transcript.py wait /x/a-results.md /x/b-results.md --all --awake")
         self.assertEqual(out.splitlines()[-1], arms)
 
-    # Guards: my advisor holding a row of teams, its thinker refused without words of mine.
-    def test_the_thinker_of_a_row_of_teams_is_taken_with_no_word_of_mine(self):
-        record = {"state": "running", "thinker": "05", "answers": OTHER}
-        self.put(f"{LEAD}/drive/drive.json", record)
-        self.assertEqual(self.take(OTHER)[1], 1, "a driver's drive names no row")
-        self.put(f"{LEAD}/drive/drive.json", {**record, "chain": True})
-        out, code = self.take(OTHER)
-        self.assertEqual(code, 0, out)
-        self.assertIn(OTHER, self.driven())
-
     # Guards: a driver armed its wait again on a lead whose plan had ended.
     def test_due_closes_an_ended_plan_before_any_wait(self):
         self.chained()
@@ -834,9 +824,8 @@ class TakeTest(unittest.TestCase):
                          "Close 31: its plan ended. Close it now, before any wait: "
                          "`python3 .claude/tools/successor.py close 31 --by 30`.")
 
-    # Guards: a mission, its lead and its lead's advisor working on past half their context, each step costing double;
-    # a session I talk with handed over as early as they are.
-    def test_a_driven_seat_hands_over_at_half_and_one_i_talk_with_at_systems(self):
+    # Bug: a second handover value, kept from me, handed driven seats over sooner than the one System shows.
+    def test_every_seat_hands_over_at_systems_one_value(self):
         successor, context = tool.successor, tool.successor.context
         self.held = {nn: {"number": nn, "title": f"{nn}-test", "session_id": f"s{nn}"} for nn in ("05", "20", "22", "31", "40")}
         for nn, rec in self.held.items():
@@ -846,14 +835,13 @@ class TakeTest(unittest.TestCase):
         self.put("20/drive.json", {"state": "running", "drive": "plan", "taken": TAKEN})
         for mm, nn, topic in (("05", "20", ""), ("40", "31", "its start")):
             self.put(f"{mm}/driving.json", {nn: {"topic": topic, "taken": TAKEN, "session": f"s{nn}"}})
-        with patch.object(context, "threshold", return_value=70):
-            self.assertEqual({nn: successor.limit(nn) for nn in self.held},
-                             {"22": 50, "20": 50, "05": 50, "31": 70, "40": 70})
-            with patch.object(context, "percent", return_value=52):
-                self.assertEqual((successor.due("22"), successor.due("31")), ((52, 50, True), (52, 70, False)))
-        # System set lower than half rules every seat.
-        with patch.object(context, "threshold", return_value=40):
-            self.assertEqual((successor.limit("22"), successor.limit("31")), (40, 40))
+        for system in (70, 40):
+            with patch.object(context, "threshold", return_value=system), patch.object(context, "percent", return_value=52):
+                self.assertEqual({nn: successor.due(nn) for nn in self.held},
+                                 dict.fromkeys(self.held, (52, system, system == 40)))
+        # Nothing set on System yet: 60, my own number.
+        with patch.object(context, "FILE", "/nowhere/threshold.json"):
+            self.assertEqual(context.threshold(), 60)
 
     # Guards: audit 04: a following advisor past its threshold was sent to session-handover, which refuses advisors.
     def test_due_sends_an_advisor_past_its_threshold_to_a_fresh_advisor(self):

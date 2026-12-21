@@ -4,9 +4,13 @@
 import os
 import re
 
+import missions
 import plans
 
-KEYS = ("file", "result", "word")
+# Where each mission protocol sits, and the one a stage's tester takes. A plan naming none runs the old way.
+PROTOCOLS = "knowledge/0010-playbook/0011-teams/teams-protocols/mission-protocols"
+TESTER = "protocol-a-final-check"
+KEYS =("file", "result", "word")
 PLACE = "python3 .claude/tools/needs.py place {nn} {k}"
 # A team's seats, 11 to 19: a stage holding fewer missions is narrow. One written before pairs never holds more.
 CAP = 9
@@ -80,11 +84,16 @@ def _upto(k: str) -> str:
     return PLANNED if str(k)[1:2] <= PLANNED else "Z"
 
 
-def pair(p: dict, ons=()) -> str:
-    """The pair plan P hands a new mission needing `ons`; empty past stage 26."""
+def tests(m: dict) -> bool:
+    """Whether mission m is its stage's tester."""
+    return m.get("protocol") == TESTER
+
+
+def pair(p: dict, ons=(), tester: bool = False) -> str:
+    """The pair plan P hands a new mission needing `ons`, or the TESTER of their stage; empty past stage 26."""
     places, last = _places(p, frozenset()), _last(p)
     added = any(_launched(m) for ms in _stages(p) for m in ms)
-    at = max((places[on] + 1 for on in ons if places.get(on) is not None), default=0)
+    at = max((places[on] + (not tester) for on in ons if places.get(on) is not None), default=0)
     while at < 26 and _out(last, at, "Z" if added else PLANNED):
         at += 1
     if at > 25:
@@ -130,7 +139,7 @@ def _places(p: dict, stopped) -> dict:
             if j is None:
                 got[k] = None
                 return None
-            at = max(at, j + 1)
+            at = max(at, j + (not tests(m)))
         while count.get(at, 0) >= CAP if old else _out(last, at, _upto(k)) and ord(k[0]) - 65 > at:
             at += 1
         got[k] = at
@@ -259,7 +268,7 @@ def _check(m: dict) -> bool:
 
 def _redrawn(p: dict, where: dict, stopped) -> list:
     """Each redraw not yet launched that runs before a mission it does not wait on."""
-    # The almanac redraws once, after code stops moving: 152 of 176 flows cite the regenerated openapi.json.
+    # The almanac redraws once, after code stops moving: 152 of 176 flows cite one rebuilt file.
     out = []
     for k, (_, m) in where.items():
         if _launched(m) or "redraw" not in str(m.get("name", "")).lower().split():
@@ -346,6 +355,15 @@ def widths(p: dict) -> list:
     return out
 
 
+def uneven(ms: list) -> tuple:
+    """A stage's missions MS, its tester aside: the fewest and most files one writes, then each over twice the fewest."""
+    counts = {m.get("id"): m["files"] for m in ms if not tests(m) and isinstance(m.get("files"), int)}
+    if len(counts) < 2:
+        return 0, 0, [], ""
+    least = min(counts, key=counts.get)
+    return counts[least], max(counts.values()), [k for k, n in counts.items() if n > 2 * counts[least]], least
+
+
 def lines(p: dict) -> list:
     """Each pair of plan P that merges in line, first then second."""
     # The second waits on the first alone, nothing else waits on the first, both run on medium effort.
@@ -364,6 +382,10 @@ def lines(p: dict) -> list:
         if waited[a] != [k] or a in used or k in used:
             continue
         if any(_launched(x) or _folded(x) or x.get("effort") != "medium" for x in (first, m)):
+            continue
+        # A later part's mission is written after its part's turn, so it never merges into an earlier one.
+        # Nor does one of another protocol: a session follows one, and a tester reads its builders' work fresh.
+        if first.get("part") != m.get("part") or first.get("protocol") != m.get("protocol"):
             continue
         if _check(m) and not _check(first):
             continue
@@ -425,10 +447,30 @@ def folds(p: dict) -> list:
             waited[on].append(k)
     alike: dict = {}
     for k, (_, m) in where.items():
-        if _check(m) and not _launched(m) and not _folded(m):
-            alike.setdefault((frozenset(_on(m, where)), frozenset(waited[k])), []).append(k)
+        if _check(m) and not m.get("protocol") and not _launched(m) and not _folded(m):
+            alike.setdefault((m.get("part"), frozenset(_on(m, where)), frozenset(waited[k])), []).append(k)
     out = [ks[at:at + FOLD] for ks in alike.values() for at in range(0, len(ks), FOLD)]
     return sorted((ks for ks in out if len(ks) > 1), key=lambda ks: list(where).index(ks[0]))
+
+
+def protocols() -> list:
+    """Each mission protocol's name, as its folder holds them."""
+    folder = os.path.join(plans.registry.ROOT, PROTOCOLS)
+    return sorted(f[:-3] for f in os.listdir(folder) if f.startswith("protocol-")) if os.path.isdir(folder) else []
+
+
+def _followed(where: dict) -> list:
+    """What refuses the protocols missions name: one nobody wrote, or a tester testing nothing."""
+    out, known = [], protocols()
+    for k, (_, m) in where.items():
+        if _launched(m) or not m.get("protocol"):
+            continue
+        if m["protocol"] not in known:
+            out.append(f"{k} names {m['protocol']}, and no mission protocol wears that name. "
+                       f"They are {_listed(known) or 'none yet'}.")
+        elif tests(m) and not _on(m, where):
+            out.append(f"{k} tests a stage, and names no mission it tests.")
+    return out
 
 
 def faults(p: dict, nn: str, stopped=frozenset()) -> list:
@@ -440,10 +482,12 @@ def faults(p: dict, nn: str, stopped=frozenset()) -> list:
     out += _named(p)
     where, places = _where(p), _places(p, stopped)
     named = lambda i: stage(p, i)
+    out += _parted(p, where)
     out += _seamed(p, where)
     out += _redrawn(p, where, stopped)
     out += _sized(where)
     out += _narrow(p, where)
+    out += _followed(where)
     loops = {walk[0]: (walk, part) for walk, part in _loops(p)
              if any(not _launched(where[k][1]) for k in part)}
     for k, (i, m) in where.items():
@@ -518,15 +562,93 @@ def waits(p: dict, k: str, stopped, checked, passed) -> list:
         elif on not in where:
             out.append(f"{on} is not in the plan")
         elif on not in stopped:
+            # A builder stays open until its tester is green, so its marks free its tester, never its stop.
+            if tests(m) and where[on][1].get("session") and marked(where[on][1]):
+                continue
             out.append(f"{on} still runs" if where[on][1].get("session") else f"{on} has not started")
         elif on not in checked:
             out.append(f"{on} stopped, unchecked")
     for j, s in enumerate((p.get("stages") or [])[:i]):
         if s.get("pause") and stage(p, j) not in passed:
             out.append(f"stage {stage(p, j)}'s pause point is not passed")
+    out += [f"part {n} is not built yet" for n in unbuilt(p, m, stopped, checked)]
     # Its writer writes stage by stage; a plan counting no files was written whole before it ran.
-    if "files" in m and m.get("file") and not os.path.isfile(os.path.join(plans.registry.ROOT, m["file"])):
+    if "files" in m and not written(m):
         out.append(f"{k}'s mission file is not written yet")
+    return out
+
+
+def written(m: dict) -> bool:
+    """Whether mission m's file stands; a mission naming none counts as written."""
+    return not m.get("file") or os.path.isfile(os.path.join(plans.registry.ROOT, m["file"]))
+
+
+def marked(m: dict) -> bool:
+    """Whether every objective of mission m is marked, in its objectives file."""
+    path = missions.objectives_path(m.get("file") or "", m.get("id"))
+    found = missions.objectives(missions.objectives_text(path).split("\n"))
+    return bool(found) and all(mark == "x" for _, mark, _ in found)
+
+
+def tester(p: dict, k: str) -> str:
+    """The tester that tests mission k, or ""."""
+    where = _where(p)
+    return next((t for t, (_, m) in where.items() if tests(m) and k in _on(m, where)), "")
+
+
+def _parts(p: dict) -> dict:
+    """Plan P's parts, by number; empty in a plan not cut in parts."""
+    return {e.get("part"): e for e in p.get("parts") or [] if isinstance(e, dict)}
+
+
+def built(p: dict, n, stopped, checked) -> bool:
+    """Whether part n is built: it holds missions, and each stopped, checked by its lead."""
+    ms = [m for _, m in _where(p).values() if m.get("part") == n]
+    return bool(ms) and all(m.get("id") in stopped and m.get("id") in checked for m in ms)
+
+
+def unbuilt(p: dict, m: dict, stopped, checked) -> list:
+    """The parts mission m's part needs that are not built yet, in order."""
+    needed = _parts(p).get(m.get("part"), {}).get("needs") or []
+    return [n for n in needed if not built(p, n, stopped, checked)]
+
+
+def to_write(p: dict, stopped, checked) -> list:
+    """The ids whose mission file its writer writes now: unwritten, every part its part needs built."""
+    return [k for k, (_, m) in _where(p).items()
+            if not written(m) and not _launched(m) and not unbuilt(p, m, stopped, checked)]
+
+
+def part_state(p: dict, n, stopped, checked) -> str:
+    """Part n's state: to rule, ruled, planned, building or built."""
+    e = _parts(p).get(n, {})
+    ms = [m for _, m in _where(p).values() if m.get("part") == n]
+    if e.get("ruled") is False:
+        return "to rule"
+    if not ms:
+        return "ruled"
+    if built(p, n, stopped, checked):
+        return "built"
+    return "building" if any(_launched(m) for m in ms) else "planned"
+
+
+def _parted(p: dict, where: dict) -> list:
+    """Each fault of plan P's parts: a mission naming none or one the plan lacks, a part to rule holding one."""
+    parts = _parts(p)
+    if not parts:
+        return []
+    out = [f"Part {n} needs itself." if on == n else f"Part {n} needs part {on}, and the plan holds no part {on}."
+           for n, e in parts.items() for on in e.get("needs") or [] if on not in parts or on == n]
+    for k, (_, m) in where.items():
+        n = m.get("part")
+        if _launched(m):
+            continue
+        if n is None:
+            out.append(f"{k} names no part. Each mission of a plan in parts names its part.")
+        elif n not in parts:
+            out.append(f"{k} sits in part {n}, and the plan holds no part {n}.")
+        elif parts[n].get("ruled") is False:
+            out.append(f"{k} sits in part {n}, which is still to rule. A part not ruled holds no mission.")
     return out
 
 

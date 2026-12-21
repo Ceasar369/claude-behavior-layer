@@ -283,6 +283,9 @@ def detach(script: str) -> None:
 def me() -> str:
     """This session's own pane: the one holding its terminal now."""
     # A hook or a tool call sits on no terminal, so the session's own process is asked.
+    # A background session inherits its ITERM_SESSION_ID from the pane it left, another session's.
+    if bg := background(int(os.environ.get("CLAUDE_PID") or 0)):
+        return attached(bg)
     tty = tty_of(os.environ.get("CLAUDE_PID") or os.getpid())
     for _ in range(3):  # a list read during a split can miss this pane
         found = on(tty)
@@ -314,10 +317,52 @@ def parked(record: dict, within: float = 0) -> str:
     return ""
 
 
+# Claude Code runs a background session in its daemon, on a terminal no pane holds. `claude attach`
+# shows it in a pane, and types what that pane is typed: the only pane it has.
+def background(pid: int) -> dict:
+    """Claude Code's record of the background session running as PID, else {}."""
+    return next((r for r in registry.claude_records().values()
+                 if pid and r.get("kind") == "bg" and int(r.get("pid") or 0) == pid), {})
+
+
+def attached(bg: dict, within: float = 0) -> str:
+    """The pane where `claude attach` shows background session BG, "" when none."""
+    names = {bg.get("jobId"), bg.get("sessionId")} - {None, ""}
+    seen = ports.PROCESSES.last() if within and ports.PROCESSES.running() else ports.everything()
+    ttys = {f"/dev/{t}" for _, _, t, cmd in seen.values()
+            if t != "??" and (a := cmd.split())[:1] and os.path.basename(a[0]) == "claude"
+            and a[1:2] == ["attach"] and a[2:3] and a[2] in names}
+    return next((p for p, t in (terminals(within) or {}).items() if t in ttys), "")
+
+
+def attach(bg: dict, acct: str) -> str:
+    """A new window showing background session BG through `claude attach`, its pane once it shows, else ""."""
+    if str(acct) not in CONFIG or not re.fullmatch(r"[A-Za-z0-9-]+", bg.get("jobId") or ""):
+        return ""
+    new = open("window")
+    if not new or not say(new, f"{UNSET}cd {ROOT} && {CONFIG[str(acct)]}claude attach {bg['jobId']}", by=""):
+        return ""
+    for _ in range(ATTACH_WAIT):
+        time.sleep(1)
+        if attached(bg) == new:
+            time.sleep(SETTLE * 4)  # its screen draws after its process starts: a line typed sooner is lost
+            return new
+    return ""
+
+
+# Seconds a new `claude attach` gets to start before its pane counts as not made.
+ATTACH_WAIT = 15
+
+
 def pane(record: dict, pid: int | None = None, within: float = 0) -> str:
     """A registered session's pane: the iTerm pane holding its terminal now."""
     saved = record.get("pane", "")
     pid = registry.pid_of(record) if pid is None else pid
+    if bg := background(pid):
+        found = attached(bg, within)
+        if found != saved and record.get("number"):
+            registry.repane(record["number"], found)
+        return found
     found = on(tty_of(pid), within) if pid else None
     if found is None:
         # A restart or a resume leaves the record's pane behind: it stands in only here.
@@ -463,15 +508,21 @@ def on(tty: str, within: float = 0) -> str | None:
 
 # The door a line one session types into another meets, before it types:
 # tools/panes.py's say. talking.md: an open wave gets its answer on the
-# wave. thinking.md: a subject I hold with a session stays there, and my
-# exact ruling is carried. 1100's buttons, a hook and a launch type past it.
+# wave. thinking.md: a subject I hold with a session stays there.
+# 1100's buttons, a hook and a launch type past it.
 CLARIFY = "python3 .claude/tools/clarify-page.py"
 
-# What Send types, and a stop: they pass the wave and the ruling.
+# What Send types, and a stop: they pass the wave.
 PASSING = ("/9-stop", "/clarify-items")
 
-# A sentence of mine asking the send itself: never content to carry.
-SEND_WORDS = re.compile(r"\b(?:send|message|launch|type)\b", re.I)
+# A sentence of mine asking the send itself.
+SENDING = r"\b(?:send|message|launch|type)\b"
+# "tell" asks it only before its reader, never as "tell me" or "can't tell it".
+TELLING = (r"(?<!can )(?<!cannot )(?<!not )(?<!n['’]t )(?<!never )(?<!had to )(?<!do I )(?<!should I )(?<!help me )"
+           r"(?<![\"“])\btell\s+(?:(?:it|them|both)\b(?!\s+apart)"
+           r"|(?:(?!(?:me|us|you|which|whether|if|what|how|when|why|where|who)\b)[\w'’]+\s+){0,2}"
+           r"(?:sessions?|advisor|lead|driver|thinker|writer)\b)")
+SEND_WORDS = re.compile(f"{SENDING}|{TELLING}", re.I)
 
 
 def flat(text: str) -> str:
@@ -484,121 +535,47 @@ def names(sentence: str, nn: str, title: str) -> bool:
                 or (title and title in sentence))
 
 
-# A session called by number, alone or in a list: its numbers caught.
-CALLED = re.compile(r"\bsessions?\s+(\d{1,2}(?:(?:\s*,\s*(?:and\s+)?|\s+and\s+)\d{1,2}\b)*)(?!\d)", re.I)
-# "you" beside the number: right before it, one word between at most, or right after it.
-YOU_BEFORE = re.compile(r"\byou\w*[ ,(]+(?:\w+[ ,(]+)?$", re.I)
-YOU_AFTER = re.compile(r"^[ ,)]+you\b", re.I)
-
-
-def stranger(line: str, nn: str) -> str:
-    """The first sentence of LINE calling its reader, session NN, by number with no "you" beside it, or ""."""
-    # A code span and a quote name it as they found it.
-    for sentence in re.split(r"(?<=[.!?])\s+", re.sub(r"`[^`]*`|\"[^\"]*\"|“[^”]*”", "…", line)):
-        for m in CALLED.finditer(sentence):
-            if int(nn) in map(int, re.findall(r"\d+", m.group(1))) \
-                    and not YOU_BEFORE.search(sentence[:m.start()]) and not YOU_AFTER.match(sentence[m.end():]):
-                return sentence
-    return ""
-
-
-# My sentence asking the sender to ask or tell the reader: what follows is what rides.
-ASKING = re.compile(r"^(?:(?:please|and|then)\s+)*(?:ask|tell)\s+\x01\s+(?:(?:for|to|that|if|whether|about)\s+)?", re.I)
-# The words that turn with "you", each with the form it takes.
-TURNED = {"it": "you", "its": "your", "they": "you", "them": "you", "their": "your", "itself": "yourself",
-          "is": "are", "was": "were", "has": "have", "does": "do", "goes": "go"}
-
-
-def rides(sentence: str, said: str, nn: str, title: str) -> bool:
-    """Whether SAID carries my sentence whole: word for word, or with "you" for session NN."""
-    def called(m) -> str:
-        every = re.findall(r"\d+", m.group(1))
-        others = [n for n in every if int(n) != int(nn)]
-        if len(others) == len(every):
-            return m.group(0)
-        return "\x01" + (f" and session{'s' * (len(others) > 1)} {' and '.join(others)}" if others else "")
-
-    text = flat(sentence)
-    if text in said:
-        return True
-    text = CALLED.sub(called, text.replace(title, "\x01") if title else text)
-    text = ASKING.sub("", text).rstrip(".!?")
-    words = []
-    for word in text.split():
-        core = re.match(r"^(\W*?)(\x01['’]s|[\w\x01'’-]+)(.*)$", word)
-        if not core:
-            words.append(re.escape(word))
-            continue
-        low, forms = core[2].lower(), [re.escape(core[2])]
-        if low == "\x01":
-            forms = [rf"you(?:,? \(?session 0?{int(nn)}\)?)?"]
-        elif low.startswith("\x01"):
-            forms = ["your", "you are", "you're", "you have"]
-        elif low in TURNED:
-            forms.append(TURNED[low])
-        elif len(low) > 3 and low.endswith("s"):  # a verb turns: "finishes" to "finish"
-            forms += [re.escape(core[2][:-1])] + [re.escape(core[2][:-2])] * low.endswith("es") \
-                + [re.escape(core[2][:-3]) + "y"] * low.endswith("ies")
-        words.append(f"{re.escape(core[1])}(?:{'|'.join(forms)}){re.escape(core[3])}")
-    return bool(re.search(rf"(?<!\w){' '.join(words)}(?!\w)", said, re.I))
-
-
 def mine_in(nn: str, held: dict) -> list:
     """My own lines in session NN's transcript tail, as (words, stamp, yes.py's meant()), oldest first."""
     kept = typist.into(nn)
 
     def lines(records: list) -> list:
-        out = []
+        # Run at each reading back, and typer() uses an entry up: each run takes its own copy.
+        out, left = [], list(kept)
         for d, meant in yes.each(records):
             text, at = transcripts.mine(d), transcripts.stamp(d)
-            if not typist.typer(kept, text, at):
+            if not typist.typer(left, text, at):
                 out.append((text, at, meant))
         return out
 
-    return lines(transcripts.back((held.get(nn) or {}).get("transcript", ""), lines))
+    return lines(transcripts.back(transcripts.of(held.get(nn)), lines))
 
 
-def door(nn: str, line: str, me: str, dropped: str = "") -> str:
+def door(nn: str, line: str, me: str) -> str:
     """Why session ME may not type LINE into session NN, or "" when it may."""
     if not me or not nn or me == nn:
         return ""
     import successor  # noqa: PLC0415  it imports panes, through its own imports
     held = registry.entries()
-    words, at, meant = (mine_in(me, held) or [("", "", "")])[-1]
+    words, _, meant = (mine_in(me, held) or [("", "", "")])[-1]
     said = flat(line)
-    if (cold := stranger(said, nn)) and not said.startswith(PASSING):
-        return (f"Refused: you type to session {nn}, and this sentence calls it by its number, as a stranger: "
-                f"\"{cold}\" Nothing was typed. Write \"you\", or \"you, session {nn}\" when you name several. "
-                f"My own sentence passes so too: \"I expect session {nn} to finish\" is typed \"I expect you to finish\".")
-    if len(said.split()) >= 3 and said in flat(words):  # a line I dictated passes
-        return ""
-    # Only my own sentences ride whole; my yes to your Ruling asking the send asks it too.
-    sentences = [s.strip() for part in words.splitlines() for s in re.split(r"(?<=[.!?])\s+", part) if s.strip()]
-    asked = bool(SEND_WORDS.search(meant))
     wave, _, head, _ = waves.newest(nn)
-    passing = said.startswith(PASSING) or said == flat(waves.typed(head))
-    if wave and not head.get("sent") and not head.get("closed") and not passing and not asked:
+    # A line I dictated, my words asking the send, my yes to your Ruling asking it, Send's line and a stop all pass.
+    if len(said.split()) >= 3 and said in flat(words) or SEND_WORDS.search(meant) or said.startswith(PASSING) \
+            or said == flat(waves.typed(head)):
+        return ""
+    if wave and not head.get("sent") and not head.get("closed"):
         return (f"Refused: session {nn}'s wave {wave} waits on my page. Nothing was typed. "
                 f"Put each verdict under its item: `{CLARIFY} propose {nn} --item N --agree|--feedback --by {me}`. "
                 f"Put the rest as its side note: `{CLARIFY} propose {nn} --note --by {me}`, its words on stdin. "
                 f"Words changing what its items rest on answer the wave whole: add `--whole`.")
-    title = (held.get(nn) or {}).get("title", "")
-    rules = [s for s in sentences if names(s, nn, title) and not SEND_WORDS.search(s)]
     since = time.strftime(transcripts.STAMP, time.localtime(time.time() - typist.WITHIN * 60))
-    if not rules and not asked and any(t >= since for _, t, _ in mine_in(nn, held)) and successor.driven(nn, held) != me:
+    if not names(words, nn, (held.get(nn) or {}).get("title", "")) and any(t >= since for _, t, _ in mine_in(nn, held)) \
+            and successor.driven(nn, held) != me:
         return (f"Refused: I typed into session {nn} within {typist.WITHIN} minutes, and a subject "
                 f"I hold there stays there. Nothing was typed. Hand me a draft instead: "
                 f"\"Send to session {nn}.\", above a copy block.")
-    # My sentences naming NN ride whole, calling it "you", unless ME typed into NN since, or DROPPED says why.
-    if passing or dropped.strip() or any(e["by"] == me and e["at"] >= at for e in typist.into(nn)):
-        return ""
-    missing = [s for s in rules if not rides(s, said, nn, title)]
-    if not missing:
-        return ""
-    return (f"Refused: my newest message to you rules session {nn}, and the line drops part of it. "
-            f"Nothing was typed. Carry each sentence whole, \"you\" in session {nn}'s place, its verb turned with it:\n"
-            + "".join(f"  {s}\n" for s in missing)
-            + "Or pass --dropped \"<why>\", and show me why under Done.")
+    return ""
 
 
 # Set on a thread while a press of mine types: pressed().
@@ -607,13 +584,17 @@ PRESSING = threading.local()
 
 @contextlib.contextmanager
 def pressed():
-    """Each line say() types inside it is mine, kept nowhere: a press on 1100, or a send from my app."""
+    """Each line say() types inside it is mine, kept as a press: a button on 1100. Words I wrote in a box say by=""."""
     was = getattr(PRESSING, "on", False)
     PRESSING.on = True
     try:
         yield
     finally:
         PRESSING.on = was
+
+
+# What opens a skill's line typed to an AI holding no slash command.
+SKILL = "Run the skill "
 
 
 def spoken(line: str, nn: str) -> str:
@@ -623,7 +604,7 @@ def spoken(line: str, nn: str) -> str:
     if not m or ais.company(registry.entries().get(nn)) not in ("codex", "gemini") \
             or not os.path.isfile(os.path.join(ROOT, ".claude", "skills", m[1], "SKILL.md")):
         return line
-    return f"Run the skill {m[1]}" + (f", with these words: {m[2]}" if m[2] else ".")
+    return f"{SKILL}{m[1]}" + (f", with these words: {m[2]}" if m[2] else ".")
 
 
 def say(pane: str, line: str, delay: float = 0, enter: bool = True,
@@ -632,10 +613,11 @@ def say(pane: str, line: str, delay: float = 0, enter: bool = True,
     if not pane:
         return False
     line = spoken(line, to or typist.reader(pane))
+    button = by is None and getattr(PRESSING, "on", False)
     if by is None:
-        by = "" if getattr(PRESSING, "on", False) else typist.TOOL
+        by = "" if button else typist.TOOL
     # Every typed line passes here, so here its typer is kept. A line left unsent is mine: I send it.
-    if by and enter and (nn := to or typist.reader(pane)):
+    if (by or button) and enter and (nn := to or typist.reader(pane)):
         typist.note(nn, line, by)
     pieces = [line[i:i + PIECE] for i in range(0, len(line), PIECE)] or [""]
     # Only Hand over and clarify's Send clear: I may have added to what another button typed.
@@ -717,8 +699,8 @@ def programs(pane: str) -> list | None:
 
 
 def boot_line(words: str = "", acct: str = "1", model: str = "", effort: str = "",
-              number: str = "", fork: str = "") -> str:
-    """The line that starts a numbered session, or empty when a value is refused."""
+              number: str = "", fork: str = "", chrome: str = "") -> str:
+    """The line that starts a numbered session, or empty when a value is refused. CHROME is one server's JSON."""
     if effort and effort not in EFFORTS:
         return ""
     if model and not re.fullmatch(r"[A-Za-z0-9.-]+", model):
@@ -734,7 +716,8 @@ def boot_line(words: str = "", acct: str = "1", model: str = "", effort: str = "
     # A fork's transcript must already sit in this account's folder: lib/launch.py's carry().
     tuned = (f" --model {model}" if model else "") + \
         (f" --effort {effort}" if effort else "") + \
-        (f" --resume {fork} --fork-session" if fork else "")
+        (f" --resume {fork} --fork-session" if fork else "") + \
+        (f" --mcp-config {shlex.quote(chrome)}" if chrome else "")
     forced = HAIKU_SUBAGENTS if "haiku" in model else ""
     # From ROOT always: settings.json reaches each hook through $CLAUDE_PROJECT_DIR, the folder started in.
     return f'{UNSET}cd {ROOT} && {CONFIG[str(acct)]}{forced}claude "{prompt}"{tuned}'

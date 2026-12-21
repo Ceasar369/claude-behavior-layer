@@ -38,7 +38,9 @@ class Project:
 
     def env(self) -> dict:
         """The made-up project's own turn: this test file already holds the Mac's."""
-        return {**os.environ, "TOOL_TESTS_TURN": os.path.join(self.root, "turn")}
+        env = {**os.environ, "TOOL_TESTS_TURN": os.path.join(self.root, "turn")}
+        env.pop("TEST_LIMIT_FIRST", None)
+        return env
 
     def call(self, *argv) -> subprocess.CompletedProcess:
         return subprocess.run(self.argv(*argv), capture_output=True, text=True, cwd=self.root, timeout=120,
@@ -68,6 +70,32 @@ class ToolTests(unittest.TestCase):
         self.assertIn("the red line", r.stdout)
         self.assertNotIn("apart-test.py", r.stdout)
         self.assertEqual(said[-1], "RED: 1 of 2 test files.")
+
+    # Guards: a test file still green on unchanged tools run again, or a red one handed back unrun.
+    def test_a_file_a_green_run_still_proves_answers_unrun_unless_asked_again_or_pushed(self):
+        ran = "open(os.path.join(os.path.dirname(HERE), 'ran'), 'a').write('x')\n"
+        p = self.project({
+            "tools/green-test.py": HEAD + ran,
+            "tools/red-test.py": HEAD + "sys.exit(1)\n",
+            # The judge, as proven.py green prints: only the green file is proven.
+            "tools/proven.py": """\
+                import sys
+                for f in sys.argv[2:]:
+                    print(f"proven · {f} · green at 14:28, by session 21, and nothing it reads changed since"
+                          if f.endswith("green-test.py") else f"run it · {f} · its newest run, at 14:28, was red")
+            """})
+        marker = os.path.join(p.root, ".claude", "ran")
+        r = p.call("run", ".claude/tools/green-test.py", ".claude/tools/red-test.py")
+        self.assertIn("green .claude/tools/green-test.py · not run again: green at 14:28, by session 21, "
+                      "and nothing it reads changed since. --again runs it all the same.", r.stdout)
+        self.assertTrue(any(line.startswith("red   .claude/tools/red-test.py") for line in r.stdout.splitlines()), r.stdout)
+        self.assertFalse(os.path.exists(marker))
+        p.call("run", "--again", ".claude/tools/green-test.py")
+        self.assertEqual(open(marker).read(), "x")
+        r = subprocess.run(p.argv("run", ".claude/tools/green-test.py"), capture_output=True, text=True, cwd=p.root,
+                           timeout=120, env={**p.env(), "TEST_LIMIT_FIRST": "push"})
+        self.assertNotIn("not run again", r.stdout)
+        self.assertEqual(open(marker).read(), "xx")
 
 
 if __name__ == "__main__":

@@ -17,6 +17,7 @@ import advising  # noqa: E402
 import panes  # noqa: E402
 import registry  # noqa: E402
 import serve  # noqa: E402
+import successor  # noqa: E402
 import ties  # noqa: E402
 import transcripts  # noqa: E402
 
@@ -39,9 +40,12 @@ so its end takes back only those. A session I named myself stays."""
 LINE = "Advise me on session {}."
 ASKED = re.compile(r"Advise me on session (\d{2})\.")
 
-# Each line Follow types, by its press, with no Return. Follow ends on a
-# bullet, for my details.
+# Each line Follow and Drive type, by its press, with no Return. Each ends
+# on a bullet, for my details. Drive's holds no other number:
+# tools/successor.py's asks() would take it as a session to drive too.
 LINES = {
+    "drive": "Drive session {}: run the skill `team-drive`, with no say-back. Here are the details:\n\n-",
+    "undrive": "Stop driving session {}.",
     "follow": "Follow session {}: run the skill `team-drive`, watching, by its Watching section, "
               "with no say-back. Here are the details:\n\n-",
     "unfollow": "Stop following session {}.",
@@ -115,9 +119,11 @@ def seen(nn: str) -> list:
     return rows
 
 
-def held(nn: str) -> set:
-    """The sessions advisor NN follows now, by number."""
-    return set(follow.following(nn))
+def held(nn: str) -> dict:
+    """The sessions advisor NN follows and drives now, by number, under each pill's own act."""
+    now = registry.entries()
+    return {"follow": set(follow.following(nn, now)),
+            "drive": {n for n, r in successor.taken(nn).items() if follow.same(r, now.get(n), n)}}
 
 
 def asked(turns: list) -> list:
@@ -134,26 +140,31 @@ def marks(nn: str) -> tuple:
         return set(), set()
     turns = [t for _, t, _ in th.numbered(transcript.status(nn) == "idle")]
     reading = set()
-    if transcript.state(nn) == "working":
+    if transcript.state(nn) in ("working", "queued"):
         # A turn starts at a line of mine read at rest; one read mid-turn joins the turn running.
         opens = [i for i, t in enumerate(turns) if t["who"] == "you" and t["counted"] and not t.get("mid")]
         reading = set(asked(turns[opens[-1]:])) if opens else set()
     return reading, {n for s in th.waiting() for n in ASKED.findall(s)}
 
 
-def row(n: str, name: str, colour: str, mark: str, on: set) -> str:
-    """One session's row: number in its colour, name, Type and Send or its line's mark, then Follow."""
+def pill(n: str, act: str, going: str, on: dict) -> str:
+    """Session N's Follow or Drive, or while it is on, the pill that ends it."""
+    word = act.capitalize()
+    return (f'<button type="button" class="btn {act} on" data-act="un{act}" title="Stop {going.lower()} session {esc(n)}">'
+            f'{going}</button>' if n in on[act]
+            else f'<button type="button" class="btn {act}" data-act="{act}" title="{word} session {esc(n)}">{word}</button>')
+
+
+def row(n: str, name: str, colour: str, mark: str, on: dict) -> str:
+    """One session's row: number in its colour, name, Type and Send or its line's mark, then Follow and Drive."""
     # Its colour is a longhand: live.js redraws a style property by property,
     # and a shorthand holding var() reads back empty, losing the colour.
-    pair = (f'<button type="button" class="btn mark" disabled>{mark}</button>' if mark
-            else '<span class="group pair"><button type="button" class="btn" data-act="type">Type</button>'
-                 f'<button type="button" class="btn ask" data-act="send">{page.icon("send", 11)}Send</button></span>')
-    fo = (f'<button type="button" class="btn fo on" data-act="unfollow" title="Stop following session {esc(n)}">'
-          'Following</button>' if n in on
-          else f'<button type="button" class="btn fo" data-act="follow" title="Follow session {esc(n)}">Follow</button>')
+    ask = (f'<button type="button" class="btn mark" disabled>{mark}</button>' if mark
+           else '<button type="button" class="btn" data-act="type">Type</button>'
+                f'<button type="button" class="btn ask" data-act="send">{page.icon("send", 11)}Send</button>')
     return (f'<div class="row" data-nn="{esc(n)}"><span class="sq" style="background-color:var(--{colour})">{esc(n)}</span>'
-            f'<span class="nm">{esc(name)}</span><span class="acts">{pair}'
-            f'<span class="group pair hold">{fo}</span></span></div>')
+            f'<span class="nm">{esc(name)}</span><span class="acts">{ask}'
+            f'{pill(n, "follow", "Following", on)}{pill(n, "drive", "Driving", on)}</span></div>')
 
 
 def rows(nn: str) -> str:
@@ -191,8 +202,9 @@ def take(nn: str, form: dict) -> str:
 # over the turns, only as wide as its rows, each row stacked and never
 # squeezed: past the panel's height, the rows scroll, their bar drawn in
 # the panel's right margin, as a chart's own window draws its. A narrow
-# transcript, as my phone held upright, gives it the whole width. Follow is
-# blue, outlined in its colour while on.
+# transcript, as my phone held upright, gives it the whole width. Its
+# four pills share one size. Follow is blue and Drive purple, each outlined
+# in its colour while on.
 STYLE = "<style>\n" + page.shared("advisor.css") + "</style>\n"
 
 
@@ -211,9 +223,9 @@ def drawn(nn: str) -> str:
 
 
 def files(nn: str) -> list:
-    """Every file whose write can move advisor NN's panel: its list, records and follows."""
+    """Every file whose write can move advisor NN's panel: its list, records, follows and drives."""
     held = registry.entries()
-    return (registry.watched(list(held)) + [os.path.join(registry.folder(nn), LIST)]
+    return (registry.watched(list(held)) + [os.path.join(registry.folder(nn), LIST), successor.path(nn)]
             + [follow.path(n) for n in held])
 
 

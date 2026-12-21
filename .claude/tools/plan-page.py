@@ -404,7 +404,7 @@ def bar(nn: str, driven: dict, active: tuple) -> str:
 
 
 def sent(n: str, *_) -> None:
-    """Session N just turned red: auto-send hands its wave or its check to its team lead, once."""
+    """Session N's turn just ended: auto-send hands its wave or its check to its team lead, once."""
     # A drive holding it, a dialog in the lead's pane, or a prototype not locked in holds it back.
     subject = prototypes.subject_of(n)
     if subject and not prototypes.winner(subject):
@@ -505,7 +505,7 @@ def need(nn: str, m: dict, held: dict) -> str:
         return "gone"
     if "wave" in asks(m, held.get(m["session"]) or {}, "", got):
         return "answer"
-    word = {"asking": "answer", "done": "check", "waits": "idle"}.get(f["kind"], finish.word(f))
+    word = {"asking": "answer", "done": "check", "waits": "idle", "note": "idle"}.get(f["kind"], finish.word(f))
     if word != "idle" or not ANSWERED.match(got) or spent(m, got):
         return word
     return "send" if sendable(m, got) else "waiting on you"
@@ -565,7 +565,7 @@ def delivered(text: str, k: str, written: float, held: dict) -> bool:
 def owed(to: str, written: float, held: dict, live: dict, open_ids) -> bool:
     """Whether session `to` still waits for words written at `written`: idle, unheard from me since."""
     mine = held.get(to)
-    if not mine or page.live_state(live.get(mine.get("session_id")), mine, open_ids)[0] not in ("idle", "waiting"):
+    if not mine or page.live_state(live.get(mine.get("session_id")), mine, open_ids)[0] not in ("idle", "waiting", "awaiting"):
         return False
     return not moved(to, written, held)
 
@@ -627,7 +627,7 @@ def due(nn: str, held: dict, live: dict, open_ids) -> list:
             answer(still(m, text, written, held) if done else text, m["id"], found)
             if any(owed(to, written, held, live, open_ids) for to, _ in found):
                 out.append((m["id"], letter, int(written)))
-            elif not done and word != "working":
+            elif not done and word not in ("working", "queued"):
                 # A wave waiting on me is its session's own Clarify. A
                 # question outside one auto-send never hands; a check it
                 # hands while on.

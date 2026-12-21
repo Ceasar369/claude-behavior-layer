@@ -15,7 +15,7 @@ Their package's `test` script, and the runner it calls.
 
 The default is no new test. A test is written for one of five reasons alone.
 
-1. An amount is wrong, or money moves wrong.
+1. A result is wrong, or a value goes to the wrong place.
 2. A person sees or does what is not theirs.
 3. A caller's code gets a wrong answer or error.
 4. Data is lost.
@@ -23,7 +23,7 @@ The default is no new test. A test is written for one of five reasons alone.
 
 Beside these, one test walks each flow I ruled, from its start to its end.
 
-A test proving a compliance digest line names its ID in its title.
+A test proving a listed rule names its ID in its title.
 
 Nothing else gets a test. No sentence on a screen or in an email, unless the law or a vendor sets its words. No colour, no order on a screen, no code read as text. A test that the code picks the right sentence stays.
 
@@ -33,7 +33,7 @@ One test proves one behaviour, once, the way it is used. It may serve several se
 
 A test file takes 30 seconds at most on GitHub. Its tests share what they build.
 
-A new test file's first line names its reason, as `// Reason: money. …`. Lint refuses one naming none.
+A new test file's first line names its reason, as `// Reason: data. …`. Lint refuses one naming none.
 
 `code/` holds 600 test files at most. Past it, a new one folds an old one first, or lint refuses it. Only I raise it.
 
@@ -46,8 +46,8 @@ This holds for `.claude/` tools and the host too.
 1. Place the test beside its code. Its package's `test` script runs it with no edit.
 2. Write what its user observes. Its expected value comes from my requirement, worked by hand.
 3. See it fail first, and keep that run.
-4. Run the files you changed, and those reading what you changed, as [[the-mission-rules|The Mission Rules]] rules under "Fast matters". A green run stands until a file it reads changes. Then pass your kind's gate once, as [[the-tools|The Tools]] names it.
-5. Read the result. A failed test stops there. A pass on a second run still failed. Nothing is skipped or cut off.
+4. Run the files you changed, and those reading what you changed. A green run stands until a file it reads changes. Then pass your kind's gate once, as [[the-tools|The Tools]] names it. A mission with a tester runs its own new test alone: its tester runs the rest, and the gate.
+5. A failed test stops there. A pass on a second run still failed. Nothing is skipped or cut off.
 6. Prove it: each test's failing run, then its passing run, quoted.
 7. My push word sends the commit, and its reds are fixed, as [[protocol-deploying|Deploying]] rules in steps 3 and 4.
 

@@ -113,7 +113,9 @@ def main() -> None:
                 titled = iterm2.LocalWriteOnlyProfile()
                 titled.set_allow_title_setting(args.free)
                 # A pane not titled yet can show its program's word alone, and hide the name given.
-                titled.set_title_components([iterm2.TitleComponents.SESSION_NAME, iterm2.TitleComponents.JOB])
+                # Freed, a pane keeps its own: a claimed pane never held keeps how its title shows.
+                if args.hold:
+                    titled.set_title_components([iterm2.TitleComponents.SESSION_NAME, iterm2.TitleComponents.JOB])
                 await at.async_set_profile_properties(titled)
             await at.async_set_name(args.name)
             if not (args.hold or args.free):

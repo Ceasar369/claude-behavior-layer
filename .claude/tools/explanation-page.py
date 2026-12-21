@@ -87,6 +87,7 @@ Only check runs on its own.
 
 sys.path.insert(0, os.path.join(
     os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "lib"))
+import heavy  # noqa: E402
 import live  # noqa: E402
 import page  # noqa: E402
 import serve  # noqa: E402
@@ -957,7 +958,9 @@ def check(path: str) -> int:
     problems = lint(doc) + long_sentences(src)
     for p in problems:
         print(p, flush=True)
-    ran = headless(CHECK, draw(doc, "check", at=(1, f"Document 1 of 1 · {when(path)}")))
+    # A session's check waits its turn. My own press, an Export, never does.
+    with heavy.turn("a hidden browser"):
+        ran = headless(CHECK, draw(doc, "check", at=(1, f"Document 1 of 1 · {when(path)}")))
     return 1 if problems or ran.returncode else 0
 
 

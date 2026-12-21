@@ -3,9 +3,11 @@
   const $ = (id) => document.getElementById(id);
   const TOUCH = matchMedia("(hover:none) and (pointer:coarse)");
   const small = () => TOUCH.matches;
-  const SPOKEN = { en: "English", fr: "French" },
+  const SPOKEN = { en: "English", es: "Spanish" },
     SIZES = ["Mac", "Phone"];
-  const clamp = (x, low, high) => Math.max(low, Math.min(high, x));
+  // One phone screen's shape: a phone picture, at any pixel scale, shows so one screen fills the frame's height.
+  const PHONE_W = 390,
+    PHONE_H = 844;
   const label = (s) => [s.n, s.title].filter(Boolean).join(" ") || "Picture";
 
   let D = { journeys: [], speeds: [1], base: 1500, pic: "", nn: "" };
@@ -15,24 +17,43 @@
     speaks = "en",
     zoom = 100,
     layout = "Row",
+    theme = "Light",
+    state = "",
     speed = 0,
     aimed = "Mac";
   let tab = "steps",
     tray = true,
     gallery = true,
     timer = 0,
-    standing = false;
-  // One picture's look: the size pressed to fill the width, the height its grip was dragged to, its place once zoomed.
-  let full = "",
-    dragged = 0,
-    moved = {};
+    standing = false,
+    open = new Set();
 
   const J = () => D.journeys[at.j],
     S = () => J().steps[at.i];
-  const lang = (s = S()) => (s.pics[speaks] ? speaks : Object.keys(s.pics)[0]);
+  // A step's looks, each {language: {size: picture}}: "" is plain, "dark", "before", "dark-after" the others.
+  const looks = (s) => ({ [s.look]: s.pics, ...s.alt });
+  const has = (s, word) =>
+    Object.keys(looks(s)).some((k) => k.split("-").includes(word));
+  const seen = (word) => J().steps.some((s) => has(s, word));
+  const themeOf = (k) => (k.split("-").includes("dark") ? "Dark" : "Light");
+  const stateOf = (k) =>
+    k.split("-").find((w) => w === "before" || w === "after") || "";
+  // The look nearest to the theme and state I picked: the same theme counts most.
+  function look(s = S()) {
+    const want = [theme === "Dark" && "dark", state].filter(Boolean);
+    const score = (k) =>
+      (k.split("-").includes("dark") === want.includes("dark") ? 2 : 0) +
+      (state && k.split("-").includes(state) ? 1 : 0);
+    return Object.keys(looks(s)).reduce((a, k) =>
+      score(k) > score(a) ? k : a,
+    );
+  }
+  const pool = (s = S()) => looks(s)[look(s)];
+  const lang = (s = S()) =>
+    pool(s)[speaks] ? speaks : Object.keys(pool(s))[0];
   const all = (s = S()) =>
-    SIZES.filter((z) => s.pics[lang(s)][z]).map((z) => ({
-      ...s.pics[lang(s)][z],
+    SIZES.filter((z) => pool(s)[lang(s)][z]).map((z) => ({
+      ...pool(s)[lang(s)][z],
       z,
     }));
   const mode = () => {
@@ -54,10 +75,13 @@
           show,
           speaks,
           layout,
+          theme,
+          state,
           speed,
           tab,
           tray,
           gallery,
+          open: [...open],
           playing: !!timer,
         }),
       );
@@ -66,11 +90,11 @@
   // Where the picture kept as FILE now stands, or null once it is gone.
   function find(file) {
     for (const [j, g] of D.journeys.entries())
-      for (const [i, s] of g.steps.entries()) {
-        for (const [l, by] of Object.entries(s.pics))
-          for (const z of SIZES)
-            if (by[z] && by[z].file === file) return { j, i, l, z };
-      }
+      for (const [i, s] of g.steps.entries())
+        for (const [v, pics] of Object.entries(looks(s)))
+          for (const [l, by] of Object.entries(pics))
+            for (const z of SIZES)
+              if (by[z] && by[z].file === file) return { j, i, l, z, v };
     return null;
   }
 
@@ -100,7 +124,9 @@
     return a.find((p) => p.z === aimed) || a[0];
   }
   const what = (p) =>
-    [label(S()), p.z, SPOKEN[lang()]].filter(Boolean).join(" · ");
+    [label(S()), p.z, SPOKEN[lang()], look().replace("-", " ")]
+      .filter(Boolean)
+      .join(" · ");
 
   function write(text) {
     const p = target(),
@@ -148,7 +174,7 @@
     $("play").textContent = timer ? "Pause" : "Play";
     $("speed").textContent = `${D.speeds[speed]}×`;
     const sizes = all().length,
-      tongues = Object.keys(S().pics).filter((l) => SPOKEN[l]);
+      tongues = Object.keys(pool()).filter((l) => SPOKEN[l]);
     menu("show", mode(), (v) => sizes > 1 || v === mode());
     menu(
       "language",
@@ -157,6 +183,12 @@
       (v) => (v || "").toUpperCase(),
     );
     $("language").hidden = tongues.length < 2;
+    $("theme").hidden = !seen("dark");
+    menu("theme", themeOf(look()));
+    $("state").hidden = !(seen("before") || seen("after"));
+    menu("state", stateOf(look()), seen, (v) =>
+      v.replace(/^./, (c) => c.toUpperCase()),
+    );
     menu("layout", layout);
     $("zoom-now").textContent = `${zoom}%`;
     $("zoom-at").value = zoom;
@@ -186,37 +218,73 @@
     b.textContent = sent ? `Sent to ${D.nn}` : "Send";
   }
 
-  // Steps: each session, its journeys, and the steps of the one open.
+  // A heading's fold, and the fold of the walk inside it: each stays as I left it, whatever picture I move to.
+  const folds = (g) =>
+    [[g.team, g.group], g.inside && [g.team, g.group, g.inside]]
+      .filter(Boolean)
+      .map((names) => names.join("\n"));
+  function heading(fold, name, count) {
+    const here = folds(J()).includes(fold),
+      b = button(`pk-row journey${here ? " here" : ""}`, { fold });
+    b.title = name;
+    b.setAttribute("aria-expanded", String(open.has(fold)));
+    b.append(el("span", "name", name), el("span", "count", `· ${count}`));
+    return b;
+  }
+  function stepRow(s, j, i) {
+    const on = j === at.j && i === at.i,
+      r = button(`pk-row step${on ? " on" : ""}`, { j, i });
+    r.title = label(s);
+    if (on) r.setAttribute("aria-current", "step");
+    if (s.n) r.append(el("span", "dim", s.n));
+    r.append(el("span", "name", s.title || "Picture"));
+    return r;
+  }
+  // Steps: each session, its groups, and what each open one holds.
   function paintSteps() {
-    const rows = [];
+    const list = $("steps"),
+      rows = [];
     D.journeys.forEach((g, j) => {
-      if (!j || D.journeys[j - 1].team !== g.team)
-        rows.push(el("h2", "", g.team));
-      const b = button("pk-row journey", { j, i: 0 });
-      const name = [g.site, g.journey].filter(Boolean).join(" · ");
-      b.title = name;
-      b.setAttribute("aria-expanded", String(j === at.j));
-      b.append(
-        el("span", "name", name),
-        el("span", "count", `· ${g.steps.length}`),
-      );
-      rows.push(b);
-      if (j === at.j)
-        g.steps.forEach((s, i) => {
-          const r = button(`pk-row step${i === at.i ? " on" : ""}`, {
-            j,
-            i,
-            step: "",
-          });
-          r.title = label(s);
-          if (i === at.i) r.setAttribute("aria-current", "step");
-          if (s.n) r.append(el("span", "dim", s.n));
-          r.append(el("span", "name", s.title || "Picture"));
-          rows.push(r);
-        });
+      const [group, walk] = folds(g),
+        before = D.journeys[j - 1];
+      if (before?.team !== g.team) rows.push(el("h2", "", g.team));
+      if (!before || folds(before)[0] !== group) {
+        const held = D.journeys.filter((x) => folds(x)[0] === group);
+        rows.push(
+          heading(
+            group,
+            g.group,
+            held.reduce((n, x) => n + x.steps.length, 0),
+          ),
+        );
+      }
+      if (!open.has(group)) return;
+      const steps = () => g.steps.map((s, i) => stepRow(s, j, i));
+      if (!walk) {
+        rows.push(...steps());
+        return;
+      }
+      const box = el("div", "walk");
+      box.append(heading(walk, g.inside, g.steps.length));
+      if (open.has(walk)) box.append(...steps());
+      rows.push(box);
     });
-    $("steps").replaceChildren(...rows);
-    $("steps").querySelector(".on").scrollIntoView({ block: "nearest" });
+    list.replaceChildren(...rows);
+  }
+  // The row of the picture in view, or the closed heading holding it.
+  function reveal() {
+    const list = $("steps"),
+      row =
+        list.querySelector(".on") || [...list.querySelectorAll(".here")].pop();
+    row.scrollIntoView({ block: "nearest" });
+  }
+  function fold(name) {
+    if (!open.delete(name)) open.add(name);
+    paintRail();
+    paintSteps();
+    for (const b of $("steps").querySelectorAll("[data-fold]"))
+      if (b.dataset.fold === name) b.focus({ preventScroll: true });
+    keep();
   }
 
   // Notes: the box for the picture in view, made once so my cursor never leaves it, then each note written.
@@ -296,7 +364,7 @@
       row.dataset.drew = drew;
       row.replaceChildren(
         ...J().steps.map((s, i) => {
-          const b = button("pp-thumb", { j: at.j, i, step: "" }),
+          const b = button("pp-thumb", { j: at.j, i }),
             frame = el("span", "pp-fw"),
             img = new Image();
           img.loading = "lazy";
@@ -320,94 +388,60 @@
     row.children[at.i].scrollIntoView({ block: "nearest", inline: "nearest" });
   }
 
-  // ---- the stage: each picture whole, or as wide as the stage --------------------------
+  // ---- the stage: each picture in its own 16:9 frame, scrolled inside it -----------------
 
   function paintStage() {
     const stage = $("view"),
       w = stage.clientWidth,
       h = stage.clientHeight;
     if (!w || !h) return;
-    const shown = pics().filter((p) => !full || p.z === full),
+    const shown = pics(),
       gap = small() ? 10 : 16,
       cap = small() ? 22 : 24;
     const W = w - gap * 2,
       H = h - gap * 2,
       column = layout === "Column",
       two = shown.length > 1;
-    const narrow = small() || W < 680,
-      caption = narrow ? 118 : 192,
-      across = two && !column;
-    const ratio = (p) => (p.w || 1) / (p.h || 1);
-    let high =
-      (two && column ? (H - gap) / 2 : H) - cap - (narrow && across ? 16 : 0);
-    // Side by side, both take one height: the one that lets the pair fill the width, its captions kept whole.
-    if (across) {
-      const [a, b] = shown.map(ratio),
-        room = W - gap;
-      high = Math.min(high, room / (a + b), (room - caption) / Math.max(a, b));
-    }
+    // Every picture shows in a 16:9 frame, the biggest that fits its share of the stage.
+    const frameW = Math.max(
+        1,
+        Math.min(
+          two && !column ? (W - gap) / 2 : W,
+          (((two && column ? (H - gap) / 2 : H) - cap) * 16) / 9,
+        ),
+      ),
+      frameH = (frameW * 9) / 16;
     const sheet = el("div", `sheet${column ? " column" : ""}`);
     sheet.style.setProperty("--gap", `${gap}px`);
     for (const p of shown) {
-      const tall = Math.max(
-          1,
-          dragged || (full ? W / ratio(p) : Math.min(high, W / ratio(p))),
-        ),
-        wide = tall * ratio(p);
       const figure = el("figure"),
-        border = el("div", "border"),
-        photo = button("pp-fw photo", { photo: p.z }),
+        frame = el("div", `frame ${p.z === "Phone" ? "phone" : "mac"}`),
+        img = new Image(),
         said = el("figcaption");
-      if (across) figure.style.minWidth = `${caption}px`;
-      photo.classList.toggle("full", !!full);
-      photo.classList.toggle("pan", zoom > 100);
-      photo.title =
-        (full ? "Show whole" : "Fill width") +
-        (zoom > 100 ? " · Drag to move" : "");
-      photo.setAttribute(
-        "aria-label",
-        `${full ? "Show whole" : "Fill width"} · ${p.z}`,
-      );
-      Object.assign(photo.style, {
-        width: `${wide}px`,
-        height: `${tall}px`,
-        backgroundImage: `url("${src(p)}")`,
-        backgroundSize: `${zoom}% ${zoom}%`,
-      });
-      border.append(photo);
-      place(photo, p.z);
-      if (!two) {
-        const grip = el("span", "pp-grip");
-        grip.title = "Drag to resize. Double-click to fit.";
-        border.append(grip);
-      }
+      // A desktop picture fills the frame's width, scroll bar apart. A phone's width is scaled so one phone screen fills its height.
+      const wide =
+        p.z === "Phone"
+          ? `${((PHONE_W * frameH) / PHONE_H) * (zoom / 100)}px`
+          : `${zoom}%`;
+      frame.style.width = `${frameW}px`;
+      frame.style.height = `${frameH}px`;
+      frame.tabIndex = 0;
+      frame.setAttribute("aria-label", `${p.z} picture, scrolls`);
+      img.alt = "";
+      img.src = src(p);
+      img.style.width = wide;
+      frame.append(img);
+      figure.style.width = `${frameW}px`;
       said.append(
-        `${p.w} × ${p.h}`,
-        narrow && across ? el("br") : " · ",
-        [SPOKEN[lang()], p.time, full && "Full width"]
-          .filter(Boolean)
-          .join(" · "),
+        `${p.w} × ${p.h} · `,
+        [SPOKEN[lang()], p.time].filter(Boolean).join(" · "),
       );
-      figure.append(border, said);
+      figure.append(frame, said);
       sheet.append(figure);
     }
     stage.replaceChildren(sheet);
   }
-  // Where a zoomed picture sits in its frame, never past its own edge.
-  function place(photo, z) {
-    const spare = Math.max(0, zoom / 100 - 1) / 2,
-      to = moved[z] || { x: 0, y: 0 };
-    const w = parseFloat(photo.style.width) * spare,
-      h = parseFloat(photo.style.height) * spare;
-    const x = clamp(to.x, -w, w),
-      y = clamp(to.y, -h, h);
-    moved[z] = { x, y };
-    photo.style.backgroundPosition = `calc(50% + ${x}px) calc(50% + ${y}px)`;
-  }
   function refit() {
-    full = "";
-    dragged = 0;
-    moved = {};
     zoom = 100;
     $("view").scrollTo(0, 0);
   }
@@ -424,8 +458,10 @@
     }
     paintRail();
     if (tray) {
-      if (tab === "steps") paintSteps();
-      else paintNotes();
+      if (tab === "steps") {
+        paintSteps();
+        reveal();
+      } else paintNotes();
     }
     paintInfo();
     paintGallery();
@@ -435,10 +471,10 @@
 
   // ---- moving -------------------------------------------------------------------------
 
-  function go(j, i, step = true) {
+  function go(j, i) {
     at = { j, i };
     refit();
-    if (small() && step) tray = false;
+    if (small()) tray = false;
     paint();
   }
   function next() {
@@ -500,7 +536,6 @@
       paintRail();
       return void send();
     }
-    if (d.photo) return; // its own press, below: a drag is never one
     if (t.id === "play") {
       if (timer) stop();
       else play();
@@ -528,7 +563,8 @@
     } else if (d.tab) {
       tab = d.tab;
       paint();
-    } else if (d.j) go(+d.j, +d.i, "step" in d);
+    } else if (d.fold) fold(d.fold);
+    else if (d.j) go(+d.j, +d.i);
     else if (d.aim) {
       aimed = d.aim;
       paintNotes();
@@ -536,6 +572,8 @@
       const to = find(d.recall);
       if (!to) return live.said("That picture is gone.");
       if (to.l) speaks = to.l;
+      theme = themeOf(to.v);
+      state = stateOf(to.v);
       show = aimed = to.z;
       go(to.j, to.i);
     } else if (d.v) {
@@ -545,6 +583,8 @@
         show = d.v;
         if (d.v !== "Both") aimed = d.v;
       } else if (menu.id === "language") speaks = d.v;
+      else if (menu.id === "theme") theme = d.v;
+      else if (menu.id === "state") state = d.v;
       else layout = d.v;
       refit();
       paint();
@@ -577,100 +617,6 @@
     } else if (e.target.matches(".msg.now textarea")) write(e.target.value);
   });
 
-  // A press on a picture fills the width, and a drag moves a zoomed one. The grip resizes its frame.
-  let held = null,
-    tapped = 0;
-  document.addEventListener("pointerdown", (e) => {
-    const photo = e.target.closest?.("[data-photo]"),
-      grip = e.target.closest?.("#view .pp-grip");
-    held = null;
-    if (!(photo || grip) || !e.isPrimary || e.button) return;
-    const box = grip ? grip.parentNode.querySelector("[data-photo]") : photo,
-      r = box.getBoundingClientRect();
-    if (grip) e.preventDefault();
-    // The page's own zoom, home's, counts a drag in other pixels than the page's.
-    held = {
-      grip,
-      box,
-      z: box.dataset.photo,
-      x: e.clientX,
-      y: e.clientY,
-      by: r.width / box.offsetWidth || 1,
-      tall: box.offsetHeight,
-      ratio: box.offsetWidth / box.offsetHeight,
-      from: { ...moved[box.dataset.photo] },
-      far: false,
-    };
-    (grip || photo).setPointerCapture(e.pointerId);
-  });
-  document.addEventListener("pointermove", (e) => {
-    if (!held) return;
-    const x = (e.clientX - held.x) / held.by,
-      y = (e.clientY - held.y) / held.by;
-    if (Math.hypot(x, y) > 3) held.far = true;
-    if (!held.far) return;
-    if (!held.grip) {
-      if (zoom > 100) {
-        moved[held.z] = { x: held.from.x + x, y: held.from.y + y };
-        place(held.box, held.z);
-      }
-      return;
-    }
-    const p = pics().find((q) => q.z === held.z);
-    dragged = clamp(
-      held.tall + (Math.abs(x) > Math.abs(y) ? x / held.ratio : y),
-      Math.max(44, 44 / held.ratio),
-      (p.h || 1) * 3,
-    );
-    held.box.style.height = `${dragged}px`;
-    held.box.style.width = `${dragged * held.ratio}px`;
-    place(held.box, held.z);
-  });
-  document.addEventListener("pointerup", (e) => {
-    const h = held;
-    held = null;
-    if (!h || h.far) {
-      tapped = 0;
-      return;
-    }
-    if (h.grip) {
-      if (tapped && e.timeStamp - tapped < 400) {
-        refit();
-        paint();
-        tapped = 0;
-      } else tapped = e.timeStamp;
-    }
-  });
-  document.addEventListener("pointercancel", () => {
-    held = null;
-  });
-  // The browser's own click on a picture comes after its pointerup, and from the keyboard with no pointer at all.
-  let dragging = false;
-  document.addEventListener(
-    "pointerup",
-    () => {
-      setTimeout(() => {
-        dragging = false;
-      });
-    },
-    true,
-  );
-  document.addEventListener("pointermove", () => {
-    if (held?.far) dragging = true;
-  });
-  document.addEventListener("click", (e) => {
-    const photo = e.target.closest("[data-photo]");
-    if (!photo || dragging) return;
-    const was = full;
-    stop();
-    refit();
-    if (!was) {
-      full = photo.dataset.photo;
-      aimed = full;
-    }
-    paint();
-  });
-
   document.addEventListener("keydown", (e) => {
     if (!$("shots")) return;
     if (e.key === "Escape")
@@ -697,8 +643,7 @@
   // Drawn on the next frame: drawn at once, it could move the very room it measures.
   const room = new ResizeObserver(() =>
     requestAnimationFrame(() => {
-      if ($("shots") && standing && !held) {
-        dragged = 0;
+      if ($("shots") && standing) {
         paintStage();
       }
     }),
@@ -721,15 +666,18 @@
     history.replaceState(null, "", location.pathname + location.search);
     for (const [j, g] of D.journeys.entries())
       for (const [i, s] of g.steps.entries())
-        for (const [l, by] of Object.entries(s.pics)) {
-          for (const z of SIZES)
-            if (by[z] && !--k) {
-              if (l) speaks = l;
-              if (Object.keys(by).length > 1) show = z;
-              stop();
-              return go(j, i);
-            }
-        }
+        for (const [v, pics] of Object.entries(looks(s)))
+          for (const [l, by] of Object.entries(pics))
+            for (const z of SIZES)
+              if (by[z] && !--k) {
+                if (l) speaks = l;
+                if (Object.keys(by).length > 1) show = z;
+                theme = themeOf(v);
+                state = stateOf(v);
+                for (const f of folds(g)) open.add(f);
+                stop();
+                return go(j, i);
+              }
   }
   addEventListener("hashchange", () => {
     if ($("shots")) hashed();
@@ -759,6 +707,8 @@
         show = show,
         speaks = speaks,
         layout = layout,
+        theme = theme,
+        state = state,
         tab = tab,
         tray = tray,
         gallery = gallery,
@@ -768,6 +718,8 @@
       if (to) at = { j: to.j, i: to.i };
       if (was.playing) play();
     }
+    // Opened the first time, only what holds the picture in view stands open.
+    open = new Set(was?.open || folds(J()));
     paintSend();
     paint();
     hashed();

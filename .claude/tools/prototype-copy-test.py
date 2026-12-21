@@ -87,7 +87,7 @@ class BuiltScreen(unittest.TestCase):
         root = tempfile.mkdtemp(prefix="built-")
         self.addCleanup(shutil.rmtree, root, ignore_errors=True)
         routes = os.path.join(root, "code", "prototypes", "src", "routes")
-        real = os.path.join(root, "code", "console", "routes", "parties.tsx")
+        real = os.path.join(root, "code", "console", "routes", "lists.tsx")
         g1 = os.path.join(routes, "lists", "g1")
         os.makedirs(g1)
         os.makedirs(os.path.dirname(real))
@@ -97,10 +97,10 @@ class BuiltScreen(unittest.TestCase):
         gen = {"subject": "lists", "variations": [{"id": "v1"}]}
         with patch.object(pc, "ROUTES", routes), patch.object(pc.registry, "ROOT", root):
             self.assertIn("names no `built`", pc.redrawn("lists", 1, gen))
-            gen["built"] = ["code/console/routes/parties.tsx"]
+            gen["built"] = ["code/console/routes/lists.tsx"]
             self.assertIn("yet no file of it imports that screen", pc.redrawn("lists", 1, gen))
             with open(os.path.join(g1, "v1.tsx"), "a") as f:
-                f.write('import { Parties } from "../../../../../console/routes/parties.tsx";\n')
+                f.write('import { Lists } from "../../../../../console/routes/lists.tsx";\n')
             self.assertEqual(pc.redrawn("lists", 1, gen), "")
             self.assertEqual(pc.redrawn("lists", 1, {**gen, "built": []}), "")
 
@@ -130,7 +130,7 @@ class BuiltScreen(unittest.TestCase):
                 f.write('import { Details } from "../../../../../app/frontend/src/routes/-page/details.tsx";\n')
             self.assertEqual(pc.redrawn("page", 1, gen), "")
             self.assertEqual(pc.redrawn("page", 1, {"subject": "page", "built": []}), "")
-            # Guards: our hosted page's round refused for a screen of our staff's, drawn on the same flow.
+            # Guards: our public page's round refused for a screen of our staff's, drawn on the same flow.
             with open(os.path.join(flow, "screens.tsx"), "a") as f:
                 f.write('import { Decision } from "../../../staff/frontend/src/routes/-decision.tsx";\n')
             self.assertEqual(pc.redrawn("page", 1, gen), "")

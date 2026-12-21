@@ -215,7 +215,7 @@ def stands(nn: str, d: dict, resumed: bool = False) -> list:
 
 def kept(nn: str, m: dict) -> bool:
     """Whether mission M's work sits in its report folder: its session's transcript, or another company's AI's report."""
-    # Another company's AI keeps no transcript here: its report.md is its finish, as lib/finish.py reads it.
+    # Another company's AI finishes on its report.md, as lib/finish.py reads it.
     name = drive.REPORT if m.get("ai") else f"transcript-{m['session']}.md"
     return os.path.isfile(os.path.join(drive.report(nn, m["id"]), name))
 
@@ -718,7 +718,7 @@ def chain(aa: str, mm: str) -> list:
     n = len(load(os.path.join(registry.folder(aa), TEAMS)).get("teams", []))
     return [f"Session {aa} holds a row of {n} teams with no driver. Its thinker stays session "
             f"{was.get('answers') or was.get('thinker') or mm}.",
-            f"Next: `seat {aa} SS` for each team not launched, then the first one's row, for my press."]
+            f"Next: `seat {aa} SS` for each team not launched, then the first one's row, then fire it."]
 
 
 def answers(dd: str, mm: str) -> list:

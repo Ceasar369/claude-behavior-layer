@@ -68,8 +68,7 @@ def home(nn: str) -> str:
 def record(nn: str) -> dict:
     """The drive seat NN runs, launched or took, as its record keeps it, or {}."""
     try:
-        with open(os.path.join(home(nn), FILE)) as f:
-            got = json.load(f)
+        got = json.loads(registry.kept(os.path.join(home(nn), FILE), registry.words) or "")
     except (OSError, ValueError):
         return {}
     return got if isinstance(got, dict) else {}

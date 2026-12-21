@@ -1,51 +1,48 @@
 #!/usr/bin/env python3
-"""turn_lessons.py — the one lesson line a held turn leaves its session."""
-# Kept in .claude/state/turn-shape/lessons.json, one line per session id. A failure loses the lesson, never the hold or the message.
+"""turn_lessons.py — the lessons a turn's wording leaves its session, read back with its next message."""
+# One file per lesson, in .claude/state/turn-shape/lessons/<session id>/, named by the lesson's own digest:
+# two hooks ending one turn together never overwrite each other, and a lesson left twice is kept once.
+# A failure loses the lesson, never the turn or the message.
 
-import json
+import hashlib
 import os
 
 CLAUDE = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 
 
-def _path() -> str:
+def _folder(session_id: str) -> str:
     project = os.environ.get("CLAUDE_PROJECT_DIR") or os.path.dirname(CLAUDE)
-    return os.path.join(project, ".claude", "state", "turn-shape", "lessons.json")
+    return os.path.join(project, ".claude", "state", "turn-shape", "lessons", session_id)
 
 
-def _read() -> dict:
-    try:
-        with open(_path(), encoding="utf-8") as f:
-            held = json.load(f)
-        return held if isinstance(held, dict) else {}
-    except (OSError, ValueError):
-        return {}
-
-
-def _write(held: dict) -> None:
-    import registry
-    registry.write_whole(_path(), json.dumps(held, indent=2) + "\n")
-
-
-def leave(session_id: str, line: str) -> None:
-    """Keep this session's lesson, over any it held before."""
-    if not session_id:
+def leave(session_id: str, *lines: str) -> None:
+    """Keep each line as a lesson for this session, each once."""
+    if not session_id or "/" in session_id:
         return
     try:
-        held = _read()
-        held[session_id] = line
-        _write(held)
+        import registry
+        for line in dict.fromkeys(x for x in lines if x):
+            registry.write_whole(os.path.join(_folder(session_id), hashlib.sha1(line.encode()).hexdigest() + ".txt"), line)
     except Exception:
         pass
 
 
 def take(session_id: str) -> str:
-    """This session's lesson, removed as it is read, or nothing."""
-    try:
-        held = _read()
-        line = held.pop(session_id, "") if session_id else ""
-        if line:
-            _write(held)
-        return line
-    except Exception:
+    """This session's lessons, oldest first, joined and removed as they are read, or nothing."""
+    if not session_id or "/" in session_id:
         return ""
+    folder, found = _folder(session_id), []
+    try:
+        for name in os.listdir(folder):
+            if not name.endswith(".txt"):
+                continue
+            path = os.path.join(folder, name)
+            try:
+                with open(path, encoding="utf-8") as f:
+                    found.append((os.stat(path).st_mtime, name, f.read().strip()))
+                os.remove(path)
+            except OSError:
+                continue
+    except OSError:
+        return ""
+    return " ".join(line for _, _, line in sorted(found) if line)

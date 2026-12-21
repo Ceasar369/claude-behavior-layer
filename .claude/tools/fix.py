@@ -22,7 +22,7 @@ meet a half-built hook or tool at its next call. A session builds in a
 copy, tests there, and lands the proven fix whole, in one step.
 
   fix.py copy NN    session NN's copy, made once; prints its folder
-  fix.py check NN    what NN's fix would land, and who could trip; changes nothing
+  fix.py check NN    what NN's fix would land, and who could trip; changes nothing live
   fix.py land NN     the fix, landed whole, its undo kept
   fix.py undo NN     NN's last landing, taken back
   fix.py end NN      NN's copy, removed once it holds no fix; its undo stays
@@ -48,7 +48,8 @@ removed there.
 A copy already there is refused: a second would lose the first's work.
 A copy makes no copy of itself.
 
-check says the fix, file by file, then nine things, and lands nothing:
+check first refreshes the copy, unless a live file the fix changes moved
+too. It then says the fix, file by file, then nine things, and lands nothing:
   how many lines it adds to my tools, and my words behind them, sized().
       No size refuses it. Each STEP lines past COUNTED, it names my
       behaviour lead to tell;
@@ -63,10 +64,11 @@ check says the fix, file by file, then nine things, and lands nothing:
       covers stay as that run saw them, so a landing right after a check
       runs none twice. GREEN, in the copy's root, keeps what each saw;
   once those are green, and when the fix changes a page of 1100's, PAGES:
-      how fast each page opens under load, by the copy's page-speed.py,
-      about a minute. A slow page refuses the landing. One only heavier
-      than the live one refuses it too, until my lift names a page's
-      file the fix changes;
+      each page under load, by the copy's page-speed.py: asked of its
+      server, seconds in all, then opened in a browser only where a script
+      changed. A page that fails or is slow refuses the landing. One only
+      heavier than the live one refuses it too, until my lift names a
+      page's file the fix changes;
   each running session that used a changed file today, by its transcript:
       a skill it called, a tool or hook its commands named;
   each thing the fix removes, a whole file, or a command or an option of
@@ -77,8 +79,10 @@ check says the fix, file by file, then nine things, and lands nothing:
   each function, class or constant a changed program deletes, while
       another program still uses it, still_used(): refused, naming that
       line. A program is Python, shell or JavaScript, one with no ending
-      by its first line, or .mcp.json. A use names the deleted thing and
-      its file, outside a comment. Nothing lifts it;
+      by its first line, or .mcp.json. In Python, a use reaches the deleted
+      thing through its file: imported, loaded, or handed on, uses(). In
+      any other, it names the thing and its file, outside a comment.
+      Nothing lifts it;
   each line still naming a file the fix removes, in every tracked file,
       the layer's as the copy holds it: refused, but a line in
       .claude/state/ or in a test file, which is printed alone. A skill
@@ -322,7 +326,7 @@ def timed(nn: str, paths: list) -> tuple:
                                   "or my yes to your Ruling saying it."]
         said.append("Lifted by my words: a page grows heavier.")
     elif r.returncode:
-        return False, said + ["Refused: a page is slow under load, or could not be timed."]
+        return False, said + ["Refused: a page fails to draw, is slow under load, or could not be timed."]
     was[SPEED] = now
     with open(kept, "w") as f:
         json.dump(was, f, indent=1)
@@ -446,6 +450,88 @@ def code_of(line: str, rel: str) -> str:
     return line.split(mark, 1)[0] if not rel.endswith(".json") else line
 
 
+def reached(tree: ast.AST, stem: str) -> set:
+    """Each name in a Python program that may hold the file STEM: imported, loaded by path, or handed on from one that does."""
+    named, held = re.compile(rf"(?<![\w-]){re.escape(stem)}(?![\w-])"), {stem}
+    nodes = list(ast.walk(tree))
+    defs = {d.name: d for d in nodes if isinstance(d, (ast.FunctionDef, ast.AsyncFunctionDef))}
+
+    def names(target: ast.AST) -> set:
+        if isinstance(target, ast.Attribute):  # self.b = file: b holds it, never self
+            return {target.attr}
+        return {target.id} if isinstance(target, ast.Name) else {n for t in ast.iter_child_nodes(target) for n in names(t)}
+
+    def holds(node: ast.AST | None) -> bool:
+        return node is not None and reaches(node, held, named)
+    for a in (a for n in nodes if isinstance(n, (ast.Import, ast.ImportFrom)) for a in n.names):
+        if a.name.split(".")[-1] == stem:
+            held.add(a.asname or a.name)
+    while True:
+        before = len(held)
+        for n in nodes:
+            if isinstance(n, ast.Assign) and holds(n.value):
+                held.update(*(names(t) for t in n.targets))
+            elif isinstance(n, (ast.AnnAssign, ast.NamedExpr)) and holds(n.value):
+                held |= names(n.target)
+            elif isinstance(n, (ast.For, ast.AsyncFor, ast.comprehension)) and holds(n.iter):
+                held |= names(n.target)
+            elif isinstance(n, ast.withitem) and n.optional_vars and holds(n.context_expr):
+                held |= names(n.optional_vars)
+            elif isinstance(n, ast.Call) and isinstance(n.func, ast.Name) and n.func.id in defs and any(
+                    holds(a) for a in [*n.args, *(k.value for k in n.keywords)]):
+                held |= {a.arg for a in ast.walk(defs[n.func.id].args) if isinstance(a, ast.arg)}
+        held |= {name for name, d in defs.items() if any(isinstance(r, ast.Return) and holds(r.value) for r in ast.walk(d))}
+        if len(held) == before:
+            return held
+
+
+def reaches(node: ast.AST, held: set, named: re.Pattern) -> bool:
+    """Whether an expression holds one of the names HELD, or a path or a module's name that is the file's."""
+    if isinstance(node, ast.Name):
+        return node.id in held
+    if isinstance(node, ast.Attribute):  # what a file defines, or returns, is not the file
+        return node.attr in held
+    if isinstance(node, ast.Constant):  # a sentence naming the file loads nothing
+        return isinstance(node.value, str) and not re.search(r"\s", node.value) and bool(named.search(node.value))
+    return any(reaches(x, held, named) for x in ast.iter_child_nodes(node))
+
+
+def uses(text: str, rel: str, stem: str, names: set, python: bool = False) -> list:
+    """Each line of program REL using one of NAMES, which the file STEM defined, as (line number, name)."""
+    lines = text.splitlines()
+    # Another file reaches a name only through its file: by import, or by path. JavaScript imports no Python, so there its path alone.
+    way = r"\.py(?!\w)" if JS.search(rel) and python else r"(?![\w-])"
+    if not any(re.search(rf"(?<![\w-]){re.escape(stem)}{way}", code_of(line, rel)) for line in lines):
+        return []
+    try:
+        tree = ast.parse(text) if rel.endswith(".py") or not os.path.splitext(rel)[1] and PYTHON.match(text) else None
+    except (SyntaxError, ValueError):
+        tree = None
+    if tree is None:  # a shell, JavaScript or unreadable program: any line holding the name's word
+        return [(i, n) for i, line in enumerate(lines, 1) for n in sorted(names)
+                if re.search(rf"(?<!\w){re.escape(n)}(?!\w)", code_of(line, rel))]
+    # In Python, a plain word as a name of its own, in a sentence or on another module is no use of it.
+    held, named, out = reached(tree, stem), re.compile(rf"(?<![\w-]){re.escape(stem)}(?![\w-])"), set()
+    dotted = re.compile(rf"(?<![\w.]){re.escape(stem)}\.({'|'.join(map(re.escape, sorted(names)))})(?!\w)")
+    told = {id(x.value) for x in ast.walk(tree) if isinstance(x, ast.Expr)}  # a docstring runs nothing
+    for x in ast.walk(tree):
+        # A program written as text, which another Python then runs.
+        if isinstance(x, ast.Constant) and isinstance(x.value, str) and id(x) not in told and dotted.search(x.value):
+            out |= {(i, n) for i in range(x.lineno, x.end_lineno + 1) for n in dotted.findall(lines[i - 1])}
+        if isinstance(x, ast.ImportFrom) and (x.module or "").split(".")[-1] == stem:
+            out |= {(a.lineno, a.name) for a in x.names if a.name in names}
+            if any(a.name == "*" for a in x.names):
+                out |= {(y.lineno, y.id) for y in ast.walk(tree) if isinstance(y, ast.Name) and y.id in names}
+        elif isinstance(x, ast.Attribute) and x.attr in names and reaches(x.value, held, named):
+            out.add((x.end_lineno, x.attr))
+        # Named in text beside its file: patch.object(file, "name"), getattr(file, "name"), or a row of either.
+        elif isinstance(x, (ast.Call, ast.Tuple, ast.List)):
+            beside = x.args if isinstance(x, ast.Call) else x.elts
+            out |= {(a.lineno, a.value) for a in beside if isinstance(a, ast.Constant) and isinstance(a.value, str)
+                    and a.value in names and any(b is not a and reaches(b, held, named) for b in beside)}
+    return sorted(out)
+
+
 def still_used(nn: str, changed: list) -> list:
     """Each line of another program still using a name NN's fix deletes from a changed file, as (file, name, user, number, text)."""
     there = files(home(nn))
@@ -477,16 +563,10 @@ def still_used(nn: str, changed: list) -> list:
             continue
         if not program(p, text) or not any(w in text for w in words):
             continue
-        lines = [code_of(line, p) for line in text.splitlines()]
         for rel, names in sorted(lost.items()):
-            # Another file reaches a name only through its file: by import, or by path.
-            stem = os.path.splitext(os.path.basename(rel))[0]
-            if p == rel or not any(re.search(rf"(?<![\w-]){re.escape(stem)}(?![\w-])", c) for c in lines):
-                continue
-            for i, c in enumerate(lines, 1):
-                for n in sorted(names):
-                    if re.search(rf"(?<!\w){re.escape(n)}(?!\w)", c):
-                        out.append((rel, n, p, i, text.splitlines()[i - 1].strip()))
+            if p != rel:
+                out += [(rel, n, p, i, text.splitlines()[i - 1].strip())
+                        for i, n in uses(text, p, os.path.splitext(os.path.basename(rel))[0], names, rel.endswith(".py"))]
     return out
 
 
@@ -566,7 +646,10 @@ def check(nn: str) -> tuple:
         return [f"Session {nn}'s copy holds no fix: nothing differs from what it copied."], False
     lines = [f"Session {nn}'s fix: {len(changed)} changed, {len(added)} added, {len(removed)} removed."]
     lines += [f"  {word:8}{r}" for word, rs in (("changed", changed), ("added", added), ("removed", removed)) for r in rs]
-    refused = moved(nn, drifted(nn, changed, added, removed))
+    away = drifted(nn, changed, added, removed)
+    if not away:
+        refresh(nn, [])  # or another session's landing would be weighed as this fix's own
+    refused = moved(nn, away)
     refused += [f"Refused: {r} holds a style fault. `node_modules/.bin/biome check --config-path=. "
                 f"{os.path.join(home(nn), r)}` shows it. Mend it in your copy by hand." for r in unstyled(nn, changed + added)]
     lines += sized(nn, changed, added, removed) + refused

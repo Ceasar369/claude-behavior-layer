@@ -7,8 +7,6 @@ argument-hint: "[the subject, or my feedback on this session's document] — omi
 
 # Clarify Document
 
-When an explanation takes a document follows `.claude/skills/2-clarify/SKILL.md`, under "Read what I asked for".
-
 One document per run. Its file is one entry in this session's Explanation tab.
 
 One document per subject. A subject already in `explanations/` is rewritten there, never a second file.
@@ -25,33 +23,23 @@ An argument naming a subject → that subject.
 
 No argument → this session's own work, whole: what it is, what was ruled, what is built, what is open.
 
-My words are feedback on a document in `.claude/state/sessions/NN/explanations/` → edit that file, then Step 9.
+My words are feedback on a document in `.claude/state/sessions/NN/explanations/` → edit that file, then Step 8.
 
 My words name one part to write → write that part alone, then stop for my review. Each later part is written the same way, into the same file.
 
-## Step 3 — Read before writing
-
-Run `python3 .claude/tools/transcript.py copy NN --into NN`. Read `.claude/state/sessions/NN/transcript-NN.md` whole.
-
-Read every file the subject touches: missions, waves, briefs, reports, code.
-
-A read across many files goes to `Explore` helpers, as `.claude/rules/thinking.md` rules. Each returns its facts with the file and line each rests on.
-
-## Step 4 — Say back what it makes clear, only when I ask
+## Step 3 — Say back what it makes clear, only when I ask
 
 The list says who reads it: me, or someone I send it to. Then one line per thing it makes clear, in my words, wherever I said them. Each line names what the document answers, never the answer. A short list: no section titles, no charts.
 
-My words say I am unsure what it should cover, or ask for its list → the rest of this step. Otherwise → Step 5 with the list as it stands: nothing in chat, no ruling asked.
+My words say I am unsure what it should cover, or ask for its list → the rest of this step. Otherwise → Step 4 with the list as it stands: nothing in chat, no ruling asked.
 
 Write its list as the document's first version: `.claude/state/sessions/NN/explanations/<name>.md`, its name two or three words in kebab case, `settings-page.md`. It holds its `# ` title, the line `For you. Waiting on your yes before it is written.`, then `## What it makes clear` and the list.
 
 Show the same list in chat. Its move is one Ruling: write the document from this list. The turn ends there.
 
-My correction → redraw the file and the list in chat. My yes → Step 5.
+My correction → redraw the file and the list in chat. My yes → Step 4.
 
-## Step 5 — Find the story
-
-Answer three questions: who reads it, what kind of subject, each part's state.
+## Step 4 — Find the story
 
 Who reads it: me, or someone I send it to. Someone I send it to: it ends with our questions to them.
 
@@ -76,15 +64,13 @@ Each part's state sets how its section shows.
 | Outside | another party sets it | its source, and the date it was read |
 | Parked | I set it aside on purpose | one line where it belongs, never a section |
 
-Say the subject's answer in three sentences, to yourself. It becomes the title and the opening.
-
 The list, agreed or unasked, sets the parts I need to hold the subject whole. Each part with a picture is one section, its heading the part's takeaway, as a sentence. A part with no picture folds into the summary.
 
 Order the sections so each zooms into the one before.
 
 Several people pass the same steps under different rules → one subsection per person, not per step. The overview shows them as lanes, side by side.
 
-## Step 6 — Write it
+## Step 5 — Write it
 
 Write the document over its first version.
 
@@ -95,7 +81,7 @@ The parts, in order:
 1. `# ` the title: the subject's takeaway, one sentence.
 2. One line: who it is for, and what it comes from.
 3. `## Summary`: three sentences, then the one chart that frames the subject.
-4. The sections from Step 5.
+4. The sections from Step 4.
 5. One section for the ending the subject's kind sets. Two things or fewer waiting on me: each is an Open note saying who holds it. More than two: one table, what waits and who holds it, with no Open note repeating a row.
 6. `## Sources`: every file read, each its repo-relative path as code.
 
@@ -105,9 +91,9 @@ No citation inside a sentence. Sources sit at the end. A Ruled note ends with wh
 
 An example names its own case: its party, and its place. A test-data name says it is test data.
 
-## Step 7 — The words
+## Step 6 — The words
 
-Every rule of `.claude/rules/talking.md` under "Clarity" holds.
+Every rule of `.claude/moments/talking.md` under "Clarity" holds.
 
 Plain words. A definition is written as `[^term]`.
 
@@ -123,13 +109,13 @@ A note serving a paragraph follows it. Notes that stand alone sit together.
 
 No history of how the work came to be. A problem's own steps are its subject.
 
-## Step 8 — The charts
+## Step 7 — The charts
 
 One claim per picture, a chart or a table. Its title states it: `Figure: …`, the line under a chart's fence or a table's last row. The page centers it under the picture.
 
 Pick by question. What happens next, or which path? `flowchart`. Who asks whom, in what order? `sequenceDiagram`. What states can it be in? `stateDiagram-v2`. How do options compare? A table, one row per option. What is one thing? A key-facts list, `**Key** — value`. Where do files live? A `text` fence tree, its changes marked `+`, `~`, `-`.
 
-A chart leads every section, always, even when my brief asks a table. A table never replaces it. A section setting things side by side, like today, our peers and our proposal, always holds a comparison table under its chart, never sentences. Its columns: `.claude/skills/clarify-items/pictures.md`. Any other sentence or table adds only what the chart cannot hold.
+A chart leads every section, always, even when my brief asks a table. A table never replaces it. A section setting things side by side, like today, our peers and our proposal, always holds a comparison table under its chart, never sentences. Its columns and closest-column marks: `.claude/skills/clarify-items/pictures.md`. A document weighing several sessions' opinions gives each its own section and chart, and its own column in that one table. Any other sentence or table adds only what the chart cannot hold.
 
 Three sentences and two notes per section, at most. One short line under a picture, its title and Open lines aside. Under 800 words, charts and sources aside. My word may lift 800, never a section's size. Five definitions at most, each a name I was never given.
 
@@ -178,7 +164,7 @@ Spaces round every arrow.
 
 A sequence diagram names each party `participant A as App's server`. A message holds no semicolon.
 
-## Step 9 — Check it
+## Step 8 — Check it
 
 Run `python3 .claude/tools/explanation-page.py check <file>`.
 
@@ -186,13 +172,7 @@ Fix every line it prints. Run it again, until it prints only its count.
 
 Three runs still failing → stop, and say each line it printed.
 
-## Step 10 — Read it cold
-
-Launch one `general-purpose` agent in the background, with `model: haiku`, while Step 9 runs. Its brief alone: read the file whole, then list every word a non-technical reader would stop at, and every claim with no source.
-
-Fix each one it lists that holds. Run Step 9 again.
-
-## Step 11 — Report
+## Step 9 — Report
 
 In chat, its title and one line: what it shows, in this session's Explanation tab on 1100. Nothing it holds is repeated in chat.
 

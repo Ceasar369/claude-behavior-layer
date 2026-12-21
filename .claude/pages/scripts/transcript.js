@@ -43,6 +43,7 @@
       stuck = t.scrollTop + t.clientHeight >= t.scrollHeight - 48;
       share = t.scrollTop / (t.scrollHeight || 1);
       jumps();
+      bar();
     } else if (t.matches?.(WIDE)) fade(t);
   }
   document.addEventListener("scroll", scrolled, true);
@@ -369,6 +370,55 @@
     for (const [id, target] of Object.entries(aims()))
       $(id).disabled = target === undefined;
   }
+  function bar() {
+    const s = $("scroll"),
+      b = $("tsb"),
+      room = s.clientHeight,
+      past = s.scrollHeight - room;
+    b.classList.toggle("on", past > 1);
+    if (past <= 1) return;
+    const h = Math.max(PHONE ? 44 : 24, (room * room) / s.scrollHeight);
+    b.style.top = `${s.offsetTop}px`;
+    b.style.height = `${room}px`;
+    b.firstChild.style.height = `${h}px`;
+    b.firstChild.style.top = `${((room - h) * s.scrollTop) / past}px`;
+  }
+  // A press on the thumb drags it; one beside it brings the thumb there first.
+  function drag(e) {
+    const s = $("scroll"),
+      b = $("tsb"),
+      thumb = b.firstChild,
+      r = b.getBoundingClientRect(),
+      k = r.height / b.offsetHeight || 1,
+      len = thumb.offsetHeight,
+      from = e.clientY;
+    if (e.button !== 0) return;
+    e.preventDefault();
+    const per = () =>
+      (s.scrollHeight - s.clientHeight) / (b.offsetHeight - len || 1);
+    if (e.target !== thumb)
+      s.scrollTop = ((from - r.top) / k - len / 2) * per();
+    const at = s.scrollTop;
+    let moved = false;
+    b.setPointerCapture(e.pointerId);
+    b.classList.add("drag");
+    b.onpointermove = (m) => {
+      moved ||= Math.abs(m.clientY - from) > 4;
+      if (moved) s.scrollTop = at + ((m.clientY - from) / k) * per();
+    };
+    b.onpointerup = b.onpointercancel = (u) => {
+      b.onpointermove = b.onpointerup = b.onpointercancel = null;
+      b.classList.remove("drag");
+      if (PHONE && !moved && u.type === "pointerup") through(u);
+    };
+  }
+  // The phone's thumb is wider than it looks: a tap on it presses what it covers.
+  function through({ clientX, clientY }) {
+    $("tsb").classList.remove("on");
+    const under = document.elementFromPoint(clientX, clientY);
+    bar();
+    under?.closest("button, a")?.click();
+  }
   function hold(files) {
     for (const file of files)
       held.push({ file, url: URL.createObjectURL(file) });
@@ -447,13 +497,6 @@
     else pair.dataset.typed = "1";
   }
 
-  // Only one version of a held reply is visible at a time.
-  function version(b) {
-    const index = [...b.parentNode.children].indexOf(b);
-    const cards = b.closest(".versions").children;
-    for (const [i, card] of [...cards].entries()) card.hidden = i !== index;
-    fences();
-  }
   function picture(src) {
     const viewer = $("viewer"),
       img = viewer.querySelector("img");
@@ -467,8 +510,7 @@
     const b = target.closest?.("button");
     if (!b || b.disabled) return;
     if (b.closest("#scroll")) {
-      if (b.matches(".versions .pills > button")) version(b);
-      else if (b.matches(".pic")) picture(b.dataset.src);
+      if (b.matches(".pic")) picture(b.dataset.src);
       else if (b.matches(".cp")) copied(b);
       else if (b.matches(".row")) unfold(b, !expanded(b));
       else if (b.matches(".group[data-hand] > button")) handed(b);
@@ -537,6 +579,7 @@
       reopen();
       layout();
       jumps();
+      bar();
     }
     ready();
     const now = $("tx").dataset.claude;
@@ -550,6 +593,8 @@
   live.ready(() => {
     watch(layout, "scroll");
     watch(jumps, "scroll", "turns");
+    watch(bar, "scroll", "turns");
+    $("tsb").addEventListener("pointerdown", drag);
     watch(() => grow(true), "words", "tx");
     // Home and the page both route Mac typing, paste and Tab here.
     anywhere((text) => {

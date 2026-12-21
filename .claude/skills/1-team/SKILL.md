@@ -19,10 +19,6 @@ No `record.json` in `.claude/state/sessions/NN/` → run the skill `0-session` f
 
 Read `knowledge/0010-playbook/0011-teams/teams-MOC.md`, `knowledge/0010-playbook/0011-teams/the-teams-axioms.md` and `knowledge/0010-playbook/0011-teams/the-stages.md`.
 
-Read `knowledge/0010-playbook/0011-teams/teams-protocols/teams-protocols-MOC.md`.
-
-A line matching this work → read what it names, one MOC per tier, down to its protocol. Follow that protocol.
-
 ## Step 3 — Read each session's need
 
 ```
@@ -34,8 +30,6 @@ It prints each mission's id, its need, and its session. A need is answer, send, 
 Send means its answer waits, unsent, on 1100. Waiting on you means a wave waits for my Send.
 
 A mission with no need prints its state instead: not started, stopped, working or idle.
-
-Every turn naming one of my sessions runs it first, my plain words too.
 
 ## Step 4 — Route
 
@@ -69,7 +63,6 @@ A stage takes each of its missions whose need is answer, send, waiting on you or
 - Its need is check → `team-check`, with the mission id. It holds → stop it as axiom 3 of `knowledge/0010-playbook/0011-teams/the-teams-axioms.md` rules, through `9-stop`. It answers that a flow leaves its fold → join that flow to the plan, through `team-stages`.
 - Its need is working → say so, and stop.
 - Its need is gone → Step 7 says how.
-- Anything else → say its line in one line, and ask me.
 
 ## Step 6 — Plan
 
@@ -77,7 +70,7 @@ Invoke `team-stages`, with my words, or with none.
 
 Stop. The plan is mine to rule.
 
-Once I rule it → keep each pause point I named, after a stage or a mission: `python3 .claude/tools/drive.py point NN <stages and ids>`. A pause after a stage holds every later stage. Unsure where a point I named sits → ask me before keeping it. Then keep each finish line I agreed, then Step 7. Each starts red:
+Once I rule it → keep each pause point I named, after a stage or a mission: `python3 .claude/tools/drive.py point NN <stages and ids>`. A pause after a stage holds every later stage. Then keep each finish line I agreed, then Step 7. Each starts red:
 
 ```
 python3 .claude/tools/drive.py finish NN <<'EOF'
@@ -107,6 +100,8 @@ python3 .claude/tools/drive.py keep NN <id>
 
 Then I rule: resume it, or end it. Ended → the skill `9-stop`, with its session's number. Its folder and pane go, and it reads stopped. Until I rule, each mission needing it waits.
 
+A part is still to rule, and the last stage written now builds → ask me that part, through `clarify-items`, without waiting for the stage's end.
+
 Some missions stopped, and none runs → invoke `team-stages`, with `then: /1-team`. It proposes new missions from what they surfaced.
 
 It proposed or planned new work → judge it against my goal. It fits → it joins the plan, placed by its needs, as `team-stages` Step 6 says. It does not → it reaches me.
@@ -117,16 +112,22 @@ Then each ready mission goes out, in the plan's order, as many as seats are free
 
 A mission written for a drive over teams stays as written.
 
-1. Any mission with no file yet → write `.claude/state/sessions/NN/rulings.md`: every ruling of mine the plan stands on, in my words, one a line. Then launch one writer for them all: `python3 .claude/tools/launch.py session --name "NN mission writer" --work "Writing missions" --for help --message "Run /team-mission NN. It drafts every mission of my plan in .claude/state/sessions/NN/stages.json, stage by stage, from my rulings in .claude/state/sessions/NN/rulings.md. Done when: every mission there has its file and its objectives file · <N> minutes. List each stage's as you finish it."`. Keep its name: it seats the writer outside your nine. Go on below with what is ready.
+1. `python3 .claude/tools/needs.py write NN` names missions to write → write `.claude/state/sessions/NN/rulings.md`: every ruling of mine the plan stands on, in my words, one a line. Then launch one writer for them all: `python3 .claude/tools/launch.py session --name "NN mission writer" --work "Writing missions" --for help --message "Run /team-mission NN. It drafts each mission python3 .claude/tools/needs.py write NN names, stage by stage, from my rulings in .claude/state/sessions/NN/rulings.md. Done when: each has its file and its objectives file · <N> minutes. List each stage's as you finish it."`. Keep its name: it seats the writer outside your nine. Go on below with what is ready.
 
-   It lists a stage → first type "Go on with the next stage." into it, through `panes.py say`. Then read that stage's missions against the rulings file, and mend what is wrong. An objective failing `team-mission` Step 3b goes back to it, its letter named. All hold → steps 2 to 4 send that stage out, while it writes the next. Every stage written, each holding → `/9-stop` it.
+   The plan's first writer → its start question, in the same turn: `knowledge/0010-playbook/0011-teams/the-stages.md`, under "An agreed plan starts by itself", names its asker. You → ask it now. Another, MM → end your turn on "Wait: my writer finishes stage 1 near HH:MM. Session MM asks you our start." MM does not follow you → type that ask to it too, through `session-message`.
+
+   It lists a stage → first type "Go on with the next stage." into it, through `panes.py say`. Then read that stage's missions against the rulings file, and mend what is wrong. An objective failing `team-mission` Step 3b goes back to it, its letter named. A mission changed from what I agreed reaches me first, through `clarify-items`, as `knowledge/0010-playbook/0011-teams/the-stages.md` rules under "A subject in parts". All hold → steps 2 to 4 send that stage out, while it writes the next. Every stage written, each holding → `/9-stop` it.
 2. A ready mission an earlier mission's finish changed → revise it yourself: `team-mission NN <id>`.
 3. `python3 .claude/tools/plan-page.py queue NN` with the ready missions' ids. It refuses a mission not ready, and names what it waits on.
 4. `python3 .claude/tools/schedule.py plan NN`. Each takes its own seat, or the team's lowest free one while its own is held.
 
-A plan ruled, never handed → fire nothing. Your move is "Action: press Launch on 1100."
+The plan's first fire → read its start question first: `python3 .claude/tools/clarify-page.py answers MM`, MM its asker, then `python3 .claude/tools/transcript.py new MM` for my answer in chat.
 
-Any other → fire your launch page:
+- It stands nowhere → ask it yourself now, then read it the same way.
+- I said yes, or said nothing, and the question waits for no answer → `python3 .claude/tools/drive.py take NN plan`, then fire.
+- I said not now, or the question waits for my answer → fire nothing. Your move is "Ruling: our team starts on your yes."
+
+Any later fire asks nothing. Fire your launch page:
 
 ```
 python3 .claude/tools/schedule.py fire NN

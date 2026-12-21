@@ -8,6 +8,7 @@ import io
 import json
 import os
 import sys
+import tempfile
 
 ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 sys.path.insert(0, os.path.join(ROOT, ".claude", "lib"))
@@ -53,7 +54,23 @@ for path in found:
         continue
     if "Traceback" in logged.getvalue():
         failed.append((path, [line for line in logged.getvalue().splitlines() if line.strip()][-1]))
-print(f"{len(found)} real transcripts read, {len(found) - len({p for p, _ in failed})} whole."
+# Guards: a transcript read on from where it stopped losing or doubling a line a whole read holds
+with tempfile.TemporaryDirectory() as top:
+    for k, path in enumerate(found[-8:]):
+        grown, whole = os.path.join(top, f"{k}.jsonl"), os.path.join(top, f"{k}-whole.jsonl")
+        with open(path, "rb") as f:
+            f.seek(max(0, os.path.getsize(path) - 3 * registry.TAIL))
+            data = f.read()
+        # Cut off mid-line too, as a line half written stands.
+        for end in (*range(1, len(data), 37_003), len(data)):
+            for to, start in ((grown, os.path.getsize(grown) if os.path.exists(grown) else 0), (whole, 0)):
+                with open(to, "ab" if start else "wb") as f:
+                    f.write(data[start:end])
+            registry.TAILS.pop(whole, None)
+            if registry.tail(grown) != registry.tail(whole) or transcripts.last_said(grown) != transcripts.last_said(whole):
+                failed.append((path, f"read on to byte {end}, its tail is not a whole read's"))
+                break
+print(f"{len(found)} real transcripts read,{len(found) - len({p for p, _ in failed})} whole."
       if found else "No real transcript was found to read.")
 for path, why in failed:
     print(f"  {os.path.basename(path)} failed: {why[:160]}")

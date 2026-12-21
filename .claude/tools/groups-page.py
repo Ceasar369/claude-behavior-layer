@@ -1,150 +1,152 @@
 #!/usr/bin/env python3
-"""groups-page.py — every advisor's group on 1100/groups, and the moves between them; imported by the dashboard's server, never run."""
+"""groups-page.py — every group of my rail on 1100/groups, and the moves between them; imported by the dashboard's server, never run."""
 
-# A move never happens at once: each Add waits on the page, with one message per advisor it touches. Send moves
-# every waiting session between the advisors' lists, then types each message into its advisor's pane.
+# The page and the rail draw the one answer lib/grouping.py gives, so neither shows a group the other lacks.
+# A move never happens at once: each Add or Take out waits on the page until Move lands them all. It ends no
+# drive. Joining an advisor's group puts the session on that advisor's list, so the drawing is true; a Take out
+# changes the drawing alone. A move's `to` is any session of the group joined, or "" for none. Its `tell` is its
+# switch: Silent, the default, types nothing; Tell types one line into each session the move touches, the ones
+# moved and the ones in the group they join or leave.
 
 import json
 import os
-import re
 import sys
 
 sys.path.insert(0, os.path.join(
     os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "lib"))
 import advising  # noqa: E402
-import checks  # noqa: E402
-import follow  # noqa: E402
+import grouping  # noqa: E402
 import live  # noqa: E402
 import page  # noqa: E402
 import panes  # noqa: E402
 import plans  # noqa: E402
 import registry  # noqa: E402
 import serve  # noqa: E402
-import successor  # noqa: E402
 
 advisor = page.tool("advisor-page")
 station = page.tool("workstation")
 
 STYLE = "<style>\n" + page.shared("groups.css") + "</style>\n"
 BODY = '<div class="gp" id="gp"></div>'
-NN = re.compile(r"\d{2}")
-
-
-def tending(a: str, held: dict) -> dict:
-    """What advisor A does now for each session it follows, drives or checks: a session leaving tells A only of these."""
-    try:
-        checked = {name[:2] for name in os.listdir(checks.folder(a)) if NN.match(name)}
-    except OSError:
-        checked = set()
-    out = {n: "check" for n in checked}
-    out.update({n: "follow" for n in follow.following(a, held)})
-    out.update({n: "drive" for n in follow.records(os.path.join(registry.folder(a), successor.FILE))})
-    return {n: how for n, how in sorted(out.items()) if n in held}
 
 
 def world() -> dict:
-    """What the page draws: each running session, each running advisor's list, each team, and what each advisor tends."""
+    """What the page draws: each session on the rail, a stopped one greyed there too, each advisor, group and team."""
     held, shown = registry.entries(), page.colours()
-    running = {n for n, (colour, _, _) in shown.items() if colour != "grey" and n in held}
-    advisors = [a for a in advisor.advisors() if a in running]
-    owned = plans.owners(held)
-    teams = {h: [n for n in (h, *members) if n in running]
-             for h, members in station.teams_of(held, owned)
-             if h in running and h not in advisors and (members or plans.plan(h).get("stages"))}
-    return {"sessions": {n: {"name": shown[n][2], "colour": shown[n][0]} for n in sorted(running)},
-            "advisors": advisors,
-            "lists": {a: [n for n in advisor.listed(a, held) if n in running and n != a] for a in advisors},
-            "teams": {h: m for h, m in teams.items() if len(m) > 1 or plans.plan(h).get("stages")},
-            "tends": {a: tending(a, held) for a in advisors}}
+    numbers = [n for n in sorted(held) if n in shown]
+    advisors = [n for n in numbers if advisor.seat(n)]
+    teams = station.teams_of(held, plans.owners(held))
+    drawn = {h: [h, *members] for h, members in teams if members or plans.plan(h).get("stages")}
+    # An advisor alone keeps its card, so a session can join it.
+    bands = [b for b in grouping.bands(teams, held)
+             if len(b.everyone) > 1 or b.head in advisors or b.head in drawn]
+    return {"sessions": {n: {"name": shown[n][2], "colour": shown[n][0]} for n in numbers},
+            "advisors": advisors, "roles": grouping.roles(held), "groups": {b.head: b.everyone for b in bands}, "teams": drawn,
+            "why": {b.head: b.why or "No session in it yet" for b in bands}}
 
 
-def moved(lists: dict, moves: list) -> dict:
-    """The lists once every move lands: each move's sessions leave every list, then join their advisor's."""
-    out = {a: list(ns) for a, ns in lists.items()}
-    for m in moves:
-        for a in out:
-            out[a] = [n for n in out[a] if n not in m["who"]]
-        out[m["to"]] = sorted({*out[m["to"]], *m["who"]})
-    return out
-
-
-def refused(w: dict, moves: list, messages: dict) -> str:
-    """Why these moves and messages cannot be sent, in one sentence, or "" when they can."""
+def refused(w: dict, moves: list) -> str:
+    """Why these moves cannot land, in one sentence, or "" when they can."""
     if not moves:
-        return "No move waits. Nothing was sent."
+        return "No move waits. Nothing changed."
     team_of = {n: h for h, ms in w["teams"].items() for n in ms}
     seen = set()
     for m in moves:
         who, to = m.get("who"), m.get("to")
-        if not isinstance(who, list) or not who or to not in w["advisors"]:
-            return f"{to or 'A blank'} is no running advisor. Nothing was sent."
-        if gone := [n for n in who if n not in w["sessions"]]:
-            return f"Session {gone[0]} no longer runs. Nothing was sent."
-        if to in who:
-            return f"Advisor {to} cannot join its own group. Nothing was sent."
+        if not isinstance(who, list) or not who:
+            return "A move names no session. Nothing changed."
+        if gone := [n for n in (*who, *([to] if to else [])) if n not in w["sessions"]]:
+            return f"Session {gone[0]} left the rail. Nothing changed."
         for n in who:
             if (t := team_of.get(n)) and set(w["teams"][t]) != set(who):
-                return f"Team {t} moves whole, its lead and every session. Nothing was sent."
+                return f"Team {t} moves whole, its lead and every session. Nothing changed."
+        if not to and not any(set(who) < set(ns) for ns in w["groups"].values()):
+            return f"Session {who[0]} sits in no group. Nothing changed."
         if seen & set(who):
-            return f"Session {sorted(seen & set(who))[0]} moves twice. Nothing was sent."
+            return f"Session {sorted(seen & set(who))[0]} moves twice. Nothing changed."
         seen |= set(who)
-    if bad := [a for a in messages if a not in w["advisors"] or not str(messages[a]).strip()]:
-        return f"The message to {bad[0]} is empty, or no running advisor reads it. Nothing was sent."
+    if both := sorted(seen & {m["to"] for m in moves}):
+        return f"Session {both[0]} moves too, so none can join it. Nothing changed."
     return ""
 
 
+def sessions(ns: list) -> str:
+    """Sessions NS, as a line names them."""
+    ns = sorted(ns)
+    return f"session {ns[0]}" if len(ns) == 1 else f"sessions {', '.join(ns[:-1])} and {ns[-1]}"
+
+
+def lines(moves: list, bands: list) -> dict:
+    """What each session a Tell move touches is told, by its number, the BANDS read before any move lands."""
+    beside = lambda n: next((b.everyone for b in bands if n in b.everyone), [n])
+    movers = {n for m in moves for n in m["who"]}
+    said = {}
+    for m in (m for m in moves if m.get("tell") is True):
+        who, left = m["who"], [n for n in beside(m["who"][0]) if n not in m["who"]]
+        joined = beside(m["to"]) if m["to"] else []
+        came = [n for o in moves if o["to"] and o["to"] in joined for n in o["who"]]
+        group = [n for n in joined if n not in movers] + came
+        for n in who:
+            said.setdefault(n, []).append(
+                f"I moved you into a group with {sessions([o for o in group if o != n])}." if joined
+                else f"I moved you out of your group with {sessions(left)}.")
+        # Another session moving is told of its own move, by its own switch.
+        for n in set(left + joined) - movers:
+            said.setdefault(n, []).append(f"I moved {sessions(who)} {'into' if n in joined else 'out of'} your group.")
+    return {n: " ".join([*said[n], "Nothing to do. Carry on as you were."]) for n in sorted(said)}
+
+
+def told(into: dict, said: dict) -> str:
+    """Each line of SAID typed into its session's pane, as INTO names it: "" once all landed, else who was not told."""
+    missed = [n for n, pane in into.items() if not panes.say(pane, said[n])]
+    return serve.Said(f"{sessions(missed).capitalize()} {'was' if len(missed) == 1 else 'were'} not told.") if missed else ""
+
+
 def take(form: dict):
-    """Send: every waiting move lands on the lists, then each advisor's message is typed into its pane."""
+    """Move: every waiting move lands on my groups, and each Tell one types its lines."""
     get = lambda k: (form.get(k) or [""])[0]
     if get("act") != "send":
-        return f"This page has no {get('act') or 'unnamed'} button. Nothing was sent."
+        return f"This page has no {get('act') or 'unnamed'} button. Nothing changed."
     try:
-        moves, messages = json.loads(get("moves") or "[]"), json.loads(get("messages") or "{}")
+        moves = json.loads(get("moves") or "[]")
     except ValueError:
-        return "The moves did not read. Nothing was sent."
-    w = world()
-    if why := refused(w, moves, messages):
+        return "The moves did not read. Nothing changed."
+    if why := refused(world(), moves):
         return why
-    to_type = []
-    for a in sorted(messages):
-        why, _, pane = page.typable(a, ("idle", "shell", "busy"))
+    held = registry.entries()
+    teams = station.teams_of(held, plans.owners(held))
+    said, into = lines(moves, grouping.bands(teams, held)), {}
+    # Every pane is checked before any move lands. A stopped session has nobody to tell.
+    for n in said:
+        if page.absent(n):
+            continue
+        why, _, into[n] = page.typable(n, ("idle", "shell", "busy"))
         if why:
-            return why.replace("Nothing was typed.", "Nothing was sent.")
-        to_type.append((a, pane))
-    after, held = moved(w["lists"], moves), registry.entries()
-    for a in w["advisors"]:
-        if after[a] != w["lists"][a]:
-            keep(a, w["lists"][a], after[a], held)
-    return serve.Typing(lambda: typed(to_type, messages))
+            return why.replace("Nothing was typed.", "Nothing changed.")
+    for m in moves:
+        joined = next((b.everyone for b in grouping.bands(teams, held) if m["to"] in b.everyone), [])
+        grouping.move(m["who"], m["to"], teams, held)
+        advise(m["who"], joined, held)
+    return serve.Typing(lambda: told(into, said)) if into else ""
 
 
-def keep(a: str, was: list, now: list, held: dict) -> None:
-    """Advisor A's list moved from `was` to `now`: only those sessions change; every other entry stays as kept."""
-    gone, came = set(was) - set(now), set(now) - set(was)
-
-    def change(d: dict) -> None:
-        for n in gone:
-            d.pop(n, None)
-        for n in came:
-            if not follow.same(d.get(n, {}), held.get(n), n):
-                d[n] = follow.identity(n)
-    follow.update(a, os.path.join(registry.folder(a), advising.LIST), change)
-
-
-def typed(to_type: list, messages: dict) -> str:
-    """Each message typed and sent into its advisor's pane; "" once all landed, else who missed it."""
-    missed = [a for a, pane in to_type if not panes.say(pane, messages[a])]
-    return f"The lists moved, but {' and '.join(missed)} never got its message." if missed else ""
+def advise(who: list, joined: list, held: dict) -> None:
+    """Sessions WHO joined the group of sessions JOINED: its advisor sees them, or the advisor among WHO sees it."""
+    first = lambda ns: next((n for n in ns if advising.first(n, held)), "")
+    if a := first(joined):
+        advising.give(a, who, held)
+    elif joined and (a := first(who)):
+        advising.give(a, joined, held)
 
 
 # ---- the page on the contract --------------------------------------------------
 #
 # 1100 draws the frame and hands the groups over as data. The page's own
 # script, .claude/pages/scripts/groups.js, draws the boxes, keeps the waiting
-# moves and their messages, and sends them: lib/live.py.
+# moves, and lands them: lib/live.py.
 
 def drawn() -> str:
-    """The Groups page: its frame, and every advisor's group as data."""
+    """The Groups page: its frame, and every group as data."""
     data = json.dumps(world(), ensure_ascii=False).replace("</", "<\\/")
     icons = json.dumps({k: page.icon(k, 16) for k in ("advisor", "plan", "check")}).replace("</", "<\\/")
     body = (live.watch() + STYLE + BODY + f'<script type="application/json" id="data">{data}</script>'
@@ -154,11 +156,10 @@ def drawn() -> str:
 
 
 def files() -> list:
-    """Every file whose write can move the page: each session's record, each list, follow and drive."""
+    """Every file whose write can move the page: what moves home, and each session's moves and advisor's list."""
     held = registry.entries()
-    return (registry.watched(list(held))
-            + [os.path.join(registry.folder(n), f) for n in held for f in (advising.LIST, successor.FILE)]
-            + [follow.path(n) for n in held] + [checks.folder(n) for n in held])
+    return station.views.heard() + [f for n in held
+                                    for f in (grouping.path(n), os.path.join(registry.folder(n), advising.LIST))]
 
 
 # The page's contract, lib/live.py's: its address, its draw, its files, its take.

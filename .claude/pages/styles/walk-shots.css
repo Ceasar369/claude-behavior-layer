@@ -1,5 +1,5 @@
 /* walk-shots.css — what the Screenshots tab adds to the Prototype tab's frame, prototype.css: its journey rows, its
-     labels, and pictures fitted whole. */
+     labels, and pictures in their frames. */
 body:has(> header.screens) {
   grid-template-columns: auto minmax(0, 1fr);
   grid-template-rows: auto minmax(0, 1fr);
@@ -120,7 +120,7 @@ header.top.screens :is(.btn:not(:disabled), .pp-tog, summary):hover {
   }
 }
 
-/* Steps: a session's name, its journeys, and the steps of the one open. */
+/* Steps: a session's name, its groups, and what each open one holds. */
 #rail .pk-tab {
   flex: 1 1 0;
   min-height: 0;
@@ -168,7 +168,7 @@ header.top.screens :is(.btn:not(:disabled), .pp-tog, summary):hover {
   border-bottom: 2px solid var(--dim);
   transform: rotate(-45deg);
 }
-.journey[aria-expanded="true"] {
+.journey:is([aria-expanded="true"], .here) {
   color: var(--blue);
 }
 .journey[aria-expanded="true"]::before {
@@ -192,6 +192,13 @@ header.top.screens :is(.btn:not(:disabled), .pp-tog, summary):hover {
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
+}
+/* A site's walk, one level in. */
+.shot-list .walk {
+  padding-left: 16px;
+}
+.walk .journey .name {
+  white-space: normal;
 }
 
 /* Notes: the box for the picture in view, then each note I wrote. */
@@ -244,7 +251,7 @@ header.top.screens :is(.btn:not(:disabled), .pp-tog, summary):hover {
   padding-right: 6px;
 }
 
-/* The stage: one picture, or a Mac's beside a phone's, each whole until pressed. */
+/* The stage: one picture, or a Mac's beside a phone's, each in its frame. */
 #view.pictures {
   display: block;
   min-width: 0;
@@ -273,43 +280,47 @@ header.top.screens :is(.btn:not(:disabled), .pp-tog, summary):hover {
   gap: 6px;
   margin: 0;
 }
-.sheet .border {
-  flex: none;
-  position: relative;
+/* A picture's frame is 16:9, its size set by the script. A tall picture scrolls inside it, on a scroll bar that
+   always shows: shell.css hides every other, and macOS its own until a wheel turns. */
+.sheet .frame {
+  overflow: auto;
+  overscroll-behavior: contain;
+  scrollbar-width: auto;
+  background: var(--panel);
 }
-.sheet .photo {
-  position: relative;
+.sheet .frame.phone {
+  background: #000;
+}
+.sheet .frame img {
   display: block;
-  padding: 0;
-  border: 0;
-  background-color: var(--panel);
-  background-repeat: no-repeat;
-  overflow: visible;
-  cursor: zoom-in;
-  user-select: none;
-  touch-action: pan-x pan-y;
+  height: auto;
+  max-width: none;
 }
-.sheet .photo.full {
-  cursor: zoom-out;
+.sheet .frame.phone img {
+  margin: 0 auto;
 }
-.sheet .photo.pan {
-  cursor: grab;
-  touch-action: none;
+.sheet .frame::-webkit-scrollbar {
+  display: block;
+  width: 12px;
+  height: 12px;
 }
-.sheet .photo.pan:active {
-  cursor: grabbing;
+.sheet .frame::-webkit-scrollbar-track {
+  background: var(--raised);
+}
+.sheet .frame::-webkit-scrollbar-thumb {
+  min-height: 32px;
+  border: 2px solid var(--raised);
+  border-radius: 6px;
+  background: var(--dim);
 }
 .sheet figcaption {
+  overflow: hidden;
   font-size: 12px;
   line-height: 18px;
   text-align: center;
+  text-overflow: ellipsis;
   white-space: nowrap;
   color: var(--dim);
-}
-.sheet .pp-grip {
-  z-index: 1;
-  border-radius: 0 0 5px;
-  background-color: var(--panel);
 }
 
 /* The gallery: the open journey's steps, each in its own shape. */
@@ -447,22 +458,6 @@ header.top.screens :is(.btn:not(:disabled), .pp-tog, summary):hover {
     font-size: 11px;
     overscroll-behavior-x: contain;
     mask-image: linear-gradient(to right, #000 calc(100% - 10px), transparent);
-  }
-  .sheet .photo::after {
-    content: "";
-    position: absolute;
-    inset: 50% auto auto 50%;
-    width: max(100%, 44px);
-    height: max(100%, 44px);
-    transform: translate(-50%, -50%);
-  }
-  .sheet .pp-grip {
-    width: 44px;
-    height: 44px;
-    background-color: transparent;
-    background-position: bottom right;
-    background-repeat: no-repeat;
-    background-size: 18px 18px;
   }
   .sheet figcaption {
     font-size: 11px;

@@ -74,13 +74,13 @@ class AlmanacPublish(unittest.TestCase):
 
     # Guards: a red naming no file has no owner, so the shipping session takes a break it never made.
     def test_each_red_test_names_the_project_files_its_failure_names(self):
-        for path in ("code/almanac/flows/S7/125-send.ts", "code/shop-console/sent.tsx"):
+        for path in ("code/almanac/flows/S7/125-send.ts", "code/web-console/sent.tsx"):
             os.makedirs(os.path.dirname(os.path.join(HOOK.ROOT, path)), exist_ok=True)
             open(os.path.join(HOOK.ROOT, path), "w").close()
         out = ("ok 1 - S7/124-start.ts fits the format.\n"
                "not ok 2 - S7/125-send.ts fits the format.\n"
                "  location: '/home-folder/code/almanac/test/flows.test.ts:66:3'\n"
-               "    + 'S7/125-send.ts: box V: code/shop-console/sent.tsx has no line 53'\n"
+               "    + 'S7/125-send.ts: box V: code/web-console/sent.tsx has no line 53'\n"
                "# Subtest: S7/126-stop.ts\nok 3 - S7/126-stop.ts fits the format.\n# tests 3\n# fail 1\n")
 
         def run(command, **how):
@@ -92,7 +92,7 @@ class AlmanacPublish(unittest.TestCase):
         self.assertEqual(said.splitlines()[1:], [
             "red · S7/125-send.ts fits the format.",
             "file · code/almanac/flows/S7/125-send.ts",
-            "file · code/shop-console/sent.tsx"])
+            "file · code/web-console/sent.tsx"])
 
     def test_a_refused_publish_says_its_refusal(self):
         out = "Refused: the branch is protected.\nELIFECYCLE Command failed.\n"

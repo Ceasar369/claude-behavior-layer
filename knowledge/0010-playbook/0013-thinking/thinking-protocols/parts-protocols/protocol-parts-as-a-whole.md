@@ -9,7 +9,9 @@ Run by: `thinker-parts`.
 
 The running parts the subject names, and the vault folder each carries. [[the-parts|The Parts]] names them.
 
-A decision that belongs to another part is named as `.claude/rules/thinking.md` rules under "No session hunts work", and again in your report. It opens no item.
+A decision that belongs to another part is named as `.claude/moments/thinking.md` rules under "No session hunts work", and again in your report. It opens no item.
+
+Each wave first reads [[the-five-sources|The Five Sources]], and each item shows them.
 
 ## The questions, in order
 
@@ -32,7 +34,6 @@ A decision that belongs to another part is named as `.claude/rules/thinking.md` 
 - A pushed copy holds only what its trigger sends. Name the trigger first, and each reader in another layer.
 - A path no laptop can run is proven in halves, against stand-ins.
 - A concept left unbuilt names the shared line it will need.
-- Test the position's Wrong if against every ruled line.
 - A copied design brings every field and every claim. Name each field it drops, and each claim nobody ruled.
 - A part with no vault folder rules its home in round one.
 - With no capture, a reference is read live and marked read live.

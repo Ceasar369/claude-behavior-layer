@@ -15,11 +15,11 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, os.path.join(os.path.dirname(HERE), "lib"))
 import phone_walk as pw  # noqa: E402
 
-STEPS = [[1, "open", "/p#pass=secret", ""], [2, "press", "Pay", ""], [3, "see", "Enter the code", ""], [4, "type", "Code", "000000"], [5, "press", "Confirm", ""]]
+STEPS = [[1, "open", "/p#pass=secret", ""], [2, "press", "Start", ""], [3, "see", "Enter the code", ""], [4, "type", "Code", "000000"], [5, "press", "Confirm", ""]]
 
 
 class Site(http.server.BaseHTTPRequestHandler):
-    """Our page, as its server sends it: its policy lets a bank's window in."""
+    """Our page, as its server sends it: its policy lets an outside window in."""
 
     def log_message(self, *a):
         pass
@@ -27,7 +27,7 @@ class Site(http.server.BaseHTTPRequestHandler):
     def do_GET(self):
         self.send_response(200)
         self.send_header("content-type", "text/html; charset=utf-8")
-        self.send_header("content-security-policy", "script-src 'self'; frame-src 'self' https://a-bank.example; base-uri 'none'")
+        self.send_header("content-security-policy", "script-src 'self'; frame-src 'self' https://widget.example; base-uri 'none'")
         self.end_headers()
         self.wfile.write(b"<!doctype html><html><head><title>Our page</title></head><body></body></html>")
 
@@ -37,14 +37,14 @@ class Glass:
 
     def __init__(self, field=168, button=237, roll=0, off=0):
         self.field, self.button, self.roll, self.off = field, button, roll, off
-        self.screen, self.up, self.shut, self.mac, self.held = "Pay", False, False, True, ""
+        self.screen, self.up, self.shut, self.mac, self.held = "Start", False, False, True, ""
 
     def __call__(self, act, *args):
         box = {"x": 16, "w": 358, "h": 53}
         if act == "text":
-            return {"Pay": "Pay", "Code": "Enter the code", "Done": "Funding confirmed"}[self.screen]
+            return {"Start": "Start", "Code": "Enter the code", "Done": "All done"}[self.screen]
         if act in ("button", "field"):
-            return {**box, "y": 560 if self.screen == "Pay" else self.button if act == "button" else self.field}
+            return {**box, "y": 560 if self.screen == "Start" else self.button if act == "button" else self.field}
         if act == "fill":
             self.held = args[1]
             return self.held
@@ -63,7 +63,7 @@ class Glass:
             self.button -= self.roll
         elif float(args[3]) > 700:
             self.up, self.shut = False, True
-        elif self.screen == "Pay":
+        elif self.screen == "Start":
             self.screen = "Code"
         elif not self.up:
             self.up = True
@@ -82,7 +82,7 @@ class Phone(unittest.TestCase):
     def test_a_field_is_typed_in_under_its_keyboard_and_pictured_in_order(self):
         glass = Glass()
         got = self.walk(glass)
-        self.assertEqual((got["wrong"], got["shots"]), ([], ["02A-keyboard-up-en-390.png", "02B-code-typed-en-390.png", "02C-keyboard-closed-en-390.png"]))
+        self.assertEqual((got["wrong"], got["shots"]), ([], ["02-keyboard-up-phone-en.png", "02-code-typed-phone-en.png", "02-keyboard-closed-phone-en.png"]))
         # Guards: words typed from the Mac, whose keyboard put the phone's own away, and lost some of them.
         self.assertEqual((glass.held, glass.mac, glass.screen), ("000000", False, "Code"))
 
@@ -93,7 +93,7 @@ class Phone(unittest.TestCase):
         # Guards: a good long form failed, its button four swipes away.
         self.assertEqual(self.walk(Glass(button=900, roll=180))["wrong"], [])
 
-    # Guards: a bank refusing us for too many tries.
+    # Guards: a widget refusing us for too many tries.
     def test_the_phone_gets_our_page_whole_and_no_vendor_window(self):
         site = http.server.ThreadingHTTPServer(("127.0.0.1", 0), Site)
         threading.Thread(target=site.serve_forever, daemon=True).start()

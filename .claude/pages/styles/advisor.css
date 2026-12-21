@@ -120,26 +120,30 @@
 .adv .acts {
   grid-column: 1 / -1;
   display: grid;
-  grid-template-columns: 1fr 1fr;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
   gap: 6px;
+  width: calc(44ch + 6px);
 }
-.adv .pair {
-  width: 22ch;
-}
-.adv .acts > .mark {
-  width: auto;
-}
-.adv .hold .btn {
+.adv .acts .btn {
   padding: 0 4px;
 }
-.adv .btn.fo {
-  background: var(--blue);
-  color: #000;
-  border-color: var(--blue);
+.adv .acts .mark {
+  grid-column: span 2;
 }
-.adv .btn.fo.on {
+.adv .btn.follow {
+  --own: var(--blue);
+}
+.adv .btn.drive {
+  --own: #c084fc;
+}
+.adv .btn:is(.follow, .drive) {
+  background: var(--own);
+  color: #000;
+  border-color: var(--own);
+}
+.adv .btn:is(.follow, .drive).on {
   background: none;
-  color: var(--blue);
+  color: var(--own);
 }
 .adv .btn.done {
   background: var(--green);
@@ -152,7 +156,8 @@
     border-right: 0;
     border-radius: 0;
   }
-  .adv .pair {
+  .adv .acts {
+    gap: 4px;
     width: auto;
   }
 }

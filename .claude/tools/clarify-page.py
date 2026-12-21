@@ -5,7 +5,6 @@ import argparse
 import contextlib
 import fcntl
 import functools
-import glob
 import hashlib
 import json
 import os
@@ -17,7 +16,6 @@ import urllib.request
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).absolute().parents[1] / "lib"))
-import checks
 import ending
 import follow
 import items as items_read
@@ -27,12 +25,12 @@ import page
 import panes
 import plans
 import ports
+import pressed_by
 import registry
 import sent as pics
 import sentences
 import serve
 import successor
-import transcripts
 # The wave file's own reading and writing, lib/waves.py's. Each name stays
 # this tool's too, for the files that read a wave through it.
 from waves import GIVEN, NUMBERED, answered, dump, folder, newest, parse, typed, waves
@@ -41,7 +39,7 @@ USAGE = """Every item a wave shows is new, numbered in the order I read it, from
 count per session. A session never writes a wave file. It hands
 this tool its items, and asks it for my answers.
 
-  clarify-page.py wave    NN [--then "/clarify-items"]   the next wave, items on stdin
+  clarify-page.py wave    NN [--then "/<a skill>"]       the next wave, items on stdin
   clarify-page.py answers NN [--since K]                 my answers, then my side note or "none"
   clarify-page.py close   NN [--chat --why "…"|--answered]  the round, closed
   clarify-page.py row     NN                             a launch row for my advisor, one JSON line on stdin
@@ -60,9 +58,9 @@ wave and fix refuse an item whose title, or any sentence, runs past ten
 words, as hooks/turn-shape.py counts them, a Why past three facts or
 naming none of my axes, a ruling item missing its why, its wrong or its
 comparison table, and a table of steps: steps in order take a chart.
-A ruling item may carry its phase1: what a person sees change in Phase 1.
+A ruling item may carry its phase1: what a person sees change in the first release.
 A field's first line sits after its name, every further line indented two
-spaces. No --then types /clarify-items on Send.
+spaces. No --then types /clarify-items-fold on Send.
 
 My answers go into the wave, as each item's agree and feedback lines, as I
 type them. Send types the wave's then: line into the session's pane, once,
@@ -77,12 +75,9 @@ any other as text. The first line under a chart or a table is its title,
 .claude/skills/clarify-items/pictures.md.
 
 A session that gives me its opinion puts each verdict under its item,
-with propose. Its own transcript first shows each file the item's key
-sources name read, whole or at the lines cited, or propose names each one
-and places nothing: unread(). wave and fix refuse a key source no file
-holds, and one past LONG lines naming no line. A feedback, and an agree
-once I spoke in that session since the wave, then passes a fresh helper's
-check, or propose writes its brief and places nothing: checked(). A
+with propose, which then reads the wave again and says the verdict landed.
+A verdict against a ruling of mine names that ruling in --opposes: it
+lands in red, and no driver rules it. A
 feedback's words come on stdin. On an item, they open
 **Wrong**:, **Fix**: and **Source**:, in order, each at a line's start,
 then **Peers**: when peers apply: unshaped(). An item holds one opinion
@@ -92,6 +87,10 @@ or skip it. A proposal holding a stopping word is refused, as
 lib/ending.py reads it: only /9-stop ends its reader, and holding off is
 "Stay idle."
 
+An outside AI holding a seat proposes on any session's wave, signed by its
+company's name, as --by Codex. 1100 saves it, so 1100 must be up. Every
+other verb, on another's wave, is refused it.
+
 rule and send are drive's, for each session it drives. clarify-items uses
 rule too, to mark on the page what I answered in chat."""
 
@@ -100,20 +99,16 @@ REFUSALS_ON = True
 # Words that point a proposal at something its reader never received.
 POINTS = re.compile(r"\bsession \d+['’]s\b|\bas for\b|\bas above\b|\bsame as\b", re.I)
 # The most words an item's title holds, as clarify-items sets. Its sentences
-# are held past lib/sentences.py's SENTENCE_HOLD, as the turn's are.
+# are held past lib/sentences.py's SENTENCE_HOLD, sooner than a turn's are.
 SHORT = 9
 # The most facts an item's Why lists under its reason.
 FACTS = 3
 # My five axes, one of which every Why names.
 AXES = re.compile(r"\b(want|fast|slow|token|friendly|mistake)", re.I)
-# The lines past which a cited file is long: its source names the line it rests on.
-LONG = 2000
 # An explaining item's kind: it shows me what exists, and my answer on it reads Understood.
 EXPLAINING = "explaining"
 # The one question a wave's last item always asks.
 NEXT = "What do we explore next?"
-KEY = "key:"
-KEYS = 3
 
 def fail(why: str) -> None:
     print(why, file=sys.stderr)
@@ -193,65 +188,7 @@ def unfit(it: dict, title: str) -> str:
         at = (re.search(r"\d+", after) or re.search(r".+", after))[0]
         return (f"'{title}' sits after item {at}, and names no need. Write: after: item {at} · result: "
                 "<what it uses>, or · file: <the path both change>, or · held by your word alone.")
-    keys = cited(it, only_key=True)
-    if len(keys) > KEYS:
-        return f"'{title}' marks {len(keys)} sources key. Mark {KEYS} at most: what a verdict must read."
-    if missing := [word for word, full, _ in keys if not os.path.isfile(full)]:
-        return f"'{title}' marks a key source no file holds: {', '.join(missing)}. Name a file that exists."
-    for word, full, at in cited(it):
-        if not at and (count := length(full)) > LONG:
-            return (f"'{title}' cites {word}, {count} lines long, and no line of it. "
-                    f"Name the line it rests on: {word}:120, or {word}:120-140.")
     return ""
-
-def length(path: str) -> int:
-    try:
-        with open(path, "rb") as f:
-            return sum(1 for _ in f)
-    except OSError:
-        return 0
-
-def source_lines(it: dict):
-    return (s.strip().lstrip("-•* ") for s in str(it.get("sources") or "").split("\n"))
-
-def keyed(it: dict) -> bool:
-    """Whether the item's writer marked any source key: then only those gate a verdict."""
-    return any(s.startswith(KEY) for s in source_lines(it))
-
-def kept(full: str) -> str:
-    # A stop moves a seat's work into its stopper's reports/<its title>/, and the seat may be reused.
-    rel = os.path.relpath(full, transcripts.ROOT)
-    m = re.match(r"\.claude/state/sessions/(\d{2})/(.+)$", rel)
-    if not m:
-        return ""
-    found = glob.glob(os.path.join(transcripts.ROOT, ".claude/state/sessions/*/reports",
-                                   f"{m.group(1)}-*", m.group(2)))
-    return max(found, key=os.path.getmtime) if found else ""
-
-def cited(it: dict, seen: frozenset = frozenset(), only_key: bool = False) -> list:
-    """Each file an item's sources name, as (the source as written, its whole path, the lines it cites or None)."""
-    # A source is its line's longest run of words that was read, in SEEN, or exists, so a path keeps
-    # its spaces; else its first word. A web address, a folder, and words naming no path are no file:
-    # a plain phrase's first word, read as a file, refused every verdict on its wave.
-    def clean(words: list) -> tuple:
-        word = " ".join(words).strip("`").rstrip(",;.)`")
-        at = re.search(r":(\d+)(?:-(\d+))?$", word)
-        path = word[:at.start()] if at else word
-        lines = (int(at.group(1)), int(at.group(2) or at.group(1))) if at else None
-        return path, os.path.normpath(os.path.join(transcripts.ROOT, os.path.expanduser(path))), lines
-
-    out = []
-    for line in source_lines(it):
-        if only_key and not line.startswith(KEY):
-            continue
-        words = line.removeprefix(KEY).split()
-        for size in range(len(words), 0, -1):
-            word, full, at = clean(words[:size])
-            if full in seen or os.path.exists(full) or (size == 1 and re.search(r"/|\.\w+$", word)):
-                if word and not WEB.match(word) and not os.path.isdir(full):
-                    out.append((word, full, at))
-                break
-    return out
 
 # An item's after names each item it sits after, then its need: what of
 # it the item uses, the path both change, or my order naming no need.
@@ -459,7 +396,6 @@ def close(nn: str, chat: bool = False, why: str = "", answered: bool = False) ->
 
 # An outside AI signs an opinion by its name, as Codex: it holds no session.
 OUTSIDE = re.compile(r"[A-Z][A-Za-z]{1,19}")
-UNPROVEN = "Files not proven read"
 
 def signs(by: str) -> bool:
     return bool(re.fullmatch(r"\d{2}", by) or OUTSIDE.fullmatch(by))
@@ -471,29 +407,20 @@ def feedback(verdict, refusal):
     require(words, refusal)
     return words
 
-def propose(nn: str, item: str, verdict: str, by: str, why: str, whole_wave: bool = False) -> None:
-    # An outside AI has no transcript for unread() or checked() to read: the page marks it UNPROVEN.
-    outside = bool(OUTSIDE.fullmatch(by))
+def propose(nn: str, item: str, verdict: str, by: str, why: str, whole_wave: bool = False, opposes: str = "") -> None:
     words = feedback(verdict, "A feedback proposal takes its words on stdin.")
     reject_if(strays(words))
     if found := ending.refused(f"{words}\n{why}"):
         fail(ending.refusal(found))
     if verdict == "feedback" and item != NOTE and words != MOVED:
         reject_if(unshaped(words))
-    wave, path, head, items = waiting_wave(nn)
-    it = head if item == NOTE else wave_item(wave, items, item)
-    left, gone = ([], []) if outside or it is head else unread(by, it)
-    if left:
-        fail(f"Item {item} cites files session {by} never read whole, nor at the lines it cites:\n"
-             + "".join(f"  {f}\n" for f in left)
-             + "Read each whole with Read, or at its cited lines, then propose again. Nothing was placed.")
-    rests, clashes = ([], []) if outside else checked(nn, wave, path, item, items, verdict, by, why, words)
+    wave, _, _, items = waiting_wave(nn)
+    if item != NOTE:
+        wave_item(wave, items, item)
     sid = (registry.entries().get(by) or {}).get("session_id", "")
     fields = {"by": by, "whole": "yes" if whole_wave else "", "session": sid,
-              "as": role(by), "why": " ".join(why.split())}
+              "as": role(by), "why": " ".join(why.split()), "clash": " ".join(opposes.split())}
     lines = [verdict, *(f"{k}: {v}" for k, v in fields.items() if v)]
-    for k, values in (("clash", clashes), ("gone", gone), ("rests", rests)):
-        lines.extend(f"{k}: {v}" for v in values)
     # A blank line is ">" alone, as the wave file keeps it.
     if words:
         lines.extend(f"> {w}".rstrip() for w in words.split("\n"))
@@ -504,101 +431,19 @@ def propose(nn: str, item: str, verdict: str, by: str, why: str, whole_wave: boo
     if not any(o["text"] == text for o in opinions(target)):
         fail(f"{'The side note' if item == NOTE else f'Item {item}'}'s proposal did not land.")
     print("Side note proposed." if item == NOTE else f"Item {item}: {verdict} proposed.")
-    if clashes:
-        print("Flagged: it opposes a ruling of mine, shown in red above it on my page. Say in your turn "
-              "that it landed flagged. A driver never rules this item for me.")
-    if gone:
-        print(f"Its source is gone, marked on my page: {', '.join(gone)}.")
-
-# A web address in an item's sources: a scheme, or a domain before its first slash.
-WEB = re.compile(r"^(?:[a-z][\w+.-]*://|[\w-]+(?:\.[\w-]+)*\.[a-z]{2,}/)", re.I)
-
-def checked(nn: str, wave: int, path: str, item: str, items: list, verdict: str, by: str, why: str,
-            words: str) -> tuple:
-    """(The ruled lines a verdict rests on, the ruled lines it opposes), once its lib/checks.py check ran."""
-    it = next((it for it in items if it["n"] == item), None)
-    # A wave's file keeps its birth through every answer: registry.rewrite() gives it back.
-    born = os.stat(path)
-    said = checks.spoke(by, getattr(born, "st_birthtime", born.st_mtime))
-    if not checks.needed(verdict, said) or not checks.loaded(by):
-        return [], []
-    what = "The side note" if item == NOTE else f"Item {item}"
-    brief, result = checks.named(by, nn, wave, item)
-    text = checks.brief(nn, wave, "its side note" if item == NOTE else f"item {whole(it)}",
-                        "\n".join([f"## {whole(it)}"] + [f"{k}: {it[k]}" for k in GIVEN if it.get(k)]) if it else "",
-                        verdict, why, words, said, os.path.relpath(result, transcripts.ROOT))
-    checks.keep(brief, text)
-    state, lines = checks.result(result, checks.digest(text))
-    if not state or not checks.launched(by, os.path.getmtime(brief)):
-        # A result no helper wrote answers nothing: its brief is handed over again.
-        left = " ".join(os.path.relpath(b, transcripts.ROOT)
-                        for b in dict.fromkeys([*checks.waiting(by, nn, wave), brief]))
-        fail(f"{what} waits on its check: a verdict lands under my name only once a fresh helper passed it.\n"
-             f"Propose every verdict of this answer first. Then launch one agent, of type {checks.CHECKER}, "
-             f"with the last line this printed: \"Check these briefs: {left}\"\n"
-             "Then propose each again, word for word. Nothing was placed.")
-    # A flagged verdict still lands: the lines it opposes show in red above it, and I rule.
-    if state == checks.FLAGGED:
-        return [], checks.found(lines) or [" ".join(line.split()) for line in lines if line.strip()]
-    # A pass that found no ruled line says so on my page: I read that verdict as unbacked.
-    return checks.found(lines) or [checks.UNBACKED], []
-
-def unread(by: str, it: dict) -> list:
-    # A long file citing no line counts as read once opened: unfit() refuses a new one, and a
-    # wave written before it still takes its verdict.
-    path, _ = transcripts.find(by)
-    asked, shown, total = {}, {}, {}
-    for record in transcripts.records(path) if path else []:
-        result = record.get("toolUseResult")
-        for block in (record.get("message") or {}).get("content") or []:
-            if not isinstance(block, dict):
-                continue
-            if block.get("type") == "tool_use" and block.get("name") == "Read" and isinstance(block.get("input"), dict):
-                asked[block.get("id")] = os.path.normpath(block["input"].get("file_path", ""))
-            if block.get("type") != "tool_result" or not (full := asked.get(block.get("tool_use_id"))):
-                continue
-            if not isinstance(result, dict) or not isinstance(file := result.get("file"), dict):
-                continue
-            if result.get("type") == "text":
-                start = int(file.get("startLine") or 1)
-                shown.setdefault(full, []).append((start, start + int(file.get("numLines") or 0) - 1))
-                total[full] = int(file.get("totalLines") or 0)
-            else:
-                shown[full], total[full] = [(1, 0)], 0
-
-    def covered(full: str, first: int, last: int) -> bool:
-        # No Read shows a line past the file's end, so a source citing one asks for the last line.
-        # The file's length today counts too: it may have grown since that Read.
-        end = max(total[full], length(full))
-        at, last = min(first, end), min(last, end)
-        for a, b in sorted(shown[full]):
-            if a > at:
-                break
-            at = max(at, b + 1)
-        return at > last
-
-    left, gone = [], []
-    # Key sources alone gate a verdict when the writer marked any. A file a stop moved is read where
-    # it was kept; one gone everywhere never blocks, and the verdict carries its mark instead.
-    for word, full, at in cited(it, frozenset(shown), only_key=keyed(it)):
-        if full not in shown and not os.path.exists(full):
-            if not (full := kept(full)):
-                gone.append(word)
-                continue
-            word = os.path.relpath(full, transcripts.ROOT)
-        if full not in shown:
-            left.append(f"{word} · never opened")
-        elif at and not covered(full, *at):
-            left.append(f"{word} · never read at {at[0]}" + (f" to {at[1]}" if at[1] != at[0] else ""))
-        elif not at and total[full] <= LONG and not covered(full, 1, total[full]):
-            read = sum(b - a + 1 for a, b in shown[full])
-            left.append(f"{word} · read {min(read, total[full])} of {total[full]} lines")
-    return left, gone
+    if opposes:
+        print("It landed in red, against the ruling you named. Say so in your turn. "
+              "A driver never rules this item for me.")
 
 def through(nn: str, form: dict, timeout: float = 45) -> str:
     # Through 1100 while it is up, so it lands between my keystrokes, never over them. With 1100
-    # down, or for an outside AI's own wave, it is taken here: 1100 refuses every press from inside the lock.
-    if os.environ.get("LAYER_SESSION") or not ports.answering(serve.PORT):
+    # down, or for an outside AI's own wave, it is taken here: 1100 refuses most presses from inside the lock.
+    # Another's wave lies past the lock: only 1100 writes it.
+    seat = os.environ.get("LAYER_SESSION", "")
+    up = ports.answering(serve.PORT)
+    if seat and seat != nn and not up:
+        return "1100 is down, and only it writes another session's wave. Nothing was saved."
+    if seat == nn or not up:
         got = take(nn, {k: [v] for k, v in form.items()})
         return got.run() if isinstance(got, serve.Typing) else got
     try:
@@ -844,7 +689,7 @@ def opinions(it: dict) -> list:
         # Its kept mark first, so it keeps its place once its session stops.
         held = field("as") if field("as") in (ADVISOR, SECOND) else role(field("by"))
         out.append({"v": first.strip().lower(), **{k: field(k) for k in ("by", "session", "why")},
-                    **{k: values.get(k, []) for k in ("rests", "clash", "gone")},
+                    "clash": values.get("clash", []),
                     "advisor": bool(held), "second": held == SECOND, "whole": field("whole") == "yes",
                     "words": "\n".join(re.sub(r"^>\s?", "", line) for line in rest if line.startswith(">")),
                     "text": text})
@@ -1119,13 +964,8 @@ def drawn(nn: str) -> str:
         if p["advisor"]:
             who = (page.icon("advisor", 14)
                    + f"My {'second ' if p['second'] else ''}advisor, session {esc(p['by'])}")
-        # Under its why, each ruled line its check found: where it sits, then the line.
-        body = ((f'<p class="pw">{UNPROVEN}</p>' if outside else "")
-                + "".join(f'<p class="pw clash">Opposes your ruling: {link(r)}</p>' for r in p["clash"])
-                + "".join(f'<p class="pw gone">Its source is gone: {esc(g)}</p>' for g in p["gone"])
+        body = ("".join(f'<p class="pw clash">Opposes your ruling: {link(r)}</p>' for r in p["clash"])
                 + (f'<p class="pw">{link(p["why"])}</p>' if p["why"] else "")
-                + "".join(f'<p class="pw">{esc(r) if r == checks.UNBACKED else "Rests on " + link(r)}</p>'
-                          for r in p["rests"])
                 + ("".join(small(label, paragraphs(words)) for label, words in parts) if (parts := labelled(p["words"]))
                    else f'<blockquote class="pq">{esc(p["words"])}</blockquote>' if p["words"] else ""))
         button = "✓ Taken" if taken else f"Take it · {action}"
@@ -1180,7 +1020,7 @@ def drawn(nn: str) -> str:
                 f'<div class="txt" hidden>{esc(src)}</div>' if src else "")
         s = (copy + (f'<p class="ask">{chip}{link(ask)}</p>' if ask else "")
              + f'<h1 class="ans">{"" if ask else chip}{esc(it.get("title", ""))}</h1>'
-             + (f'<div class="dec">{sentenced("Phase 1: " + it["phase1"])}</div>' if it.get("phase1") else "")
+             + (f'<div class="dec">{sentenced("First release: " + it["phase1"])}</div>' if it.get("phase1") else "")
              + (f'<div class="dec">{sentenced(it["decision"])}</div>' if it.get("decision") else "") + proposals(it))
         s += para(it["show"]) if it.get("show") else ""
         if it.get("why"):
@@ -1367,7 +1207,7 @@ def explained(nn: str, wave: int, head: dict, items: list) -> str:
     for it in items:
         rows = [("Question", it.get("question")),
                 ("Kind", "Explaining: it shows what exists, and rules nothing." if it.get("kind") else ""),
-                ("Phase 1", it.get("phase1"))]
+                ("First release", it.get("phase1"))]
         out += [f"## Item {it['n']}: {it['title']}", ""] + [f"- **{k}** — {line(v)}" for k, v in rows if v] + [""]
         for k in ("decision", "show"):
             out += blocks(it[k]) + [""] if it.get(k) else []
@@ -1420,6 +1260,7 @@ def main() -> None:
     ap.add_argument("--whole", action="store_true")
     ap.add_argument("--by", default="")
     ap.add_argument("--why", default="")
+    ap.add_argument("--opposes", default="")
     ap.add_argument("--take", default="")
     ap.add_argument("--skip", default="")
     args = ap.parse_args()
@@ -1432,11 +1273,14 @@ def main() -> None:
             args.verdict = "take" if args.take else "skip"
 
     require(re.fullmatch(r"\d{2}", args.nn), f"{args.verb} takes a session number, like 07.")
-    # tools/outside-ai.py names an outside AI's seat so. Its lock shuts another's wave, but not 1100, which saves it.
+    # tools/outside-ai.py names an outside AI's seat so. Its lock shuts another's wave, but not 1100, which saves it:
+    # there, it reads my answers, and proposes its own opinion, signed by its company's name.
     seat = os.environ.get("LAYER_SESSION", "")
-    if seat and args.nn != seat and args.verb != "answers":
+    if seat and args.nn != seat and args.verb not in ("answers", "propose"):
         fail(f"Refused: you are session {seat}, and this is session {args.nn}'s wave. Nothing was saved. "
-             f"Give me your words for it in chat.")
+             f"Propose your opinion on it, signed --by your company's name.")
+    if seat and args.nn != seat and args.verb == "propose" and args.by not in pressed_by.SIGNERS:
+        fail(f"Refused: on session {args.nn}'s wave, you sign by your company's name, as --by Codex. Nothing was saved.")
     nn = args.nn
     match args.verb:
         case "wave":
@@ -1458,7 +1302,7 @@ def main() -> None:
         case "propose":
             require(args.item and args.verdict and signs(args.by),
                     "propose takes --item N and --agree or --feedback, or --note, and --by MM, or an outside AI's name.")
-            propose(nn, args.item, args.verdict, args.by, args.why, args.whole and args.note)
+            propose(nn, args.item, args.verdict, args.by, args.why, args.whole and args.note, args.opposes)
 
 if __name__ == "__main__":
     main()

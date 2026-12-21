@@ -1,16 +1,20 @@
 #!/usr/bin/env python3
-"""page-speed.py — times every page of 1100 under load, before a page change goes live."""
+"""page-speed.py — asks 1100 for every page under load, and opens those a script change reaches, before a page change goes live."""
 
 import argparse
+import contextlib
+import html
 import http.server
 import json
 import os
+import re
 import signal
 import subprocess
 import sys
 import tempfile
 import threading
 import time
+import urllib.request
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 ROOT = os.path.dirname(os.path.dirname(HERE))
@@ -21,7 +25,17 @@ SLOW, RUNS, GIVE_UP = 1.0, 3, 3000
 # How much heavier a page may get unsaid: a share of what it was, and this
 # many files, megabytes and elements, so a light page may gain a button.
 SLACK = 0.25
-LEAST = {"files": 5, "MB of memory": 1, "elements": 300}
+LEAST = {"files": 5, "MB of memory": 1, "MB of files": 1, "elements": 300}
+# What serves every page: one of them changed opens every page in a browser.
+SERVER = [os.path.join(".claude", *rel) for rel in (
+    ("lib", "serve.py"), ("lib", "live.py"), ("lib", "reader.py"), ("tools", "sessions-dashboard.py"), ("tools", "page-speed.py"))]
+# In a page's answer: a script it runs, never its data; a file it loads; an element; and lib/live.py's word for a draw that failed.
+CODE = re.compile(r"<script(?![^>]*application/json)([^>]*)>(.*?)</script>", re.S)
+# What 1100's home writes in its script that moves with the sessions, never with the code: its page's key, and an order's moment.
+KEY = re.compile(r"""(["'])(?:[0-9a-f]{12}|\d+)\1""")
+LOADS = re.compile(r"""<(?:script|img|iframe|source)\b[^>]*?\ssrc=["'](/[^"']+)|<link\b[^>]*?\shref=["'](/[^"']+)""")
+ELEMENT = re.compile(r"<[a-zA-Z][\w-]*")
+FAILED = re.compile(r'<p class="note">[^<]*failed to draw')
 # The made-up load: sessions writing, and quiet ones, whose tabs stand open.
 # A quiet page is the worst neighbour: nothing moves, so its watch is held
 # to its end, where a busy one's is answered each second.
@@ -37,16 +51,22 @@ USAGE = """\
 
 fix.py's check runs it in a session's copy, for a fix changing a page. It
 serves the copy's 1100 on 11NN, then the live layer's, each on lib/trial.py's
-made-up sessions, never a real one. Beside each page, 1100's home and five
-quiet sessions' tabs stand open, and ten more sessions write every second.
+made-up sessions, never a real one, while ten of them write every second.
 
-Each page opens RUNS times, until its words show, or a prototype's big
-picture. One slower than SLOW every time refuses the fix. Each page is then
-weighed: files, scripts' memory, elements. One heavier than the live page's
-by more than SLACK is mine to rule: fix.py says how. The prototype is drawn
-by a stand-in for 1400, on 14NN: PARTS files, framing two pages of 1100's own.
+Each page is asked of its server alone first, RUNS times, in no browser. One
+that fails to draw, or answers slower than SLOW every time, refuses the fix.
+Each is weighed: files, their size, elements. One heavier than the live
+page's by more than SLACK is mine to rule: fix.py says how.
 
-Exit: 0 all well, 1 a page slow or untimed, 2 one only heavier."""
+A hidden browser then opens only the pages whose scripts changed, or every
+page once a file of SERVER did. Beside each, 1100's home and five quiet
+sessions' tabs stand open. Each opens RUNS times, until its words show, or a
+prototype's big picture, and is judged the same, scripts' memory weighed too.
+A page a style or Python change alone makes slow to draw is never seen. The
+prototype is drawn by a stand-in for 1400, on 14NN: PARTS files, framing two
+pages of 1100's own.
+
+Exit: 0 all well, 1 a page failed, slow or untimed, 2 one only heavier."""
 
 
 # ---- one layer's 1100, on made-up sessions -------------------------------------
@@ -195,11 +215,11 @@ const seen = () => {
 """
 
 
-def measured(root: str, port: int, runs: int, project: str) -> dict:
-    """Each page of ROOT's 1100, by address: its openings in milliseconds, and its weight."""
+@contextlib.contextmanager
+def served(root: str, port: int, project: str):
+    """ROOT's 1100 on PORT while the block runs: the address of each page to open."""
     sys.path.insert(0, os.path.join(ROOT, ".claude", "lib"))
     import ports
-    import trial
     app_port = port + 300
     for p in (port, app_port):
         if ports.answering(p):
@@ -215,32 +235,110 @@ def measured(root: str, port: int, runs: int, project: str) -> dict:
             if not pages or not ports.answering(port):
                 log.seek(0)
                 raise RuntimeError("The made-up 1100 never answered:\n" + log.read()[-1500:])
-            r = trial.browsers(BROWSER, {
-                "SPEED_BASE": f"http://localhost:{port}", "SPEED_RUNS": str(runs), "SPEED_LIMIT": str(GIVE_UP),
-                "SPEED_PAGES": pages, "SPEED_TABS": json.dumps(["/"] + [f"/#{nn}/transcript:{nn}" for nn in TABS])})
+            yield json.loads(pages)
         finally:
             server.terminate()
             try:
                 server.wait(10)
             except subprocess.TimeoutExpired:
                 server.kill()
+
+
+def got(url: str) -> bytes:
+    """What an address answers, read whole."""
+    with urllib.request.urlopen(url, timeout=GIVE_UP / 1000) as r:
+        return r.read()
+
+
+def scripts(text: str) -> list:
+    """Each script a page runs, as (its tag's words, its code)."""
+    return [(tag, KEY.sub("", code)) for tag, code in CODE.findall(text)]
+
+
+def asked(root: str, port: int, project: str) -> dict:
+    """Each page of ROOT's 1100, by address, as its server alone answers it: its times, its weight, its scripts, whether it failed."""
+    out, sizes = {}, {}
+    with served(root, port, project) as pages:
+        base = f"http://localhost:{port}"
+        for at in pages:
+            took, body, failed = [], b"", False
+            for _ in range(RUNS):
+                start = time.time()
+                try:
+                    body = got(base + at)
+                except OSError:
+                    failed = True
+                took.append(round((time.time() - start) * 1000))
+            text = body.decode("utf-8", "replace")
+            files = {html.unescape(a or b) for a, b in LOADS.findall(text)}
+            for f in files - set(sizes):
+                try:
+                    sizes[f] = len(got(base + f))
+                except OSError:
+                    sizes[f] = 0
+            out[at] = {"took": took, "failed": failed or bool(FAILED.search(text)), "scripts": scripts(text), "weight": {
+                "files": len(files), "MB of files": round((len(body) + sum(sizes[f] for f in files)) / 1e6, 1),
+                "elements": len(ELEMENT.findall(text))}}
+    return out
+
+
+def measured(root: str, port: int, runs: int, project: str, due: list) -> dict:
+    """Each page of DUE ROOT's 1100 draws, by address, in a browser: its openings in milliseconds, and its weight."""
+    with served(root, port, project) as pages:
+        pages = [at for at in pages if at in due]
+        if not pages:
+            return {}
+        import trial
+        r = trial.browsers(BROWSER, {
+            "SPEED_BASE": f"http://localhost:{port}", "SPEED_RUNS": str(runs), "SPEED_LIMIT": str(GIVE_UP),
+            "SPEED_PAGES": json.dumps(pages), "SPEED_TABS": json.dumps(["/"] + [f"/#{nn}/transcript:{nn}" for nn in TABS])})
     found = [json.loads(said) for said in r.stdout.splitlines() if said.startswith("{")]
-    if len(found) != len(json.loads(pages)):
-        raise RuntimeError(f"The browser opened {len(found)} of {len(json.loads(pages))} pages:\n" + r.stderr[-1500:])
+    if len(found) != len(pages):
+        raise RuntimeError(f"The browser opened {len(found)} of {len(pages)} pages:\n" + r.stderr[-1500:])
     return {f["at"]: f for f in found}
 
 
 def heavier(was: dict, now: dict) -> list:
     """What grew past SLACK between two weights, each said whole."""
-    return [f"{now[k]} {k}, from {was[k]}" for k in LEAST
+    return [f"{now[k]} {k}, from {was[k]}" for k in now
             if now[k] > was.get(k, 0) + max(LEAST[k], was.get(k, 0) * SLACK)]
 
 
-def judged(now: dict, was: dict) -> tuple:
+def read(path: str) -> bytes:
+    """A file's bytes, none once it is gone."""
+    try:
+        with open(path, "rb") as f:
+            return f.read()
+    except OSError:
+        return b""
+
+
+def due(now: dict, was: dict, before: str) -> list:
+    """Each page a browser must open: its scripts changed, or what serves every page did."""
+    if any(read(os.path.join(ROOT, rel)) != read(os.path.join(before, rel)) for rel in SERVER):
+        return list(now)
+    return [at for at, f in now.items() if at not in was or f["scripts"] != was[at]["scripts"]]
+
+
+def checked(port: int, before: str) -> tuple:
+    """This layer's pages against BEFORE's, as (exit code, lines): asked of the server first, then opened only where due."""
+    now, was = asked(ROOT, port, before), asked(before, port, before)
+    code, lines = judged(now, was, "asked of the server", "answers")
+    if failed := [f"Failed: {at} does not draw." for at, f in now.items() if f["failed"]]:
+        return 1, lines + failed
+    pages = due(now, was, before)
+    if code or not pages:
+        return code, lines + ([] if code else ["No page's script changed: no browser opened."])
+    code, said = judged(measured(ROOT, port, RUNS, before, pages), measured(before, port, 1, before, pages))
+    return code, lines + said
+
+
+def judged(now: dict, was: dict, how: str = "opened in a browser", does: str = "shows") -> tuple:
     """Each page's verdict, as (exit code, lines): the slowest, each slow, each heavier."""
     best = {at: min(f["took"]) / 1000 for at, f in now.items()}
     last = max(best, key=best.get)
-    lines = [f"{len(now)} pages timed under load. The slowest, {last}, shows in {best[last]:.2f} seconds."]
+    lines = [f"{len(now)} page{'' if len(now) == 1 else 's'} {how}, under load. "
+             f"The slowest, {last}, {does} in {best[last]:.2f} seconds."]
     slow = [at for at in now if best[at] > SLOW]
     lines += [f"Slow: {at} took {', '.join(f'{ms / 1000:.1f}' for ms in now[at]['took'])} seconds." for at in slow]
     grown = {at: more for at, f in now.items() if at in was and (more := heavier(was[at]["weight"], f["weight"]))}
@@ -259,8 +357,7 @@ def main() -> int:
         serve(a.of, int(a.rest[0]), int(a.rest[1]), a.rest[2])
         return 0
     try:
-        port, before = 1100 + int(a.of), a.rest[0]
-        code, lines = judged(measured(ROOT, port, RUNS, before), measured(before, port, 1, before))
+        code, lines = checked(1100 + int(a.of), a.rest[0])
     except RuntimeError as e:
         code, lines = 1, [str(e)]
     print("\n".join(lines))

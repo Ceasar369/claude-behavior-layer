@@ -399,6 +399,8 @@ REFUSALS: dict = {}
 
 PLACE = "#60a5fa"
 DRIVE = "#ff6b8b"
+# Each relation pill: its row key, launch.RELATIONS's, and its word on the page.
+RELATED = tuple(zip(launch.RELATIONS, ("advised by", "driven by", "followed by")))
 UNREAD = "This page's file cannot be read. Nothing on it shows, and nothing is written over it."
 
 
@@ -540,7 +542,11 @@ def rows_part(d: dict) -> str:
                    '<span class="grp"><span class="lbl drive">drive</span><span class="pills">'
                    f'<button class="{"on" if r.get("drive") else ""}" style="--g:{DRIVE}"{off} '
                    'title="It takes the work to its end, then stops itself" data-pill="drive">drive itself</button>'
-                   '</span></span>')
+                   '</span></span>'
+                   + "".join(menu(word, "drive", DRIVE, f'data-pill="{key}" data-v',
+                                  [("", "no one", "", True), *((n, f"{n} · {t}", "", True) for n, t in d["running"])],
+                                  str(r.get(key) or ""))
+                             for key, word in RELATED))
                 + (f'<span class="grp"><span class="lbl drive">clone of {page.esc(str(r["clone"]))}</span></span>'
                    if r.get("clone") else "")
                 + (f'<span class="grp"><span class="lbl drive">mission {page.esc(str(r["mission"]))}, '
@@ -578,7 +584,9 @@ def drawn(nn: str) -> str:
     after, banner = scheduled(nn), refusal(nn)
     data = {"layout": wins, "rows": rows, "folds": folds, "moves": moves(nn), "starter": starter, "accounts": ACCOUNTS,
             "order": accounts.read(), "fallback": accounts.FALLBACK, "nn": nn, "system": launch.default(),
-            "ais": companies(), "models": offered(), "families": dict(models.families()), "efforts": EFFORTS, "after": after,
+            "ais": companies(), "models": offered(),
+            "relations": launch.RELATIONS,
+            "running": [(n, str(e.get("title") or "").removeprefix(f"{n}-")) for n, e in sorted(registry.entries().items())], "families": dict(models.families()), "efforts": EFFORTS, "after": after,
             # A plan's page launches its ready missions, and a scheduled one at its fire: neither is picked from.
             "picks": not after and not any(r.get("mission") for r in every),
             # My account rule, and each model's family: a family, its newest model, and any model a row names.

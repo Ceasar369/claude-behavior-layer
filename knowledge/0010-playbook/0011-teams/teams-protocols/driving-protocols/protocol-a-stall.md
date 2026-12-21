@@ -16,11 +16,15 @@ Run by: `team-drive`.
 
 One stall tells once, then stays silent until a session starts working. Its own line never counts as working.
 
-The seat above is told first, the owner 3 minutes on, each once. A drive waiting on me tells my advisor alone. Nothing buzzes my phone: the left trail's colours tell me.
+A session is silent once its turn is over, nothing it started runs, and 3 minutes pass. Its driver hears it once. The alarm never judges its words. A builder its stage's tester holds is not silent.
+
+A question I already saw never rings: its driver brought it to me, in a sentence naming its session. One that is mine never reaches a driver either: after 15 minutes, it lights its session's dot. Nothing buzzes my phone: the left trail's colours tell me.
+
+A slow run tells its session and the seat above first, the owner 3 minutes on, each once.
 
 A mission marking no objective tells its lead alone, each 15 working minutes, until it marks one. Time waiting on me or on another session never counts. Two rings in a row on one block hand its seat to a fresh session. A mission an hour in tells its lead its minutes and its fullness, marks or none, and again each hour.
 
-A team I work with myself rings only 15 minutes after my last line to any of its sessions.
+In a team I work with myself, slow or frozen work rings only 15 minutes after my last line to any of its sessions. For a silent session, only a sentence I typed there counts, never my Send nor a press.
 
 I turn the alarm off or on, for the sessions I name or for every one, through `python3 .claude/tools/stall-alarm.py`. A session runs it on my word alone.
 

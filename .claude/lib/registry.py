@@ -6,6 +6,8 @@ import json
 import os
 import re
 import shutil
+import stat
+import threading
 import time
 
 import accounts
@@ -79,13 +81,38 @@ def folder(number: str) -> str:
 # What kept() last read of each file, beside the file's mark then.
 KEPT: dict = {}
 
+# While a thread draws one page, lib/wake.py's once(): each file it asked
+# the disk about, as it stood then, and under None, entries()'s answer. A
+# page asks about one file ten times over, and a file written during the
+# draw is the next one's to show.
+LOOK = threading.local()
+
+
+def stood(path: str):
+    """os.stat() of PATH, None while missing; inside one draw, the disk is asked once."""
+    seen = getattr(LOOK, "seen", None)
+    if seen is not None and path in seen:
+        return seen[path]
+    try:
+        st = os.stat(path)
+    except OSError:
+        st = None
+    if seen is not None:
+        seen[path] = st
+    return st
+
+
+def words(path: str) -> str:
+    """A file's whole text, for kept()."""
+    with open(path, encoding="utf-8") as f:
+        return f.read()
+
 
 def kept(path: str, read):
     """What `read` answers of the file at PATH, read again only once it moved; None while missing."""
     # A page asks for every record and transcript link many times a second: reading each was half a draw.
-    try:
-        st = os.stat(path)
-    except OSError:
+    st = stood(path)
+    if st is None:
         KEPT.pop((path, read), None)
         return None
     mark = (st.st_ino, st.st_size, st.st_mtime_ns)
@@ -107,6 +134,16 @@ def loaded(path: str):
 
 def entries() -> dict:
     """Every record on disk, by number, each on its session's current id."""
+    seen = getattr(LOOK, "seen", None)
+    if seen is None:
+        return current()
+    if None not in seen:
+        seen[None] = current()
+    return {nn: dict(record) for nn, record in seen[None].items()}
+
+
+def current() -> dict:
+    """entries(), read now."""
     # Sent to the background, a session runs on under a new id: the newest still running wins, else the chain's end.
     found = {}
     for name in sorted(listing(WORK)):
@@ -415,11 +452,10 @@ def claude_records(fresh: bool = False) -> dict:
     """Claude Code's own record of every running session, by session id; `fresh` skips the kept answer."""
     # A press typing into a pane asks fresh, so a dialog that just opened is never typed into.
     def mark(f: str):
-        try:
-            st = os.stat(f)
-        except OSError:
-            return None
-        return st.st_size, st.st_mtime_ns
+        if fresh and getattr(LOOK, "seen", None):
+            LOOK.seen.pop(f, None)
+        st = stood(f)
+        return st and (st.st_size, st.st_mtime_ns)
 
     kept = not fresh and ports.PROCESSES.running()
     paths = {}
@@ -457,9 +493,12 @@ def claude_records(fresh: bool = False) -> dict:
 # A transcript passes a megabyte in a long session, so only its tail is read.
 TAIL = 200_000
 
-# Each tail read, kept while its transcript's size and time hold. A page
-# reads every session's tail on every draw, and a transcript only grows.
+# Each tail read, by path: its file's mark, its records, where each one's
+# line starts, how far it was read, the bytes just before that, and what
+# of_tail() read in it. A transcript only grows, so a grown one is read from
+# there on. One swapped or written over is read whole again.
 TAILS: dict = {}
+BEFORE = 64
 
 # An iTerm pane id. launch.py prints one for every browser it opens or keeps.
 PANE = re.compile(r"[0-9A-F]{8}-(?:[0-9A-F]{4}-){3}[0-9A-F]{12}")
@@ -467,35 +506,66 @@ PANE = re.compile(r"[0-9A-F]{8}-(?:[0-9A-F]{4}-){3}[0-9A-F]{12}")
 
 def tail(path: str) -> list:
     """A transcript's last records, oldest first, shared: read it, never change it."""
-    if not (path and os.path.isfile(path)):
+    st = stood(path) if path else None
+    if st is None or not stat.S_ISREG(st.st_mode):
         return []
     try:
-        st = os.stat(path)
-        mark = (st.st_size, st.st_mtime_ns)
-        if (kept := TAILS.get(path)) and kept[0] == mark:
+        mark = (st.st_ino, st.st_size, st.st_mtime_ns)
+        kept = TAILS.get(path)
+        if kept and kept[0] == mark:
             return kept[1]
-        size = st.st_size
+        # A seek lands mid-line, so only a line starting past `first` is whole.
+        first = st.st_size - TAIL if st.st_size > TAIL else -1
+        found, starts, at, before = [], [], max(0, first), b""
         with open(path, "rb") as f:
-            f.seek(max(0, size - TAIL))
-            lines = f.read().decode("utf-8", "ignore").splitlines()
+            if kept and kept[0][0] == st.st_ino and at <= kept[3] <= st.st_size:
+                f.seek(kept[3] - len(kept[4]))
+                if f.read(len(kept[4])) == kept[4]:
+                    at, before = kept[3:5]
+                    # A line half written then is read again whole.
+                    still = [(d, s) for d, s in zip(kept[1], kept[2]) if first < s < at]
+                    found, starts = [d for d, _ in still], [s for _, s in still]
+            f.seek(at)
+            lines = f.read(st.st_size - at).splitlines(keepends=True)
     except OSError:
         return []
-    found = []
-    for line in lines[1:] if size > TAIL else lines:  # a seek lands mid-line
-        try:
-            d = json.loads(line)
-        except ValueError:
-            continue
-        if isinstance(d, dict):
-            found.append(d)
-    TAILS[path] = (mark, found)
+    start = at
+    for line in lines:
+        if start > first:
+            for words in line.decode("utf-8", "ignore").splitlines():
+                try:
+                    d = json.loads(words)
+                except ValueError:
+                    continue
+                if isinstance(d, dict):
+                    found.append(d)
+                    starts.append(start)
+        start += len(line)
+        if line.endswith(b"\n"):
+            at, before = start, (before + line)[-BEFORE:]
+    TAILS[path] = (mark, found, starts, at, before, {})
     return found
+
+
+def of_tail(path: str, read):
+    """What `read` answers of tail(path)'s records, read again only once the tail moved."""
+    got, kept = tail(path), TAILS.get(path)
+    if not kept or kept[1] is not got:
+        return read(got)
+    if read not in kept[5]:
+        kept[5][read] = read(got)
+    return kept[5][read]
 
 
 def browsers(path: str) -> list:
     """Every browser pane launch.py opened or kept since my last prompt, by the id it printed."""
+    return list(of_tail(path, printed))
+
+
+def printed(records: list) -> list:
+    """browsers(), read in a transcript's records."""
     found, asked = [], set()
-    for d in tail(path):
+    for d in records:
         origin, message = d.get("origin"), d.get("message")
         if isinstance(origin, dict) and origin.get("kind") == "human":
             found, asked = [], set()
@@ -555,6 +625,9 @@ def write_whole(path: str, text: str) -> None:
     with open(hidden, "w", encoding="utf-8") as f:
         f.write(text)
     os.replace(hidden, path)
+    # A draw that writes reads its own write back.
+    for old in (path, into, None) if getattr(LOOK, "seen", None) else ():
+        LOOK.seen.pop(old, None)
 
 
 def born(path: str) -> float:

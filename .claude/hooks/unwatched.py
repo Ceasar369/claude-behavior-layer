@@ -41,20 +41,6 @@ def waits(pid: int) -> list:
     return found
 
 
-def began(transcript: str):
-    """When the transcript's last turn began, or None; the whole file is read only past its tail."""
-    if not os.path.isfile(transcript):
-        return None
-    for records in (registry.tail(transcript), transcripts.records(transcript)):
-        found = None
-        for d in records:
-            if transcripts.opener(d):
-                found = d
-        if found:
-            return transcripts.moment(found)
-    return None
-
-
 def handing_over(me: str, transcript: str) -> bool:
     """Whether seat ME saved its newest copy for a successor this turn."""
     names = handover.copies(me)
@@ -64,7 +50,7 @@ def handing_over(me: str, transcript: str) -> bool:
         saved = os.path.getmtime(os.path.join(registry.folder(me), handover.HANDOVERS, names[-1]))
     except OSError:
         return False
-    at = began(transcript)
+    at = transcripts.began(transcript)
     return at is not None and saved >= at.timestamp()
 
 
@@ -95,6 +81,9 @@ def main() -> None:
     # One driven that stopped while this turn ran, its last wait already over: only the next wait tells it.
     running += [n for n, r in sorted(successor.taken(me).items())
                 if n != me and n not in watched and not follow.same(r, held.get(n), n)]
+    # One it launched is heard the same way, running or stopped this turn.
+    running += [n for n, r in sorted(follow.launches(me).items()) if n not in running
+                and (not follow.same(r, held.get(n), n) or held[n].get("session_id") in live)]
     if not running:
         sys.exit(0)
     mine = live.get(held[me].get("session_id")) or {}
@@ -109,7 +98,7 @@ def main() -> None:
         arm(event["session_id"])
     them = " and ".join(uncovered)
     print(json.dumps({"decision": "block", "reason":
-                      f"You drive or follow session{'s' if len(uncovered) > 1 else ''} {them}, and no wait covers "
+                      f"You launched, drive or follow session{'s' if len(uncovered) > 1 else ''} {them}, and no wait covers "
                       f"{'them' if len(uncovered) > 1 else 'it'}. Arm your one wait now, in the background: "
                       f"`{successor.WAIT}`. {UNSEEN}"}))
 

@@ -22,8 +22,8 @@
   box-sizing: border-box;
 }
 /* No scrollbar shows, either way, bar a chart window's own, .chart .sb,
-     the advisor's rows', .adv .sb, the prototype stage's and its Review
-     tab's, .pk-part. Wheel and trackpad still scroll. */
+     the advisor's rows', .adv .sb, the transcript's, .tsb, the prototype stage's, its Review tab's,
+     .pk-part, and a screenshot's frame's, .sheet .frame. Wheel and trackpad still scroll. */
 * {
   scrollbar-width: none;
 }
@@ -1423,6 +1423,33 @@ header.top.clarify ~ main #items .item .prop p.pw {
   color: var(--bg);
   cursor: default;
 }
+/* A press answers at once: green, one quick pulse. Still, for reduced motion. */
+#items .prop button.take {
+  transition:
+    background 0.12s,
+    color 0.12s;
+}
+#items .prop button.take:active {
+  transform: scale(0.96);
+}
+#items .prop button.take.took {
+  background: var(--green);
+  color: var(--bg);
+  animation: took 0.35s ease-out;
+}
+@keyframes took {
+  50% {
+    transform: scale(1.08);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  #items .prop button.take,
+  #items .prop button.take.took {
+    transition: none;
+    animation: none;
+    transform: none;
+  }
+}
 /* Skip, beside a proposed side note's Take it: quieter, and grey once pressed. */
 #items .prop button.take.skip {
   margin-left: 0;
@@ -1713,6 +1740,38 @@ pre.pic-tree .why {
 table.pic-table th,
 table.pic-table td {
   padding: 8px 14px;
+}
+/* A proposal's closest column, as closest-column-marks g1 locked it: its colour a dot on
+   the heading, an underline on the cell, and a chip under the proposal, words that read without it. */
+table.pic-table .cc-dot {
+  display: inline-block;
+  width: 8px;
+  height: 8px;
+  margin-right: 6px;
+  border-radius: 50%;
+  background: var(--cc);
+  vertical-align: 1px;
+}
+table.pic-table .cc-near {
+  text-decoration: underline 2px var(--cc);
+  text-underline-offset: 4px;
+}
+table.pic-table .cc-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+  margin-top: 6px;
+}
+table.pic-table .cc-chip {
+  padding: 1px 7px;
+  border: 1px solid var(--cc);
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--cc) 12%, transparent);
+  color: var(--cc);
+  font-size: 11px;
+  font-weight: 600;
+  line-height: 16px;
+  white-space: nowrap;
 }
 /* A company's icon in its white circle: a chip's start. The rail never wears it. */
 .mk {

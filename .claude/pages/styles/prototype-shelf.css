@@ -7,26 +7,19 @@
   margin: 36px 0 16px;
   padding-top: 22px;
 }
-#items .shelf h2.sec:first-child {
+#items .shelf > h2.sec:first-child {
   margin-top: 0;
   padding-top: 0;
   border-top: 0;
 }
-#items .shelf .team {
+#items .shelf .thumbs {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
   margin: 0 0 22px;
-}
-#items .shelf .tl {
-  margin: 0 0 8px;
-  font:
-    700 10px / 1.4 ui-monospace,
-    Menlo,
-    monospace;
-  letter-spacing: 0.08em;
-  text-transform: uppercase;
-  color: var(--dim);
 }
 #items .shelf a.card {
   display: block;
+  width: auto;
   color: var(--text);
   text-decoration: none;
 }
@@ -35,7 +28,11 @@
   outline-offset: -2px;
 }
 #items .shelf .thumb {
-  cursor: pointer;
+  height: auto;
+  aspect-ratio: 16 / 10;
+}
+#items .shelf .previews .thumb {
+  background: var(--bg);
 }
 #items .shelf .thumb img {
   display: block;
@@ -43,6 +40,10 @@
   height: 100%;
   object-fit: cover;
   object-position: top left;
+  transition: transform 0.4s;
+}
+#items .shelf a:hover .thumb img {
+  transform: scale(1.05);
 }
 #items .shelf .thumb .stub {
   display: flex;
@@ -50,7 +51,6 @@
   justify-content: center;
   color: var(--dim);
   text-align: center;
-  background: var(--bg);
 }
 #items .shelf .cap {
   padding: 8px 10px;
@@ -67,19 +67,81 @@
 #items .shelf .cap b {
   font-size: 13px;
 }
+#items .shelf .previews .cap b {
+  font-size: 16px;
+}
 #items .shelf .cap span {
   margin-top: 2px;
   font-size: 11px;
   color: var(--dim);
 }
-/* A winner with no builder, or one whose builder ended. */
-#items .shelf .cap span.warn {
-  color: var(--red);
-  font-weight: 700;
-}
 #items .shelf p.none {
   color: var(--dim);
   font-size: 13px;
+}
+#items .shelf table {
+  width: 100%;
+  margin: 0 0 22px;
+  border-collapse: collapse;
+  font-size: 15px;
+  color: var(--text);
+}
+#items .shelf :is(th, td) {
+  padding: 10px 14px;
+  border: 1px solid var(--line);
+  text-align: left;
+}
+#items .shelf th {
+  background: var(--panel);
+  font-size: 14px;
+  font-weight: 700;
+}
+/* The name's link covers its whole row, so a press anywhere opens it. */
+#items .shelf tbody tr {
+  position: relative;
+  /* Safari reads a table row's position as static, so the cover would span the page: the clip holds it to its row. */
+  clip-path: inset(0);
+}
+#items .shelf tbody tr:hover {
+  background: var(--hover);
+}
+#items .shelf td a {
+  color: inherit;
+  font-weight: 700;
+  text-decoration: none;
+}
+#items .shelf td a::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+}
+#items .shelf td.count {
+  font-size: 18px;
+  font-weight: 700;
+}
+#items .shelf .who {
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+}
+#items .shelf .who b {
+  padding: 3px 8px;
+  border-radius: 6px;
+  background: var(--grey);
+  font-size: 16px;
+}
+#items .shelf summary {
+  list-style: none;
+  cursor: pointer;
+}
+#items .shelf summary::-webkit-details-marker {
+  display: none;
+}
+#items .shelf summary h2.sec::before {
+  content: "▸ ";
+}
+#items .shelf details[open] summary h2.sec::before {
+  content: "▾ ";
 }
 /* My look's card: my colours and text sizes, as tokens.css holds them. */
 #items .shelf .look-thumb {
@@ -109,9 +171,44 @@
   font-family: system-ui, sans-serif;
   font-weight: 600;
 }
-/* A touch screen: a card is a fingertip, rule 20. */
+@media (prefers-reduced-motion: reduce) {
+  #items .shelf .thumb img {
+    transition: none;
+  }
+}
+/* Too narrow for three columns: one card a line, and each row of the table a block naming its own fields. */
+@media (max-width: 849px) {
+  #items .shelf .thumbs {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  #items .shelf thead {
+    display: none;
+  }
+  #items .shelf :is(table, tbody, tr, td) {
+    display: block;
+  }
+  #items .shelf tbody tr {
+    padding: 8px 12px;
+    border: 1px solid var(--line);
+  }
+  #items .shelf td {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    min-height: 34px;
+    padding: 0;
+    border: 0;
+  }
+  #items .shelf td::before {
+    content: attr(data-head);
+    color: var(--dim);
+    font-size: 13px;
+    font-weight: 400;
+  }
+}
 @media (hover: none) and (pointer: coarse) {
-  #items .shelf a.card {
-    min-height: 44px;
+  #items:has(.shelf) {
+    padding: 16px 12px;
   }
 }

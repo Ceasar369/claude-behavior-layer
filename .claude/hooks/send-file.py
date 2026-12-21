@@ -21,8 +21,8 @@ def main() -> None:
         return
     hook.answering = "PreToolUse"
     hook.done("SendUserFile is never used: its file never reaches 1100. Save a picture as "
-              ".claude/state/sessions/NN/walk/<area>/<section>/<journey>/<number>-<name>.png. "
-              "1100 shows it on your Screenshots tab.")
+              ".claude/state/sessions/NN/walk/<kind>/<site>/<journey>/<NN>-<step>-<size>-<lang>.png, "
+              "as `.claude/moments/talking.md` rules. 1100 shows it on your Screenshots tab.")
 
 
 if __name__ == "__main__":

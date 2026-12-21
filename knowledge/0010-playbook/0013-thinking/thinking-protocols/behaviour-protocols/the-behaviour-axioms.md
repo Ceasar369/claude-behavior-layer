@@ -22,12 +22,14 @@ A timer only rechecks what no file carries.
 
 A fix changes the rule that failed.
 
+A guard exists only where it averts real harm: lost work, another session broken, money spent, something sent outside. Any other rule stays words.
+
 ## Reach
 
 A skill stands alone. No router stands before it.
 
 A thing two skills need moves to `lib/` when the second needs it.
-One module defines it, as `.claude/rules/thinking.md` rules under "The least that works". Its docstring says what it holds, and why.
+One module defines it, as `.claude/moments/thinking.md` rules under "The least that works". Its docstring says what it holds, and why.
 
 ## Families
 
@@ -86,17 +88,8 @@ The session drives its test sessions itself, through `team-drive`. I am never as
 A failure first asks which existing rule should have prevented it.
 Skipped → fix how it reaches sessions. Misled → fix its words. No rule for the kind → write one for the kind. Never a rule for one case.
 
-A change starts from what I mean. The session clarifies until it understands.
+A change prototypes only what changes what I see. Otherwise it skips the prototype.
 
-It prototypes only what changes what I see. Otherwise it skips the prototype.
-
-It clarifies again when a prototype or a discussion needs it.
-
-It then summarizes what was agreed, and plans two steps: build, then test it whole, each with its skill.
-
-A fix first reads its failure in its transcript or log. No test session runs before the build.
-Name the event the failed call raised. Name the event the hook answers.
-Name the assumption that failed, then list every other place resting on it. A fix is proposed only then, and covers them all.
 A fix serves the path sessions already take.
 
 A fix reaches running sessions only once proven. It never interrupts real work.
@@ -104,13 +97,11 @@ A fix reaches running sessions only once proven. It never interrupts real work.
 A fix is built in its session's own copy of the layer, never in a live file. `.claude/tools/fix.py` makes the copy.
 A live layer file refuses every edit but a landing's.
 
-A build moves in order, inside the copy: try it, write it, test it whole.
-
 A page is tried first, on the copy's made-up sessions folder, until I lock it.
 
 A fix's tests run in its copy. Real work's tests never wait behind them. One full run tests the whole.
 
-A proven fix lands whole, in one step, once its check refuses nothing. One that is mine, by `.claude/rules/thinking.md` under "Settled is decided by the session", waits for my ruling first. Its check first says what lands, and who could trip. The session shows its lines in its turn, then lands. Its undo is kept.
+A proven fix lands whole, in one step, once its check refuses nothing. One that is mine, by `.claude/moments/thinking.md` under "Settled is decided by the session", waits for my ruling first. Its check first says what lands, and who could trip. The session shows its lines in its turn, then lands. Its undo is kept.
 
 A landing never breaks what a running session already read.
 The new way lands beside the old. The old goes in a later landing, once no session that read it runs.
@@ -120,7 +111,7 @@ The doctor runs on my word alone.
 
 ## Writing
 
-Editing means deleting. Read the whole file. Delete what nothing reads.
+Editing means deleting. Delete what nothing reads.
 A comment describing changed behaviour is worse than none. An import nothing uses is a defect.
 
 A name says what its thing is, or does.

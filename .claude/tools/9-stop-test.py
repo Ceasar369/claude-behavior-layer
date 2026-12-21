@@ -121,6 +121,21 @@ class Refused(unittest.TestCase):
         self.assertEqual(self.said("PreToolUse")["hookSpecificOutput"]["permissionDecision"], "deny")
 
 
+class OffTree(unittest.TestCase):
+    # Guards: pictures saved under walk/ off the ruled tree, found by nobody.
+    def test_a_stop_lists_each_picture_off_the_tree_and_none_on_it(self):
+        top = tempfile.mkdtemp()
+        self.addCleanup(shutil.rmtree, top, True)
+        for rel in ("walk/ours/docs/read-the-docs/01-home-mac-en.png", "walk/area/section/journey/1-home.png"):
+            os.makedirs(os.path.dirname(os.path.join(top, "07", rel)), exist_ok=True)
+            open(os.path.join(top, "07", rel), "w").close()
+        with patch.object(STOP.registry, "folder", lambda nn: os.path.join(top, nn)):
+            told = STOP.off_tree("07")
+            self.assertIn("walk/area/section/journey/1-home.png", told)
+            self.assertNotIn("01-home-mac-en.png", told)
+            self.assertEqual(STOP.off_tree("08"), "")
+
+
 class Taken(unittest.TestCase):
     # Guards: a stop naming five folders refused, then typed bare, and 37 files gone with the session's folder.
     def test_a_stop_takes_the_files_it_names_first_and_stops_nothing_when_it_cannot(self):

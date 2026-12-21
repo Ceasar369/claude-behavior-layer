@@ -12,10 +12,13 @@ sys.path.insert(0, os.path.join(
     os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "lib"))
 import advising  # noqa: E402
 import ais  # noqa: E402
+import awaited  # noqa: E402
 import context  # noqa: E402
 import drive  # noqa: E402
 import finish  # noqa: E402
 import follow  # noqa: E402
+import grouping  # noqa: E402
+import in_line  # noqa: E402
 import launch  # noqa: E402
 import live  # noqa: E402
 import page  # noqa: E402
@@ -27,7 +30,6 @@ import serve  # noqa: E402
 import show  # noqa: E402
 import stall_alarm  # noqa: E402
 import successor  # noqa: E402
-import ties  # noqa: E402
 import transcripts  # noqa: E402
 import wake  # noqa: E402
 
@@ -60,77 +62,6 @@ def teams_of(held: dict, owned: dict) -> list:
 
     heads = sorted((nn for nn in held if root(nn) == nn), key=int)
     return [(h, sorted(n for n in held if n != h and root(n) == h)) for h in heads]
-
-
-def advisor_groups(teams: list, held: dict, sessions: dict) -> list:
-    """`teams`, with each session holding a list heading the listed sessions no team holds."""
-    # A session with a list of its own, or taken by a lower one, stays out. A list alone fills its group:
-    # a session launched by a listed one never joins the advisor's group off its list. Outside any list,
-    # a session another launched, standing alone, joins its launcher's group. An advisor's or a driver's
-    # group is never its launches, nor is a new session's that reused the launcher's number.
-    has_team = lambda h, members: bool(members or plans.plan(h).get("stages"))
-    alone = sorted((h for h, members in teams if not has_team(h, members)), key=int)
-    lists = {a: views.advisor.listed(a, held) for a in alone}
-    under = {}
-    for a, numbers in lists.items():
-        for n in numbers:
-            if n in alone and n != a and not lists.get(n) and n not in under:
-                under[n] = a
-
-    def top(n: str) -> str:
-        seen = set()
-        while n in under and n not in seen:
-            seen.add(n)
-            n = under[n]
-        return n
-
-    heads = {h for h, _ in teams}
-    for n in alone:
-        by = ties.launcher(n, held)
-        if n not in under and not lists.get(n) and by in heads and top(by) != n \
-                and not lists.get(top(by)) and sessions[by].get("role") not in ("advisor", "driver"):
-            under[n] = by
-    return [(h, sorted({*members, *(n for n in under if top(n) == h)})) for h, members in teams if h not in under]
-
-
-def advisors_atop(groups: list, held: dict) -> tuple:
-    """`groups` with each lone advisor whose list falls in one other group moved atop it: (groups, {head: advisors})."""
-    # A list spanning several groups keeps its advisor's own group. An advisor of a moved advisor follows it
-    # to its group, and sits above it: the outer advisor first, then the lowest number.
-    where = {n: h for h, members in groups for n in (h, *members)}
-    lone = [h for h, members in groups if not members and not plans.plan(h).get("stages")]
-    over = {}
-    for a in sorted(lone, key=int):
-        heads = {where[n] for n in views.advisor.listed(a, held) if n in where} - {a}
-        if len(heads) == 1:
-            over[a] = heads.pop()
-
-    def landing(a: str) -> tuple:
-        seen, h = [a], over[a]
-        while h in over and h not in seen:
-            seen.append(h)
-            h = over[h]
-        return h, len(seen)
-    atop = {}
-    for a in sorted(over, key=lambda a: (-landing(a)[1], int(a))):
-        atop.setdefault(landing(a)[0], []).append(a)
-    return [(h, members) for h, members in groups if h not in over], atop
-
-
-def teams_within(groups: list, atop: dict, held: dict) -> dict:
-    """Each advisor's group holding the teams on its list, after its own sessions: {advisor: [team heads]}."""
-    # A lone advisor on one team already sits atop it; any other advisor draws as one band: itself, its
-    # sessions, then each team's icon, lead and members.
-    members = dict(groups)
-    team = lambda h: bool(plans.plan(h).get("stages")) or bool(members[h]) and not advising.first(h, held)
-    out = {}
-    for a in members:
-        if not advising.first(a, held):
-            continue
-        teams = [t for t in views.advisor.listed(a, held) if t in members and t != a and t not in atop and team(t)]
-        if teams:
-            out[a] = teams
-    return out
 
 
 def born(path: str) -> int:
@@ -171,8 +102,9 @@ def left_to_me(held: dict, nn: str, by: str) -> bool:
 
 
 # A ring the stall alarm typed, as its log writes it: lib/stall_alarm.py's
-# once(). A late run tells only its own session, and a forgotten one its driver.
-RANG = re.compile(r"^(\S+) (?:standstill|hang|idle) of (\d{2}) since [\d:]+: told ([\d, ]+)$")
+# tell(). A late run tells only its own session, and a silent one its driver.
+# A question lights only when told to me: its driver answers any other.
+RANG = re.compile(r"^(\S+) (?:hang|asked(?=.*: told me$)) of (\d{2}) since [\d:]+: told ([\d, ]+|me)$")
 
 
 def rung() -> dict:
@@ -203,9 +135,11 @@ def ring(named: dict) -> set:
 HERE = re.compile(r"\btype `[^`\n]+`(?!\s+in session)", re.I)
 
 
-def lights(held: dict, sessions: dict) -> tuple:
+def lights(held: dict, sessions: dict, live: dict) -> tuple:
     """(asks, stuck) of the sessions whose turn ended; a plain Wait lights no dot."""
-    red = [nn for nn, s in sessions.items() if s["colour"] == "red"]
+    # A session awaiting another, its wait still running, wakes by itself: it stands in no ring.
+    armed = lambda nn: awaited.of(nn) and wake.waiting(live.get(held[nn].get("session_id")), held[nn])
+    red = [nn for nn, s in sessions.items() if s["colour"] == "red" and not armed(nn)]
     path = lambda nn: (held.get(nn) or {}).get("transcript", "")
     moves = {nn: transcripts.last_said(path(nn))[2] for nn in red}
     asks = {nn for nn, m in moves.items()
@@ -223,14 +157,14 @@ def model() -> dict:
     """Everything home draws, as one answer; it carries no clock, so it changes only when something did."""
     held, live, open_ids = registry.entries(), registry.claude_records(), panes.ids(panes.FRESH)
     owned = plans.owners(held)
-    drivers, topics = successor.driven_all(held), successor.topics(held)
+    drivers, topics, roles = successor.driven_all(held), successor.topics(held), grouping.roles(held)
     sessions, pages, own = {}, {}, {}
     for nn, mine in sorted(held.items()):
         name = mine.get("title", nn)
         try:
             name, _, colour, look, moved = page.shown(nn, mine, live.get(mine.get("session_id")), open_ids)
             sessions[nn] = {"name": name, "colour": colour, "dashed": bool(look), "tag": plans.label(nn, owned), "co": ais.company(mine),
-                            "by": drivers.get(nn, ""), "topic": topics.get(nn, ""), "moved": moved}
+                            "by": drivers.get(nn, ""), "topic": topics.get(nn, ""), "moved": moved, "roles": roles.get(nn, [])}
             own[nn] = []
 
             def add(kind: str, label: str, since: int, path: str, waits: bool = True) -> None:
@@ -238,12 +172,6 @@ def model() -> dict:
                 own[nn].append(key)
                 pages[key] = {"kind": kind, "nn": nn, "label": label, "waits": waits, "since": since, "path": path}
 
-            # Its role, the badge its square wears: the advisor, or a driver,
-            # whose drive's record names its thinker.
-            if views.advisor.seated((live.get(mine.get("session_id")) or {}).get("name") or mine.get("title", "")):
-                sessions[nn]["role"] = "advisor"
-            elif drive.record(nn).get("thinker"):
-                sessions[nn]["role"] = "driver"
             wave, path, head, items = clarify.newest(nn)
             if wave and not head.get("sent"):
                 add("clarify", f"Wave {wave} · {sum(1 for it in items if clarify.answered(it))} of {len(items)}",
@@ -259,10 +187,10 @@ def model() -> dict:
             if subject := views.prototypes.on_hub(nn):
                 at = views.prototypes.BASE + "?" + urllib.parse.urlencode({"subject": subject, "session": nn})
                 add("prototype", views.proto_line(subject), since_prototype(nn, subject), at)
-            if got := views.handover.waiting(nn, mine, live, successor.limit(nn, held)):
+            if got := views.handover.waiting(nn, mine, live, context.threshold()):
                 label, since = got
                 add("handover", label, since, serve.address("handover", nn),
-                    waits=label not in views.handover.PRESSED.values())
+                    waits=views.handover.handover.progress(nn).get("step") == "failed")
             if got := views.explanation.tab(nn):
                 add("explanation", got[0], born(got[1]), serve.address("explanation", nn), waits=False)
             if got := views.tests.tab(nn):
@@ -298,11 +226,14 @@ def model() -> dict:
         return sorted(keys, key=lambda k: order.index(kind(k)) if kind(k) in order else len(order))
 
     hubs = {}
-    groups, atop = advisors_atop(advisor_groups(teams_of(held, owned), held, sessions), held)
-    within = teams_within(groups, atop, held)
-    for h, members in groups:
-        # Its advisors first, then the head, then each member, lowest number first, as the rail.
-        team = atop.get(h, []) + [h] + members
+    teams = teams_of(held, owned)
+    bands = grouping.bands(teams, held)
+    # A further team in a group is a hub of its own, drawn inside that group's band.
+    inside = {t for b in bands for t in b.teams}
+    for h, members, advisors, within, *_ in bands + [
+            grouping.Band(t, members, [], [], [], "") for t, members in teams if t in inside]:
+        # Its advisors first, then the head, then each member, a driver before the rest, as the rail.
+        team = advisors + [h] + members
         waiting = [k for nn in team for k in first(own[nn])]
         leading = bool(plans.plan(h).get("stages"))
         if leading:
@@ -335,10 +266,10 @@ def model() -> dict:
                 for k in ranked(own[nn] + [k for k in (f"transcript:{nn}", f"decisions:{nn}") if k in pages])
                 if k != overview]
         hubs[hub] = {"overview": overview, "tabs": tabs, "nn": h, "members": [n for n in team if n != h],
-                     "advisors": atop.get(h, []), "teams": within.get(h, [])}
+                     "advisors": advisors, "teams": within}
         for k in waiting:
             pages[k]["hub"] = hub
-    # Nothing waits on me while its session works, or once it is gone, bar
+    # Nothing waits on me while its session works or awaits another, or once it is gone, bar
     # the team tab: words waiting for my send wait on me while the
     # team lead works. Nor while another session fully drives it, until its
     # driver's turn ends after the session's own, the page still standing:
@@ -348,12 +279,12 @@ def model() -> dict:
     # A session standing still waits on me whatever its move, driven or not,
     # and so does one whose move asks me with no page waiting: on its
     # transcript.
-    asks, stuck = lights(held, sessions)
+    asks, stuck = lights(held, sessions, live)
     driven = lambda nn: sessions[nn]["by"] and not sessions[nn]["topic"] and not left_to_me(
         held, nn, sessions[nn]["by"])
     for p in pages.values():
         nn, s = p["nn"], sessions[p["nn"]]
-        if s["colour"] == "grey" or s["colour"] == "green" and p["kind"] != "plan":
+        if s["colour"] == "grey" or (s["colour"] == "green" or awaited.of(nn)) and p["kind"] != "plan":
             p["waits"] = False
         elif nn not in stuck and driven(nn):
             p["waits"] = False
@@ -368,7 +299,6 @@ def model() -> dict:
     waits = first([k for k in pages if pages[k]["waits"]])
     # The rail's numbers, team by team. Home's own code says when home
     # must reload: CODE.
-    inside = {t for ts in within.values() for t in ts}
     return {"sessions": sessions, "pages": pages, "hubs": hubs, "waits": waits,
             "rail": [h for h in hubs if h not in inside], "code": CODE[0]}
 
@@ -384,7 +314,8 @@ def files() -> list:
     for nn, mine in registry.entries().items():
         own = registry.folder(nn)
         out += [mine.get("transcript", ""), views.handover.handover.path(nn),
-                os.path.join(own, views.handover.handover.HANDOVERS), os.path.join(own, views.advisor.LIST),
+                os.path.join(own, views.handover.handover.HANDOVERS), grouping.path(nn),
+                os.path.join(own, advising.LIST),
                 os.path.join(own, plan_page.AUTO)]
         if os.path.isdir(os.path.join(own, "walk")):
             out += views.shots.files(nn)
@@ -396,23 +327,27 @@ def files() -> list:
 
 # The model's contract: its address, its draw, its files, and what no file
 # carries: a pane opening or closing, a session's program starting or
-# ending, a handover press's program ending, a push's tests ending, and a
-# push leaving, whose session the Tests tab keeps. Its dots are what I act
-# on. Every transcript moves it, so it rests between two draws: a dot comes
+# ending, a handover press's program ending, a push's tests ending, a run
+# joining or leaving this Mac's line, and a push leaving, whose session the
+# Tests tab keeps. Its dots are what I act on. Every transcript moves it, so it rests between two draws: a dot comes
 # half a second after its write, at most.
 LIVE = live.Page("/model", pictured, files=files, acts=True, rest=0.5,
                  looks=(plan_page.panes_open, plan_page.programs, views.handover.alive, wake.pushing,
-                        views.tests.leaving))
+                        in_line.line, views.tests.leaving))
 
 
 # ---- home ---------------------------------------------------------------------
 
 # Home's icons: every tab kind's, by page.TAB_KINDS, then the team tab's,
 # the advisor's badge and the rail's own.
-ICONS = [*page.TAB_KINDS, "plan", "advisor", "agenda", "system", "skills", "files", "library", "almanac",
-         "groups", "utilities", "zoom-in", "zoom-out", "left", "right", "up"]
+ICONS = [*page.TAB_KINDS, "plan", "advisor", "agenda", "system", "skills", "behaviour", "files", "library", "almanac",
+         "walks", "groups", "zoom-in", "zoom-out", "left", "right"]
 # Where the almanac sits, on 1500 and on 1100 alike.
 ALMANAC = "/almanac/"
+# Where my Walks page sits, on 1400 and on 1100 alike: code/prototypes/src/walks/.
+WALKS = "/proto/walks"
+# Its copy for a hunt: code/prototypes/src/walks-hunt/.
+WALKS_HUNT = "/proto/walks-hunt"
 
 # My phone draws the home on the whole glass, under the notch and the home
 # bar. Opened from its home screen, the home runs alone, with no Safari
@@ -461,14 +396,16 @@ def around(drawn: str, seen: str, shown: str) -> str:
              .replace("%SEEN%", seen)
              .replace("%SHOWN%", shown)
              .replace("%PROTOTYPES%", views.prototypes.BASE)
-             .replace("%ALMANAC%", ALMANAC)
+             .replace("%ALMANAC%", ALMANAC).replace("%WALKS%", WALKS)
+             .replace("%WALKS_HUNT%", WALKS_HUNT)
              .replace("%ZOOMS%", json.dumps(page.ZOOMS))
              .replace("%WORDS%", json.dumps({**{k: w for k, (w, _) in page.TAB_KINDS.items()}, "plan": "Team"}))
              .replace("%ORDER%", json.dumps(list(page.TAB_KINDS)))
              .replace("%ICONS%", json.dumps({**{k: page.icon(k, 15) for k in ICONS},
                                              "two": page.icon("two", 14), "one": page.icon("one", 14),
                                              "wheel": page.icon("wheel", 11)}))
-             .replace("%AIS%", AIS_ICONS))
+             .replace("%AIS%", AIS_ICONS)
+             .replace("%COMPANIES%", json.dumps(ais.COMPANIES)))
     edge = lambda d, glyph: (f'<button class="b0 rarr" id="r{d}" onclick="nav.rail({-1 if d == "up" else 1})" '
                              f'aria-label="More sessions" data-hint="More sessions">{page.icon(glyph, 13)}</button>')
     rail = (f'<aside class="rail"><div class="pin" id="pin"></div>{edge("up", "left")}<div class="list" id="tools"></div>'
@@ -500,11 +437,11 @@ HOME = r"""<style>
   @keyframes beat { 50% { opacity:.25; } }
   .nm { flex:1; min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
 
-  /* The rail: one column, 44px, overriding the shell's 280. Skills stays
-     pinned on top. The utilities' button, the utilities while open, and
-     every hub's number scroll under it once they run out of room. */
+  /* The rail: one column, 44px, overriding the shell's 280. Information and
+     both zooms stay pinned on top. Every hub's number scrolls under them
+     once they run out of room. */
   aside.rail { width:44px; padding:6px 0; display:flex; flex-direction:column; align-items:center; overflow:hidden; }
-  .pin { flex:none; display:flex; justify-content:center; width:100%; padding-bottom:6px; }
+  .pin { flex:none; display:flex; flex-direction:column; align-items:center; gap:6px; width:100%; padding-bottom:6px; }
   .list { flex:1; min-height:0; width:100%; overflow-y:auto; display:flex; flex-direction:column; align-items:center;
     gap:6px; padding:2px 0 8px; }
   /* A thin line before each team. */
@@ -535,13 +472,13 @@ HOME = r"""<style>
     height:32px; color:var(--dim); border:1px solid transparent; text-align:center; }
   .rb:hover { color:var(--text); background:var(--hover); }
   .rb.on { color:var(--text); background:var(--raised); border-color:var(--grey); }
-  /* Skills, pinned on top: white. */
+  /* Information, pinned on top: white. */
   .rb.go, .rb.go:hover { color:#000; background:#fff; border-color:#fff; }
   .rb.go.on { outline:2px solid var(--blue); outline-offset:2px; }
   /* A hub: its number, in its session's colour, on the left, a member's
      mission under it. What it wears stacks in a black column on its right,
      inside the square: the white dot while a page waits on me, the wheel
-     and its driver's number while another session drives it, then its role.
+     and its driver's number while another session drives it, then each role it holds.
      The square never grows, and its colour never changes. Gone is outlined. */
   .rb.num, .rb.num:hover { color:var(--bg); background:var(--c); border:0; line-height:1; }
   .rb.num:hover { filter:brightness(1.12); }
@@ -598,9 +535,9 @@ HOME = r"""<style>
     overflow-y:hidden; overscroll-behavior-x:contain; }
   .tabs.fl { -webkit-mask-image:linear-gradient(to right, transparent 0, transparent 20px, #000 52px);
     mask-image:linear-gradient(to right, transparent 0, transparent 20px, #000 52px); }
-  .tabs.fr { -webkit-mask-image:linear-gradient(to left, transparent 0, transparent 20px, #000 52px);
+  .tabs.es { -webkit-mask-image:linear-gradient(to left, transparent 0, transparent 20px, #000 52px);
     mask-image:linear-gradient(to left, transparent 0, transparent 20px, #000 52px); }
-  .tabs.fl.fr { -webkit-mask-image:linear-gradient(to right, transparent 0, transparent 20px, #000 52px, #000 calc(100% - 52px), transparent calc(100% - 20px), transparent 100%);
+  .tabs.fl.es { -webkit-mask-image:linear-gradient(to right, transparent 0, transparent 20px, #000 52px, #000 calc(100% - 52px), transparent calc(100% - 20px), transparent 100%);
     mask-image:linear-gradient(to right, transparent 0, transparent 20px, #000 52px, #000 calc(100% - 52px), transparent calc(100% - 20px), transparent 100%); }
   .arr { position:absolute; top:0; bottom:0; z-index:2; width:24px; display:none; align-items:center;
     justify-content:center; color:var(--dim); background:none; border:0; cursor:pointer; }
@@ -635,6 +572,17 @@ HOME = r"""<style>
     border:6px solid transparent; border-top:0; border-bottom-color:var(--grey); }
   .nb[hidden] { display:none; }
   .nb .w { color:var(--dim); font-size:11px; }
+  .nb .mk { vertical-align:-2px; }
+  /* Information's card: the rail's eleven pages, three a row, on the same
+     bubble. It sits in the rail, so the rail's own zoom sizes it, and the
+     screen's width is divided by that zoom. */
+  .tool-card:not([hidden]) { display:grid; grid-template-columns:repeat(3, minmax(0, 1fr)); top:6px; left:50px; --a:16px;
+    width:min(288px, 100vw / var(--rail, 1) - 56px); padding:6px; gap:4px; pointer-events:auto; }
+  .tool-card .rb { width:100%; height:auto; min-height:72px; padding:8px 0; flex-direction:column; gap:6px;
+    color:var(--text); font-size:12px; line-height:1.45; }
+  .tool-card .rb svg.i { width:20px; height:20px; stroke-width:2; }
+  .tool-card .rb[aria-current] { color:var(--blue); border-color:var(--blue); background:var(--panel); font-weight:700; }
+  .tool-card .rb:is(:hover, :focus-visible) { background:var(--hover); }
   .ghead .chip { display:inline-flex; align-items:center; gap:4px; padding:1px 6px; }
   .ghead .chip svg { width:11px; height:11px; }
   /* A driven session's chip: the wheel after its tag. */
@@ -692,6 +640,9 @@ HOME = r"""<style>
     .rb { width:44px; height:44px; border-radius:6px; }
     .rb svg.i { width:20px; height:20px; }
     .team { gap:4px; }
+    .tool-card:not([hidden]) { top:calc(8px + env(safe-area-inset-top, 0px) / var(--rail, 1));
+      left:calc(62px + var(--il) / var(--rail, 1)); --a:22px;
+      width:min(288px, (100vw - var(--il) - var(--ir)) / var(--rail, 1) - 68px); }
     /* The phone's 44px square: look 1's every size, times 44 over 32. */
     .rb.num .nm { gap:3px; font-size:18px; }
     .rb.num.has .nm { right:16px; }
@@ -718,12 +669,14 @@ HOME = r"""<style>
      below that edge while upright, regardless of the page's zoom. */
   @media (hover:none) and (pointer:coarse) and (orientation:portrait) {
     html.ios-app body { padding-top:calc(env(safe-area-inset-top, 0px) + 24px); }
+    html.ios-app .tool-card { margin-top:calc(24px / var(--rail, 1)); }
   }
+  @media (max-width: 360px) { .tool-card .rb { font-size:11px; } }
 </style>
 <script id="model" type="application/json">%MODEL%</script>
 <script>
 const ICONS = %ICONS%;
-const AIS = %AIS%;
+const AIS = %AIS%, COMPANIES = %COMPANIES%;
 let M = JSON.parse(document.getElementById('model').textContent);
 const $ = id => document.getElementById(id);
 const esc = s => String(s ?? '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/"/g, '&quot;');
@@ -741,8 +694,8 @@ const ago = t => { const d = Math.max(0, Math.floor(Date.now() / 1000 - t));
 // The rail's pages, each in main. Launch opens my own launch page,
 // Prototypes the library, at the prototypes' own prefix, and Almanac the
 // almanac, at its own.
-const TOOLS = ['skills', 'system', 'agenda', 'launch', 'prototypes', 'files', 'library', 'almanac', 'groups'], LAUNCH = '/p/launch/00';
-const PROTOTYPES = '%PROTOTYPES%', ALMANAC = '%ALMANAC%';
+const TOOLS = ['skills', 'system', 'agenda', 'launch', 'prototypes', 'files', 'library', 'almanac', 'walks', 'walks-hunt', 'groups'], LAUNCH = '/p/launch/00';
+const PROTOTYPES = '%PROTOTYPES%', ALMANAC = '%ALMANAC%', WALKS = '%WALKS%', WALKS_HUNT = '%WALKS_HUNT%';
 let view = {kind: 'skills'}, back = {kind: 'skills'};
 // lastOf is each session's own last tab on show, so its number brings it
 // back: never another session's, though a team's sessions share one hub.
@@ -750,8 +703,8 @@ const picks = {}, frames = {}, lastRight = {}, lastOf = {};
 // The groups I folded, kept on each device: a hub, then a session's tag, as
 // 10:11-B1. A tag names its mission, so the next mission's starts unfolded.
 const folded = new Set(JSON.parse(localStorage.getItem('home-folded') || '[]'));
-// The rail's utilities, open or closed, kept on each device.
-let utilitiesOpen = localStorage.getItem('home-utilities') === 'open';
+// Information's card, open or closed. A redraw of the rail keeps it as it is.
+let cardOpen = false;
 function fold(key, shut) {
   if (shut) folded.add(key); else folded.delete(key);
   const live = new Set(Object.entries(M.hubs).flatMap(([id, h]) => h.tabs.map(k => id + ':' + M.sessions[M.pages[k].nn].tag)));
@@ -865,12 +818,12 @@ const told = k => `\n${WORD[M.pages[k].kind]} · ${M.pages[k].label}, waiting ${
 // colour. A team is one grey band: its Team icon, which opens the team
 // tab, then its head's number, then each member's, its number over its
 // mission, each in its own colour. A hub with a team tab is a team before
-// any member joins. An advisor's group wears the band with no Team icon. An advisor whose list falls in
-// one other group sits atop that group's band, over its Team icon. Every number opens its own session's tab, by entry().
+// any member joins. An advisor's group wears the band with no Team icon. An advisor grouped with
+// one team sits atop that team's band, over its Team icon. Every number opens its own session's tab, by entry().
 // What a square wears stacks in its black column, the white dot first,
 // driven or not, while a page of its own waits on me, and its bubble names
 // each one; then the wheel and its driver's number while another session
-// drives it; then its role's icon: the advisor's Advise, the driver's Plan.
+// drives it; then each role's icon: the advisor's Advise, the driver's Plan.
 // The outline sits on the session on
 // show, or on the Team icon while the team tab shows alone. An advisor's
 // group holding teams draws them in its own band, after its sessions: each
@@ -889,8 +842,8 @@ function squares(id, banded) {
     const mission = member && s.tag.startsWith(nn + '-') ? s.tag.slice(nn.length + 1) : '';
     const mark = (keys.length ? '<i class="wt"></i>' : '')
       + (s.by ? `<i class="dv">${ICONS.wheel}</i><i class="dd">${esc(s.by)}</i>` : '')
-      + (s.role ? `<i class="rl">${ICONS[ROLE[s.role]]}</i>` : '');
-    return `<button class="b0 rb num${s.colour === 'grey' ? ' gone' : ''}${mark ? ' has' : ''}${here === nn && !team ? ' on' : ''}" style="--c:var(--${s.colour})" onclick="nav.session('${nn}')" aria-label="${esc(s.tag)} ${esc(s.name)}${esc(what)}" data-nn="${esc(nn)}" data-what="${esc(what)}"><span class="nm"><span>${esc(nn)}</span>${mission ? `<span class="m">${esc(mission)}</span>` : ''}</span>${mark ? `<span class="bs">${mark}</span>` : ''}</button>`;
+      + s.roles.map(r => `<i class="rl">${ICONS[ROLE[r]]}</i>`).join('');
+    return `<button class="b0 rb num${s.colour === 'grey' ? ' gone' : ''}${mark ? ' has' : ''}${here === nn && !team ? ' on' : ''}" style="--c:var(--${s.colour})" onclick="nav.session('${nn}')" aria-label="${COMPANIES[s.co]} ${esc(s.tag)}${esc(s.name)}${esc(what)}" data-nn="${esc(nn)}" data-what="${esc(what)}"><span class="nm"><span>${esc(nn)}</span>${mission ? `<span class="m">${esc(mission)}</span>` : ''}</span>${mark ? `<span class="bs">${mark}</span>` : ''}</button>`;
   };
   if (!hub.overview && !members.length) return one(id, false);
   const ov = hub.overview && M.pages[hub.overview], what = ov && ov.waits ? told(hub.overview) : '';
@@ -902,8 +855,8 @@ function squares(id, banded) {
 
 // A button I point at, on the rail or the strip, names itself at once, on
 // one bubble over the page: beside it on the rail, under it on the strip,
-// never over it, and inside the screen. A number names its session, its tag
-// and name, then what waits on me; the Team icon its team. Every other
+// never over it, and inside the screen. A number names its session: its AI,
+// tag and name, then what waits on me; the Team icon its team. Every other
 // button says its data-hint, never a title, whose bubble the browser holds
 // back near a second; its aria-label names it for a screen reader. A
 // pointer alone shows it: my phone has none. It goes as the pointer leaves,
@@ -916,7 +869,7 @@ function pointAt(b, pressed = false) {
   const s = M.sessions[b.dataset.nn], under = !!b.closest('.strip');
   if (!(pressed || matchMedia('(hover: hover)').matches) || !(s || b.dataset.hint)) return;
   nb.innerHTML = b.dataset.hint ? `<span>${esc(b.dataset.hint)}</span>`
-    : `<span>${b.dataset.team ? '<b>Team</b> · ' : ''}<b>${esc(s.tag)}</b> ${esc(s.name)}</span>`
+    : `<span>${b.dataset.team ? '<b>Team</b> · ' : ''}${mk(s.co)} ${COMPANIES[s.co]} <b>${esc(s.tag)}</b> ${esc(s.name)}</span>`
       + b.dataset.what.split('\n').filter(Boolean).map(w => `<span class="w">${esc(w)}</span>`).join('');
   nb.classList.toggle('under', under);
   // Measured at the screen's corner, where nothing wraps it.
@@ -929,7 +882,8 @@ function pointAt(b, pressed = false) {
   nb.style.top = (under ? r.bottom + 8 : at) + 'px';
   nb.style.setProperty('--a', within(mid - at, 10, (under ? w : h) - 10) + 'px');
 }
-const hint = e => { const b = e.target.closest(HINTED); return b && b.closest('aside.rail, .strip') ? b : null; };
+// Nothing names itself while Information's card is open: the card lies there.
+const hint = e => { const b = !cardOpen && e.target.closest(HINTED); return b && b.closest('aside.rail, .strip') ? b : null; };
 const unhint = () => { nb.hidden = true; };
 document.addEventListener('mouseover', e => { const b = hint(e); if (b) pointAt(b); });
 document.addEventListener('mouseout', e => { const b = hint(e); if (b && !b.contains(e.relatedTarget)) unhint(); });
@@ -942,53 +896,63 @@ $('tabs').addEventListener('scroll', unhint, {passive: true});
 function zoomTool(step) {
   const way = step > 0 ? 'in' : 'out', end = zoom === (step > 0 ? ZOOMS[ZOOMS.length - 1] : ZOOMS[0]);
   return `<button class="b0 rb" onclick="nav.zoom(${step})" onmousedown="event.preventDefault()" aria-label="Zoom the page ${way}" `
-    + `data-hint="Zoom the page ${way} · ${Math.round(zoom * 100)}% now"${end ? ' disabled' : ''}>${ICONS['zoom-' + way]}</button>`;
+    + `data-tool="zoom-${way}" data-hint="Zoom ${way} · ${Math.round(zoom * 100)}%"${end ? ' disabled' : ''}>${ICONS['zoom-' + way]}</button>`;
 }
 
-// The button that closes and opens the utilities. Closed, its outline says a
-// utility's page is on show.
-function utilitiesButton() {
-  const showing = !utilitiesOpen && view.kind !== 'skills' && TOOLS.includes(view.kind);
-  const word = utilitiesOpen ? 'Close the utilities' : 'Open the utilities';
-  return `<button data-tool="utilities" class="b0 rb${showing ? ' on' : ''}" data-hint="${word}" aria-label="${word}" aria-expanded="${utilitiesOpen}" onclick="nav.utilities()">${utilitiesOpen ? ICONS.up : ICONS.utilities}</button>`;
+// Information, and the card it opens: the eleven pages, three a row, each
+// by its name. Behaviour opens Skills. The page on show wears blue.
+function information() {
+  const one = (kind, icon, word, named = word) => `<button data-tool="${kind}" class="b0 rb" aria-label="${named}"${view.kind === kind ? ' aria-current="page"' : ''} onclick="nav.tool('${kind}')">${ICONS[icon]}${word}</button>`;
+  return `<button id="info" data-tool="information" class="b0 rb go${cardOpen ? ' on' : ''}" data-hint="Information" aria-label="Information" aria-expanded="${cardOpen}" aria-controls="card" onclick="nav.information(event)">${ICONS.skills}</button>`
+    + `<nav id="card" class="nb tool-card" aria-label="Tools"${cardOpen ? '' : ' hidden'}>`
+    + one('skills', 'behaviour', 'Behaviour', 'Behaviour · Skills') + one('almanac', 'almanac', 'Almanac') + one('walks', 'walks', 'Walks')
+    + one('walks-hunt', 'walks', 'Walks hunt')
+    + one('prototypes', 'prototype', 'Prototypes') + one('agenda', 'agenda', 'Agenda') + one('launch', 'launch', 'Launch')
+    + one('groups', 'groups', 'Groups') + one('library', 'library', 'Library') + one('files', 'files', 'Files')
+    + one('system', 'system', 'System') + '</nav>';
 }
 
-// System, Agenda, Launch, Prototypes, Files, Library, Almanac and Groups, then zoom in and out.
-function utilities() {
-  const on = k => view.kind === k ? ' on' : '';
-  const one = (kind, icon, word) => `<button data-tool="${kind}" class="b0 rb${on(kind)}" data-hint="${word}" aria-label="${word}" onclick="nav.tool('${kind}')">${ICONS[icon]}</button>`;
-  return one('system', 'system', 'System: the account order, band 00 and every other port')
-    + one('agenda', 'agenda', 'Agenda: what I want worked on, and what waits on what')
-    + one('launch', 'launch', 'Launch: a new session')
-    + one('prototypes', 'prototype', 'Prototypes: every one locked in, and every one saved')
-    + one('files', 'files', "Files: every session's folder, lowest number first")
-    + one('library', 'library', 'Library: what the words of our work mean')
-    + one('almanac', 'almanac', 'Almanac: every flow, its charts and its screens')
-    + one('groups', 'groups', "Groups: every advisor's group, and the moves between them")
-    + zoomTool(1) + zoomTool(-1);
+// Opens or closes the card in place. A redraw here would replace the button
+// under a press before its click lands.
+function showCard(open) {
+  if (open === cardOpen) return;
+  const inside = $('card').contains(document.activeElement);
+  cardOpen = open;
+  $('card').hidden = !open;
+  $('info').classList.toggle('on', open);
+  $('info').setAttribute('aria-expanded', open);
+  unhint();
+  if (!open && inside) $('info').focus({preventScroll: true});
 }
+// A press anywhere else closes the card, inside a framed page too, through
+// loaded(). So do Escape and the keyboard leaving it.
+document.addEventListener('pointerdown', e => { if (!e.target.closest('#info, #card')) showCard(false); });
+const escapes = e => { if (e.key === 'Escape') showCard(false); };
+document.addEventListener('keydown', escapes);
+$('pin').addEventListener('focusout', e => {
+  if (e.relatedTarget && !e.relatedTarget.closest('#info, #card')) showCard(false);
+});
 
-// The utilities' button, the utilities while open, then every hub, team by team.
+// Every hub, team by team.
 function tools() {
-  return utilitiesButton() + (utilitiesOpen ? utilities() : '')
-    + M.rail.map(id => '<div class="cut"></div>' + number(id)).join('');
+  return M.rail.map(id => '<div class="cut"></div>' + number(id)).join('');
 }
 
-// Skills stays pinned. The rest keeps where it was scrolled to.
+// Information and both zooms stay pinned. The rest keeps where it was scrolled to.
 function drawRail() {
   const list = $('tools'), focused = document.activeElement;
   const inList = list.contains(focused), inPin = $('pin').contains(focused);
   const before = [...list.querySelectorAll('button')], at = before.indexOf(focused);
   const nn = inList && focused.dataset.nn, team = inList && focused.dataset.team;
-  const tool = inList && focused.dataset.tool;
-  $('pin').innerHTML = `<button class="b0 rb go${view.kind === 'skills' ? ' on' : ''}" data-hint="Skills: every skill, by family" aria-label="Skills: every skill, by family" onclick="nav.tool('skills')">${ICONS.skills}</button>`;
+  const pinned = inPin && focused.dataset.tool;
+  $('pin').innerHTML = information() + zoomTool(1) + zoomTool(-1);
   const top = list.scrollTop;
   nb.hidden = true;
   list.innerHTML = tools();
-  if (inPin) $('pin').querySelector('button')?.focus({preventScroll:true});
+  if (pinned) $('pin').querySelector(`[data-tool="${pinned}"]`)?.focus({preventScroll:true});
   if (inList) {
     const buttons = [...list.querySelectorAll('button')];
-    const same = buttons.find(b => nn ? b.dataset.nn === nn && b.dataset.team === team : tool && b.dataset.tool === tool);
+    const same = buttons.find(b => b.dataset.nn === nn && b.dataset.team === team);
     (same || buttons[Math.min(at, buttons.length - 1)])?.focus({preventScroll:true});
   }
   list.scrollTop = top;
@@ -1090,7 +1054,8 @@ function drawMain() {
     region.dataset.mode = 'tool';
     delete region.dataset.sides;
     const want = view.kind === 'launch' ? LAUNCH : view.kind === 'prototypes' ? PROTOTYPES
-      : view.kind === 'almanac' ? ALMANAC : '/' + view.kind;
+      : view.kind === 'almanac' ? ALMANAC : view.kind === 'walks' ? WALKS
+      : view.kind === 'walks-hunt' ? WALKS_HUNT : '/' + view.kind;
     let f = frames['tool:' + view.kind];
     if (!f) {
       f = frames['tool:' + view.kind] = document.createElement('iframe');
@@ -1125,10 +1090,12 @@ function drawMain() {
   lastRight[id] = right;
   const ts = tabsOf(hub).filter(k => !hidden(k) || k === right), nns = [...new Set(ts.map(k => M.pages[k].nn))];
   const lit = k => k === right && !(oneAtATime() && pane === 'overview');
-  $('tabs').innerHTML = (ov ? tab(ov, ' ov', pane === 'overview' && oneAtATime()) : '')
-    + (nns.length > 1 ? nns.map(nn => group(id, nn, ts.filter(k => M.pages[k].nn === nn), lit))
-      : [nns.length ? `<span class="ghead lead">${chip(nns[0], '', true)}</span>` : '',
-         ...ts.map(k => tab(k, '', lit(k), true))]).join('');
+  // In the rail's order: each advisor's tabs, the Team tab, then its head's and its members'.
+  const advises = nn => (hub.advisors || []).includes(nn);
+  const draw = some => some.map(nn => nns.length > 1 ? group(id, nn, ts.filter(k => M.pages[k].nn === nn), lit)
+    : `<span class="ghead lead">${chip(nn, '', true)}</span>` + ts.map(k => tab(k, '', lit(k), true)).join('')).join('');
+  $('tabs').innerHTML = draw(nns.filter(advises)) + (ov ? tab(ov, ' ov', pane === 'overview' && oneAtATime()) : '')
+    + draw(nns.filter(nn => !advises(nn)));
   if (ov) {
     const f = frame(ov);
     f.classList.add('on');
@@ -1166,7 +1133,7 @@ function warm(id) {
 function strip() {
   const t = $('tabs'), l = t.scrollLeft > 1, r = t.scrollLeft + t.clientWidth < t.scrollWidth - 1;
   t.classList.toggle('fl', l);
-  t.classList.toggle('fr', r);
+  t.classList.toggle('es', r);
   $('al').classList.toggle('on', l);
   $('ar').classList.toggle('on', r);
 }
@@ -1189,7 +1156,7 @@ function draw() {
 // ---- zoom --------------------------------------------------------------------------
 
 // One step a press, as a browser zooms. Two zooms move apart, each kept on
-// each device. The page's, by the rail's buttons under Files: the strip and every
+// each device. The page's, by the rail's buttons under Information: the strip and every
 // page home frames, each by its own root, so nothing zooms twice. A page whose
 // root cannot be reached is told by a message. A press
 // never takes the cursor from the page I type in. The rail's own, by Rail
@@ -1255,10 +1222,11 @@ const nav = {
   },
   // A rail arrow scrolls the numbers most of the rail's height that way.
   rail: way => { const l = $('tools'); l.scrollBy({top: way * l.clientHeight * 0.8, behavior: 'smooth'}); },
-  utilities: () => {
-    utilitiesOpen = !utilitiesOpen;
-    localStorage.setItem('home-utilities', utilitiesOpen ? 'open' : 'closed');
-    drawRail();
+  // Information opens its card, and closes it. Opened by a key, which is a
+  // click with no count, the card's first page takes the focus.
+  information: e => {
+    showCard(!cardOpen);
+    if (cardOpen && !e.detail) $('card').querySelector('button').focus({preventScroll: true});
   },
   fold: key => {
     fold(key, !folded.has(key));
@@ -1279,8 +1247,15 @@ const nav = {
     draw();
   },
   // Skills, System, Agenda, Launch, Prototypes, Files, Library, Almanac and Groups open their page in main;
-  // picked again, they return.
+  // picked again, they return. Prototypes, showing one alone, goes back to them all first.
   tool: kind => {
+    showCard(false);
+    if (kind === 'prototypes' && view.kind === kind) {
+      const f = frames['tool:prototypes'];
+      let inside = '';
+      try { inside = f.contentWindow.location.search; } catch (e) {}
+      if (inside) { f.src = PROTOTYPES; return; }
+    }
     if (view.kind === kind) return go(back);
     if (view.kind === 'hub') back = view;
     go({kind});
@@ -1382,9 +1357,9 @@ function hand(name, ...args) {
 anywhere(text => hand('typeIn', text), () => hand('tabIn'));
 // A click on home itself, never into a field, hands the cursor back to the
 // page on show that holds it, through its holdCursor: a transcript's box.
-// So does a page newly on show, in onShow.
+// So does a page newly on show, in onShow. Information's card, open, keeps it.
 addEventListener('click', e => {
-  if (!e.target.closest('input, textarea, select, [contenteditable]')) setTimeout(() => hand('holdCursor'));
+  if (!cardOpen && !e.target.closest('input, textarea, select, [contenteditable]')) setTimeout(() => hand('holdCursor'));
 });
 
 // ---- told when something moves ------------------------------------------------------
@@ -1473,6 +1448,10 @@ window.watchFor = w => {
 const shown = w => w.frameElement.classList.contains('on');
 function loaded(f) {
   zoomed(f);
+  try {
+    f.contentDocument.addEventListener('pointerdown', () => showCard(false));
+    f.contentDocument.addEventListener('keydown', escapes);
+  } catch (e) {}
   rewatch();
 }
 function onShow() {

@@ -60,33 +60,61 @@ class OwnPictures(unittest.TestCase):
     # Guards: a team's pictures on no tab, and a picture hidden in silence for its name.
     def test_a_teams_pictures_show_by_mission_and_none_hides(self):
         self.put("60", "missions/AC-walk/decline/02-read-the-reason-en-390.png")
-        self.put("60", "missions/AC-walk/decline/01-open-the-project-en-390.png")
+        self.put("60", "missions/AC-walk/decline/01-open-the-list-en-390.png")
         self.put("60", "missions/AF-walk/past-day-30-en-390-1.png")
         for nn, k in (("60", ""), ("61", "AC")):
             with open(os.path.join(self.work.name, "60", "stages.json"), "w") as f:
                 f.write('{"stages": [{"missions": [{"id": "AC", "name": "member reads"}]}]}')
             with patch.object(tool.plans, "owners", return_value={nn: ("60", k)} if k else {}):
                 got = [(s["team"], s["journey"], s["name"]) for s in tool.shots(nn)]
-            self.assertEqual(got[:2], [("60-AC · member reads", "Decline", "01-open-the-project-en-390"),
+            self.assertEqual(got[:2], [("60-AC · member reads", "Decline", "01-open-the-list-en-390"),
                                        ("60-AC · member reads", "Decline", "02-read-the-reason-en-390")])
             self.assertEqual(got[2:], [] if k else [("60-AF", tool.UNNAMED, "past-day-30-en-390-1")])
 
     # Guards: a step's Mac and phone in two rows, a picture hidden behind another of its step, and a site guessed.
     def test_a_step_holds_its_sizes_and_languages_and_says_only_what_its_label_does(self):
-        for name in ("01-welcome-en-1512", "01-welcome-fr-390", "01-welcome-en-390", "02-Mac-save", "02-phone-save", "02-phone-save-390"):
+        for name in ("01-welcome-en-1512", "01-welcome-es-390", "01-welcome-en-390", "02-Mac-save", "02-phone-save", "02-phone-save-390"):
             self.put("60", f"walk/chrome/reference/errors/{name}.png")
         shot_labels.write(os.path.join(self.work.name, "60/walk/chrome/reference/errors"),
                           {"*": {"kind": "Peer", "site": "Reference"}, "01-welcome-en-390.png": {"address": "docs.example.com/api"},
                            "02-Mac-save.png": {"kind": "A guess"}})
         self.put("60", "walk/app/old/save/1-open.png")
         with patch.object(tool, "teams", return_value=[]):
-            got = {j["site"]: j for j in tool.sheet("60", tool.shots("60"))}
-        self.assertEqual([got["Reference"]["journey"], got["Reference"]["who"]], ["Errors", "60 · This session"])
+            got = {j["group"]: j for j in tool.sheet("60", tool.shots("60"))}
+        self.assertEqual([got["Reference"]["journey"], got["Reference"]["who"]], ["Reference", "60 · This session"])
         self.assertEqual([(s["n"], s["title"], {la: sorted(p) for la, p in s["pics"].items()}) for s in got["Reference"]["steps"]],
-                         [("01", "Welcome", {"en": ["Mac", "Phone"], "fr": ["Phone"]}), ("02", "Save", {"": ["Mac", "Phone"]}),
+                         [("01", "Welcome", {"en": ["Mac", "Phone"], "es": ["Phone"]}), ("02", "Save", {"": ["Mac", "Phone"]}),
                           ("02", "Save", {"": ["Phone"]})])
         self.assertEqual(got["Reference"]["steps"][0]["label"]["site"], "Reference")
-        self.assertEqual([s["label"] for s in got[""]["steps"]], [{}])
+        self.assertEqual([s["label"] for s in got["Old · Save"]["steps"]], [{}])
+
+    # Guards: one company under nine headings, one per page.
+    def test_a_company_heads_its_pages_once_and_a_site_its_walks(self):
+        for at, rel in enumerate(("peer/peerone/api-home/01-api-home-mac-en", "peer/peertwo/api-home/01-api-home-mac-en",
+                                  "ours/docs/sign-up/01-open-mac-en", "peer/peerone/errors/01-codes-mac-en",
+                                  "peer/peerone/errors/02-retry-mac-en", "ours/docs/log-in/01-open-mac-en",
+                                  "peer/peerone/themes/bad")):
+            self.put("60", f"walk/{rel}.png")
+            os.utime(os.path.join(self.work.name, "60/walk", f"{rel}.png"), (at, at))
+        shot_labels.write(os.path.join(self.work.name, "60/walk/peer/peerone/themes"), {"*": {"kind": "Peer", "site": "peerone"}})
+        with patch.object(tool, "teams", return_value=[]):
+            got = tool.sheet("60", tool.shots("60"))
+        self.assertEqual([(j["group"], j["inside"], [(s["n"], s["title"]) for s in j["steps"]]) for j in got],
+                         [("Peerone", "", [("", "Api home"), ("01", "Codes"), ("02", "Retry")]),
+                          ("Peertwo", "", [("", "Api home")]),
+                          ("Docs", "Sign up", [("01", "Open")]), ("Docs", "Log in", [("01", "Open")]),
+                          (f"{tool.UNNAMED} · Peerone · Themes", "", [("", "bad")])])
+
+    # Guards: a new-named picture read by today's old pattern: its size word, dark theme and state lost.
+    def test_a_new_name_gives_its_size_look_and_language(self):
+        for name in ("01-open-phone-land-en", "01-open-mac-en", "01-open-mac-en-dark-after", "02-save-phone-es"):
+            self.put("60", f"walk/ours/docs/sign-up/{name}.png")
+        with patch.object(tool, "teams", return_value=[]):
+            step = tool.sheet("60", tool.shots("60"))[0]["steps"]
+        looks = {s["look"]: s["pics"] for s in step[:1]} | step[0]["alt"]
+        self.assertEqual([(s["n"], s["title"]) for s in step], [("01", "Open"), ("02", "Save")])
+        self.assertEqual({k: sorted(v["en"]) for k, v in looks.items()}, {"": ["Mac", "Phone"], "dark-after": ["Mac"]})
+        self.assertEqual(sorted(step[1]["pics"]["es"]), ["Phone"])
 
     # Guards: my notes typed with no picture named, or naming a file outside my sessions' folders.
     def test_send_types_each_note_after_its_picture(self):

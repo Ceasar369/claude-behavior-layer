@@ -45,19 +45,17 @@ Nothing new → say so in one line, and stop.
 
 ## Step 4 — Read the rules
 
-Read `knowledge/0010-playbook/0011-teams/the-stages.md` and `knowledge/0010-playbook/0011-teams/teams-protocols/protocol-sizing-a-stage.md`.
-
-Read `knowledge/0010-playbook/0013-thinking/the-parts.md` and `knowledge/0010-playbook/0019-targeted/the-map/the-repository.md`.
+Read `knowledge/0010-playbook/0011-teams/the-stages.md`, `knowledge/0010-playbook/0011-teams/teams-protocols/protocol-a-teams-stages.md`, `knowledge/0010-playbook/0011-teams/teams-protocols/mission-protocols/mission-protocols-MOC.md` and `knowledge/0010-playbook/0011-teams/teams-protocols/protocol-sizing-a-stage.md`.
 
 ## Step 5 — Cut the missions
 
-Cut each mission as `knowledge/0010-playbook/0011-teams/the-stages.md` rules: by unlock, smallest first.
+Cut each mission as `knowledge/0010-playbook/0011-teams/the-stages.md` rules: by unlock, smallest first. Each serves one mission protocol, or is one its index lists as taking none.
 
 A seam is what missions agree before any builds: whose lines of a shared file are whose, each new name, each migration number. `team-mission` section 3 writes it into each. A shared file no seam names refuses its second writer. A file a command writes whole is no shared file: each mission runs its command again before its report.
 
 A seam mission goes first only when one file must become two before anyone builds. Each mission writing that file then needs it, by result. Something two missions call and neither builds goes to one of them.
 
-A piece one mission builds and others call, its names, fields and answers, is settled here, never by its builder. Read the code, write the piece whole in a seam's `split`, its builder first, then each caller. No caller waits: each builds on it at once, and its last run comes once the builder's code is in. Only what running code gives stays a need: tests it breaks, output it makes.
+A piece one mission builds and others call, its names, fields and answers, is settled here, never by its builder. Read the code, write the piece whole in a seam's `split`, its builder first, then each caller. No caller waits: each builds on it at once, and their tester runs them together. Only what running code gives stays a need: tests it breaks, output it makes.
 
 - ❌ "BB, the failed search, needs AA, by its result: Search totals."
 - ✅ "AA builds `totals: {found, missing}`, in rows. BB reads it as written here."
@@ -65,6 +63,8 @@ A piece one mission builds and others call, its names, fields and answers, is se
 Size each one by `knowledge/0010-playbook/0011-teams/teams-protocols/protocol-sizing-a-stage.md` step 8.
 
 Name the parts each one writes, as `knowledge/0010-playbook/0013-thinking/the-parts.md` names them.
+
+A subject in parts → cut every ruled part's missions now, as `knowledge/0010-playbook/0011-teams/the-stages.md` rules under "A subject in parts".
 
 Work whose want I have not stated gets a discovery mission first. It writes no part. Each mission of that work needs its result.
 
@@ -87,6 +87,8 @@ Each mission names every mission it waits on, as `the-stages.md` rules.
 
 Its needs set its stage, as `knowledge/0010-playbook/0011-teams/the-stages.md` rules. A stage the session adding a mission names is never its place.
 
+Then give each Build and each Check its tester, as `protocol-a-teams-stages.md` rules: one mission on `protocol-a-final-check`. A mission added to a stage joins its tester's needs, until that tester launched.
+
 A mission moves between stages through `python3 .claude/tools/needs.py place NN <id>`. Its id stays, and nothing is renamed. `python3 .claude/tools/needs.py place NN`, with no id, moves every mission not launched to its stage.
 
 `python3 .claude/tools/needs.py folds NN` prints each fold and each merge, by the sizing protocol's step 6. A fold keeps its first mission's id, and takes one step per flow. Each need naming a folded mission names that one. It keeps the pairs it took, as `"folded": ["AD", "AF"]`: none is ever handed out again. A merge's first mission keeps its id, and takes the second's steps after its own.
@@ -99,23 +101,24 @@ Write `.claude/state/sessions/NN/stages.json` with the Write tool.
 {"seams": [],
  "stages": [
   {"name": "Stage 1", "missions": [
-    {"id": "AA", "name": "vault and docs",
-     "file": ".claude/state/sessions/NN/missions/AA-vault-and-docs.md",
-     "model": "claude-opus-5-5", "effort": "medium", "files": 12}]},
-  {"name": "Stage 2", "missions": [
-    {"id": "BA", "name": "docs pages",
-     "file": ".claude/state/sessions/NN/missions/BA-docs-pages.md",
-     "model": "claude-opus-5-5", "effort": "medium", "files": 30,
-     "needs": [{"on": "AA", "result": "the vault's new pages"}]}]}]}
+    {"id": "AA", "name": "member call",
+     "file": ".claude/state/sessions/NN/missions/AA-member-call.md",
+     "protocol": "protocol-a-server-mission",
+     "model": "claude-opus-5-5", "effort": "medium", "files": 12},
+    {"id": "AB", "name": "stage 1 tester",
+     "file": ".claude/state/sessions/NN/missions/AB-stage-1-tester.md",
+     "protocol": "protocol-a-final-check",
+     "model": "claude-opus-5-5", "effort": "medium", "files": 0,
+     "needs": [{"on": "AA", "result": "its code, to test"}]}]}]}
 ```
 
-A mission takes `id`, `name`, `file`, `model`, `effort` and `files`, the count of files it writes. Its model and effort are its row's in System's chart: `python3 .claude/tools/launch.py chart`. It names no account. The tool adds the rest.
+A mission takes `id`, `name`, `file`, `protocol`, its mission protocol's file name, `model`, `effort` and `files`, the count of files it writes. Its model and effort are its row's in System's chart: `python3 .claude/tools/launch.py chart`. A tester takes the row of data code. It names no account. The tool adds the rest. A plan whose missions name no protocol gives none to a mission joining it.
 
 My words "with Codex" give a mission to Codex → it takes `"ai": "codex-1"`, or `"codex"` for its account with most room, and no `model` nor `effort`. Who stands behind it: `knowledge/0010-playbook/0011-teams/teams-protocols/protocol-an-outside-ai.md`, under "With Codex". Missions suiting Codex, unasked → name them in your turn.
 
-`id` is its two letters for life. The first names its stage: A for stage 1, B for stage 2. The second follows `knowledge/0010-playbook/0011-teams/the-stages.md`, never handed out twice, even once its mission is gone. `python3 .claude/tools/needs.py pair NN <each id it needs>` prints it. A mission moved keeps its id, first letter too. I read it as "mission AC", on my page and in your turns. A need's `on` and each command take it. A plan written before pairs keeps its ids, A1, and its numbers, `no`, until it ends: a mission joining it takes the next of each.
+`id` is its two letters for life. The first names its stage: A for stage 1, B for stage 2. The second follows `knowledge/0010-playbook/0011-teams/the-stages.md`, never handed out twice, even once its mission is gone. `python3 .claude/tools/needs.py pair NN <each id it needs>` prints it, with `--tester` for a tester. A mission moved keeps its id, first letter too. I read it as "mission AC", on my page and in your turns. A need's `on` and each command take it. A plan written before pairs keeps its ids, A1, and its numbers, `no`, until it ends: a mission joining it takes the next of each.
 
-A mission past the first stage also takes `needs`: one entry per mission it waits on, and per reason. Each names `on`, a mission of this plan, and exactly one of three beside it:
+A mission past the first stage, or a tester, also takes `needs`: one entry per mission it waits on, and per reason. Each names `on`, a mission of this plan, and exactly one of three beside it:
 
 - `file`: the path both missions write, with `both` beside it, the function both rewrite: `{"on": "AB", "file": "<path>", "both": "the function `end`"}`.
 - `result`: what only its running code gives, a test it breaks or an output, in a few words.
@@ -131,9 +134,11 @@ Two missions writing their own lines of one file wait on nothing. The plan's top
 
 Stage 1 still short of nine, with missions waiting on it → the plan's top key `narrow` says what truly holds them, in one line.
 
+A plan in parts takes the top key `parts`, one entry per part, in order: `{"part": 2, "name": "a member's photo", "builds": "the photo page", "needs": [1]}`. A part still to rule takes `"ruled": false`, and no mission. Each mission takes `part`, its number.
+
 `file` is `missions/<id>-<name, dashed>.md` in my folder. It need not exist yet.
 
-The file exists → read it first. Keep every mission already queued or launched, and its `finish` list, exactly as they are. A plan holding no `seams` key was written before seams: give it no `seams` key, and its `file` needs stay as written.
+The file exists → keep every mission already queued or launched, and its `finish` list, exactly as they are. A plan holding no `seams` key was written before seams: give it no `seams` key, and its `file` needs stay as written.
 
 Then check the plan:
 
@@ -141,7 +146,7 @@ Then check the plan:
 python3 .claude/tools/needs.py check NN
 ```
 
-It refuses a mission not launched writing past 40 files, and, before the first launch, one counting none. It refuses a mission past the first stage naming no need, a mission in a stage its needs do not give, an entry naming none or two of `file`, `result` and `word`, and a plan naming a kind. In a plan holding `seams`, it refuses a `file` need naming no `both`, a seam naming a mission the plan lacks, and a migration number held twice. Before the first launch, it refuses a stage 1 short of nine while others wait on it, with no `narrow`. It refuses a pair held twice, a number held twice or missing in a plan written before pairs, a name past five words or ending on a joining word, and two names sharing their first three words. It refuses a redraw of the almanac before any mission but the almanac's own. It prints each fault, one line each, and writes nothing. Fix each, then run it again, until it prints "Session NN's plan names every need."
+It prints each fault, one line each, and writes nothing. Fix each, then run it again, until it prints "Session NN's plan names every need."
 
 Then read its longest chain, in minutes, and each stage's width:
 
@@ -173,6 +178,8 @@ Its last line is "Implemented and verified.", unless my words stop the team earl
 My want is not stated yet → propose no lines. The discovery mission's objective is my agree on them.
 
 ## Step 9 — Say it
+
+A plan in parts opens on its parts: `python3 .claude/tools/needs.py parts NN`, quoted.
 
 Lay the plan out in chat: one line per mission, its pair and name, as "mission AC, search account", in the plan's order.
 

@@ -32,6 +32,10 @@ JOB = {"codex": 1, "gemini": 25, "grok": 3}
 # name, its efforts, and the effort it starts at. Grok 4.7 takes none.
 ONE = {"gemini": ("gemini-4-hydrogen", "Gemini 4 Hydrogen", ["low", "medium", "high", "xhigh"], "medium"),
        "grok": ("grok-4.7", "Grok 4.7", [], "")}
+# Work an outside AI takes with no words of mine, by my ruling: its account, model and effort.
+# My words name another; protocol-an-outside-ai.md, "With Codex", says when each goes out.
+WORK = {"A prototype round": {"ai": "codex-1", "model": "gpt-6.3-astra", "effort": "high",
+                              "about": "Drawing and checking each round of a prototype, Mac and phone."}}
 
 _ICON: dict = {}
 _COPY = itertools.count(1)

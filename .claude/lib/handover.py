@@ -22,7 +22,7 @@ import wake
 
 HANDOVERS = "handovers"
 # What a seat's session writes there right before it goes, by REPORT_LINE. A mission's final report sits elsewhere:
-# mission-close.py reads that one as its work done.
+# mission-close.py writes that one, unless its session did.
 REPORT = "report.md"
 REPORT_LINE = "/session-report handover"
 # Stand-in: seconds a session has to write it.
@@ -340,7 +340,7 @@ def hand(nn: str, by: str, stuck: bool = False) -> str:
         return (f"Session {nn} wrote no {STUCK} yet. Type it the line team-drive's stall.md gives, under "
                 "Two in a row. Then hand it over.")
     pick = {"account": "", "model": "", "effort": ""}
-    since = context.crossed(mine.get("transcript", ""), successor.limit(nn))
+    since = context.crossed(mine.get("transcript", ""), context.threshold())
     note(nn, step="saving", since=since, by=by)
     press(nn, mine, pane, pick, since, by, stuck=stuck)
     got = progress(nn)

@@ -4,6 +4,7 @@
 # Every session shares one Mac, one folder and band 00, so one wrong command reaches all of them.
 
 import functools
+import itertools
 import json
 import os
 import re
@@ -666,126 +667,30 @@ def rerun(command: str, cwd: str) -> str:
     return RERUN if found else ""
 
 
-TEST = ("Refused: a test file started by itself takes no turn, and two running at once go red together. "
-        "Start it through the turn: python3 .claude/tools/tool-tests.py run {}.")
-PYTHON = re.compile(r"python[\d.]*$")
+TEST = ("Refused: {} by this name runs outside the Mac's test line. Say it as plain {}: "
+          "a test, a check or a walk then takes its turn by itself, and runs.")
 
 
-def test_alone(command: str, cwd: str) -> str:
-    """The refusal for one of this project's test files started by itself, or ""."""
-    # Alone it takes no turn, and two at once go red together; tools/tool-tests.py run starts it.
-
-    def script(words: list) -> str:
-        """The file a command starts: the program itself, or what Python runs."""
-        if os.path.basename(words[0]) == "taskpolicy":
-            i = 1
-            while i < len(words) and words[i].startswith("-"):
-                i += 1 if words[i] in ("-b", "-B") else 2
-            words = words[i:]
-        if not words or not PYTHON.match(os.path.basename(words[0])):
-            return words[0] if words else ""
-        i = 1
-        while i < len(words) and words[i].startswith("-"):
-            if words[i] in ("-c", "-m"):
-                return ""
-            i += 2 if words[i] in ("-X", "-W") else 1
-        return words[i] if i < len(words) else ""
-
-    reader = Reader()
-    try:
-        reader.read(command, cwd)
-    except Exception:
-        m = re.search(r"python[\d.]*\s+(?:-\S+\s+)*(\S*-test\.py)", command)
-        return TEST.format(m.group(1)) if m else ""
-    root = os.path.realpath(hook.ROOT)
-    for words, _, where, inner in reader.found:
-        named = script(words)
-        if not named.endswith("-test.py"):
-            continue
-        full = reader.path(named, where, inner)
-        if full is None:
-            return TEST.format(named)
-        rel = os.path.relpath(os.path.realpath(full), root)
-        if re.fullmatch(r"\.claude/(tools|hooks)/[^/]+-test\.py", rel):
-            return TEST.format(rel)
-    return ""
-
-
-CHECK = "Refused: a {} run around the limit's door never shows on 1100's Tests tab. Run {}."
-# Each kind of check: its name, and its way through the door.
-DOOR = {
-    "test": ("test", "its package's pnpm test, or one file through the door, from its package's folder: "
-             "node ../../host/test-limit.ts kept node --test --test-force-exit --test-timeout=120000 <file>"),
-    "typecheck": ("type check", "its package's pnpm typecheck, which runs it through the door: "
-                  "node code/checks/test-limit.ts check typecheck <command>"),
-    "lint": ("lint", "its package's pnpm lint, which runs it through the door: "
-             "node code/checks/test-limit.ts check lint <command>"),
-    "static": ("static check", "pnpm --filter almanac static-check, which runs it through the door: "
-               "node code/checks/test-limit.ts check static <command>"),
-}
-# Words that only launch the program after them: a one-off runner, and a
-# package manager's own run of a program.
-RUNNERS = {"npx", "pnpx", "bunx"}
-MANAGERS = {"pnpm", "npm", "yarn"}
-NODE = re.compile(r"node[\d.]*$")
-
-
-def check_kind(words: list) -> str:
-    """Which check one command starts around the limit's door, or ""."""
-    if any(w.endswith(("test-limit.ts", "src/run/test.ts")) for w in words):
-        return ""
-    i = 0
-    while i < len(words):
-        name = os.path.basename(words[i])
-        if name == "taskpolicy":
-            i += 1
-            while i < len(words) and words[i].startswith("-"):
-                i += 1 if words[i] in ("-b", "-B") else 2
-        elif name in RUNNERS:
-            i += 1
-            while i < len(words) and words[i].startswith("-"):
-                i += 1
-        elif name in MANAGERS:
-            i += 1
-            while i < len(words) and words[i].startswith("-"):
-                i += 2 if words[i] in ("--filter", "-F", "-C", "--dir", "--workspace") else 1
-            if i < len(words) and words[i] in ("exec", "dlx", "x"):
-                i += 1
-                while i < len(words) and words[i].startswith("-"):
-                    i += 1
-            break
-        else:
-            break
-    if i >= len(words):
-        return ""
-    name, args = os.path.basename(words[i]), words[i + 1:]
-    if name == "tsc" and any(w.lower() == "--noemit" for w in args):
-        return "typecheck"
-    if name == "biome" and next((w for w in args if not w.startswith("-")), "") in ("check", "lint", "ci") \
-            and not any(w.startswith(("--write", "--fix", "--apply")) for w in args):
-        return "lint"
-    if NODE.match(name):
-        if any(w.endswith("static-check.ts") for w in args):
-            return "static"
-        if "--test" in args:
-            return "test"
-    return ""
-
-
-def check_around(command: str, cwd: str) -> str:
-    """The refusal for a check started around the limit's door in this project, or ""."""
-    # 1100's Tests tab shows only what the door keeps.
+def around(command: str, cwd: str) -> str:
+    """The refusal for a heavy run naming its interpreter by path or version, past tools/page-opener/line.sh, or ""."""
     reader = Reader()
     try:
         reader.read(command, cwd)
     except Exception:
         return ""
     for words, _, where, _ in reader.found:
-        kind = check_kind(words)
-        if kind and (where is None or inside(where)):
-            return CHECK.format(*DOOR[kind])
+        named = next((w for w in words if os.path.basename(w) not in PREFIXES and not w.startswith("-")), "")
+        kind = re.match(r"python|node", os.path.basename(named))
+        plain = {"python": "python3", "node": "node"}[kind[0]] if kind else ""
+        if plain and named != plain and (where is None or inside(where)) \
+                and any(w == "--test" or re.search(r"-test\.py$|/tsc$|/biome$|static-check\.ts$", w) for w in words):
+            return TEST.format(named, plain)
     return ""
 
+
+# A package manager's own run of a program.
+MANAGERS = {"pnpm", "npm", "yarn"}
+NODE = re.compile(r"node[\d.]*$")
 
 WHOLE = ("Refused: a whole test run fills every session's Mac, and only a wide check's session runs one. "
          "Run the test files you changed, and those reading your change, by name: pnpm test <file>. "
@@ -832,7 +737,7 @@ def whole_kind(words: list, where) -> bool:
             return "--measure" in rest
         return script == "whole-test-run" and not {"--wait", "--list"} & set(rest)
     if NODE.match(name):
-        if any(w.endswith("host/proof.ts") for w in args):
+        if any(w.endswith("checks/proof.ts") for w in args):
             return "--measure" in args
         if any(w.endswith("whole-test-run.ts") for w in args):
             return not {"--wait", "--list"} & set(args)
@@ -869,7 +774,7 @@ def slowed(words: list) -> bool:
     if not slow:
         return False
     rest = words[1:]
-    if any(w == "--test" or w.endswith(("test-limit.ts", "run/test.ts", "whole-test-run.ts", "host/proof.ts"))
+    if any(w == "--test" or w.endswith(("test-limit.ts", "run/test.ts", "whole-test-run.ts", "checks/proof.ts"))
            for w in rest):
         return True
     at = next((k for k, w in enumerate(rest) if os.path.basename(w) in MANAGERS), None)
@@ -895,28 +800,28 @@ def whole_run(command: str, cwd: str, session_id: str) -> str:
     return ""
 
 
-WALK = ("Refused: a walk in a hidden browser runs only cut at five minutes, and no session waits on one past it. "
-        "Run it as python3 .claude/tools/capped.py <its command>, and walk fewer paths at once.")
-BROWSER = re.compile(r"playwright|chromium\.launch|puppeteer", re.I)
+WIPED = ("Refused: env -i wipes this session's mark, so what it starts is nobody's, and only my word "
+         "stops it. Keep the mark: env -i CLAUDE_CODE_SESSION_ID=\"$CLAUDE_CODE_SESSION_ID\" …")
+# env's words that wipe the environment.
+WIPES = re.compile(r"-[a-zA-Z]*i[a-zA-Z]*|-|--ignore-environment")
 
 
-def uncapped_walk(command: str, cwd: str) -> str:
-    """The refusal for a script driving a hidden browser, started outside capped.py, or ""."""
+def wiped(command: str, cwd: str) -> str:
+    """The refusal for env wiping the environment, typed or in a shell script it runs, the session's mark dropped, or ""."""
     reader = Reader()
     try:
         reader.read(command, cwd)
+        scripts(reader)
     except Exception:
         return ""
-    if any(any(w.endswith("capped.py") for w in words[:3]) for words, _, _, _ in reader.found):
-        return ""
-    for k, (words, assigns, where, inner) in enumerate(reader.found):
-        i = 0
-        if words and os.path.basename(words[0]) == "taskpolicy":
-            i = 1
-            while i < len(words) and words[i].startswith("-"):
-                i += 2 if words[i] in ("-c", "-d", "-g", "-t", "-l", "-p") else 1
-        reader.found[k] = (words[i:], assigns, where, inner)
-    return WALK if any(BROWSER.search(text) for text in scripts(reader)) else ""
+    for words in reader.raw:
+        # env's own words: its options and assignments, up to the program it runs.
+        for at in [i for i, w in enumerate(words) if os.path.basename(w) == "env"]:
+            given = list(itertools.takewhile(lambda w: w.startswith("-") or re.match(r"\w+=", w), words[at + 1:]))
+            if any(WIPES.fullmatch(w) for w in given) \
+                    and not any(w.startswith("CLAUDE_CODE_SESSION_ID=") for w in given):
+                return WIPED
+    return ""
 
 
 BROKEN = "Refused: this hook could not read the command, and a kill it cannot read is never let through. Say it plainly, or use " + TOOL + "."
@@ -963,13 +868,11 @@ def main() -> None:
         hook.done(why)
     if re.search(r"\bgh\b", command) and (why := rerun(command, cwd)):
         hook.done(why)
-    if "-test.py" in command and (why := test_alone(command, cwd)):
-        hook.done(why)
-    if re.search(r"tsc|biome|static-check|--test", command) and (why := check_around(command, cwd)):
+    if re.search(r"-test\.py|tsc|biome|static-check|--test", command) and (why := around(command, cwd)):
         hook.done(why)
     if re.search(r"test|proof", command) and (why := whole_run(command, cwd, event.get("session_id") or "")):
         hook.done(why)
-    if re.search(r"python|node|bun|deno", command) and (why := uncapped_walk(command, cwd)):
+    if re.search(r"\benv\b|\b(bash|sh|zsh|source)\b", command) and (why := wiped(command, cwd)):
         hook.done(why)
     if not re.search(r"kill|git|fuser|\b(python[\d.]*|node|deno|bun|ruby|perl|osascript|bash|sh|zsh|dash|ksh|source)\b",
                      command):

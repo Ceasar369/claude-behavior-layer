@@ -7,19 +7,13 @@ argument-hint: "[the scope] — omit for the work in hand"
 
 # Clarify Steps
 
-Every step answers the five Ws of the thinking axioms.
-
-## Step 1 — Ground it
-
-Read the state the steps come from. The conversation, my folder, the code.
-
-## Step 2 — Find every step
+## Step 1 — Find every step
 
 A step is one action someone takes. Never a choice.
 
 An item I have not ruled on is a step of mine.
 
-## Step 3 — Give each step one owner
+## Step 2 — Give each step one owner
 
 Four owners, labelled as you speak to me. Never a fifth.
 
@@ -34,7 +28,7 @@ Never "we". Never blank. An agent is never an owner.
 
 A session's number comes from its record, `.claude/state/sessions/NN/record.json`.
 
-## Step 4 — Say why, or say how it is checked
+## Step 3 — Say why, or say how it is checked
 
 A step of mine says why it is mine.
 
@@ -44,17 +38,17 @@ None applies → the step is not mine.
 
 Every other step says how it is checked.
 
-## Step 5 — Order by real dependency
+## Step 4 — Order by real dependency
 
 A step sits after what it needs. Never invent an order.
 
 A step that waits names what it waits on, as `.claude/skills/clarify-items/SKILL.md` Step 2's wait rule says. It goes on the last line.
 
-A step waiting on another session, or on something missing, is checked now, as `.claude/rules/thinking.md` says, under "A neighbour is not a block".
+A step waiting on another session, or on something missing, is checked now, as `.claude/moments/thinking.md` says, under "A neighbour is not a block".
 
 A step waits only on a named step or session. Never on later.
 
-## Step 6 — What I type follows its owner
+## Step 5 — What I type follows its owner
 
 Never ask me how. It follows from the owner.
 
@@ -63,7 +57,7 @@ Never ask me how. It follows from the owner.
 - **New session** → its row on my launch page, as `session-launch` Step 4 writes it. My press launches it.
 - **You** → a ruling, or an act for my hands. Nothing to type.
 
-## Step 7 — Render what I do now, then one line of what comes later
+## Step 6 — Render what I do now, then one line of what comes later
 
 A step that can start now is one line, plus its why or its check. Five at most, the ones that free the most work first.
 
@@ -83,7 +77,7 @@ A step with something I type or paste carries it right under it, between markers
 
 Nothing is on me → one line above the list: "Nothing is on you."
 
-A change that reaches other sessions ends on one step of mine, as `.claude/rules/talking.md` rules it, under "One way to reach another session".
+A change that reaches other sessions ends on one step of mine, as `.claude/moments/writing.md` rules it, under "One way to reach another session".
 
 What nobody can move sits below the list, under **Blocked**, with why.
 
@@ -91,12 +85,9 @@ Nothing blocked → no **Blocked**.
 
 ## Never
 
-Never show the five questions. Only their answers, inside the step.
-
 Never explain here. Which shape explains follows `.claude/skills/2-clarify/SKILL.md`, under "Read what I asked for".
 
 Open rulings it meets follow `.claude/skills/2-clarify/SKILL.md`, under "Open rulings a shape meets".
 
 Never split the list by owner.
 
-Never invent a step to fill the list.

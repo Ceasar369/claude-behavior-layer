@@ -84,7 +84,7 @@ def longest_limit() -> int:
 WAIT, EVERY = longest_limit(), 10  # seconds: the longest wait for the checks, and each look
 # The last lines of a failure report: the rule that says what follows it,
 # then where each red goes, the moment it is read.
-WEIGH = ('Each is weighed before it is fixed: .claude/rules/thinking.md, '
+WEIGH = ('Each is weighed before it is fixed: .claude/moments/thinking.md, '
          'under "Finish what was asked".')
 ROUTE = ("Each red goes back now, to the flow whose test failed: the almanac "
          "flow or mission naming its file. Tell me in this turn: the flow, "
@@ -181,18 +181,20 @@ def red_jobs(run: dict, heard: set) -> list:
 
 
 def checks(sha: str, hear=None) -> tuple:
-    """What GitHub's checks said of `sha`, or why unread, then each red and its files; `hear` takes each as it ends."""
+    """What GitHub's checks said of `sha`, or why unread, each red and its files, then the files to pass again."""
+    # `hear` takes the first red as it ends. The last answer holds a red's line to its failed tests' files alone,
+    # when its log names them, and "" to the first red's, which no line of the reds names.
     end, heard, sent = time.monotonic() + WAIT, set(), ""
     while True:
         try:
             r = gh("api", "graphql", "-F", "owner={owner}", "-F", "name={repo}", "-F", f"sha={sha}",
                    "-f", f"query={QUERY}")
         except FileNotFoundError:
-            return "GitHub's checks were not read: gh is not installed.", []
+            return "GitHub's checks were not read: gh is not installed.", [], {}
         if r.returncode != 0:
             # One lost connection is no verdict: read again until WAIT ends.
             if time.monotonic() + EVERY > end:
-                return f"GitHub's checks were not read: {last_line(r)}", []
+                return f"GitHub's checks were not read: {last_line(r)}", [], {}
             time.sleep(EVERY)
             continue
         try:
@@ -200,7 +202,7 @@ def checks(sha: str, hear=None) -> tuple:
         except (ValueError, KeyError, TypeError):
             # An answer of no known shape is no verdict either.
             if time.monotonic() + EVERY > end:
-                return "GitHub's checks were not read: its answer has no known shape.", []
+                return "GitHub's checks were not read: its answer has no known shape.", [], {}
             time.sleep(EVERY)
             continue
         if run.get("status") == "COMPLETED":
@@ -217,11 +219,11 @@ def checks(sha: str, hear=None) -> tuple:
                 pass  # a look of no known shape: the next one reads again
         if time.monotonic() + EVERY > end:
             if not run:
-                return f"GitHub started no check on it within {WAIT // 60} minutes.", []
-            return f"GitHub's checks still run after {WAIT // 60} minutes: {run['url']}", []
+                return f"GitHub started no check on it within {WAIT // 60} minutes.", [], {}
+            return f"GitHub's checks still run after {WAIT // 60} minutes: {run['url']}", [], {}
         time.sleep(EVERY)
     if run["conclusion"] == "SUCCESS":
-        return PASSED, []
+        return PASSED, [], {}
     # A run holds several jobs, side by side, and jobs share step names. Each
     # log line opens with its job's name, so each job's failed steps pair
     # with the causes, and the files, in its own lines alone.
@@ -230,43 +232,60 @@ def checks(sha: str, hear=None) -> tuple:
     names = {}
     for path in tracked():
         names.setdefault(os.path.basename(path), []).append(path)
-    reds = []
+    reds, again = [], {}
     for j in jobs.get("jobs", []):
         failed = [s["name"] for s in j["steps"] if s["conclusion"] == "failure"]
         if not failed:
             continue
         own = "\n".join(x for x in log.splitlines() if x.split("\t", 1)[0] == j["name"])
-        lines, files = causes(own), files_named(own, names)
-        reds += [(f"- {j['name']}, {step}: {lines[i]}" if i < len(lines)
-                  else f"- {j['name']}, {step}", files) for i, step in enumerate(failed)]
-    # The red typed at once is not told again.
-    reds = [(line, files) for line, files in reds if not (sent and line.startswith(f"- {sent}, "))]
-    return f"GitHub's checks failed: {run['url']}", reds
+        lines, files, held = causes(own), files_named(own, names), failed_files(own, names)
+        if j["name"] == sent:
+            # The red typed at once is not told again. Its files wait all the same.
+            again[""] = held or files
+            continue
+        told = [f"- {j['name']}, {step}: {lines[i]}" if i < len(lines) else f"- {j['name']}, {step}"
+                for i, step in enumerate(failed)]
+        reds += [(line, files) for line in told]
+        if held:
+            again |= dict.fromkeys(told, held)
+    return f"GitHub's checks failed: {run['url']}", reds, again
 
 
 # A failed node test, as a run's log names it, then the line naming where it sits.
-NOT_OK = re.compile(r"^\s*not ok \d+ - (.+)$")
-WHERE = re.compile(r"^\s*location: '(.+?):\d+:\d+'$")
+# pnpm running several packages opens each line on its package's: "code/tokens test: ".
+NOT_OK = re.compile(r"^(?:\S+ \S+: )?\s*not ok \d+ - (.+)$")
+WHERE = re.compile(r"^(?:\S+ \S+: )?\s*location: '(.+?):\d+:\d+'$")
+# A test file's own line, named by its path.
+ITSELF = re.compile(r"^\S+\.ts$")
 # Seconds between two reads of the night run by mend(), and the hour it starts.
 NIGHT_EVERY, NIGHT_HOUR = 600, 3
 
 
-def failed_tests(log: str, names: dict) -> list:
-    """Each failed test a log names, "its file · its name", in order."""
-    # A test file's own line, named by its path, is no test.
+def failures(log: str, names: dict) -> list:
+    """Each failed test a log names, in order: its file, "" for none known, and its name."""
     out, name = [], None
     for raw in log.splitlines():
         text = COLOUR.sub("", TIMESTAMP.sub("", raw.split("\t", 2)[-1]))
         if found := NOT_OK.match(text):
+            if name:
+                out.append(("", name))
             name = found.group(1)
         elif name and (found := WHERE.match(text)):
-            files = files_named(found.group(1), names)
-            if not name.endswith(".ts") and files:
-                line = f"{min(files)} · {name}"
-                if line not in out:
-                    out.append(line)
+            out.append((min(files_named(found.group(1), names), default=""), name))
             name = None
-    return out
+    return out + ([("", name)] if name else [])
+
+
+def failed_tests(log: str, names: dict) -> list:
+    """Each failed test a log names, "its file · its name", once, in order."""
+    return list(dict.fromkeys(f"{file} · {name}" for file, name in failures(log, names)
+                              if file and not ITSELF.match(name)))
+
+
+def failed_files(log: str, names: dict) -> set:
+    """The test files holding a log's failed tests, or none once one of them sits in no known test file."""
+    found = {file for file, _ in failures(log, names)}
+    return found if all(file.endswith(".test.ts") for file in found) else set()
 
 
 def changed(old: str, new: str) -> list:
@@ -349,13 +368,11 @@ def staging_open() -> bool:
 
 
 def report(sha: str, code: bool, hear=None) -> tuple:
-    """GitHub's verdict on `sha`, as the pushing session hears it, its reds, and whether it is typed."""
-    said, reds = checks(sha, hear)
-    if said != PASSED:
-        return said, reds, True
-    if code and not staging_open():
-        return f"{said}\n{DEPLOY}", reds, True
-    return said, reds, True
+    """GitHub's verdict on `sha`, as the pushing session hears it, its reds, and the files to pass again."""
+    said, reds, again = checks(sha, hear)
+    if said == PASSED and code and not staging_open():
+        said = f"{said}\n{DEPLOY}"
+    return said, reds, again
 
 
 def sessions(numbers: list) -> str:
@@ -378,10 +395,10 @@ def fix(nn: str, s) -> str:
     return FIX.format(left="this was its last try" if n >= s.MOST else f"try {n + 1} of {s.MOST}")
 
 
-def tell(sha: str, nn: str, said: str, reds: list, s=None) -> tuple:
+def tell(sha: str, nn: str, said: str, reds: list, again: dict) -> tuple:
     """Types each red into each other writer holding a pane; returns what the pusher hears, and who was told."""
     # A push carries every session's files: each red goes to whoever wrote it, and one nobody running wrote, to me.
-    s = s or ship()
+    s = ship()
     # A log also names the scripts its job ran: a file no session wrote says nothing.
     theirs, own, nobody = transcripts.owned(reds, nn)
     mine = [line for line, _ in reds if line in own]
@@ -397,6 +414,20 @@ def tell(sha: str, nn: str, said: str, reds: list, s=None) -> tuple:
             told.append(owner)
         else:
             mine += [line for line, _ in got if line not in mine]
+    # Whoever fixes a red proves its test files in a box before its next push: hooks/8-ship.py's REDS.
+    kept = set()
+    for line, files in reds:
+        failed = again.get(line, files)
+        wrote = {owner: {f for named, fs in theirs[owner] if named == line for f in fs} for owner in told}
+        if line in mine or line in unowned:
+            kept |= set(failed)
+        # A failed file none of those told wrote is proven by each of them: the red is theirs to fix.
+        left = set(again.get(line, ())) - set().union(*wrote.values()) if line not in mine else set()
+        for owner, its in wrote.items():
+            if its and (due := its & set(failed) | left):
+                s.red_files(owner, sorted(due))
+    if kept:
+        s.red_files(nn, sorted(kept))
     lines = [said]
     if mine:
         lines += [*mine, WEIGH, fix(nn, s)]
@@ -474,20 +505,21 @@ def run_watch(sha: str, nn: str, pane: str, code: bool, again: bool = False) -> 
                 # One line: a newline in a pane presses Return.
                 panes.say(pane, f"{transcripts.WATCH}{sha[:8]}, your push: a job failed as it ended: {job} {HEARD}")
 
-            said, reds, typed = report(sha, code, hear)
+            said, reds, failed = report(sha, code, hear)
             told = []
+            if failed.get(""):
+                # The first red was typed into the pushing session alone, to fix: its files wait for its box.
+                ship().red_files(nn or "--", sorted(failed[""]))
             if said.startswith(PASSED):
                 cleared(sha)
                 # GitHub's green ends the fixes my one push word covered.
                 ship().counted(nn or "--", False)
             elif reds:
-                said, told = tell(sha, nn, said, reds)
+                said, told = tell(sha, nn, said, reds, failed)
             elif said.startswith("GitHub's checks failed"):
                 said = f"{said}\n{fix(nn or '--', ship())}"
-            if typed:
-                # One line: a newline in a pane presses Return.
-                line = f"{transcripts.WATCH}{sha[:8]}, your push: " + " ".join(said.splitlines())
-                typed = panes.say(pane, line)
+            # One line: a newline in a pane presses Return.
+            typed = panes.say(pane, f"{transcripts.WATCH}{sha[:8]}, your push: " + " ".join(said.splitlines()))
             keep(sha, nn, said, typed, told)
         except Exception:
             with open(ERRORS, "a") as f:

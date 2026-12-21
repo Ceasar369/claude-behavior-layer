@@ -21,9 +21,7 @@ Nothing listed → say "Nothing changed". Go to step 6.
 
 `knowledge/0010-playbook/0019-targeted/the-map/the-repository.md` maps each code folder to its layer's vault folder.
 
-Read each listed file as it stands now.
-
-One `Explore` helper, with `model: sonnet`, does the search. Its brief names each listed file, and each name a listed file added, renamed or removed. A session granted no helper searches itself. The search covers:
+One `Explore` helper, with `model: sonnet`, does the search. Its brief names each listed file, and each name a listed file added, renamed or removed. The search covers:
 
 - each vault document naming what a listed file does, which its layer's MOC finds.
 - each document in `knowledge/0010-playbook/0015-coding/the-stack/` naming what a listed file does.

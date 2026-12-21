@@ -33,8 +33,9 @@ USAGE = """  chrome.py for slate.com               the profile holding a site, i
                                         tab in the window for sessions, then closes it
 
 Any session, on any account, drives a profile through Microsoft's
-Playwright Extension instead: .mcp.json's chrome-* servers, one per
-profile. Each connects with its profile's key, which the extension keeps
+Playwright Extension instead: chrome-servers.json's chrome-* servers, one per
+profile. A session carries one only when launched with launch.py's --chrome.
+Each connects with its profile's key, which the extension keeps
 in its own local storage. browser-start.py reads it here, through key(),
 the first time a session drives that profile.
 
@@ -62,7 +63,7 @@ LOG_BLOCK = 32768
 TABLE_END = (0xdb4775248b80fb57).to_bytes(8, "little")
 # Every new test address is this one with a plus tag: its mail lands in this one's inbox.
 TEST_ADDRESS = "me@example.com"
-# What opens a session's tab in my Chrome, as each chrome-* server of .mcp.json starts it.
+# What opens a session's tab in my Chrome, as each chrome-* server of chrome-servers.json starts it.
 DOOR = os.path.join(os.path.dirname(os.path.abspath(__file__)), "chrome-new-window")
 # The tab `check` opens, then closes. It carries background=true, so the door adds nothing.
 CHECK_PAGE = "about:blank#chrome-check&background=true"

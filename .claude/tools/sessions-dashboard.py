@@ -512,7 +512,7 @@ def still_agenda():
 
 
 def made_up() -> dict:
-    """Home and every page of lib/trial.py's made-up folder, drawn twice, the clock moved between; a fault raises."""
+    """Home and every page of lib/trial.py's made-up folder, drawn twice, the clock set on between; a fault raises."""
     # The clock moves between draws: a page drawing the current second reloaded 28 times in ten.
     drawn, logged = {}, io.StringIO()
     with trial.world() as w, still_agenda(), contextlib.redirect_stderr(logged):
@@ -740,7 +740,7 @@ lib/stall_alarm.py's, and each page tool's READERS.""")
         riding = TABLE.riding(take=take, route=contained(one_list(route)), keyof=keyof,
                               hears=lambda: [appwake.PANEL, show.FOLDER])
         riding.update(route=one_list(riding["route"]), keyof=one_list(riding["keyof"]))
-        serve.run(skill, args.port, contained(one_list(front)), raw=raw, through=passes(), **riding)
+        serve.run(skill, args.port, contained(one_list(front)), raw=lambda path: raw(path) or library.raw(path), through=passes(), **riding)
     elif args.verb == "band":
         print(start_band())
     elif args.verb == "reband":

@@ -21,7 +21,7 @@ The answers sit in answers/ on GitHub's almanac branch: one file per
 day, answers/YYYY-MM-DD.md, one heading per answer: "## Flow 48 · point
 14", "## Flow 48 · opinion", or a walk's, "## Walk 2 · part 3". It is read
 after a fetch of origin/almanac, never from a copy that fetch failed to
-renew. compliance-check.py lists them beside my co-founder's rulings.
+renew. policy-check.py lists them beside my co-founder's rulings.
 
 A heading in no shape is listed too, marked unread shape. A session
 folds an answer into its flow's almanac file first, then records it here. The record

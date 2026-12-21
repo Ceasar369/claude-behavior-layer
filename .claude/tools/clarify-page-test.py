@@ -1,7 +1,6 @@
 #!/usr/bin/env python3
 """Reason: a ruled flow. Check the clarify page's presses: my answers and side note are saved and sent once."""
 
-import datetime
 import glob
 import importlib.util
 import io
@@ -18,22 +17,18 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 spec = importlib.util.spec_from_file_location("clarify_page_test", os.path.join(HERE, "clarify-page.py"))
 clarify = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(clarify)
+import live  # noqa: E402
 import serve  # noqa: E402
+import trial  # noqa: E402
+
+NN = next((a for a in sys.argv[1:] if len(a) == 2 and a.isdigit()), None) or "02"
+PORT = 1100 + int(NN) + serve.ports.SHIFT
+SKILL = f"clarify-page-test-{NN}"
 
 WAVE = "# Wave 3\nsent:\n\n## 1 · Port\nquestion: Which port?\n"
 # An item's chart, as every item carries one.
 CHART = "```mermaid\nflowchart TB\n  A[Ask]:::you --> B[Answer]:::session\n```\nFigure: An ask, then its answer."
 COMPARED = "\n| Point | Today | Proposed |\n|---|---|---|\n| A pause | Holds messages | Holds nothing |\nFigure: A pause, before and after."
-
-
-def shown(path: str, first: int, count: int, total: int) -> str:
-    """A transcript's two records of one Read: its call, then the lines its result showed."""
-    call = {"message": {"content": [{"type": "tool_use", "id": f"{path}:{first}", "name": "Read",
-                                     "input": {"file_path": path}}]}}
-    result = {"message": {"content": [{"type": "tool_result", "tool_use_id": f"{path}:{first}"}]},
-              "toolUseResult": {"type": "text", "file": {"filePath": path, "startLine": first,
-                                                         "numLines": count, "totalLines": total}}}
-    return json.dumps(call) + "\n" + json.dumps(result) + "\n"
 
 
 class Dividers(unittest.TestCase):
@@ -56,8 +51,9 @@ class Dividers(unittest.TestCase):
 
 
 class OutsideSeat(unittest.TestCase):
-    # Guards: an outside AI in one seat could mark my own agree on another seat's wave.
-    def test_an_outside_ai_writes_its_own_wave_alone(self):
+    # Guards: an outside AI in one seat could mark my own agree on another seat's wave; a second opinion
+    # refused its own verdicts on the wave it was asked about.
+    def test_an_outside_ai_writes_its_own_wave_and_proposes_on_anothers(self):
         def ran(seat: str, *argv: str) -> bool:
             """Whether the tool reached the verb's own work."""
             with patch.dict(os.environ, {"LAYER_SESSION": seat}), patch.object(sys, "argv", ["clarify-page.py", *argv]), \
@@ -66,17 +62,28 @@ class OutsideSeat(unittest.TestCase):
                 try:
                     clarify.main()
                 except SystemExit:
-                    self.assertIn("in chat", said.getvalue())
+                    self.assertIn("Nothing was saved", said.getvalue())
                 finally:
                     patch.stopall()
             return any(d.called for d in did.values())
         verbs = (("wave",), ("close",), ("send",), ("row",), ("fix", "--item", "1"), ("rule", "--item", "1", "--agree"),
-                 ("propose", "--item", "1", "--agree", "--by", "Gemini"))
+                 ("propose", "--item", "1", "--agree", "--by", "02"))
         for verb, *rest in verbs:
             self.assertFalse(ran("36", verb, "35", *rest), verb)
             self.assertTrue(ran("36", verb, "36", *rest), verb)
             self.assertTrue(ran("", verb, "35", *rest), verb)
         self.assertTrue(ran("36", "answers", "35"))
+        self.assertTrue(ran("36", "propose", "35", "--item", "1", "--agree", "--by", "Gemini"))
+        self.assertTrue(ran("36", "propose", "35", "--note", "--by", "Codex"))
+        # Its proposal on another's wave goes to 1100 alone: the lock shuts that wave's file to it.
+        with patch.dict(os.environ, {"LAYER_SESSION": "36"}), patch.object(clarify, "take") as took, \
+                patch.object(clarify.urllib.request, "urlopen") as posted:
+            with patch.object(clarify.ports, "answering", return_value=False):
+                self.assertIn("Nothing was saved", clarify.through("35", {"act": "propose"}))
+            with patch.object(clarify.ports, "answering", return_value=True):
+                clarify.through("35", {"act": "propose"})
+            self.assertFalse(took.called)
+            self.assertIn("/p/clarify/35", posted.call_args.args[0])
 
 
 class Presses(unittest.TestCase):
@@ -127,7 +134,7 @@ class Presses(unittest.TestCase):
             first, second = self.press(act="send"), self.press(act="send")
             said = [p.run() if isinstance(p, serve.Typing) else p for p in (first, second)]
             third = self.press(act="send")
-        self.assertEqual(typed, ["/clarify-items"])
+        self.assertEqual(typed, ["/clarify-items-fold"])
         self.assertEqual(said, ["", "Session 05 has no wave waiting on you. Nothing was typed."])
         self.assertEqual(third, "Session 05 has no wave waiting on you. Nothing was typed.")
         self.assertEqual(clarify.parse(self.saved())[0]["sent"], "yes")
@@ -176,12 +183,12 @@ class Presses(unittest.TestCase):
         self.assertEqual(self.press(act="note", text="Look at\nitem 1 first."), "")
         head, _ = clarify.parse(self.saved())
         self.assertEqual(head["note"], "Look at\nitem 1 first.")
-        self.assertEqual(clarify.typed(head), "/clarify-items Side note: Look at item 1 first.")
+        self.assertEqual(clarify.typed(head), "/clarify-items-fold Side note: Look at item 1 first.")
         self.assertEqual(self.noted(head), "Side note:\n  Look at\n  item 1 first.\n")
         self.assertEqual(self.press(act="note", text=""), "")
         head, _ = clarify.parse(self.saved())
         self.assertNotIn("note:", self.saved())
-        self.assertEqual(clarify.typed(head), "/clarify-items")
+        self.assertEqual(clarify.typed(head), "/clarify-items-fold")
         self.assertEqual(self.noted(head), "Side note: none.\n")
         # Send waits on a side note neither taken nor skipped.
         _, items = clarify.parse(self.saved())
@@ -219,12 +226,12 @@ class Presses(unittest.TestCase):
         self.assertTrue(items and not clarify.answered(items[0]))
         self.assertIn("Answers your whole wave", clarify.drawn("05"))
         self.assertTrue(clarify.typed(head).startswith(
-            "/clarify-items I answer your whole wave. This is where we stand: The ports moved to 1104."))
+            "/clarify-items-fold I answer your whole wave. This is where we stand: The ports moved to 1104."))
         typed = []
         with patch.object(clarify.page, "typable", return_value=("", None, "pane-05")), \
                 patch.object(clarify.panes, "say", side_effect=lambda pane, line, **kw: typed.append(line) or True):
             self.press(act="send").run()
-        self.assertEqual(typed, ["/clarify-items I answer your whole wave. This is where we stand: "
+        self.assertEqual(typed, ["/clarify-items-fold I answer your whole wave. This is where we stand: "
                                  "The ports moved to 1104."])
 
     def noted(self, head: dict) -> str:
@@ -280,14 +287,12 @@ class Presses(unittest.TestCase):
                                                        "Session 06 proposes"))
         self.assertLess(first, second)
         self.assertLess(second, plain)
-        # An outside AI signs by its name, never as a session, and says what it cannot prove.
+        # An outside AI signs by its name, never as a session.
         self.assertTrue(clarify.signs("Codex") and not clarify.signs("codex 5") and not clarify.signs("5"))
-        self.assertNotIn(clarify.UNPROVEN, got)
         self.press(act="propose", n="1", text="agree\nby: Codex")
         got = clarify.drawn("05")
         self.assertIn("Codex proposes", got)
         self.assertNotIn("Session Codex", got)
-        self.assertIn(clarify.UNPROVEN, got)
         self.assertEqual([clarify.role(n) for n in ("04", "14", "06")], ["advisor", "second advisor", ""])
         # Send answers takes opinions only when they agree; my side note too, only while its proposals agree.
         self.opine("01")
@@ -308,7 +313,7 @@ class Presses(unittest.TestCase):
         head, _ = clarify.parse(self.saved())
         self.assertEqual(clarify.agreed_note(head), "")
 
-    # Guards: an item's Phase 1 line never shown to me.
+    # Guards: an item's First release line never shown to me.
     def test_a_ruling_items_phase1_is_held_to_the_turns_limit_and_shows(self):
         item = {"question": "Does a pause hold a message already sent?", "title": "No. A pause holds no message.",
                 "show": CHART + COMPARED}
@@ -321,7 +326,7 @@ class Presses(unittest.TestCase):
                      CHART + "\n| Case | Holds | Count |\n|---|---|---|\n| A pause | Nothing | 0 |"):
             self.assertIn("compares nothing", clarify.unfit({**ruled, "show": lone}, item["title"]))
         # Guards: an item's sentence passed at twelve words, the turn's limit being nine.
-        # Held only past eleven, as the turn is.
+        # Held only past eleven.
         twelve = "Team member number 1 sees the latest draft refused again early today."
         self.assertIn("has a sentence of 12 words in its phase1", clarify.unfit({**ruled, "phase1": twelve}, item["title"]))
         self.assertEqual(clarify.unfit({**ruled, "phase1": twelve.replace(" today", "")}, item["title"]), "")
@@ -332,13 +337,13 @@ class Presses(unittest.TestCase):
                          "'No. A pause holds no message.' is a ruling item with no why and no wrong. A recommendation "
                          "with no case is an opinion: write why and wrong, why it holds and the one fact that flips it.")
         self.assertIn("with no wrong.", clarify.unfit({**ruled, "wrong": " "}, item["title"]))
-        # An item's Phase 1 draws under its title.
+        # An item's First release draws under its title.
         with open(self.path, "w") as f:
             f.write(WAVE.replace("question: Which port?\n",
                                  "question: Which port?\nphase1: Member 1 sees the console on 1104.\n"))
         got = clarify.drawn("05")
-        self.assertIn("Phase 1: Member 1 sees the console on 1104.", got)
-        self.assertLess(got.index('<h1 class="ans">'), got.index("Phase 1: Member 1 sees"))
+        self.assertIn("First release: Member 1 sees the console on 1104.", got)
+        self.assertLess(got.index('<h1 class="ans">'), got.index("First release: Member 1 sees"))
 
     # Guards: Export saved through the page, and the tab changed instead; an exported
     # wave that names no session, no wave, or runs its items together.
@@ -365,7 +370,7 @@ class Presses(unittest.TestCase):
         with patch.object(clarify, "named", return_value="05-ports"):
             doc = clarify.explained("05", 3, *clarify.parse(self.saved()))
         self.assertTrue(doc.startswith("# Session 05 · Wave 3 · 2 items\n\nSession 05, named 05-ports, asks wave 3: items 1 to 2.\n"))
-        self.assertIn("## Item 1: Use port 1104\n\n- **Question** — Which port?\n- **Phase 1** — The console answers on 1104.\n", doc)
+        self.assertIn("## Item 1: Use port 1104\n\n- **Question** — Which port?\n- **First release** — The console answers on 1104.\n", doc)
         self.assertIn("1104 is free.\n\nIt sits in band 11.\n", doc)
         self.assertIn("```\nFigure: The port's path.\n", doc)
         self.assertIn("### Why\n\nWant: one port each.\n\n- Fast: no clash.\n", doc)
@@ -374,121 +379,13 @@ class Presses(unittest.TestCase):
         self.assertTrue(doc.endswith("## What comes next\n\nWave 4 asks about ports.\n"))
         self.assertNotIn("Keep it.", doc)
 
-    # Guards: an advisor agreed compliance items without opening their sources;
-    # a cited file under "AML program" split at its space;
-    # and an advisor read 30 of a cited file's 48,130 lines, and its verdict passed.
-    def test_a_verdict_waits_until_each_cited_file_is_read_whole(self):
-        work = os.path.dirname(self.path)
-        a, b, log = (os.path.join(work, n) for n in ("a.md", "b.md", "09.jsonl"))
-        refused = lambda *left: ("Item 1 cites files session 09 never read whole, nor at the lines it cites:\n"
-                                 + "".join(f"  {line}\n" for line in left)
-                                 + "Read each whole with Read, or at its cited lines, then propose again. Nothing was placed.\n")
-        with open(log, "w") as f:
-            f.write(shown(a, 1, 30, 200))
-        with open(b, "w") as f:
-            f.write("line\n" * 90)
-        with open(self.path, "w") as f:
-            f.write(WAVE + f"sources: {a}:12\n  {b}, read today\n  docs.github.com/en/billing\n  {work}/\n"
-                    + "  The almanac's Open points page, Flow 100.\n")
-        propose = lambda: self.propose(log)
-        self.assertEqual(propose(), refused(f"{b} · never opened"))
-        self.assertNotIn("proposed:", self.saved())
-        # A file opened for its first lines is not read: each line of it is.
-        with open(log, "a") as f:
-            f.write(shown(b, 1, 30, 90))
-        self.assertEqual(propose(), refused(f"{b} · read 30 of 90 lines"))
-        with open(log, "a") as f:
-            f.write(shown(b, 31, 60, 90))
-        self.assertEqual(propose(), "Item 1: agree proposed.\n")
-        self.assertIn("proposed: agree\n  by: 09", self.saved())
-        # A source citing a line is read at that line.
-        with open(self.path, "w") as f:
-            f.write(WAVE + f"sources: {a}:150-160\n")
-        self.assertEqual(propose(), refused(f"{a} · never read at 150 to 160"))
-        # A cited path with a space is read whole.
-        os.makedirs(os.path.join(work, "AML program"))
-        a = os.path.join(work, "AML program", "Rulings.md")
-        open(a, "w").close()
-        with open(log, "w") as f:
-            f.write(shown(a, 1, 20, 20))
-        with open(self.path, "w") as f:
-            f.write(WAVE + f"sources: {a}\n  {a}:12, its last ruling\n")
-        self.assertEqual(propose(), "Item 1: agree proposed.\n")
-        self.assertIn("proposed: agree\n  by: 09", self.saved())
-        # A long file names the line it rests on, or its item is refused before any wave holds it.
-        with open(a, "w") as f:
-            f.write("line\n" * (clarify.LONG + 1))
-        item = {"n": "1", "title": "Port", "question": "Which port?", "kind": "explaining", "show": CHART}
-        self.assertEqual(clarify.unfit({**item, "sources": a}, "Port"),
-                         f"'Port' cites {a}, {clarify.LONG + 1} lines long, and no line of it. "
-                         f"Name the line it rests on: {a}:120, or {a}:120-140.")
-        self.assertEqual(clarify.unfit({**item, "sources": f"{a}:1900"}, "Port"), "")
-
-    # Guards: a verdict refused forever, its cited wave moved away when its session stopped.
-    def test_key_sources_gate_a_verdict_and_a_gone_one_never_blocks(self):
-        work = os.path.dirname(self.path)
-        a, b, moved, log = (os.path.join(work, n) for n in ("a.md", "b.md", "kept.md", "09.jsonl"))
-        for f in (a, b, moved):
-            with open(f, "w") as out:
-                out.write("line\n" * 5)
-        gone = os.path.join(work, "sessions-03-wave-9.md")
-        with open(log, "w") as f:
-            f.write(shown(a, 1, 5, 5))
-        # Key sources alone gate it: b, never opened, is optional.
-        with open(self.path, "w") as f:
-            f.write(WAVE + f"sources: key: {a}\n  {b}\n")
-        self.assertEqual(self.propose(log), "Item 1: agree proposed.\n")
-        # A source a stop moved is read where it was kept.
-        with open(self.path, "w") as f:
-            f.write(WAVE + f"sources: {a}\n  {gone}\n")
-        with patch.object(clarify, "kept", return_value=moved):
-            self.assertIn(f"{os.path.relpath(moved, clarify.transcripts.ROOT)} · never opened", self.propose(log))
-        # Gone everywhere, it never blocks: the verdict lands, marked.
-        with patch.object(clarify, "kept", return_value=""):
-            self.assertEqual(self.propose(log), f"Item 1: agree proposed.\nIts source is gone, marked on my page: {gone}.\n")
-        self.assertIn(f"  gone: {gone}\n", self.saved())
-        self.assertIn(f'<p class="pw gone">Its source is gone: {gone}</p>', clarify.drawn("05"))
-        # A key source must exist when the wave is written; three at most.
-        item = {"n": "1", "title": "Port", "question": "Which port?", "kind": "explaining", "show": CHART}
-        self.assertIn("marks a key source no file holds", clarify.unfit({**item, "sources": f"key: {gone}"}, "Port"))
-        self.assertIn("marks 4 sources key", clarify.unfit({**item, "sources": "\n".join([f"key: {a}"] * 4)}, "Port"))
-
-    # Guards: a verdict citing lines 54 to 71 of a 68-line file was refused though the file was read whole.
-    def past_its_end(self, read: list) -> tuple:
-        """What propose prints on lines 54 to 71 of a 68-line file, once READ's lines were read; and its refusal."""
-        work = os.path.dirname(self.path)
-        a, log = os.path.join(work, "a.md"), os.path.join(work, "09.jsonl")
-        with open(a, "w") as f:
-            f.write("line\n" * 68)
-        with open(log, "w") as f:
-            f.write("".join(shown(a, first, count, total) for first, count, total in read))
-        with open(self.path, "w") as f:
-            f.write(WAVE + f"sources: {a}:54-71\n")
-        return self.propose(log), f"  {a} · never read at 54 to 71\n"
-
-    def test_a_source_past_its_files_end_passes_once_the_end_is_read(self):
-        for read in ([(1, 68, 68)], [(42, 27, 68)]):
-            with self.subTest(read=read):
-                self.assertEqual(self.past_its_end(read)[0], "Item 1: agree proposed.\n")
-
-    def test_a_source_past_its_files_end_is_refused_until_the_end_is_read(self):
-        # The last case read the file whole at 60 lines, before it grew to 68.
-        for read in ([(1, 60, 68)], [(1, 53, 68)], [(1, 60, 60)]):
-            with self.subTest(read=read):
-                said, refusal = self.past_its_end(read)
-                self.assertIn(refusal, said)
-                self.assertNotIn("proposed:", self.saved())
-
-    def propose(self, log: str, verdict: str = "agree", words: str = "", loaded: bool = True) -> str:
-        """What propose prints for a session whose transcript is LOG, on item 1."""
+    def propose(self, verdict: str = "agree", words: str = "", opposes: str = "") -> str:
+        """What propose prints for one verdict on item 1."""
         out = io.StringIO()
-        with patch.object(clarify.transcripts, "find", return_value=(log, "09-x")), \
-                patch.object(clarify.ports, "answering", return_value=False), \
-                patch.object(clarify.checks, "folder", return_value=os.path.dirname(log)), \
-                patch.object(clarify.checks, "loaded", return_value=loaded), \
+        with patch.object(clarify.ports, "answering", return_value=False), \
                 patch("sys.stdin", io.StringIO(words)), patch("sys.stdout", out), patch("sys.stderr", out):
             try:
-                clarify.propose("05", "1", verdict, "09", "")
+                clarify.propose("05", "1", verdict, "09", "", opposes=opposes)
             except SystemExit:
                 pass
         return out.getvalue()
@@ -499,88 +396,27 @@ class Presses(unittest.TestCase):
         refused = lambda missing: (f"A feedback on an item opens three bold labels, in order, each at a line's start: "
                                    f"**Wrong**:, **Fix**:, **Source**:, then **Peers**: when peers apply. "
                                    f"Missing or out of order: {missing}. Nothing was placed.\n")
-        self.assertEqual(self.propose("", "feedback", "The project stays first."),
+        self.assertEqual(self.propose("feedback", "The project stays first."),
                          refused("**Wrong**:, **Fix**:, **Source**:"))
-        self.assertEqual(self.propose("", "feedback", '**Fix**: "B."\n**Wrong**: "A."\n**Source**: a.md:1'),
+        self.assertEqual(self.propose("feedback", '**Fix**: "B."\n**Wrong**: "A."\n**Source**: a.md:1'),
                          refused("**Fix**:"))
         # A move to chat is my own fixed words, never a fix.
         with patch.object(clarify, "newest", return_value=(0, "", {}, [])):
-            self.assertEqual(self.propose("", "feedback", clarify.MOVED), "Session 05 has no wave waiting on me.\n")
+            self.assertEqual(self.propose("feedback", clarify.MOVED), "Session 05 has no wave waiting on me.\n")
 
-    # Guards: an advisor placed, as my feedback, the reverse of what I had just said
-    # I wanted, within seconds; I caught it only by reading its chat.
-    def test_a_feedback_lands_only_once_a_fresh_check_passed_it(self):
-        work = os.path.dirname(self.path)
-        log, ruled = os.path.join(work, "09.jsonl"), os.path.join(work, "add-a-member.md")
-        with open(ruled, "w") as f:
-            f.write("# Add a member\nEach name asks its own steps, before any project.\n")
-        stamp = lambda: datetime.datetime.now(datetime.timezone.utc).isoformat()
-        typed = lambda words: json.dumps({"type": "user", "timestamp": stamp(), "message": {"content": words}}) + "\n"
-        with open(log, "w") as f:
-            f.write(typed("I want each member checked, and only after that the project."))
-        words = ('**Wrong**: "The project comes first."\n**Fix**: "The project stays before both checks."\n'
-                 "**Source**: add-a-member.md:2")
-        brief, result = (os.path.join(work, f"05-wave-3-item-1.{end}.md") for end in ("brief", "result"))
-        launch = f"Check these briefs: {os.path.relpath(brief, clarify.transcripts.ROOT)}"
-        waits = ("Item 1 waits on its check: a verdict lands under my name only once a fresh helper passed it.\n"
-                 "Propose every verdict of this answer first. Then launch one agent, of type verdict-checker, "
-                 f"with the last line this printed: \"{launch}\"\n"
-                 "Then propose each again, word for word. Nothing was placed.\n")
-        propose = lambda: self.propose(log, "feedback", words)
-        self.assertEqual(propose(), waits)
-        self.assertNotIn("proposed:", self.saved())
-        # Its brief is the tool's: the item, my words since the wave, and the verdict.
-        with open(brief) as f:
-            held = f.read()
-        for line in (f"result: {os.path.relpath(result, clarify.transcripts.ROOT)}\n", "question: Which port?",
-                     "· I want each member checked, and only after that the project.",
-                     "feedback\n> **Wrong**:", "> **Source**: add-a-member.md:2", "## Where my rulings sit"):
-            self.assertIn(line, held)
-        digest = held.split("\n")[0].removeprefix("digest: ")
-        # A result the session wrote itself counts for nothing: no helper was launched.
-        looked = f"- Searched: the project may not come first · {ruled}\n"
-        found = f'- {ruled}:2 · "Each name asks its own steps, before any project." · against the limit\n{looked}'
-        with open(result, "w") as f:
-            f.write(f"FLAGGED {digest}\n{found}")
-        self.assertEqual(propose(), waits)
-        with open(log, "a") as f:
-            f.write(json.dumps({"timestamp": stamp(), "message": {"content": [{
-                "type": "tool_use", "name": "Agent",
-                "input": {"subagent_type": "verdict-checker", "prompt": launch}}]}}) + "\n")
-        # Flagged, it still lands, the line it opposes in red above it: I rule it.
-        self.assertEqual(propose(), "Item 1: feedback proposed.\nFlagged: it opposes a ruling of mine, shown in "
-                         "red above it on my page. Say in your turn that it landed flagged. A driver never rules "
-                         "this item for me.\n")
-        self.assertIn(f"  clash: {ruled}:2 · Each name asks its own steps, before any project.\n", self.saved())
+    # Guards: two agrees cost 75,000 tokens, refused until three files were read whole and an agent ran.
+    def test_a_verdict_lands_at_once_and_one_against_my_ruling_lands_in_red(self):
+        with open(self.path, "w") as f:
+            f.write(WAVE + "sources: key: never-opened.md\n")
+        self.assertEqual(self.propose(), "Item 1: agree proposed.\n")
+        words = '**Wrong**: "The project comes first."\n**Fix**: "It stays before both checks."\n**Source**: a.md:2'
+        self.assertEqual(self.propose("feedback", words, "a.md:2 · Each name asks first."),
+                         "Item 1: feedback proposed.\nIt landed in red, against the ruling you named. Say so in "
+                         "your turn. A driver never rules this item for me.\n")
+        self.assertIn("  clash: a.md:2 · Each name asks first.\n", self.saved())
         self.assertIn('<p class="pw clash">Opposes your ruling: ', clarify.drawn("05"))
-        # Passed, it lands, with each ruled line its file really holds; a quote no file holds never shows.
-        with open(result, "w") as f:
-            f.write(f'PASSED {digest}\n{found}- {ruled}:1 · "A client is never checked." · for it\n')
-        self.assertEqual(propose(), "Item 1: feedback proposed.\n")
-        self.assertIn(f"  rests: {ruled}:2 · Each name asks its own steps, before any project.\n", self.saved())
-        self.assertNotIn("A client is never checked.", self.saved())
-        self.assertIn("Rests on ", clarify.drawn("05"))
-        # A reversal quotes my words alone, never what the helper searched.
-        with open(result, "w") as f:
-            f.write(f'FLAGGED {digest}\n- I typed, at 15:49 · "only after that the project" · the verdict reverses it\n{looked}')
-        self.assertIn("Flagged: it opposes", propose())
-        self.assertNotIn("Searched", self.saved())
-        # Guards: six verdicts passed in 13 seconds, on one line each, naming nothing searched.
-        with open(result, "w") as f:
-            f.write(f"PASSED {digest}\n- No ruled line bears on it.\n")
-        self.assertEqual(propose(), waits)
-        # A pass that found no ruled line says so under its verdict, once it names what it searched.
-        with open(result, "a") as f:
-            f.write(looked)
-        self.assertEqual(propose(), "Item 1: feedback proposed.\n")
-        self.assertIn("  rests: Its check found no ruled line.\n", self.saved())
-        self.assertIn('<p class="pw">Its check found no ruled line.</p>', clarify.drawn("05"))
-        # A line I type after it changes what was checked: my answer joins the next check.
-        with open(log, "a") as f:
-            f.write(typed("No. Checks come before the project."))
-        self.assertEqual(propose(), waits)
-        # A session started before the helper landed cannot launch it: the old way stands for it.
-        self.assertEqual(self.propose(log, "feedback", words, loaded=False), "Item 1: feedback proposed.\n")
+        # Its later verdict replaced its first.
+        self.assertNotIn("proposed: agree", self.saved())
 
 
 # The page's own script, run by Node on a stand-in page: item 1 explaining,
@@ -724,5 +560,112 @@ class ChartSource(unittest.TestCase):
         self.assertIn("classDef done fill:", ran.stdout)
 
 
+# Each press on a made-up wave, in each engine, on a Mac's window and on an iPhone 13 held upright, touch on:
+# the pressed button's place on the glass and main's scroll, before the press and once 1100 drew it.
+STILL = trial.SERVER + trial.CAUGHT + r"""
+const page = '/p/clarify/05';
+const presses = [['2', '[data-choose="agree"]'], ['2', '[data-choose="agree"]'], ['3', '[data-choose="feedback"]'],
+  ['3', '[data-choose="agree"]'], ['3', '[data-choose="feedback"]'], ['4', '.take'], ['5', '.take'],
+  ['5', '[data-choose="feedback"]'], ['1', '[data-choose="agree"]']];
+const where = (p, sel) => p.evaluate(sel => {
+  const b = document.querySelector(sel), m = document.querySelector('main');
+  return {top: Math.round(b.getBoundingClientRect().top), scroll: Math.round(m.scrollTop), page: Math.round(scrollY)};
+}, sel);
+(async () => {
+  for (const engine of engines) {
+    const browser = await engine.launch({headless: true});
+    for (const [glass, size] of [['mac', {viewport: {width: 1000, height: 760}}],
+                                 ['phone', {viewport: {width: 390, height: 844}, hasTouch: true, isMobile: engine.name() !== 'firefox'}]]) {
+      await post('/trial/reset', {});
+      const ctx = await browser.newContext(size), p = await ctx.newPage();
+      await p.goto(base + page);
+      await stands(p);
+      // The landing settles once every chart is drawn and fitted: it lands its item again then. An svg
+      // stands before its fitting ends, the page still thousands of pixels too tall, so charts.js's own queue is awaited.
+      await p.waitForFunction(() => document.querySelectorAll('#items svg').length >= 5);
+      await p.evaluate(() => charts().then(() => new Promise(r => requestAnimationFrame(() => requestAnimationFrame(r)))));
+      await wait(400);
+      const moved = [];
+      for (const [n, pick] of presses) {
+        const sel = `#t-${n} ${pick}`;
+        await p.evaluate(sel => { const m = document.querySelector('main'), b = document.querySelector(sel);
+          m.scrollTop += b.getBoundingClientRect().top - m.getBoundingClientRect().top - 300; }, sel);
+        await wait(150);
+        const was = await where(p, sel);
+        await moveTo(page, () => glass === 'phone' ? p.tap(sel) : p.click(sel));
+        await stands(p);
+        await wait(700);
+        const now = await where(p, sel);
+        // main's scroll moves only by what a box above shrank, so the pressed button holds its place on the glass.
+        const still = was.top === now.top && was.page === now.page;
+        moved.push(`${n} ${pick.replace(/\W/g, '').replace('datachoose', '')}: button ${was.top}→${now.top}, `
+                   + `scroll ${was.scroll}→${now.scroll}, page ${was.page}→${now.page}`);
+        if (!still) moved[moved.length - 1] += ' MOVED';
+      }
+      console.log(JSON.stringify({engine: engine.name(), glass, held: !moved.some(m => m.endsWith('MOVED')), seen: moved.join(' · ')}));
+      await ctx.close();
+    }
+    await browser.close();
+  }
+})().catch(e => { console.error(e); process.exit(1); });
+"""
+
+# Five items, long enough to scroll: 1 explaining, 4 and 5 each carrying a session's proposal.
+LONG = "\n".join(f"A line of the case, number {i}, long enough to wrap on a phone held upright." for i in range(12))
+
+
+def still_wave() -> str:
+    items = [{"n": str(n), "title": f"Item {n}", "question": f"Which way for item {n}?", "decision": "This way.",
+              "why": LONG, "show": CHART} for n in range(1, 6)]
+    items[0]["kind"] = "explaining"
+    items[3]["proposed"] = "agree\nby: 07"
+    items[4]["proposed"] = "feedback\nby: 07\n> Use 1104 instead."
+    return clarify.dump(3, {"sent": ""}, items)
+
+
+def still_serving() -> None:
+    """The made-up wave on the contract, and /trial/reset putting it back as written."""
+    with trial.world() as w:
+        def reset() -> None:
+            for name in os.listdir(os.path.join(w.work, "05", "waves")):
+                os.remove(os.path.join(w.work, "05", "waves", name))
+            w.put("05", "waves/wave-3.md", still_wave())
+        reset()
+
+        def take(form: dict, at: str) -> str:
+            if at == "/trial/reset":
+                reset()
+                return ""
+            return "Nothing at this address takes a press."
+
+        serve.run(SKILL, PORT, lambda: "home", recheck=1, **live.Table([clarify.LIVE]).riding(
+            route=lambda at: (b"Nothing lives here.\n", "text/plain; charset=utf-8", 404), take=take))
+
+
+class StaysStill(unittest.TestCase):
+    # Guards: a press on Agree, Understood, Feedback or Take it moving my screen, in any browser, on my Mac or my phone.
+    def test_no_press_moves_the_screen_in_either_engine_on_either_glass(self):
+        tmp = tempfile.mkdtemp(prefix="clarify-page-test-")
+        try:
+            with trial.kept_up([sys.executable, os.path.abspath(__file__), NN, "serve", tmp], PORT, tmp):
+                r = trial.browsers(STILL, {"TRIAL_BASE": f"http://127.0.0.1:{PORT}"})
+            with open(os.path.join(tmp, "server.log"), errors="replace") as f:
+                logged = f.read()
+        finally:
+            shutil.rmtree(os.path.dirname(serve.pidfile(SKILL)), ignore_errors=True)
+            shutil.rmtree(tmp, ignore_errors=True)
+        seen = [json.loads(line) for line in r.stdout.splitlines() if line.startswith("{")]
+        for s in seen:
+            print(f"{s['engine']}, {s['glass']}: {s['seen']}", flush=True)
+        self.assertNotIn(" missing", r.stdout, "an engine's build is not installed")
+        self.assertEqual(sorted((s["engine"], s["glass"]) for s in seen),
+                         [("chromium", "mac"), ("chromium", "phone"), ("webkit", "mac"), ("webkit", "phone")],
+                         f"the browsers ended early. {r.stderr[-1500:]} {logged[-800:]}")
+        self.assertEqual([s for s in seen if not s["held"]], [])
+
+
 if __name__ == "__main__":
-    unittest.main()
+    if "serve" in sys.argv[1:]:
+        still_serving()
+    else:
+        unittest.main(argv=[sys.argv[0]] + [a for a in sys.argv[1:] if a != NN])

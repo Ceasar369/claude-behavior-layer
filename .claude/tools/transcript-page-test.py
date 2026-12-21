@@ -82,6 +82,15 @@ class WarningTest(unittest.TestCase):
         self.assertEqual(tool.handed("Never type it. Then type `/9-stop` here."), [("type", "", "/9-stop")])
 
 
+class HandOffTest(unittest.TestCase):
+    # Guards: words for another session in a code fence drew no Copy, Type or Send.
+    def test_a_fence_under_its_send_line_draws_the_buttons(self):
+        words = [("p", "Send to session 02."), ("paste", ("02", "Go on."))]
+        self.assertEqual(tool.blocks("Send to session 02.\n\n```\nGo on.\n```"), words)
+        self.assertEqual(tool.blocks(f"Send to session 02.\n\n{tool.START}\n\nGo on.\n\n{tool.END}"), words)
+        self.assertEqual(tool.blocks("Run this.\n\n```\nls\n```")[1], ("pre", "ls"))
+
+
 class RefusedTest(unittest.TestCase):
     """Send while a dialog waits, plain=yes, or with no words: refused."""
 

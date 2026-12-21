@@ -9,12 +9,16 @@ import os
 import shutil
 import sys
 import tempfile
+import time
 import unittest
-from contextlib import redirect_stderr, redirect_stdout
+from contextlib import ExitStack, redirect_stderr, redirect_stdout
 from unittest.mock import patch
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, os.path.join(os.path.dirname(HERE), "lib"))
+import ais  # noqa: E402
+import launch  # noqa: E402
+import outside_talk  # noqa: E402
 import panes  # noqa: E402
 import plans  # noqa: E402
 import registry  # noqa: E402
@@ -204,57 +208,107 @@ class DoorTest(Say):
         self.mine("07", [(45, "Rename the field to amount.")])
         self.assertEqual(self.say("07", "Check the field name.", by="30")[2], 0)
 
-    # Guards: a session typed to another, dropping my ruling on who drives whom.
-    def test_my_sentences_naming_the_reader_ride_whole_calling_it_you(self):
-        self.mine("30", [(2, "Session 13 drives session 07. Ask session 07 for its report. Then rest.")])
-        out, err, code = self.say("07", "Go on with your work.", by="30")
-        self.assertEqual((code, self.typed), (1, []))
-        self.assertIn("  Session 13 drives session 07.\n  Ask session 07 for its report.\n", err)
-        self.assertNotIn("Then rest", err)
-        whole = "Session 13 drives you. Send me your report."
-        self.assertEqual(self.say("07", f"Session 30 asks: {whole}", by="30")[2], 0)
-        # Left out on purpose, with its why, shown to me.
-        out, err, code = self.say("07", "Send me your report.", "30", "--dropped", "Session 13 stopped.")
-        self.assertEqual(code, 0)
-        self.assertIn("Dropped my ruling: Session 13 stopped.", err)
-        # Carried once, the ruling holds no later line.
-        typist.note("07", whole, "30")
-        self.assertEqual(self.say("07", "Any news?", by="30")[2], 0)
+    def opened(self, nn: str, ai: str, by: str):
+        """Session BY's launch page opens seat NN on AI, which reads its first message; returns what hands it a line."""
+        top = os.path.join(self.work.name, nn)
+        sid, row = f"run-{nn}", {"uid": 1, "n": nn, "name": "walk steps drawer", "ai": ai, "status": "booting",
+                                 "message": "Read the brief, whole, and draw."}
+        runs = {SID[n]: {"status": "idle", "pid": 100 + int(n)} for n in SID}
+        for p in (patch.object(launch, "load", return_value=[row]), patch.object(launch, "moves", return_value=[]),
+                  patch.object(launch, "layouts", return_value=[]), patch.object(launch, "launcher", return_value=by),
+                  patch.object(launch, "place", return_value=f"P{nn}"), patch.object(launch, "mark"),
+                  patch.object(launch, "follow"), patch.object(launch, "note"), patch.object(panes, "settle"),
+                  patch.object(launch.uuid, "uuid4", return_value=sid),
+                  patch.object(ais, "RUNS", os.path.join(top, "runs")), patch.object(ais, "folder", lambda word: top),
+                  patch.object(panes, "ids", return_value={f"P{nn}"}), patch.object(outside_talk, "GEMINI", top),
+                  patch.object(registry, "claude_records", side_effect=lambda fresh=False: runs)):
+            p.start()
+            self.addCleanup(p.stop)
+        runs[sid] = {"status": "idle", "pid": 100 + int(nn), "startedAt": (time.time() - 60) * 1000}
+        launch.opening(by, [])
+        self.held[nn] = {**registry.loaded(os.path.join(registry.folder(nn), registry.RECORD)), **ties.tie(by, self.held)}
+        if ai.startswith("codex"):
+            file = os.path.join(top, "sessions", time.strftime("%Y/%m/%d"), "rollout-mine.jsonl")
+            shape = lambda at, words: {"timestamp": at, "type": "event_msg", "payload": {
+                "type": "item_completed", "item": {"type": "UserMessage", "content": [{"type": "text", "text": words}]}}}
+        else:
+            registry.write_whole(os.path.join(registry.folder(nn), registry.STATE), json.dumps({"conversation_id": "abc"}))
+            file = os.path.join(top, "brain", "abc", ".system_generated", "logs", "transcript_full.jsonl")
+            shape = lambda at, words: {"created_at": at, "type": "USER_INPUT",
+                                       "content": f"<USER_REQUEST>\n{words}\n</USER_REQUEST>\n<ADDITIONAL_METADATA>x"}
+        os.makedirs(os.path.dirname(file))
 
-    # Guards: my "Send this message right now" to a session was refused as a dropped ruling.
-    def test_my_words_asking_the_send_pass_its_doors(self):
+        def reads(words: str) -> None:
+            with open(file, "a") as f:
+                f.write(json.dumps(shape(datetime.datetime.now(datetime.timezone.utc).isoformat(), words)) + "\n")
+        with open(os.path.join(registry.folder(nn), registry.FIRST)) as f:
+            reads(f.read().strip())
+        return reads
+
+    # Guards: a session refused its own Codex drawer, whose launch message, riding its start command, read as mine.
+    def test_a_session_types_into_the_outside_ai_it_launched(self):
+        for nn, ai in (("09", "codex-1"), ("14", "gemini-1")):
+            with self.subTest(ai):
+                self.opened(nn, ai, "30")
+                out, err, code = self.say(nn, "The step opens as another screen now. Read the brief again.", by="30")
+                self.assertEqual((err, code), ("", 0))
+
+    # Guards: a kept line read as mine: the door reads a conversation twice, and the first reading used it up.
+    def test_a_line_kept_as_anothers_never_holds_a_claude_session(self):
+        typist.note("07", "Read your mission.", "30")
+        self.mine("07", [(0, "Read your mission.")])
+        self.assertEqual(self.say("07", "Check the field name.", by="30")[1:], ("", 0))
+
+    # Guards: a launch message kept as its launcher's hiding a line I then type there by hand.
+    def test_a_line_i_type_by_hand_into_an_outside_ai_holds_it(self):
+        for nn, ai in (("09", "codex-1"), ("14", "gemini-1")):
+            with self.subTest(ai):
+                reads = self.opened(nn, ai, "30")
+                typist.note(nn, "Draw the phone too.", "30")
+                reads("Draw the phone too.")
+                self.assertEqual(self.say(nn, "Read the brief again.", by="30")[2], 0)
+                reads("Make the step wider.")
+                out, err, code = self.say(nn, "Read the brief again.", by="30")
+                self.assertEqual(code, 1)
+                self.assertIn(f"Refused: I typed into session {nn} within 30 minutes", err)
+
+    # Guards: about 35 launches and messages a day refused over their wording alone.
+    def test_wording_refuses_no_line(self):
+        self.mine("30", [(2, "Session 13 drives session 07. Ask session 07 for its report.")])
+        for line in ("Go on with your work.", "Session 07 and 13 both wait.", "I expect session 07 to finish both."):
+            self.assertEqual(self.say("07", line, by="30")[2], 0, line)
+        self.assertEqual(self.say("07", "Then halt.", by="30")[2], 1)
+        # "Send it", naming no session, sends the draft shown before it, past a wave and my own typing.
         self.wave()
         self.mine("07", [(5, "Rename the field to amount.")])
-        self.mine("30", [(1, "Send this message right now to session 07. Session 13 drives session 07.")])
-        out, err, code = self.say("07", "The field is late.", by="30")
-        self.assertEqual(code, 1)
-        self.assertNotIn("Send this message", err)
-        self.assertIn("  Session 13 drives session 07.\n", err)
-        self.assertEqual(self.say("07", "The field is late. Session 13 drives you.", by="30")[2], 0)
-        # "Send it", naming no session, sends the draft shown before it.
         self.mine("30", [(1, "Send it.")])
         self.assertEqual(self.say("07", "Check the field name.", by="30")[2], 0)
 
-    # Guards: a line typed to a session spoke of that session by its number, as a stranger.
-    def test_a_line_calls_its_own_reader_you(self):
-        self.mine("30", [(2, "I expect session 07 to finish both. Session 07 writes its report, and is done by noon.")])
-        # Even my whole words, dictated, say "you" to their reader.
-        out, err, code = self.say("07", "I expect session 07 to finish both.", by="30")
-        self.assertEqual((code, self.typed), (1, []))
-        self.assertIn('"I expect session 07 to finish both."', err)
-        self.assertIn('Write "you"', err)
-        # Half of it is still a ruling dropped.
-        self.assertIn("  Session 07 writes its report, and is done by noon.\n",
-                      self.say("07", "I expect you to finish both.", by="30")[1])
-        self.assertEqual(self.say("07", "I expect you to finish both. You write your report, and are done by noon.",
-                                  by="30")[2], 0)
-        self.mine("30", [])
-        for line in ("You, session 07, go first. Session 13 follows.", "You are session 07.",
-                     "Sessions 13 and 30 wait on you.", "Read `session 07` in the log.",
-                     "I said \"session 07 goes first\"."):
-            self.assertEqual(self.say("07", line, by="30")[2], 0, line)
-        for line in ("Sessions 07 and 13 both wait.", "Session 7's wave is yours."):
-            self.assertEqual(self.say("07", line, by="30")[2], 1, line)
+    # Guards: my yes to a Ruling telling a session was refused, and the session drafted instead of sending.
+    def test_my_words_telling_a_session_send_and_tell_me_sends_nothing(self):
+        self.mine("07", [(5, "Rename the field to amount.")])
+
+        def sent(words: str, before: str = "") -> bool:
+            self.mine("30", [(1, words)])
+            if before:
+                with open(self.held["30"]["transcript"]) as f:
+                    mine = f.read()
+                with open(self.held["30"]["transcript"], "w") as f:
+                    f.write(json.dumps({"type": "assistant", "message": {"content": [{"type": "text", "text": before}]}})
+                            + "\n" + mine)
+            return self.say("07", "Check the field name.", by="30")[2] == 0
+
+        with self.subTest("my yes"):
+            self.assertTrue(sent("Yes", "**Your move**\n\nRuling: I tell session 07 generation 3 is locked."))
+        for words in ("Just tell it not to launch the next stage.", "Just tell it to hold the next stage.",
+                      "Can you tell them to wait?", "Please tell your lead the same."):
+            with self.subTest(words):
+                self.assertTrue(sent(words))
+        for words in ("Tell me where we stand.", "Can you please tell me which session is late?",
+                      "I could not tell which session drew it.", "I can't tell it apart from the other.",
+                      "Don't tell it yet.", "What do I tell them?", "One page must show the reader one theme."):
+            with self.subTest(words):
+                self.assertFalse(sent(words))
 
 
 class SendNowTest(Say):
@@ -344,7 +398,7 @@ class TypedTest(unittest.TestCase):
         """Who that session's close reads as typing LINE: "" is me."""
         return typist.typer(typist.into("07"), line, "2999")
 
-    # Guards: AB-4: 1100's resume typed "Resume the drive." through lib/panes.py's say, kept nowhere, so a close read it as mine.
+    # Guards: AB-4: 1100's resume typed "Resume the drive." through lib/panes.py's say, its typer kept nowhere, so a close read it as mine.
     def test_a_line_typed_with_no_press_of_mine_reads_as_not_mine(self):
         self.assertTrue(panes.say("P07", "Resume the drive."))
         self.assertEqual(self.typer("Resume the drive."), typist.TOOL)
@@ -357,6 +411,24 @@ class TypedTest(unittest.TestCase):
         panes.say("P07", "My draft.", enter=False)
         self.assertEqual((self.typer("Go on."), self.typer("My draft.")), ("", ""))
 
+    # Bug: a press of Send on a session's page read as me talking with it, so its next ask never woke its driver.
+    def test_only_a_sentence_i_typed_is_talk(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            talk = os.path.join(tmp, "talk.jsonl")
+            now = time.strftime("%Y-%m-%dT%H:%M:%S.000Z", time.gmtime(time.time() + 2))
+            for line, press, heard in (("Why does it wait on a question?", False, True), ("yes", False, True),
+                                       ("/1-team", False, False), ("/thinker-advisor 03", False, False),
+                                       ("/3-thinker my themes and who sees them", False, True),
+                                       ("/1-team Side note: keep both looks.", True, False), ("Go on.", True, False)):
+                with self.subTest(line):
+                    if press:
+                        with panes.pressed():
+                            panes.say("P07", line)
+                    with open(talk, "w") as f:
+                        f.write(json.dumps({"type": "user", "timestamp": now, "message": {"content": line}}) + "\n")
+                    with patch.object(registry, "entries", return_value={"07": {"transcript": talk}}):
+                        self.assertEqual(typist.talking("07", "13"), heard)
+
     def test_a_seats_typed_lines_go_with_it(self):
         panes.say("P07", "Resume the drive.")
         # A new claim of 07 reads none of the last seat's lines.
@@ -367,6 +439,38 @@ class TypedTest(unittest.TestCase):
         self.claim("13", "2026-12-09T21:00:00")
         panes.say("P13", "Resume the drive.")
         self.assertEqual(sorted(os.listdir(os.path.dirname(typist.path("13")))), ["13.jsonl"])
+
+
+class BackgroundTest(unittest.TestCase):
+    # Guards: a background session took seat 03 naming the pane it left, session 07's, and no Send reached it.
+    BG = {"pid": 1730, "sessionId": SID["05"], "kind": "bg", "jobId": "c683590a"}
+    PANES = {"P07": "/dev/ttys003", "PA": "/dev/ttys009"}
+
+    def look(self, procs: dict):
+        return (patch.object(registry, "claude_records", lambda fresh=False: {SID["05"]: self.BG}),
+                patch.object(panes.ports, "everything", lambda: procs),
+                patch.object(panes, "terminals", lambda within=0: self.PANES),
+                patch.object(registry, "repane", lambda nn, p: self.repaned.append(p)))
+
+    def test_a_background_seat_reaches_its_attach_pane_and_never_the_pane_it_left(self):
+        self.repaned, record = [], {"number": "03", "session_id": SID["05"], "pane": "P07"}
+        none = {1730: (1726, "", "ttys007", "claude bg-spare --bg-spare x.sock")}
+        shown = {**none, 9: (8, "", "ttys009", "claude attach c683590a")}
+        with ExitStack() as s:
+            [s.enter_context(p) for p in self.look(none)]
+            self.assertEqual(panes.pane(record, 1730), "")
+        with ExitStack() as s:
+            [s.enter_context(p) for p in self.look(shown)]
+            self.assertEqual(panes.pane(record, 1730), "PA")
+        self.assertEqual(self.repaned, ["", "PA"])
+
+    def test_a_background_session_claims_no_pane_from_its_inherited_iterm_id(self):
+        self.repaned = []
+        none = {1730: (1726, "", "ttys007", "claude bg-spare --bg-spare x.sock")}
+        with ExitStack() as s:
+            [s.enter_context(p) for p in self.look(none)]
+            s.enter_context(patch.dict(os.environ, {"CLAUDE_PID": "1730", "ITERM_SESSION_ID": "w1t0p3:P07"}))
+            self.assertEqual(panes.me(), "")
 
 
 class CeilingTest(unittest.TestCase):

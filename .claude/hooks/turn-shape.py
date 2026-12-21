@@ -1,8 +1,9 @@
 #!/usr/bin/env python3
-"""turn-shape.py — a turn with a long sentence, title or body, a title naming an item, a late Your move, a hand-off inside a copy block, an unchanged Running, a move's pronoun naming nothing or a filler word is held once."""
+"""turn-shape.py — a long sentence, title or body, a title naming an item, a pronoun naming nothing or a filler word leaves its session a lesson; a body past 16 sentences, a late Your move, a hand-off inside a copy block, an unchanged Running, an advisor's command naming no session or a Wait naming no step is held once."""
 
-# A sentence holds only past SENTENCE_HOLD, so a slip of a word or two passes, and still asks nine.
-# The hold names each sentence it counted, so one retry is enough; held once, a turn ends the second time.
+# A wording slip never holds a turn: it reaches the session's next message, by lib/turn_lessons.py.
+# A sentence counts only past TURN_HOLD, so a slip of a few words passes, and still asks nine.
+# Held once, a turn ends the second time.
 
 import json
 import os
@@ -17,29 +18,23 @@ import transcripts  # noqa: E402
 import turn_lessons  # noqa: E402
 import typist  # noqa: E402
 from items import HEADING  # noqa: E402
-from sentences import (BODY_MAX, FENCE, UNSEEN, LABEL, SEND_TO, SENTENCE_HOLD, SENTENCE_MAX, TITLE_MAX,  # noqa: E402
-                       fillers, outside, prose, sentences, title_words)
+from sentences import (BODY_HOLD, BODY_MAX, FENCE, UNSEEN, LABEL, HANDOFF_SHAPE, SEND_TO, SENTENCE_MAX, TITLE_MAX,  # noqa: E402
+                       TURN_HOLD, fillers, outside, prose, sentences, title_words)
 from transcripts import MOVE  # noqa: E402
 
-WHY = ("Why: I read every turn at a glance, between sessions. "
-       "A long line makes me stop and read it twice.")
-REDO = ("Change the wording only. Redo no work, and run no tool. "
-        "Cut words. Never split a sentence into more.")
 # A long body may move into one of the skills it names: the only tool it runs.
 MOVE_IT = ("Redo no work. Cut the body, or run the one skill named. "
            "Cut words. Never split a sentence into more.")
 
 TITLE = re.compile(r"^#\s+(.+?)\s*#*\s*$")
 # A title naming an item, or ending on a verdict, never its subject:
-# talking.md's "Name the subject, never the category". From 22 to 26
-# November seven turns titled so were misread, "Item 17: agree" among them.
+# talking.md's "Name the subject, never the category".
 ITEM_TITLE = re.compile(r"^items?\s+\d+|\b(?:agree|agreed|feedback|take)[.!]?$", re.I)
 # A copy block right under this line holds words another session reads.
 # I read them first, so its sentences count as the body's do.
 SEND = re.compile(rf"^{SEND_TO}\.$")
 # A line in one of talking.md's five hand-off shapes, whole.
-HANDOFF = re.compile(rf"^(?:{SEND_TO}\.|" r"Send my verdicts on session \d{2}['’]s page\.|"
-                     r"Type `[^`\n]+`(?: here| in session \d{2})?\.|Paste `[^`\n]+` into [^\n]+\.)$")
+HANDOFF = re.compile(rf"^{HANDOFF_SHAPE}\.$")
 
 
 # Where the body ends: Done, Running, Your move, or a wave's first item.
@@ -132,9 +127,8 @@ EMPTY = set("""a an the i you we me my your our us and or but so then now once w
 SUBJECT = (":", ".", ";", ",", "", "i", "you", "we", "to", "then", "now", "also", "and", "may", "shall", "should", "can")
 # A lone session that acts on "it" or "them" is never what it acts on.
 ACTS_ON = re.compile(r"\bsession \d{2}\s+\w+s\s+(?:it|them|both|these|those|this|that)\b", re.I)
-PRONOUNS = ("Your move says \"{word}\", and nothing before it there names what \"{word}\" is. I rule from that line "
-            "alone: write the name in its place, as \"Ruling: Codex may write your library.\", never "
-            "\"Ruling: I build both now.\" Nine words too few → a second short sentence.")
+PRONOUNS = ("Your last turn's move said \"{word}\", and nothing before it there named what \"{word}\" is. "
+            "Write the name in its place, as \"Ruling: Codex may write your library.\"")
 
 
 def named(before: str) -> bool:
@@ -176,11 +170,12 @@ def unneeded(text: str, session_id: str) -> list:
 
 
 def advisor(session_id: str) -> bool:
-    """Whether this session holds the advisor's seat: its name ends in advisor."""
+    """Whether this session holds an advisor's seat, by advising.seated()."""
     try:
+        import advising
         import registry
         n = registry.number_of(session_id)
-        return bool(n) and (registry.entries().get(n) or {}).get("title", "").endswith("-advisor")
+        return bool(n) and advising.seated((registry.entries().get(n) or {}).get("title", ""))
     except Exception:
         return False
 
@@ -255,30 +250,29 @@ def late(text: str) -> str:
 
 
 def faults(text: str) -> list:
-    """Each fault as (kind, count, what the hold says); a title naming an item counts 0."""
+    """Each fault as (kind, count, its words); see lesson_only() for which leave a lesson, which hold."""
     told, title_seen = [], False
     for line in prose(text):
         if (m := TITLE.match(line)) and not title_seen:
             title_seen = True
             if ITEM_TITLE.search(m.group(1)):
-                told.append(("title", 0, f"Your title \"{m.group(1)}\" names an item or a verdict. "
+                told.append(("title", 0, f"Your last turn's title \"{m.group(1)}\" named an item or a verdict. "
                                          f"Title the turn by its subject, {TITLE_MAX} words or fewer."))
             elif (count := title_words(m.group(1))) > TITLE_MAX:
-                told.append(("title", count, f"Your title \"{m.group(1)}\" has {count} words. "
-                                             f"Cut it to {TITLE_MAX} words or fewer."))
+                told.append(("title", count, f"Your last turn had a title of {count} words. Keep it to {TITLE_MAX}."))
             continue
-        for shown, count in sentences(line):
-            if count > SENTENCE_HOLD:
-                told.append(("sentence", count, f"This sentence has {count} words: \"{shown}\". "
-                                                f"Cut it to {SENTENCE_MAX} words or fewer. Never split it."))
+        for _, count in sentences(line):
+            if count > TURN_HOLD:
+                told.append(("sentence", count, ""))
     for line in handed(text):
-        for shown, count in sentences(line):
-            if count > SENTENCE_HOLD:
-                told.append(("sentence", count, f"This sentence, handed to another session, has {count} words: "
-                                                f"\"{shown}\". Cut it to {SENTENCE_MAX} words or fewer. Never split it."))
+        for _, count in sentences(line):
+            if count > TURN_HOLD:
+                told.append(("sentence", count, ""))
     n = body(text)
-    if n > BODY_MAX:
+    if n > BODY_HOLD:
         told.append(("body", n, LONG.format(n=n, max=BODY_MAX)))
+    elif n > BODY_MAX:
+        told.append(("body", n, f"Your last turn had a body of {n} sentences. Keep it to {BODY_MAX}."))
     for line in inside(text):
         told.append(("handoff", 0, f"The hand-off \"{line}\" sits inside the copy markers. Move it to the line "
                                    f"above the opening marker: inside, the copy takes it, and no button draws."))
@@ -288,36 +282,30 @@ def faults(text: str) -> list:
     if word := unnamed(text):
         told.append(("pronoun", 0, PRONOUNS.format(word=word)))
     for word in fillers(text):
-        told.append(("filler", 0, f"\"{word}\" is filler: it earns no place. Cut it."))
+        told.append(("filler", 0, f"Your last turn used the filler word \"{word}\". It earns no place: cut it."))
     return told
 
 
-def lesson(found: list) -> str:
-    """One line naming what was held, for the session's next turn."""
-    parts = []
+def lesson_only(kind: str, count: int) -> bool:
+    """Whether this fault leaves a lesson and holds nothing: wording, and a body of 9 to BODY_HOLD sentences."""
+    return kind in ("title", "sentence", "pronoun", "filler") or kind == "body" and count <= BODY_HOLD
+
+
+def lessons(found: list) -> list:
+    """The lesson lines of the faults that hold nothing, the sentences of one turn in one line."""
     counts = sorted({n for kind, n, _ in found if kind == "sentence"})
+    out = []
     if counts:
-        listed = str(counts[-1]) if len(counts) == 1 else \
+        listed = " and ".join(map(str, counts)) if len(counts) < 3 else \
             ", ".join(map(str, counts[:-1])) + f" and {counts[-1]}"
-        parts.append(f"sentences of {listed} words")
-    if any(kind == "late" for kind, _, _ in found):
-        parts.append("text after Your move")
-    if any(kind == "title" and not n for kind, n, _ in found):
-        parts.append("a title naming an item, not its subject")
-    parts += [f"a title of {n} words" for kind, n, _ in found if kind == "title" and n]
-    parts += [f"a body of {n} sentences" for kind, n, _ in found if kind == "body"]
-    if any(kind == "handoff" for kind, _, _ in found):
-        parts.append("a hand-off inside the copy markers")
-    if any(kind == "running" for kind, _, _ in found):
-        parts.append("a Running section unchanged")
-    if any(kind == "wait" for kind, _, _ in found):
-        parts.append("a Wait naming no step it needs")
-    if any(kind == "pronoun" for kind, _, _ in found):
-        parts.append("a pronoun in Your move naming nothing")
-    if any(kind == "filler" for kind, _, _ in found):
-        parts.append("a filler word")
-    return (f"Your last turn was held for {'; '.join(parts)}. "
-            f"Keep each sentence to {SENTENCE_MAX} words as you write.")
+        out.append(f"Your last turn had {'a sentence' if len(counts) == 1 else 'sentences'} of {listed} words. "
+                   f"Keep each to {SENTENCE_MAX}.")
+    return out + [what for kind, n, what in found if kind != "sentence" and lesson_only(kind, n)]
+
+
+def holds(found: list) -> list:
+    """The faults that hold the turn."""
+    return [f for f in found if not lesson_only(f[0], f[1])]
 
 
 def main() -> None:
@@ -340,12 +328,12 @@ def main() -> None:
         found = []
     # A Wait naming no step it needs stalls the work, read or not: no wording.
     found += [("wait", 0, UNNEEDED.format(nn=nn)) for nn in unneeded(said, event.get("session_id") or "")]
-    if found:
-        told = [said for _, _, said in found]
+    turn_lessons.leave(event.get("session_id") or "", *lessons(found))
+    if held := holds(found):
+        told = [said for _, _, said in held]
         count(event.get("session_id") or "", told)
-        turn_lessons.leave(event.get("session_id") or "", lesson(found))
-        redo = MOVE_IT if any(kind == "body" for kind, _, _ in found) else REDO
-        print(json.dumps({"decision": "block", "reason": "\n".join(told + [WHY, redo, UNSEEN])}))
+        more = [MOVE_IT] if any(kind == "body" for kind, _, _ in held) else []
+        print(json.dumps({"decision": "block", "reason": "\n".join(told + more + [UNSEEN])}))
 
 
 def count(session_id: str, told: list) -> None:

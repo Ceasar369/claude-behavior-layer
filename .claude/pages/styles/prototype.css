@@ -91,7 +91,54 @@ header.top.prototype button#send[hidden] {
   display: none;
 }
 header.top.prototype button#back {
+  flex: none;
   margin-right: 8px;
+}
+/* Inside a session's tab the library is elsewhere: nothing to go back to. */
+html.slim header.top.prototype button#back {
+  display: none;
+}
+@media (hover: none) and (pointer: coarse) {
+  header.top.prototype button#back {
+    min-width: 44px;
+    min-height: 44px;
+  }
+  header.top.prototype button#back span {
+    display: none;
+  }
+}
+/* A drawer's number, its company's circle beside it. */
+.chip.g:has(> .mk) {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 2px 6px;
+}
+/* Opened alone, All prototypes leads and the family goes: the rail names it. */
+header.top.prototype button#back {
+  order: 0;
+}
+html:not(.slim) header.top.prototype:has(#back) .who {
+  display: none;
+}
+header.top.prototype .pp-title :is(b, .now) {
+  font-size: 14px;
+}
+header.top.prototype .pp-title .now {
+  font-size: 13px;
+}
+/* My words, under a first round still being drawn. */
+.empty:has(.asked) {
+  flex-direction: column;
+  gap: 14px;
+}
+.empty p.asked {
+  max-width: 60ch;
+  font-size: 14px;
+  font-weight: 400;
+  color: var(--text);
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
 }
 /* Point, Box, Arrow and Differences are outlined, and coloured while on.
      A panel's toggle is its side's bar, filled while the panel is open. */
@@ -185,7 +232,7 @@ header.top.prototype .acts {
 }
 /* Short of room, each menu's button drops its label, keeping its value
      and its tip. */
-@media (max-width: 1500px) {
+@media (max-width: 1200px) {
   header.top.prototype .pp-size > summary .lab {
     display: none;
   }
@@ -331,17 +378,16 @@ header.top .pills button {
   max-width: calc(100% - 12px);
   overflow: hidden;
   text-overflow: ellipsis;
-  white-space: nowrap;
+  text-align: right;
+  white-space: pre;
 }
 /* The Size menu: its button names the size picked, or how many; its list
-     drops under it, each size ticked while its frame shows. Open, a link
-     beside Look, wears the same button. */
+     drops under it, each size ticked while its frame shows. */
 .pp-size {
   position: relative;
   flex: none;
 }
-.pp-size > summary,
-a.pp-open {
+.pp-size > summary {
   flex: none;
   box-sizing: border-box;
   text-decoration: none;
@@ -420,8 +466,8 @@ header.top .pp-size-list button:hover {
   border-color: var(--blue);
   background: var(--blue);
 }
-/* The Zoom menu: its slider, then its checkpoints, each centred under the
-     place its value puts the slider's 16px thumb. */
+/* The Screenshots tab's Zoom menu: its slider, then its checkpoints, each
+     centred under the place its value puts the slider's 16px thumb. */
 #zoom-at {
   width: 304px;
   margin: 8px 8px 2px;
@@ -483,6 +529,19 @@ header.top .pp-stops button.on {
   width: 100%;
   height: 100%;
 }
+/* Every thumb is a widescreen's shape, whatever size is picked: its
+     caption wraps under it, never widens it. */
+.pp-run > .pp-thumb {
+  width: 128px;
+}
+.pp-run .pp-fw {
+  height: 72px;
+  background: #000;
+}
+/* A still of another shape shows whole, on black: a phone fills the height. */
+.pp-run .pp-fw > img {
+  object-fit: contain;
+}
 /* A still not drawn yet. */
 .pp-fw.waits {
   background: var(--panel);
@@ -510,11 +569,24 @@ header.top .pp-stops button.on {
   text-overflow: ellipsis;
   white-space: nowrap;
 }
+/* Two rows: the variation, group and number, then the look's title whole,
+     wrapped. Only a variation's direction, a sentence, is cut. */
+.pp-tcap.rows > span {
+  display: block;
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+.pp-tcap.rows > .said {
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
 .pp-thumb.view .pp-tcap {
   color: var(--text);
 }
 .pp-tick {
   position: absolute;
+  z-index: 1;
   top: 4px;
   right: 4px;
   width: 18px;
@@ -744,174 +816,6 @@ header.top.prototype button#diff.on {
     calc(var(--cut, 60%) - var(--handle) / 2)
     var(--handle)
     minmax(0, 1fr);
-}
-/* The Steps tab: Who, Where and How, each a dropdown as wide as the panel;
-     what can happen here, a button each, under its group's colour; what I
-     press next; every step's chart. */
-#tab-steps .pp-size {
-  display: block;
-  min-width: 0;
-}
-#tab-steps .pp-size[hidden] {
-  display: none;
-}
-/* Only Where grows, between its arrows: Who and How stand their height,
-     stacked from the tab's top. */
-#tab-steps .pp-walk > .pp-size {
-  flex: 1;
-}
-#tab-steps .pp-size > summary {
-  display: flex;
-  height: 30px;
-  font-size: 13px;
-  overflow: hidden;
-}
-#tab-steps .pp-size > summary .lab {
-  color: var(--dim);
-  white-space: pre;
-}
-#tab-steps .pp-walk {
-  display: flex;
-}
-.pp-walk .pp-size > summary {
-  border-left-width: 0;
-  border-right-width: 0;
-  border-radius: 0;
-}
-#tab-steps .pp-walk > button,
-#fl-all {
-  flex: none;
-  height: 30px;
-  padding: 0 10px;
-  font: inherit;
-  font-size: 13px;
-  font-weight: 700;
-  background: var(--bg);
-  color: var(--text);
-  border: 2px solid var(--line);
-  border-radius: 4px 0 0 4px;
-  cursor: pointer;
-}
-#tab-steps .pp-walk > button:last-child {
-  border-radius: 0 4px 4px 0;
-}
-#fl-all {
-  border-radius: 4px;
-}
-#tab-steps button:disabled {
-  opacity: 0.5;
-  cursor: default;
-}
-#tab-steps .pp-size-list {
-  width: 100%;
-  box-sizing: border-box;
-  max-height: 50vh;
-  overflow-y: auto;
-}
-#tab-steps .pp-size-list button {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  width: 100%;
-  padding: 6px 8px;
-  border: 0;
-  border-radius: 4px;
-  background: none;
-  color: var(--text);
-  font: inherit;
-  font-size: 13px;
-  text-align: left;
-  cursor: pointer;
-}
-#tab-steps .pp-size-list button:hover {
-  background: var(--hover);
-}
-.fl-sec,
-#fl-ends,
-.fl-group {
-  display: flex;
-  flex-direction: column;
-  gap: 6px;
-}
-.fl-sec[hidden] {
-  display: none;
-}
-#fl-ends {
-  gap: 10px;
-}
-.fl-group,
-#fl-said {
-  --end: var(--line);
-}
-:is(.fl-group, #fl-said).well {
-  --end: var(--green);
-}
-:is(.fl-group, #fl-said).fails {
-  --end: var(--red);
-}
-:is(.fl-group, #fl-said).rejected {
-  --end: #fb923c;
-}
-:is(.fl-group, #fl-said).hold {
-  --end: var(--gold);
-}
-.fl-group.state {
-  --end: var(--blue);
-}
-.fl-head {
-  font-size: 11px;
-  font-weight: 700;
-  color: var(--end);
-}
-.fl-end {
-  min-height: 28px;
-  padding: 5px 10px;
-  font: inherit;
-  font-size: 13px;
-  text-align: left;
-  color: var(--text);
-  background: var(--bg);
-  border: 1px solid var(--line);
-  border-left: 3px solid var(--end);
-  border-radius: 0 4px 4px 0;
-  cursor: pointer;
-}
-.fl-end:hover:not(:disabled) {
-  background: var(--hover);
-}
-.fl-end.on {
-  border-color: var(--end);
-  background: color-mix(in srgb, var(--end) 16%, var(--bg));
-}
-#fl-said {
-  display: flex;
-  flex-direction: column;
-  gap: 2px;
-  margin: 0;
-  padding: 8px 10px;
-  font-size: 14px;
-  line-height: 1.5;
-  background: var(--bg);
-  border-left: 3px solid var(--end);
-  border-radius: 0 4px 4px 0;
-}
-#fl-said .dim {
-  color: var(--dim);
-}
-/* Its id, #items, lends the chart the charts' look, never the page's
-     padding. */
-#items.fl-chart {
-  flex: 1;
-  align-self: stretch;
-  min-width: 0;
-  padding: 0;
-  overflow: auto;
-}
-.fl-chart pre.wait {
-  display: none;
-}
-.fl-chart g.node {
-  cursor: pointer;
 }
 .pk-part {
   display: flex;
@@ -1320,15 +1224,8 @@ header.top.prototype button#diff.on {
     --handle: 44px;
   }
   .pk-card,
-  .pk-bar,
-  #tab-steps .pp-size > summary,
-  #tab-steps .pp-walk > button,
-  #fl-all,
-  .fl-end {
+  .pk-bar {
     min-height: 44px;
-  }
-  #tab-steps .pp-walk > button {
-    min-width: 44px;
   }
   .pk-pane {
     position: absolute;
@@ -1357,8 +1254,71 @@ header.top.prototype button#diff.on {
     overflow: visible;
     padding: 12px;
   }
-  /* The steps' chart fits the room its box gives it. */
-  .pp-stage:has(> .fl-chart) {
-    height: 70dvh;
+  /* One drawn from my own words: the tools in one row that scrolls, then the frame, then the panel under it, my
+     message before the variations. The page scrolls as one, and nothing covers the frame. */
+  html:not(.slim)
+    header.top.prototype:has(#back)
+    .pp-title:has(.now:not(:empty))
+    b {
+    display: none;
+  }
+  body:has(.pk-pane.alone) header.top.prototype .mid::before {
+    display: none;
+  }
+  body:has(.pk-pane.alone) header.top.prototype .st-tools {
+    display: flex;
+    flex: 1 0 100%;
+    order: 4;
+    align-items: center;
+    gap: 6px;
+    min-width: 0;
+    overflow-x: auto;
+    scrollbar-width: none;
+  }
+  body:has(.pk-pane.alone) header.top.prototype .st-tools summary {
+    min-height: 44px;
+  }
+  /* A list inside a row that scrolls would be cut by it. */
+  body:has(.pk-pane.alone) header.top .pp-size-list {
+    position: fixed;
+    top: auto;
+    left: 12px;
+  }
+  body:has(> header.top.prototype) > main:has(> #main):has(> .pk-pane.alone) {
+    flex-direction: column;
+    overflow: hidden auto;
+  }
+  main:has(> .pk-pane.alone) > #main {
+    order: -1;
+    flex: none;
+    overflow: visible;
+  }
+  .pk-pane.alone {
+    position: static;
+    flex: none;
+    border-top: 1px solid var(--line);
+  }
+  #pane.pk-pane.alone,
+  #pane.alone > .pk-tab:not([hidden]),
+  #pane.alone .pk-part {
+    display: flex;
+    flex: none;
+    height: auto;
+    overflow: visible;
+  }
+  #pane.alone > .pk-tab:not([hidden]) {
+    gap: 12px;
+  }
+  #pane.pk-pane.alone[hidden] {
+    display: none;
+  }
+  .pk-pane.alone #pk-feedback {
+    order: -1;
+  }
+  .pk-pane.alone .pk-grip,
+  .pk-pane.alone ~ #main > :is(#gallery, #pickbar),
+  .pk-pane.alone ~ #main > #pbar:not(:has(#sheet > *)),
+  .pk-pane.alone ~ #main > #pbar > :not(#sheet) {
+    display: none;
   }
 }

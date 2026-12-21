@@ -32,7 +32,7 @@ Nothing names a target → ask me for it, and take nothing.
 
 `whom.md`, beside this file, holds the table of who drives or watches whom.
 
-No row matches → nobody drives or watches. No skill step and no Wait starts one: the session you wait on types into your pane. Helpers launched together never do.
+No row matches → nobody drives or watches. One you launched wakes you by itself. A Wait naming any other wakes nobody.
 
 ## Helpers launched together
 
@@ -51,7 +51,7 @@ python3 .claude/tools/successor.py take NN SS …
 python3 .claude/tools/successor.py take NN SS --topic "<the topic>"
 ```
 
-A drive outside a flow's chain needs my latest words naming the session by number, or my yes to your last turn's Ruling naming it so. `Refused SS` → another session drives it, or my words never asked it. Nothing is taken: it reaches me.
+`Refused SS` → another drives it, or I spoke to it since. Nothing is taken: it reaches me.
 
 **A team, your own plan.**
 
@@ -65,17 +65,19 @@ Its last line, `Next:`, is your next step. Follow it, and each `Next:` line `dri
 
 ## Step 2 — Wait
 
-End your turn. Its move is a Wait naming the sessions, unless something still waits on me. `.claude/hooks/unwatched.py` then arms your one wait by itself. It covers every session you drive and watch, each on the bookmark its record keeps. Never arm it yourself.
+End your turn. Its move is a Wait naming the sessions, unless something still waits on me. `.claude/hooks/unwatched.py` then arms your one wait by itself. It covers every session you drive, watch or launched, each on the bookmark its record keeps. Never arm it yourself.
 
-The wait starts your turn the moment it ends. Read the file it names, whole. Its first lines name each session that woke it, its state, and its move, word for word. Each block's head says what you do with it, and ends on its `State:`.
+The wait starts your turn the moment it ends. Its first lines name each session that woke it, its state, and its move, word for word. Each block's head says what you do with it, and ends on its `State:`.
 
-"Nothing can wake this wait." → do what each named session waits on, or close it. It tells you once.
+"Nothing can wake this wait." → do what each named session waits on, or close it.
+
+Your own wave waits on my page → act on each wake all the same. I must act, something broke, or a work went live → say it. Anything else → handle it, and answer one line alone, with no title and no move: "Still waiting on session 11."
 
 My ask to clarify, mid-wait, runs `2-clarify`, with my words.
 
 ## Step 3 — A target asks
 
-`protocol-a-target-asks.md` rules this moment.
+`protocol-a-target-asks.md` rules this moment, and says whose each ask is. A drive I ordered wakes you on every one.
 
 Answer only from my rulings: this conversation, your mission, the agreed items, your thinker's conversation. Settled → type the answer as me, at once. It shows under Done. A Ruling it asks that no stop holds → type my yes. On one topic, answer only that topic.
 
@@ -85,7 +87,7 @@ python3 .claude/tools/panes.py say --to SS --line "<one paragraph, in my voice>"
 
 Every line any skill types into a pane goes through `panes.py say`. It prints the pane it typed into: the line is typed. A note opening "Typed" names a busy reader: the line waits in line. Never type it again. No pane printed → nothing was typed. Its sentence opening "Refused" stands, and names its route. Any other → say it again, three tries in all. A `say` the permission check refuses leaves that step unproven: say so in the turn.
 
-Every wave of a session you drive is yours to send. Mark every item, then send the whole wave at once, with no yes of mine:
+Every wave of a session whose asks are yours is yours to send. Mark every item, then send the whole wave at once, with no yes of mine:
 
 ```
 python3 .claude/tools/clarify-page.py rule SS --item N --agree
@@ -173,20 +175,18 @@ python3 .claude/tools/drive.py unrevise NN
 Watching acts on nothing, and tells me at once. Say back what you watch it for, and what ends it, one line each. Then take it, in the same turn:
 
 ```
-python3 .claude/tools/follow.py take NN SS --mine "<my words asking it, as I typed them>" --for "<what you watch it for>" --ends "<what ends it>"
+python3 .claude/tools/follow.py take NN SS --for "<what you watch it for>" --ends "<what ends it>"
 ```
-
-You read what my words mean, whatever they are. The quote names the session, by number or title. My yes to your Ruling → quote that Ruling.
 
 My advisor and a second opinion take it at once, with no say-back, by their row:
 
 ```
-python3 .claude/tools/follow.py take NN SS --waves --mine "<my words asking it, as I typed them>" --for "<its row's watcher, and what it watches for>" --ends "<its row's end>"
+python3 .claude/tools/follow.py take NN SS --waves --for "<its row's watcher, and what it watches for>" --ends "<its row's end>"
 ```
 
 | Watcher | Wakes on | Ends |
 |---|---|---|
-| My advisor | What waits on me, a move naming it, and its next turn after your Action names it | When I stop it |
+| My advisor | What waits on me, a move naming it, its next turn once I typed where your Action sent me, and its turn's end while you wait on its work or typed into it | When I stop it |
 | A second opinion | The same | Its group's last flow is built |
 
 Each wake, its end and its release: `watching.md`, beside this file.

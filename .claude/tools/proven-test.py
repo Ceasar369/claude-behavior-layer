@@ -2,6 +2,7 @@
 """Check when proven.py lets a team lead skip a re-run, on a made-up project."""
 
 import importlib.util
+import io
 import os
 import shutil
 import subprocess
@@ -27,7 +28,7 @@ def run(at: int, kind: str = "passed", ran=(FILE,), **more) -> dict:
 
 
 class Proven(unittest.TestCase):
-    def said(self, runs: list, changed: tuple = (0, "")) -> tuple:
+    def said(self, runs: list, changed: tuple = (0, "x")) -> tuple:
         return proven.verdict(FILE, "33", runs, LANES, changed=lambda paths: changed)
 
     # Guards: a lead running again a package's type and style checks its builder had just passed.
@@ -82,6 +83,45 @@ class Proven(unittest.TestCase):
             # A file named alone never takes its folder's time.
             self.assertEqual(proven.newest(["code/machine/a.ts"]), (100.0, "code/machine/a.ts"))
 
+    # Guards: a test of my own tools rerun green on unchanged tools, as no tool-tests.py run was ever read.
+    def test_a_tool_tests_green_run_proves_it_until_its_three_folders_change(self):
+        tab = proven.page.tool("tests-page")
+        folder = tempfile.mkdtemp(prefix="proven-test-")
+        self.addCleanup(shutil.rmtree, folder, True)
+        tools, limit = os.path.join(folder, "tools.log"), os.path.join(folder, "log")
+        with open(tools, "w") as f:
+            f.write("100 · green · .claude/tools/x-test.py · 4s · claude  · pid 7\n"
+                    "200 · red · .claude/tools/y-test.py · 4s · claude  · pid 8\n")
+        open(limit, "w").close()
+        with patch.object(tab, "TOOL_LOG", tools), patch.object(tab, "LIMIT_LOG", limit):
+            runs = proven.kept_runs()
+        self.assertEqual([(t["ran"], t["kind"]) for t in runs],
+                         [([".claude/tools/x-test.py"], "passed"), ([".claude/tools/y-test.py"], "failed")])
+        self.assertEqual(proven.reads(".claude/tools/x-test.py", LANES), list(proven.TOOLS))
+        said = lambda path, changed: proven.verdict(path, "", runs, LANES, changed=lambda paths: changed)
+        self.assertEqual(said(".claude/tools/x-test.py", (99, "x")),
+                         (True, f"green at {tab.clock(100)}, and nothing it reads changed since"))
+        self.assertIn(".claude/lib/page.py changed at", said(".claude/tools/x-test.py", (101, ".claude/lib/page.py"))[1])
+        self.assertIn("was red", said(".claude/tools/y-test.py", (0, ""))[1])
+        self.assertEqual(said(".claude/tools/z-test.py", (0, "")), (False, "no session has run it"))
+        # A copy outside git finds nothing it reads: never proven.
+        self.assertEqual(said(".claude/tools/x-test.py", (0, "")), (False, "none of what it reads is found on disk"))
+
+    # Guards: one session rerunning another's green files, seconds after they passed.
+    def test_green_asks_every_sessions_runs_and_names_whose_run_proves_it(self):
+        ok, why = proven.verdict(FILE, "", [run(100, seat="21")], LANES, changed=lambda paths: (99, "x"))
+        self.assertTrue(ok)
+        self.assertIn(", by session 21, and nothing", why)
+        judged = proven.verdict
+        with patch.object(proven, "kept_runs", return_value=[run(100, seat="21")]), \
+                patch.object(proven, "lanes", return_value=LANES), \
+                patch.object(proven, "verdict", lambda *a: judged(*a, changed=lambda paths: (99, "x"))), \
+                patch("sys.stdout", new_callable=io.StringIO) as out:
+            self.assertEqual(proven.main(["green", FILE, "code/checks/t.test.ts"]), 0)
+        self.assertEqual(out.getvalue().splitlines()[1:], ["run it · code/checks/t.test.ts · no session has run it",
+                                                           "1 of 2 proven."])
+        self.assertTrue(out.getvalue().startswith(f"proven · {FILE} · green at "))
+
 
 TEST = "code/machine/frontend/src/a.test.ts"
 
@@ -113,6 +153,14 @@ class Imports(unittest.TestCase):
     def said(self, lane=("code/machine/", "package.json")) -> tuple:
         return proven.verdict(TEST, "33", [run(500, ran=[TEST])],
                               [{"name": "machine", "folders": ["machine/frontend"], "runs": list(lane)}])
+
+    # Guards: a package no lane names, the almanac, never proven however long it stayed green.
+    def test_a_package_no_lane_names_reads_its_folder_and_what_every_lane_shares(self):
+        self.write("code/book/package.json", "{}")
+        held = [{"name": "a", "folders": ["a"], "runs": ["code/a/", "package.json", "biome.json"]},
+                {"name": "b", "folders": ["b"], "runs": ["code/b/", "package.json"]}]
+        self.assertEqual(proven.reads("code/book/test/x.test.ts", held), ["code/book/", "package.json"])
+        self.assertEqual(proven.reads("code/nowhere/x.test.ts", held), [])
 
     # Guards: a neighbour's edit staling a proven file, or an edit of what it reads leaving it proven.
     def test_only_an_edit_of_what_it_reads_makes_it_stale(self):

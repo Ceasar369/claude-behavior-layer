@@ -5,7 +5,7 @@
 # A <synthetic> record carries no usage and is skipped.
 # Right after /compact the status line reads 0, so a compact boundary newer than every usage counts its postTokens.
 # The transcript is read from its end, as far back as a question needs.
-# A seat's one number does both jobs: told to end its turn, and handed over; a second one at 98% was never told.
+# One number rules every seat, and does both jobs: told to end its turn, and handed over.
 
 import json
 import math
@@ -17,10 +17,8 @@ import transcripts
 
 ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 FILE = os.path.join(ROOT, ".claude", "state", "context", "threshold.json")
-# Stand-in: 70, until I set the threshold on System.
-FALLBACK = 70
-# A driven seat's, whatever System holds above it: past half, each step costs double. lib/successor.py's limit() picks.
-DRIVEN = 50
+# What System holds until I set it there, for every seat alike. No other file holds a handover value.
+FALLBACK = 60
 
 CHUNK = 262_144
 

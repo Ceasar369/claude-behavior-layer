@@ -2,7 +2,9 @@
 """Reason: privacy. Checks the one lock around every outside AI: what it refuses, and what it lets through."""
 # Guards: an AI opened plain in this project reading each vendor's key. No AI runs here: the lock holds a shell.
 
+import contextlib
 import importlib.util
+import io
 import json
 import os
 import shutil
@@ -108,8 +110,8 @@ class Browsers(unittest.TestCase):
     # Guards: a Codex seat with no browser server, though a Claude session has four.
     def test_a_codex_seat_starts_each_browser_server_claude_starts(self):
         flags = outside.seated("codex-1", "05", "sid", "", "", "hello")
-        with open(os.path.join(outside.ROOT, ".mcp.json")) as f:
-            names = list(json.load(f)["mcpServers"])
+        names = list(outside.mcp.servers(outside.ROOT))
+        self.assertIn("chrome-default", names)
         given = [flags[i + 1] for i, f in enumerate(flags) if f == "-c" and flags[i + 1].startswith("mcp_servers.")]
         for name in names:
             command = next(g for g in given if g.startswith(f"mcp_servers.{name}.args="))
@@ -210,7 +212,6 @@ class Conversation(unittest.TestCase):
                     patch.object(registry, "folder", lambda n: os.path.join(top, n)):
                 self.assertEqual(talk.path(seats["08"]), "", "nothing said yet")
                 registry.write_whole(os.path.join(top, "08", registry.FIRST), "Test it in Java.\n")
-                talk.READERS.clear()
                 with open(os.path.join(day, "rollout-other.jsonl"), "w") as f:
                     f.write(codex({"type": "UserMessage", "content": words("Another seat's.")}))
                 mine = os.path.join(day, "rollout-mine.jsonl")
@@ -239,8 +240,6 @@ class Conversation(unittest.TestCase):
                     db.execute("INSERT INTO cursorDiskKV VALUES (?, ?)", (f"b{k}", json.dumps(row).encode()))
                 db.commit()
                 self.assertEqual(seen(seats["09"]), [("you", "Read it."), ("session", ["Reading.", "ls", "Short."])])
-                held = lambda rec: [(h["t"], h["why"]) for t in transcripts.thread(talk.path(rec)).turns for h in t.get("held", [])]
-                self.assertEqual(held(seats["09"]), [("Too long.", ["Your body has 9 sentences."])])
                 db.close()
 
                 registry.write_whole(os.path.join(top, "10", registry.STATE), json.dumps(
@@ -266,10 +265,90 @@ class Conversation(unittest.TestCase):
                 calls = transcripts.thread(talk.path(seats["10"])).calls
                 self.assertEqual([transcripts.call_of(talk.path(seats["10"]), s)[2] for s in calls.values()], ["1: words", "No such folder"])
                 self.assertEqual([s["err"] for s in calls.values()], [False, True])
-                # Guards: a reply a hook held showing above the one that replaced it, as one.
-                self.assertEqual(held(seats["10"]), [("They differ a lot.", ["Your body has 11 sentences."])])
                 self.assertEqual(talk.running(seats["10"])[1:3], ("medium", 23.7))
                 self.assertEqual(round(talk.running(seats["10"])[3][0]), 25)
+
+    @staticmethod
+    @contextlib.contextmanager
+    def codex_seat():
+        """Seat 08, a running Codex session whose conversation file the test writes, as (its record, its file, write)."""
+        import ais
+        import outside_talk as talk
+        import registry
+        with tempfile.TemporaryDirectory() as top:
+            day = os.path.join(top, "sessions", time.strftime("%Y/%m/%d"))
+            os.makedirs(day)
+            sid = os.path.basename(top)
+            seat = {"number": "08", "title": "08-trial", "session_id": sid, "ai": "codex-1", "transcript": ""}
+            runs = {sid: {"startedAt": (time.time() - 60) * 1000}}
+            conversation = os.path.join(day, "rollout-mine.jsonl")
+
+            def write(at: str, item: dict) -> None:
+                with open(conversation, "a") as f:
+                    f.write(json.dumps({"timestamp": at, "type": "event_msg",
+                                        "payload": {"type": "item_completed", "item": item}}) + "\n")
+            with patch.object(ais, "RUNS", os.path.join(top, "runs")), patch.object(ais, "folder", lambda word: top), \
+                    patch.object(registry, "claude_records", lambda: runs), \
+                    patch.object(registry, "entries", lambda: {"08": seat}), \
+                    patch.object(registry, "folder", lambda n: os.path.join(top, n)):
+                registry.write_whole(os.path.join(top, "08", registry.FIRST), "Test it in Java.\n")
+                yield seat, talk.kept(sid), write
+
+    def test_the_reading_tool_shows_a_codex_seats_every_turn_with_its_bookmark(self):
+        # Guards: a line typed into a Codex seat called unproven, the tool printing its last words alone.
+        spec = importlib.util.spec_from_file_location("transcript_tool", os.path.join(HERE, "transcript.py"))
+        tool = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(tool)
+        said = lambda text: {"type": "UserMessage", "content": [{"type": "text", "text": text}]}
+        answer = lambda text: {"type": "AgentMessage", "content": [{"type": "text", "text": text}]}
+        with self.codex_seat() as (seat, _, write):
+            write("2026-12-17T21:00:00Z", said("Test it in Java."))
+            write("2026-12-17T21:00:05Z", answer("On it."))
+            write("2026-12-17T21:02:00Z", said("Keep the old tests, then report."))
+            write("2026-12-17T21:02:30Z", {"type": "CommandExecution", "id": "e1", "command": ["zsh", "-lc", "mvn test"],
+                                           "aggregated_output": "BUILD SUCCESS", "exit_code": 0})
+            write("2026-12-17T21:03:00Z", answer("Reported."))
+            out = io.StringIO()
+            with patch.object(sys, "argv", ["transcript.py", "new", "08"]), contextlib.redirect_stdout(out):
+                tool.main()
+            printed = out.getvalue()
+            self.assertIn("4 of 4 turns since the start", printed)
+            for words in ("Test it in Java.", "On it.", "Keep the old tests, then report.", "Reported."):
+                self.assertIn(words, printed)
+            last = tool.transcripts.stamp({"timestamp": "2026-12-17T21:03:00Z"})
+            self.assertTrue(printed.rstrip().endswith(f"Bookmark: {last}"), printed[-80:])
+            out = io.StringIO()
+            with patch.object(sys, "argv", ["transcript.py", "new", "08", "--since", last]), \
+                    contextlib.redirect_stdout(out):
+                tool.main()
+            self.assertIn("0 of 4 turns", out.getvalue())
+
+    def test_two_processes_reading_one_conversation_at_once_keep_each_line_once(self):
+        # Guards: 1100 and a session's reading tool each writing the kept file anew, or each adding the same lines.
+        import multiprocessing
+        import outside_talk as talk
+        lines = 40
+        with self.codex_seat() as (seat, kept, write):
+            write("2026-12-17T21:00:00Z", {"type": "UserMessage", "content": [{"type": "text", "text": "Test it in Java."}]})
+            done = multiprocessing.get_context("fork").Event()
+
+            def read() -> None:
+                while not done.is_set():
+                    talk.path(seat)
+                talk.path(seat)
+            readers = [multiprocessing.get_context("fork").Process(target=read) for _ in range(2)]
+            for p in readers:
+                p.start()
+            for k in range(lines):
+                write("2026-12-17T21:01:00Z", {"type": "AgentMessage", "content": [{"type": "text", "text": f"Step {k}."}]})
+                time.sleep(0.005)
+            done.set()
+            for p in readers:
+                p.join(30)
+                self.assertEqual(p.exitcode, 0)
+            with open(kept) as f:
+                got = [json.loads(line)["message"]["content"][0]["text"] for line in f]
+            self.assertEqual(got, ["Test it in Java."] + [f"Step {k}." for k in range(lines)])
 
 
 class Check(unittest.TestCase):
@@ -303,12 +382,14 @@ class Check(unittest.TestCase):
         real = subprocess.run
         inside = lambda command, **more: real(outside.locked(command), **more)
         with patch.object(pc, "APP", seat), patch.object(pc, "PORT", server.server_port), \
-                patch.object(registry, "folder", lambda n: seat), patch.object(pc.trial.subprocess, "run", inside):
+                patch.object(registry, "folder", lambda n: seat), patch.object(pc.trial.subprocess, "run", inside), \
+                patch.object(pc.prototype_kept, "whole", lambda *a: []):  # this made-up page has no file to build
             said, well = pc.check("08", "trial", 1, "", [pc.acted("click text=Press"), pc.acted("read p")], "", "")
             self.assertFalse(well)
             self.assertEqual(said.count("p reads: Held"), 4, said)
             self.assertEqual(said.count("error: broken"), 2, said)
             pictures = [n for _, _, names in os.walk(os.path.join(seat, "walk", "prototype")) for n in names if n.endswith(".png")]
+            # The broken one's own pictures already show its fault: none is added.
             self.assertEqual(len(pictures), 4)
             self.assertIn("last check", pc.check("08", "trial", 1, "", [], "", "")[0])
             with self.assertRaises(SystemExit) as no:

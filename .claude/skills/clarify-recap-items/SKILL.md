@@ -74,6 +74,3 @@ One line in chat: the file's path, and how many items it holds.
 
 1100's Files page shows it, under this session's folder.
 
-## Never
-
-`.claude/rules/thinking.md`, under "Scope", holds each never.

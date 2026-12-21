@@ -28,8 +28,7 @@ My line names Muse → the body is Muse's file, saved under `~/Downloads/Muse Tr
 1. A path in my line → that file.
 2. A chat my line names → the newest `.md` in its folder under `~/Downloads/Muse Transcript/`.
 3. Neither → the newest `.md` in any folder there.
-4. Read it whole, part after part, to its last line.
-5. Copy it into `.claude/state/sessions/NN/muse/<its chat folder>/`, its name kept.
+4. Copy it into `.claude/state/sessions/NN/muse/<its chat folder>/`, its name kept.
 
 Neither → say the next message is the snippet, whole. Then stop.
 
@@ -53,15 +52,11 @@ In Muse's file, my turns are what I told Muse. Its turns are Muse's.
 
 A ruling of mine there counts, quoted in my exact words. Muse's echo of it, and its inferences, never count.
 
-Re-address each before using anything.
-
 ## Step 5 — Answer a gate the body holds
 
 A gate is a question with numbered options and a free-text slot.
 
 It was asked of me. It was never asked of this session.
-
-Read the reasoning above it. Take one position on the merits.
 
 Right and complete → name its number, say click it.
 
@@ -69,7 +64,7 @@ Right but thin → name its number, then give the exact text.
 
 None is right → give the exact text alone.
 
-That text sits between the copy markers `.claude/rules/talking.md` rules.
+That text sits between the copy markers `.claude/moments/writing.md` rules.
 
 Give it verbatim. Never describe it. Never paraphrase it.
 

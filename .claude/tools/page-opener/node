@@ -1,0 +1,3 @@
+#!/bin/sh
+# node — the real node, except a test, a check or a walk joins this Mac's line first.
+. "${0%/*}/line.sh"

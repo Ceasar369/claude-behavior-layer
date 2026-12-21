@@ -11,7 +11,9 @@ import threading
 sys.path.insert(0, os.path.join(
     os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "lib"))
 import advising  # noqa: E402
+import ais  # noqa: E402
 import ending  # noqa: E402
+import follow  # noqa: E402
 import iterm  # noqa: E402
 import launch  # noqa: E402
 import panes  # noqa: E402
@@ -44,9 +46,21 @@ def held_seat(number: str, by: str) -> str:
             f"through `session-resume {n}`. My ruling picks.")
 
 
-ADVISOR_REFUSED = ("My advisor launches only a session I work with myself: add --for me. "
-                   "Clear work goes to my driver's pane, which launches and drives it. "
+ADVISOR_REFUSED = ("Refused: my newest message to you asks no launch. An item I agreed on your wave → add --agreed \"<wave>.<item>\". "
+                   "A session I work with myself → add --for me. "
+                   "Clear work goes to my driver's pane, which launches and drives it, or waits on your launch page. "
                    "Once my newest message says goodnight, launch your clear row --for night.")
+# A launch my words ask: "launch a session", "launch it", "start two builders". "Launch nothing" asks none.
+SEAT = r"(?:sessions?|teams?|helpers?|clones?|advisors?|thinkers?|builders?|drivers?|walkers?)\b"
+WORDS = r"(?:\s+(?!(?:no|nothing|none|page|pages|row|rows)\b)[\w'’-]+)"
+ASK = re.compile(r"(?<!\bthe )(?<!\bthis )(?<!\bthat )(?<!\byour )(?<!\bmy )(?<!\beach )(?<!\ba )"
+                 rf"\b(?:(?:re)?launch\s+(?:it|them|this|that|these|those|one|both|all|\d{{1,2}})\b"
+                 rf"|(?:(?:re)?launch|clone){WORDS}{{0,6}}?\s+{SEAT}"
+                 rf"|(?:start|open|spin up|kick off)\s+(?:an?|one|two|three|four|five|another|\d)\b{WORDS}{{0,5}}?\s+{SEAT})",
+                 re.I)
+# What makes the words before a launch no ask of one: a no, a question about it, or a time it waits for.
+NO_ASK = re.compile(r"n['’]t\b|\b(?:not|never|no|without|did|why|whether|how|who|before|until|when|once|after|if"
+                    r"|should (?:we|I|you|it))\b", re.I)
 NIGHT_REFUSED = ("Refused: --for night launches only once my newest message to you says I go to sleep. "
                  "Till then, ready its row on your launch page, for my press.")
 NIGHT_PUSH_REFUSED = ("Refused: this night launch's message says push, and my goodnight never did. "
@@ -74,9 +88,49 @@ def goodnight(caller: str) -> str:
     return said[-1] if said and GOODNIGHT.search(said[-1]) else ""
 
 
-def refusal(title: str, kind: str, purpose: str, caller: str = "", message: str = "") -> str:
+def asked(caller: str) -> bool:
+    """Whether my newest message to session CALLER asks a launch, a yes to a Ruling asking one included."""
+    import yes
+    path = registry.entries().get(caller, {}).get("transcript", "") if caller else ""
+    for said in re.split(r"(?<=[.!?])\s+|\n+", (yes.latest(path) or ("", ""))[1]):
+        for hit in ASK.finditer(said):
+            lead = said[:hit.start()]
+            # "Don't wait, launch it" asks one. "Do not push, deploy or launch a session" asks none.
+            clause = lead if re.search(r"\bn?or\s+$", lead) else re.split(r"[,;:]", lead)[-1]
+            if not NO_ASK.search(clause):
+                return True
+    return False
+
+
+AGREED_REFUSED = ("Refused: {} is no item I agreed, on a wave of yours I sent. Nothing launched. Its row waits on your "
+                  "launch page, for my press.")
+NO_BUILDER = ("Refused: my agree launches a builder alone. A session I think with, and a team, wait on your launch page, "
+              "for my press.")
+# A first message opening a session I think with, or a team's lead.
+THINKS = re.compile(r"\bDone when: I agree\b|\A\W*(?:run (?:the skill )?\W*)?(?:1-team|3-thinker|4-prototype|thinker-[a-z-]+)\b", re.I)
+
+
+def agreed(caller: str, items: str, message: str) -> str:
+    """Why ITEMS, as "11.44, 11.45", launch nothing for session CALLER, or "": I agreed each, and MESSAGE opens a builder."""
+    import waves
+    held = dict(waves.waves(caller)) if caller else {}
+    for named in re.split(r"[,\s]+", items.strip()):
+        wave, _, n = named.partition(".")
+        path = held.get(int(wave)) if wave.isdigit() else None
+        if not path:
+            return AGREED_REFUSED.format(named)
+        with open(path) as f:
+            head, got = waves.parse(f.read())
+        if not head.get("sent") or not any(
+                it["n"] == n and it.get("agree") and it.get("kind") != "explaining" for it in got):
+            return AGREED_REFUSED.format(named)
+    return NO_BUILDER if THINKS.search(message) or not message else ""
+
+
+def refusal(title: str, kind: str, purpose: str, caller: str = "", message: str = "", items: str = "") -> str:
     """Why this launch is refused, or nothing."""
-    # My advisor's seat (title ending -advisor) launches a session --for me, or --for night.
+    # My advisor's seat (title ending -advisor) launches a session my newest message asks for, an agreed item's
+    # builder, --for me, or --for night.
     # A night launch passes only once my newest message to its caller says I go to sleep,
     # and says push only when that goodnight does.
     if kind != "session":
@@ -86,49 +140,12 @@ def refusal(title: str, kind: str, purpose: str, caller: str = "", message: str 
         if not said:
             return NIGHT_REFUSED
         return NIGHT_PUSH_REFUSED if PUSH.search(message) and not PUSH.search(said) else ""
-    if advising.seated(title) and purpose != "me":
+    if items:
+        return agreed(caller, items, message)
+    # My behaviour lead launches each fix's builder itself.
+    if advising.seated(title) and not advising.lead(title) and purpose != "me" and not asked(caller):
         return ADVISOR_REFUSED
     return ""
-
-
-FINISH_REFUSED = ("Refused: a finish names each test file its builder changed, as `introduction.test.ts`, "
-                  "or \"each test file you changed\". Its package's whole run is the builder's last step, once.")
-# A test file, as a finish names it: introduction.test.ts, agenda-test.py.
-TEST_FILE = re.compile(r"[\w./-]+[.-]test\.\w+")
-
-
-def finish_refused(message: str) -> bool:
-    """True when the message's finish, its words after "Done when:", asks for tests yet names no test file."""
-    # "the docs' tests passing" would run a package's whole suite repeatedly.
-    finish = message.partition("Done when:")[2]
-    return bool(re.search(r"\btests?\b", finish, re.I) and not TEST_FILE.search(finish)
-                and "test file" not in finish.lower())
-
-
-NO_FINISH = ("Refused: this first message names no finish, so its session never knows when to end. Nothing launched. "
-             "End it on \"Done when: <what is true at the end, and its proof> · <N> minutes.\" Several → each ends on "
-             "its minutes, a semicolon between. A session to think with me → \"Done when: I agree your wave.\"")
-NO_MINUTES = ("Refused: this finish line ends on no minutes: \"{line}\". Nothing launched. End it on your estimate, "
-              "as \"Done when: the 41 files read clean · 30 minutes.\"")
-MINUTES = re.compile(r"· \d+ minutes?\b")
-# Its objectives file is a mission's Done when, as talking.md rules.
-MISSION = re.compile(r"\byour mission\b.*\bobjectives\b", re.S)
-
-
-def unfinished(row: dict, purpose: str = "") -> str:
-    """Why a session row's first message may not launch with the finish it names, or ""."""
-    # No message: its brief is typed once it runs. My agree is mine to time, so it carries no minutes.
-    message = str(row.get("message") or "")
-    if not message or purpose == "test" or launch.keeps_own(row) or MISSION.search(message) \
-            or advising.seated("-" + registry.kebab(row.get("name") or "")):
-        return ""
-    finish = message.partition("Done when:")[2].strip()
-    if not finish:
-        return NO_FINISH
-    if re.search(r"\bI agree\b", finish):
-        return ""
-    line = next((p.strip() for p in re.split(r";|\n", finish) if p.strip() and not MINUTES.search(p)), "")
-    return NO_MINUTES.format(line=line.rstrip(".")) if line else ""
 
 
 MINE_UNSAID = ("Refused: --mine quotes my words, and no message of mine to this session holds them. "
@@ -158,14 +175,30 @@ def said_mine(caller: str, words: str) -> bool:
     return any(want in " ".join(x.split()).lower() for x in said)
 
 
-AI_UNSAID = ("Refused: another company's AI launches at once only on my words: --mine \"<my words, quoted>\". "
+AI_UNSAID = ("Refused: another company's AI launches at once only on my words: --mine \"<my words, quoted>\", "
+             "or on its work my ruling set: --work \"<one of `launch.py chart`'s outside rows>\". "
              "Without them, write its row on your launch page, for my press.")
+
+
+def outside_work(row: dict, work: str) -> str:
+    """Why an outside row leaves the work it names, or "": what it left unset, it takes from that work."""
+    got = ais.WORK.get(work)
+    if not got:
+        return f"Refused: no outside AI's work reads \"{work}\". Name one whole: {'; '.join(ais.WORK)}."
+    for k in ("ai", "model", "effort"):
+        row[k] = row.get(k) or got[k]
+        if row[k] != got[k]:
+            return (f"Refused: {work} launches {got[k]}, not {row[k]}. "
+                    "My words set another: --mine \"<my words, quoted>\".")
+    return ""
 
 
 def off_chart(row: dict, work: str, mine: str, caller: str) -> str:
     """Why a session row names no chart row, nor my words, or ""."""
     # A row naming its work then follows it, and problems() checks what it named.
     if launch.outside(row):
+        if work and not mine:
+            return outside_work(row, work)
         return "" if mine and said_mine(caller, mine) else MINE_UNSAID if mine else AI_UNSAID
     if launch.keeps_own(row):
         return ""
@@ -180,16 +213,20 @@ def off_chart(row: dict, work: str, mine: str, caller: str) -> str:
 
 USAGE = """\
 The launch page is for me. This is for a skill: every value the page
-offers is a flag here, "drive itself" as a message opening with /team-drive itself.
+offers is a flag here.
 
   launch.py session [--name "demo skeleton"] [--message "..."] [--number 08]
                     [--work "<its chart row>" | --mine "<my words>"]
                     [--account 1] [--model claude-opus-5-5] [--effort max]
-                    [--clone 01] [--from 07] [--where down] [--for me|test|help]
+                    [--clone 01] [--from 07] [--where down]
+                    [--for me|test|help | --itself] [--agreed "11.44, 11.45"]
+                    [--chrome Default|"Profile 1"|"Profile 6"]
   launch.py session --ai codex-1 --mine "<my words>" [--name ...] [--message ...] [--model ...] [--effort ...]
+  launch.py session --work "A prototype round" [--name ...] [--message ...]
   launch.py browser --site 3000 [--from 07] [--where down]
   launch.py seat                                the seat a new team lead takes
-  launch.py chart                               System's chart: each work, its model, effort and backup
+  launch.py chart                               System's chart: each work, its model, effort and backup;
+                                                then each outside AI's work, its account, model and effort
   launch.py page NN [--resume]                  session NN's launch page's launch
 
 `page` runs the launch my press on session NN's launch page started, as a
@@ -206,11 +243,11 @@ model and effort set there.
 It prints the new pane's id. A session then waits until it has claimed its
 number and received its message, and prints its number. Anything that stops
 it is said on stderr, and it exits 1. A message holding a stopping word is
-refused: only /9-stop ends a session, and holding off is "Stay idle." So is a
-finish asking for tests while naming no test file, and a message naming no
-"Done when:", each of its lines ending on "· N minutes". "Done when: I agree
-your wave." needs no minutes. A clone, a successor, an advisor, a mission, a
---for test pane and a launch with no message name none.
+refused: only /9-stop ends a session, and holding off is "Stay idle."
+
+--agreed "<wave>.<item>", several with commas, launches the builder of items I
+agreed on a wave of the caller's I sent, my advisor's seat included, with no
+press. A session I think with, a team, and an item I never agreed are refused.
 
 --work names the session's row of System's chart, its work whole, as `chart`
 prints it. Its model and effort are that row's: a flag left out takes the
@@ -222,19 +259,34 @@ backup, or is refused.
 
 --ai is another company's AI: one account, as codex-1 or gemini-1, or a
 company alone, as codex, for its roomiest. It takes a number as Claude does,
-on my quoted words alone, and nobody drives it.
+on my quoted words alone, and nobody drives it. An outside AI's work, as
+`chart` prints it, launches with no words of mine: --work alone sets its
+account, model and effort, and a flag differing from them is refused.
+
+--chrome is a Chrome profile's directory: the session starts with that
+profile's server, from .claude/chrome-servers.json, and no other Chrome one.
+No other session carries them.
 
 --clone is a session's number: the new session starts from that one's
 conversation, forked. --site is a port on this machine, or any address; a
 browser pane already showing the same site is kept, and its id printed.
 
---for me marks a session I work with myself. My advisor's seat launches no
-other but at night: clear work goes to my driver's pane.
+My advisor's seat launches a session once my newest message to it asks a
+launch, or my yes answers its Ruling asking one. Otherwise only --agreed,
+--for me, a session I work with myself, or --for night.
+--itself has the session drive itself. Launched by my advisor, that advisor
+follows it: it wakes on its finish and any break, and acts on nothing.
 --for night marks clear work my advisor launches once my newest message to it
 says I go to sleep; its message says push only when my goodnight does.
 --for test, help or night marks a pane its caller launched and drives from
 launch, a full drive. A caller holding no number launches none. Left out,
 nobody drives it.
+
+Its caller hears every session it launches, from the launch, driven or not:
+its finish, its question and its break wake it, nothing armed by hand. One I
+work with myself, by its work, its message or a true --for me, wakes it only
+at its stop, or on a Wait naming it. My advisor's --for me launch wakes it
+on its finish and its break, never on its question to me.
 """
 
 
@@ -251,9 +303,13 @@ def main() -> None:
     s.add_argument("--model", default="")
     s.add_argument("--effort", default="")
     s.add_argument("--clone", default="")
+    s.add_argument("--chrome", default="")
     s.add_argument("--work", default="")
     s.add_argument("--mine", default="")
-    s.add_argument("--for", dest="purpose", choices=("me", *successor.LAUNCHED), default="")
+    s.add_argument("--agreed", default="")
+    who = s.add_mutually_exclusive_group()
+    who.add_argument("--for", dest="purpose", choices=("me", *successor.LAUNCHED), default="")
+    who.add_argument("--itself", action="store_true")
     b = sub.add_parser("browser")
     b.add_argument("--site", required=True)
     b.add_argument("--name", default="")
@@ -287,6 +343,8 @@ def main() -> None:
             b = r["backup"]
             print(f"{work} · {r['model']} {r['effort'] or 'default'} · backup {b['model']} "
                   f"{b['effort'] or 'default'} · {r['about']}")
+        for work, r in ais.WORK.items():
+            print(f"{work} · {r['ai']} {r['model']} {r['effort']} · no backup · {r['about']}")
         return
 
     if args.kind == "seat":
@@ -304,18 +362,13 @@ def main() -> None:
     caller = sat.get(panes.me(), "")
     title = registry.entries().get(caller, {}).get("title", "") if caller else ""
     purpose = getattr(args, "purpose", "")
-    why = refusal(title, args.kind, purpose, caller, getattr(args, "message", ""))
+    why = refusal(title, args.kind, purpose, caller, getattr(args, "message", ""), getattr(args, "agreed", ""))
     if why:
         fail(why)
     if purpose in successor.LAUNCHED and not caller:
         fail(f"A pane --for {purpose} is driven by its launcher: launch it from a session holding a number.")
     if args.kind == "session" and (found := ending.refused(args.message)):
         fail(ending.refusal(found))
-    if args.kind == "session" and finish_refused(args.message):
-        fail(FINISH_REFUSED)
-    if args.kind == "session" and (why := unfinished(
-            {"message": args.message, "name": args.name, "clone": args.clone}, purpose)):
-        fail(why)
     if args.kind == "browser":
         row["site"] = args.site
         mine = sat.get(anchor, "")
@@ -331,13 +384,19 @@ def main() -> None:
         held = "" if args.number else n
         row.update(n=f"{int(n):02d}" if str(n).isdigit() else n, name=args.name,
                    message=args.message, account=args.account,
-                   model=args.model, effort=args.effort)
+                   model=args.model, effort=args.effort, **{"for": purpose})
+        if args.work in ais.WORK and not args.mine:
+            args.ai = args.ai or ais.WORK[args.work]["ai"]
         if args.ai:
             row["ai"] = args.ai
             if launch.outside(row) != args.ai.split("-")[0]:
                 fail(f"No AI here answers to {args.ai}. Claude's take --account.", held)
             if purpose in successor.LAUNCHED:
                 fail("Nobody drives another company's AI: launch it with no --for.", held)
+        if args.chrome:
+            row["chrome"] = args.chrome
+        if args.itself:
+            row["drive"] = True
         if args.clone:
             row["clone"] = f"{int(args.clone):02d}" if args.clone.isdigit() else args.clone
         why = off_chart(row, args.work, args.mine, caller)
@@ -366,7 +425,7 @@ def main() -> None:
     if not pane:
         fail("The pane did not open." + (f" iTerm said: {iterm.why()}." if iterm.why() else ""), held)
     print(pane, flush=True)
-    launch.start(row, pane)
+    launch.start(row, pane, caller)
     if launch.browser(row):
         return
     if not launch.arrive(row, pane, caller):
@@ -374,8 +433,19 @@ def main() -> None:
     print(row["n"], flush=True)
     if purpose in successor.LAUNCHED:
         print(driven(caller, row["n"], purpose))
+    elif row.get("drive"):
+        if line := followed(caller, row["n"]):
+            print(line)
     else:
         successor.say_back(caller, row["n"], str(row.get("message") or ""))
+
+
+def followed(caller: str, n: str) -> str:
+    """CALLER, when my advisor, follows session N, which drives itself: one line, or ""."""
+    if not advising.first(caller, registry.entries()):
+        return ""
+    follow.take(caller, n, "its finish, any break, and what needs me", "its stop")
+    return f"{caller} follows {n}, which drives itself: its finish and any break wake you. Your wait arms as your turn ends."
 
 
 def driven(caller: str, n: str, purpose: str) -> str:

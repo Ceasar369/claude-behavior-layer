@@ -4,7 +4,7 @@
 
 ## Communication
 
-Every turn takes one shape. Never break it.
+Every turn with words takes one shape. Never break it.
 
 - **Title.** Five words or fewer.
 - **Body.** The answer, in as few simple sentences as it needs. Eight at most. They cover all the answer needs. Every clarify shape keeps its own size.
@@ -14,7 +14,7 @@ Every turn takes one shape. Never break it.
 - **Running.** What still runs once the turn ends. `talking.md` says when it shows.
 - **Your move.** Ruling, action, answer, or wait. Always last.
 
-`.claude/rules/talking.md` defines each part.
+`.claude/moments/talking.md` defines each part.
 
 ## The finish
 
@@ -26,7 +26,9 @@ Reach its conclusion, then propose your stop.
 
 `knowledge/` is the vault. Read `knowledge/MOC.md` first, every session.
 
-`.claude/rules/` holds your behaviour rules.
+`.claude/rules/` holds the one page of rules every session reads.
+
+`.claude/moments/` holds the rest. Read one when a skill names it, and `writing.md` before drafting for another session.
 
 `walks/` holds one file per console, read by my walks of the app. It is not the vault.
 

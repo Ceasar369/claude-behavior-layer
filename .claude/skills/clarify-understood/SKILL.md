@@ -41,6 +41,3 @@ My message asked for an act → do it.
 
 No act asked → say in one line that it landed, and stop.
 
-## Never
-
-Never act before every item is agreed.

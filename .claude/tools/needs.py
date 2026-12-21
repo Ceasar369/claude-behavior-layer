@@ -14,9 +14,9 @@ import page  # noqa: E402
 import plans  # noqa: E402
 import registry  # noqa: E402
 
-COMMANDS = ("check", "show", "ready", "lift", "place", "again", "folds", "chain", "pair")
+COMMANDS = ("check", "show", "ready", "write", "parts", "lift", "place", "again", "folds", "chain", "pair")
 # The commands --from reads a plan for.
-FROM = ("check", "folds", "chain", "pair")
+FROM = ("check", "parts", "folds", "chain", "pair")
 DONE = "Nothing was written."
 HOLDS = "# Holds"
 
@@ -83,6 +83,20 @@ def show(nn: str, p: dict, stopped: set, checked: set, passed: list) -> None:
                     print(f"{k} waits: {c}.")
 
 
+def parts(p: dict, stopped: set, checked: set) -> None:
+    """Each part of plan P, one line: its number, name, what it builds, its state, and when a later one is written."""
+    if not p.get("parts"):
+        print("This plan is not cut in parts.")
+        return
+    for e in p["parts"]:
+        n, state = e.get("part"), needs.part_state(p, e.get("part"), stopped, checked)
+        line = f"Part {n} · {e.get('name')}" + (f" · builds {e['builds']}" if e.get("builds") else "") + f" · {state}"
+        left = [str(on) for on in e.get("needs") or [] if not needs.built(p, on, stopped, checked)]
+        if left and state in ("ruled", "planned"):
+            line += f" · written once part{'s' if len(left) > 1 else ''} {listed(left)} {'are' if len(left) > 1 else 'is'} built"
+        print(line)
+
+
 def listed(words: list) -> str:
     return " and ".join(words) if len(words) < 3 else ", ".join(words[:-1]) + f" and {words[-1]}"
 
@@ -136,6 +150,12 @@ def wide(p: dict, by: dict) -> None:
                 on = e.get("on")
                 print(f"  {listed([plans.tag(m) for m in ms])}"
                       + need(e)[1:].replace(f"needs {on}", f"need{'s' if len(ms) == 1 else ''} {tagged(by[on])}", 1))
+        ms = p["stages"][i]["missions"]
+        least, most, over, small = needs.uneven(ms) if any(map(needs.tests, ms)) else (0, 0, [], "")
+        if most:
+            print(f"  It writes {least} to {most} files a mission: " + (
+                f"{listed(over)} hold{'s' if len(over) == 1 else ''} over twice the smallest, {small}." if over else
+                "none over twice the smallest."))
 
 
 USAGE = """\
@@ -146,11 +166,16 @@ session's folder gone), checked (from its lead's answer, answers/<id>.md, whose 
   needs.py check NN [--from MM]  every fault, or that the plan names every need
   needs.py show NN               each mission, its stage, each need, and its state
   needs.py ready NN              the ids ready now, on one line
+  needs.py write NN              the ids whose mission its writer writes now:
+                                 unwritten, each part their part needs built
+  needs.py parts NN [--from MM]  each part, what it builds, and its state: to
+                                 rule, ruled, planned, building or built
   needs.py lift NN <id> <on>     id's word behind on deleted, then id placed,
                                  once I lift the hold in chat
-  needs.py pair NN [<on>...] [--from MM]
+  needs.py pair NN [<on>...] [--tester] [--from MM]
                                  the pair the plan hands a new mission needing
-                                 each on: its stage's letter, then the next there
+                                 each on: its stage's letter, then the next
+                                 there; --tester, the tester of their stage
   needs.py place NN <id>         id moved to its stage, its id kept
   needs.py place NN              the plan restaged whole: each mission not
                                  launched moved to its stage
@@ -163,7 +188,11 @@ session's folder gone), checked (from its lead's answer, answers/<id>.md, whose 
   needs.py chain NN [--from MM]  the longest chain of missions left, in minutes,
                                  each with its need on the one before; then
                                  each stage's count of missions, and what
-                                 holds one short of nine
+                                 holds one short of nine, and, for a stage
+                                 holding a tester, how even its files are
+
+A tester, a mission on lib/needs.py's TESTER protocol, is ready once each mission it needs has every
+objective marked: they stay open until it is green. Any other waits for each to stop, checked.
 
 A mission is named as lib/plans.py's tag() names it, mission AC. A plan written before pairs carries
 its id beside it where a command takes one: mission 05, A5. A move keeps every id.
@@ -191,6 +220,7 @@ def main(argv=None) -> int:
             sub.add_argument("account")
         if verb == "pair":
             sub.add_argument("ons", nargs="*")
+            sub.add_argument("--tester", action="store_true")
         if verb in FROM:
             sub.add_argument("--from", dest="by", default="")
     args = ap.parse_args(argv)
@@ -220,13 +250,19 @@ def main(argv=None) -> int:
     if args.verb == "show":
         show(nn, p, stopped, checked, drive.read(nn).get("passed", []))
         return 0
+    if args.verb == "write":
+        print(" ".join(needs.to_write(p, stopped, checked)) or "None to write now.")
+        return 0
+    if args.verb == "parts":
+        parts(p, stopped, checked)
+        return 0
     if args.verb == "pair":
         if needs.written_before_pairs(p):
             print(f"Session {nn}'s plan was written before pairs: it keeps its ids until it ends.")
             return 0
         held = {m.get("id") for m in missions(p)}
         gone = [f"The plan holds no {on}." for on in args.ons if on not in held]
-        got = "" if gone else needs.pair(p, args.ons)
+        got = "" if gone else needs.pair(p, args.ons, args.tester)
         if not got:
             return refused(gone or ["No letter names a stage past 26, so no name is left for it."])
         print(got)

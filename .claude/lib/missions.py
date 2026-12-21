@@ -3,7 +3,7 @@
 # A team's mission sits in its lead's folder, missions/<id>-objectives.md, as lib/plans.py's owners() finds it.
 # Extra work has no plan: its session was launched on the line naming its mission's file, and its objectives
 # sit beside it, <id>-objectives.md, <id> the file name's first word.
-# file() names the mission file itself: hooks read its agents' grant and push grant there.
+# file() names the mission file itself: hooks read its push grant there.
 
 import json
 import os

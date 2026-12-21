@@ -3,7 +3,7 @@
 Up: [[walking-protocols-MOC|Protocols]]
 
 When one of my almanac's walks is walked, by a session or by me.
-Run by: `verify-walk`, `3-thinker`, `team-drive`, `thinker-advisor`.
+Run by: this project's own walker, `3-thinker`, `team-drive`, `thinker-advisor`.
 
 ## The seats
 
@@ -15,9 +15,9 @@ Before each launch, the session helping me checks which sessions run, and what e
 
 A walk is one file of `code/almanac/walks/`. It names each account, window, field and button, in order.
 
-`verify-walk` walks it whole, alone, part after part. It screenshots each part apart, and lists every find. I read them afterwards.
+This project's own walker walks it whole, alone, part after part. It screenshots each part apart, and lists every find. I read them afterwards.
 
-Until Phase 1 launches, we walk my local sites. A saved fix shows there at once, with no push.
+Until the first release launches, we walk my local sites. A saved fix shows there at once, with no push.
 
 A walk meets every email we send, where it happens. No email is reviewed as a list. My local sites only print theirs. A session's walk sends its own for real, to its own addresses, through `walk-mail`. The walker opens the first in my inbox, and reads the rest in the log. My co-founder takes an email step on my server.
 
@@ -25,19 +25,21 @@ My co-founder's answers reach me through one session running `thinker-almanac`: 
 
 A wrong line in a walk, or in my co-founder's guide, is fixed at once. Its session saves and publishes it, then tells me. It never asks first.
 
-A fact about our code, mine included, is checked as `.claude/rules/thinking.md` rules under "Read before reasoning", before it is published there.
+A fact about our code, mine included, is checked as `.claude/moments/thinking.md` rules under "Read before reasoning", before it is published there.
 
 ## What my hands keep
 
-Five acts: a real bank's login, a card, an approval on my phone, an agreement in my own name, and a password Chrome has not saved off our sites. The walker does every other step first, then asks me once.
+Three acts: a real vendor's login, an approval on my phone, and a password Chrome has not saved off our sites. The walker does every other step first, then asks me once.
 
 A passkey on our consoles, a QR code and a vendor's test login are the walker's.
 
-## My test account
+## A walk starts from zero
 
-Other sessions share it. Before part 1, the walker notes its password, name, logo, language, look, two-step and team. At the end, it puts each back.
+Walks run one at a time, so a reset never cuts across another walk.
 
-A second walk at the same time takes a separate test login.
+Before each walk, the walker resets the test data, makes a fresh test key, and empties its file of keys and ids.
+
+Each walk remakes what its earlier walks gave it.
 
 ## A broken screen
 
@@ -47,13 +49,15 @@ A screen breaks → it reads `git log` and `git status` on that screen's files, 
 
 ## The record
 
-Each walk leaves one, in `<references>/walks/<date>-walk-<number>/`: its document, and its `walk/` folder of pictures. A session's own folder goes once it stops.
+Each walk leaves one, in `<references>/walks/<date>-walk-<number>/`: its document, its `walk/` folder of pictures, and everything the walk caused. A session's own folder goes once it stops.
+
+Everything it caused is four text files and one picture, kept as the walk finishes. The app's own records give every call, every event, and every message sent. The server's log gives its lines from the walk's first minute to its last: my local one, or my test server's for a walk there. Its main screen's figures are the picture.
 
 `console-walks-MOC.md`, there, lists each with its verdict, newest first.
 
 ## A find
 
-Until Phase 1 launches, a find must earn its build. It changes what users see or understand. Fundamental or structural finds earn it too. Any other waits on my thinker's list.
+Until the first release launches, a find must earn its build. It changes what users see or understand. Fundamental or structural finds earn it too. Any other waits on my thinker's list.
 
 The session helping me sorts each find, in one line of its turn.
 
@@ -77,8 +81,6 @@ No building session pushes or deploys. My driver keeps one list: each file waiti
 My word → one push, as [[protocol-deploying|Deploying]] rules.
 
 ## What reaches me
-
-A driver reads my newest words to a session before asking me anything about it.
 
 A proposal is explained before my yes is asked.
 

@@ -44,7 +44,7 @@ A capture records what existed, on a date, never what was intended. It never bec
 
 ### The vault holds none of it
 
-A capture never enters `knowledge/`, as `.claude/rules/thinking.md` rules under "Read before reasoning".
+A capture never enters `knowledge/`, as `.claude/moments/thinking.md` rules under "Read before reasoning".
 
 Research I wrote myself is a capture too.
 

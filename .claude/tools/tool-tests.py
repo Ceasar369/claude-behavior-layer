@@ -2,8 +2,10 @@
 """Picks a changed file's own test file, and runs only that."""
 
 import argparse
+import contextlib
 import fcntl
 import os
+import re
 import subprocess
 import sys
 import time
@@ -16,8 +18,13 @@ FOLDERS = ("tools", "hooks", "lib")
 TESTS = ("tools", "hooks")
 # One test file's longest run, in seconds.
 LIMIT = 900
+# A test file this long, in seconds, is heavy.
+HEAVY = 10
 # The turn: the one lock every run on this Mac takes, a test file at a time.
 TURN = os.environ.get("TOOL_TESTS_TURN", "/tmp/tool-tests.turn")
+# What judges a test file still proven by its last green run, and the word that runs it all the same.
+PROVEN = os.path.join(HERE, "proven.py")
+AGAIN = "--again"
 REFUSAL = ("tool-tests: name each changed file: tool-tests.py pick|run <file>…\n"
            "It runs each one's own test file, never all of them.")
 HELP = """
@@ -33,12 +40,17 @@ comes back as its own ruling, never as a wider pick here.
 
   tool-tests.py pick <file>...   each changed file's own test file, one a line, sorted
   tool-tests.py run <file>...    runs them, each verdict, then the whole one
+  tool-tests.py run --again <file>...  runs them, even those a green run still proves
+
+A test file any session's newest run left green, nothing its three folders hold changed since, never runs again:
+its line says "not run again", with that earlier result, as proven.py green judges it. A red one always runs. So does
+every file of a push's proof.
 
 One test file runs on this Mac at a time, whichever session started it. Each takes the turn, one lock file, before
 it starts, and gives it back as it ends, or as its run dies. A run finding the turn taken prints one line,
 "waits · behind ...", and goes on the moment it is free. Two runs at once went red together: one session's clarify
-page test failed 13 tests while another session ran the same file, and passed alone. So a session runs a test file
-through here, never by itself.
+page test failed 13 tests while another session ran the same file, and passed alone. So a test file started
+directly comes through here by itself: page-opener/line.sh sends it.
 
 A file outside .claude/ picks nothing. A changed file with no test of its own prints under "no test:". With no file
 named, it refuses: it never runs all of them.
@@ -100,23 +112,57 @@ def turn(test: str):
     return held
 
 
-def run(picked: list) -> bool:
+def line(test: str):
+    """This Mac's line for heavy work, taken for TEST when it opens a browser or last took HEAVY seconds; else nothing."""
+    with open(os.path.join(ROOT, test), encoding="utf-8") as f:
+        slow = "trial.browsers(" in f.read()
+    try:
+        with open(os.path.splitext(TURN)[0] + ".log", encoding="utf-8") as f:
+            took = re.findall(rf"· {re.escape(test)} · (\d+)s", f.read())
+    except OSError:
+        took = []
+    if not slow and int((took or ["0"])[-1]) < HEAVY:
+        return contextlib.nullcontext()
+    sys.path.insert(0, os.path.join(CLAUDE, "lib"))
+    import heavy
+    return heavy.turn(os.path.basename(test))
+
+
+def answered(picked: list) -> dict:
+    """Each picked test file a green run still proves, with that earlier result, as proven.py green judges; a push's proof asks none."""
+    if os.environ.get("TEST_LIMIT_FIRST") == "push" or not os.path.isfile(PROVEN):
+        return {}
+    try:
+        r = subprocess.run([sys.executable, PROVEN, "green", *picked], capture_output=True, text=True, cwd=ROOT, timeout=60)
+    except (OSError, subprocess.SubprocessError):
+        return {}
+    return dict(m.groups() for m in re.finditer(r"^proven · (\S+) · (.+)$", r.stdout, re.M))
+
+
+def run(picked: list, again: bool = False) -> bool:
     """Each test file, one at a time on this Mac, at utility priority, its verdict as it ends. True when all are green."""
     red = 0
+    earlier = {} if again else answered(picked)
     for test in picked:
-        held = turn(test)
-        start = time.time()
-        try:
-            r = subprocess.run(["taskpolicy", "-c", "utility", sys.executable, os.path.join(ROOT, test)],
-                               capture_output=True, text=True, cwd=ROOT, timeout=LIMIT)
-            green, out = r.returncode == 0, r.stdout + r.stderr
-        except subprocess.TimeoutExpired as e:
-            green = False
-            out = f"{e.stdout or ''}{e.stderr or ''}\nCut off after {LIMIT} seconds."
-            out = out if isinstance(out, str) else out.decode("utf-8", "replace")
-        finally:
-            os.close(held)
-        seconds = time.time() - start
+        if test in earlier:
+            print(f"green {test} · not run again: {earlier[test]}. {AGAIN} runs it all the same.", flush=True)
+            continue
+        # The Mac's line before the turn: a light test never waits behind a heavy one still in line.
+        with line(test):
+            held = turn(test)
+            start = time.time()
+            try:
+                r = subprocess.run(["taskpolicy", "-c", "utility", sys.executable, os.path.join(ROOT, test)],
+                                   capture_output=True, text=True, cwd=ROOT, timeout=LIMIT,
+                                   env={**os.environ, "LINE_JOINED": "1"})
+                green, out = r.returncode == 0, r.stdout + r.stderr
+            except subprocess.TimeoutExpired as e:
+                green = False
+                out = f"{e.stdout or ''}{e.stderr or ''}\nCut off after {LIMIT} seconds."
+                out = out if isinstance(out, str) else out.decode("utf-8", "replace")
+            finally:
+                os.close(held)
+            seconds = time.time() - start
         print(f"{'green' if green else 'red  '} {test} · {seconds:.0f} s", flush=True)
         # Its end, one line in the log beside the turn, for 1100's Tests tab:
         # its start's epoch, its verdict, its seconds, and the Claude pid it ran under.
@@ -140,14 +186,15 @@ def main(argv: list) -> int:
     if len(argv) < 2 or argv[0] not in ("pick", "run"):
         print(REFUSAL, file=sys.stderr)
         return 2
-    picked, alone = pick(argv[1:])
+    again = AGAIN in argv
+    picked, alone = pick([a for a in argv[1:] if a != AGAIN])
     print(said(picked, alone), end="", flush=True)
     if argv[0] == "pick":
         return 0
     if not picked:
         print("Nothing to run: these files have no test file of their own.")
         return 0
-    return 0 if run(picked) else 1
+    return 0 if run(picked, again) else 1
 
 
 if __name__ == "__main__":

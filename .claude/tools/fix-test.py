@@ -289,6 +289,38 @@ class FixLand(Project):
         self.assertEqual(code, 0, err)
         self.assertEqual(self.read(self.root, ".claude/tools/say.py"), TOOL_BEFORE)
 
+    # Bug: a deleted function named by a plain word refused its landing on 268 lines, none of them using it.
+    def test_only_a_line_reaching_the_deleted_name_through_its_file_is_a_use(self):
+        path = 'spec_from_file_location("x", os.path.join(HERE, "bell.py"))'
+        for text, found in (
+                ("import bell\nbell.once()\n", [2]),
+                ("import bell as b\nx = b.once\n", [2]),
+                ("from bell import once\n", [1]),
+                ("from bell import *\nonce()\n", [2]),
+                ("from lib import bell\nbell.once()\n", [2]),
+                (f"spec = {path}\nmod = module_from_spec(spec)\nmod.once()\n", [3]),
+                ("got = page.tool('bell')\ngot.once()\n", [2]),
+                ("page.tool('bell').once()\n", [1]),
+                ("import bell\npatch.object(bell, 'once', 1)\n", [2]),
+                ("import bell\nfor what, name in ((bell, 'once'), (a, 'b')):\n    patch.object(what, name)\n", [2]),
+                ("import bell\ndef run(m):\n    m.once()\nrun(bell)\n", [3]),
+                ("def load():\n    import bell\n    return bell\nload().once()\n", [4]),
+                ("import bell\nclass T:\n    def setUp(self):\n        self.b = bell\n    def go(self):\n        self.b.once()\n", [6]),
+                ("RUN = '''\nimport bell\nbell.once()\n'''\n", [3]),
+                # The word alone: a name of its own, another module's, a sentence, a comment.
+                ("import bell, wake\nonce = 1\nwake.once()\nprint('told once')\n'''Told once.'''\n# bell.once()\n", []),
+                ("import bell\nbell.ring()\nself.once()\npatch.object(wake, 'once')\n", []),
+                ("import bell\ngot = bell.next_for(1)\ngot.once()\nap = parser('What bell does')\nap.once()\n", []),
+                ("wake.once()\n", [])):
+            with self.subTest(text):
+                self.assertEqual([i for i, _ in tool.uses(text, "a.py", "bell", {"once"})], found)
+        # Shell, JavaScript and a program that cannot be read keep the wide reading.
+        for rel, text in (("a.sh", "bell.py once\n"), ("a.js", "run('bell', 'once')\n"), ("a.py", "bell once (\n")):
+            self.assertEqual(tool.uses(text, rel, "bell", {"once"}), [(1, "once")], rel)
+        # JavaScript reaches a Python file by its path alone: the same two words in a page's script are no use of it.
+        self.assertEqual(tool.uses("run('bell', 'once')\n", "a.js", "bell", {"once"}, python=True), [])
+        self.assertEqual(tool.uses("run('bell.py', 'once')\n", "a.js", "bell", {"once"}, python=True), [(1, "once")])
+
     # Guards: a file deleted by hand, fix.py refusing it while a session ran,
     # with no way for the user's lift through it; a lift by anything but the user's words.
     def test_only_my_lift_lands_a_delete_a_running_session_used(self):
@@ -548,11 +580,17 @@ class FixGreen(Project):
         self.write(".claude/pages/scripts/home.js", "slow")
         code, out, err = self.run_tool("land", "05")
         self.assertEqual((code, self.ran()), (1, timed + 1), out + err)
-        self.assertIn("Refused: a page is slow under load, or could not be timed.\n", err)
+        self.assertIn("Refused: a page fails to draw, is slow under load, or could not be timed.\n", err)
+        # Another session's landing meanwhile is in the copy before its pages are weighed against the live ones.
+        skill = os.path.join(".claude", "skills", "session-launch", "SKILL.md")
+        with open(os.path.join(self.root, skill), "w") as f:
+            f.write("# Launch, landed by another session\n")
         self.write(".claude/pages/scripts/home.js", "heavy")
         code, out, err = self.run_tool("land", "05")
         self.assertEqual(code, 1, out + err)
         self.assertIn("Refused: a page grew heavier.", err)
+        with open(os.path.join(self.copy, skill)) as f:
+            self.assertIn("landed by another session", f.read())
         with patch.object(tool, "lifted", lambda nn, rel: rel.endswith("home.js")):
             code, out, err = self.run_tool("check", "05")
         self.assertIn("Nothing refuses it.", out)

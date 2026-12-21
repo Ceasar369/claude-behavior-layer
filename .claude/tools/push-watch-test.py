@@ -21,11 +21,11 @@ GREEN_RUN = [{"databaseId": 8, "status": "completed", "conclusion": "success", "
 JOBS = {"jobs": [{"name": "host", "steps": [{"name": "Tests", "conclusion": "failure"}]}]}
 LOG = "host\tTests\t2026-11-26T21:00:00Z Error: a result file read empty\nhost\tTests\t##[error]exit 1\n"
 # A second job, red on a file another running session wrote.
-THEIR_FILE = "code/shop-console/frontend/src/routes/undo-email.tsx"
-THEIR_JOB = {"name": "shop-console", "steps": [{"name": "Types", "conclusion": "failure"}]}
-THEIR_LOG = ("shop-console\tTypes\t2026-11-27T18:35:00Z node code/checks/activate.ts\n"
-             "shop-console\tTypes\t2026-11-27T18:35:00Z src/routes/undo-email.tsx(22,38): error TS2345: no\n"
-             "shop-console\tTypes\t##[error]exit 2\n")
+THEIR_FILE = "code/web-console/frontend/src/routes/undo-email.tsx"
+THEIR_JOB = {"name": "web-console", "steps": [{"name": "Types", "conclusion": "failure"}]}
+THEIR_LOG = ("web-console\tTypes\t2026-11-27T18:35:00Z node code/checks/activate.ts\n"
+             "web-console\tTypes\t2026-11-27T18:35:00Z src/routes/undo-email.tsx(22,38): error TS2345: no\n"
+             "web-console\tTypes\t##[error]exit 2\n")
 
 
 class Watch(unittest.TestCase):
@@ -66,6 +66,12 @@ class Watch(unittest.TestCase):
             def counted(nn, red):
                 test.tries[nn] = test.tries.get(nn, 0) + 1 if red else 0
                 return test.tries[nn]
+
+            @staticmethod
+            def red_files(nn, files):
+                test.reds.setdefault(nn, set()).update(files)
+
+        self.reds = {}
 
         for name, value in (("ROOT", self.root), ("WORKFLOWS", os.path.join(self.root, ".github", "workflows")),
                             ("LOG", os.path.join(self.root, "log")), ("gh", gh),
@@ -198,7 +204,7 @@ class Watch(unittest.TestCase):
             return real(*args)
 
         watch.gh = gh
-        self.assertEqual(watch.checks(SHA), (watch.PASSED, []))
+        self.assertEqual(watch.checks(SHA), (watch.PASSED, [], {}))
         watch.gh, self.runs = real, FAILED_RUN
         # A failed read is read again until the wait ends.
         self.blips, self.typed = 2, []
@@ -333,6 +339,67 @@ class Watch(unittest.TestCase):
         self.assertEqual(len(self.kept().splitlines()), 1)
 
     # Guards: a red its writer never hears: a red on one session's unfinished file reached the pusher alone.
+    # Guards: a red's fix pushed unproven on GitHub's shape, red again: one more loop.
+    def test_a_red_keeps_its_files_for_the_box_under_the_session_that_fixes_it(self):
+        mine = "code/checks/a.test.ts"
+        self.jobs = {"jobs": [THEIR_JOB, *JOBS["jobs"]]}
+        self.log = THEIR_LOG + LOG.replace("a result file read empty", f"{mine} timed out")
+        self.files = [THEIR_FILE, mine]
+        self.whose, self.sits = {THEIR_FILE: "21"}, {"21": "pane-21"}
+        watch.main([SHA, "11", "pane-9", "code"])
+        self.assertEqual(self.reds, {"21": {THEIR_FILE}, "11": {mine}})
+
+    # Guards: 276 files waited on before the next push, 24 of them holding a failure, and the first red job's left out.
+    def test_the_files_to_pass_again_hold_a_failed_test_and_no_other(self):
+        at = "2026-12-18T20:30:39Z "
+        front, docs, host = "code/web-console/frontend", "code/docs", "code/checks"
+        prefixed, named, crashed = f"{front}/src/log-out.test.ts", f"{front}/src/lists.test.ts", f"{docs}/search.test.ts"
+        green, plain, helper = f"{docs}/green.test.ts", f"{host}/plain.test.ts", f"{host}/two-copies.ts"
+        self.files = [prefixed, named, crashed, green, plain, helper]
+
+        def not_ok(job, name, file, prefix=""):
+            return (f"{job}\tTests\t{at}{prefix}not ok 4 - {name}\n"
+                    f"{job}\tTests\t{at}{prefix}  location: '/home/runner/work/x/x/{file}:4:3'\n")
+
+        def red(*names):
+            return [{"name": n, "conclusion": "failure", "steps": [{"name": "Tests", "conclusion": "failure"}]}
+                    for n in names]
+
+        def files_again(first, every):
+            """Who must pass which files again: FIRST's job red while the run goes, then EVERY job at its end."""
+            self.reds = {}
+            self.looks(([("IN_PROGRESS", None, red(first))] if first else []) + [("COMPLETED", "FAILURE", red(*every))])
+            watch.main([SHA, "11", "pane-9", "code"])
+            return self.reds
+
+        self.log = (
+            not_ok("web-console", "log out leaves an empty page", prefixed, f"{front} test: ")
+            + not_ok("web-console", "each list sorts through order.ts", named, f"{front} test: ")
+            # A test file that dies names itself alone: no test of it ran.
+            + f'docs, slice 1/2\tTests\t{at}  PLAN: {{"docs":{{"due":{{"{green}":1,"{crashed}":1}}}}}}\n'
+            + not_ok("docs, slice 1/2", crashed, crashed)
+            # A failed test sitting in no test file, and a job naming none: every file their logs print.
+            + not_ok("host", "two copies agree", helper) + f"host\tTests\t{at}{plain} ran\n"
+            + f"tokens\tTypes\t{at}{green}(1,1): error TS2345: no\n")
+        # The first red job is typed as it ends: its files wait for the box too, the run's only red or not.
+        self.assertEqual(files_again("web-console", ["web-console", "docs, slice 1/2"]),
+                         {"11": {prefixed, named, crashed}})
+        self.assertEqual(files_again("web-console", ["web-console"]), {"11": {prefixed, named}})
+        self.assertEqual(files_again("", ["host", "tokens"]), {"11": {helper, plain, green}})
+        # The writer of a passing file is told the red: it proves the failed one, which nobody wrote.
+        self.whose, self.sits = {green: "21"}, {"21": "pane-21"}
+        self.assertEqual(files_again("", ["docs, slice 1/2"]), {"21": {crashed}})
+        # PUSH_WATCH_REPLAY names a run's kept log, inside its project: its files to pass again are printed.
+        if replay := os.environ.get("PUSH_WATCH_REPLAY"):
+            with open(replay) as f:
+                self.log = f.read()
+            self.files = subprocess.run(["git", "ls-files", "--full-name", ":/"], cwd=os.path.dirname(replay),
+                                        capture_output=True, text=True, check=True).stdout.splitlines()
+            self.whose = {}
+            names = list(dict.fromkeys(line.split("\t", 1)[0] for line in self.log.splitlines()))
+            again = sorted(files_again(names[0], names)["11"])
+            print("\n" + "\n".join(again) + f"\nfiles to pass again: {len(again)}")
+
     def test_a_red_is_typed_into_the_session_that_wrote_its_file(self):
         self.jobs = {"jobs": [THEIR_JOB, *JOBS["jobs"]]}
         self.log = THEIR_LOG + LOG
@@ -344,7 +411,7 @@ class Watch(unittest.TestCase):
         self.assertTrue(theirs.startswith(
             "My push watcher reports on 1a2b3c4d, session 11's push: "
             "GitHub's checks failed: https://github.invalid/7 "
-            "- shop-console, Types: src/routes/undo-email.tsx(22,38): error TS2345: no "
+            "- web-console, Types: src/routes/undo-email.tsx(22,38): error TS2345: no "
             f"Each is in a file you wrote: {THEIR_FILE}. "))
         self.assertNotIn("host, Tests", theirs)
         self.assertNotIn(watch.ROUTE, theirs)
@@ -370,24 +437,24 @@ class Watch(unittest.TestCase):
         self.typed, self.sits = [], {}
         watch.main([SHA, "11", "pane-9", "code"])
         self.assertEqual([pane for pane, _ in self.typed], ["pane-9"])
-        self.assertIn("- shop-console, Types: src/routes/undo-email.tsx(22,38)", self.typed[0][1])
+        self.assertIn("- web-console, Types: src/routes/undo-email.tsx(22,38)", self.typed[0][1])
         self.assertIn("my push word covers it", self.typed[0][1])
         self.assertEqual(self.tries["11"], 1)
         # Guards: one red on two sessions' files, heard by neither: it reached the pusher alone.
         self.typed = []
-        looks = "code/shop-console/frontend/looks/read-looks.ts"
-        save = "code/shop-console/frontend/src/routes/_app/settings/-company/company-save.ts"
-        self.jobs = {"jobs": [{"name": "shop-console", "steps": [{"name": "Lint", "conclusion": "failure"}]}]}
-        self.log = ("shop-console\tLint\t2026-11-27T22:14:00Z looks/read-looks.ts format\n"
-                    "shop-console\tLint\t2026-11-27T22:14:01Z src/routes/_app/settings/-company/company-save.ts format\n"
-                    "shop-console\tLint\t2026-11-27T22:14:01Z [ERR_PNPM_RECURSIVE_RUN_FIRST_FAIL] lint\n"
-                    "shop-console\tLint\t##[error]exit 1\n")
+        looks = "code/web-console/frontend/looks/read-looks.ts"
+        save = "code/web-console/frontend/src/routes/_app/settings/-company/company-save.ts"
+        self.jobs = {"jobs": [{"name": "web-console", "steps": [{"name": "Lint", "conclusion": "failure"}]}]}
+        self.log = ("web-console\tLint\t2026-11-27T22:14:00Z looks/read-looks.ts format\n"
+                    "web-console\tLint\t2026-11-27T22:14:01Z src/routes/_app/settings/-company/company-save.ts format\n"
+                    "web-console\tLint\t2026-11-27T22:14:01Z [ERR_PNPM_RECURSIVE_RUN_FIRST_FAIL] lint\n"
+                    "web-console\tLint\t##[error]exit 1\n")
         self.files = [looks, save]
         self.whose, self.sits = {looks: "21", save: "24"}, {"21": "pane-21", "24": "pane-24"}
         watch.main([SHA, "04", "pane-9", "code"])
         typed = dict(self.typed)
         self.assertEqual(sorted(typed), ["pane-21", "pane-24", "pane-9"])
-        red = "- shop-console, Lint: [ERR_PNPM_RECURSIVE_RUN_FIRST_FAIL] lint"
+        red = "- web-console, Lint: [ERR_PNPM_RECURSIVE_RUN_FIRST_FAIL] lint"
         for pane, own, other in (("pane-21", looks, save), ("pane-24", save, looks)):
             self.assertTrue(typed[pane].startswith(
                 "My push watcher reports on 1a2b3c4d, session 04's push: "

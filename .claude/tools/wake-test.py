@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Check what reads a session green once its turn is over: launched(), pushed() and testing() of lib/wake.py."""
+"""Check what colours a session once its turn is over: its own work by lib/wake.py, its wait on others by lib/awaited.py, its wait in this Mac's line by lib/in_line.py."""
 
 import json
 import os
@@ -43,15 +43,27 @@ PROOF = (600, 1, "node code/checks/proof.ts --after-push")
 
 
 def colour(procs: list, standing: dict = {}, said: str = "Wait: GitHub's checks end, unknown.", github: dict = {}) -> str:
-    """A session's colour, its turn ended on `said`, while `procs` run, a proof stands as `standing`, GitHub answered `github`."""
+    """A session's colour, as state() reads it."""
+    return state(procs, standing, said, github)[1]
+
+
+# Every session running beside MINE, by number.
+OTHERS = {nn: {"number": nn, "session_id": f"s{nn}", "transcript": f"{nn}.jsonl"} for nn in ("16", "97", "99")}
+
+
+def state(procs: list, standing: dict = {}, said: str = "Wait: GitHub's checks end, unknown.", github: dict = {},
+          mine: dict = MINE) -> tuple:
+    """A session's (word, colour), its turn ended on `said`, while `procs` run, a proof stands as `standing`, GitHub answered `github`."""
     tab = page.tool("tests-page")
     with mock.patch.object(wake, "table", return_value=procs), \
+         mock.patch.object(wake.registry, "entries", return_value={**OTHERS, "10": mine}), \
+         mock.patch.object(wake.registry, "claude_records", return_value={f"s{nn}": REC for nn in OTHERS}), \
          mock.patch.object(wake.ports.PROCESSES, "running", return_value=True), \
          mock.patch.object(tab, "pushes", return_value={"10": github} if github else {}), \
          mock.patch.object(wake.registry, "browsers", return_value=[]), \
          mock.patch.object(tab, "standings", return_value=[standing] if standing else []), \
          mock.patch.object(wake.transcripts, "last_said", return_value=("", "", said)):
-        return page.live_state(REC, MINE)[1]
+        return page.live_state(REC, mine)[:2]
 
 
 class GreenWhileItsPushIsTested(unittest.TestCase):
@@ -135,6 +147,138 @@ class AnAskIAnsweredThroughAHookNoLongerAsks(unittest.TestCase):
     def test_a_prompt_a_hook_answered_ends_the_ask_before_it(self):
         self.assertTrue(wake.ASKS.match(move_of([ASKED])))
         self.assertEqual(move_of([ASKED, ANSWERED]), "")
+
+
+# The wait hooks/unwatched.py arms, as ps shows it: under its session's Claude process.
+ARMED = (800, 1, "python3 .claude/tools/transcript.py wait 99 --rewake")
+
+
+class AHandOffWaitsOnMeWhateverWaitRuns(unittest.TestCase):
+    """A session read green, working, while its move handed me words to send."""
+
+    # Guards: each of talking.md's five hand-offs reads idle, red, an armed wait behind it:
+    # the word app-door.py tells as "waits on you".
+    def test_a_hand_off_reads_waiting_on_me_an_armed_wait_behind_it(self):
+        for said in ("Send to session 97.", "Send to session 97: my approvals message above.",
+                     "Send my verdicts on session 02's page.", "Type `/9-stop`.", "Type `/9-stop` in session 20.",
+                     "Paste `.claude/state/sessions/70/blurb.md` into ChatGPT."):
+            self.assertEqual(state([ARMED], said=said), ("idle", "red"), said)
+
+
+class AWaitOnAnotherSessionReadsRed(unittest.TestCase):
+    """A session read green while only its wait script ran; a finished Codex session read red while another held its work."""
+
+    def waits(self, said: str, procs: list = (), mine: dict = MINE) -> tuple:
+        return (*state(list(procs), said=said, mine=mine), page.awaited.of("10"))
+
+    # Guards: a Wait naming a running session awaits it, its wait script running or not; its own test still reads
+    # green; a Wait on a session that ended, on nobody, or a wave of its own unsent, waits on me.
+    def test_a_wait_on_a_running_session_awaits_it(self):
+        said = "Wait: session 99 ends its check."
+        self.assertEqual(self.waits(said, [ARMED]), ("awaiting", "red", ["99"]))
+        self.assertEqual(self.waits(said), ("awaiting", "red", ["99"]))
+        with mock.patch.object(wake, "testing", return_value=True):
+            self.assertEqual(self.waits(said, [ARMED]), ("working", "green", []))
+        self.assertEqual(self.waits("Wait: session 55 ends its check."), ("idle", "red", []))
+        self.assertEqual(self.waits("Wait: the new page lands."), ("idle", "red", []))
+        import waves
+        with mock.patch.object(waves, "newest", return_value=(3, "", {}, [])):
+            self.assertEqual(self.waits(said, [ARMED]), ("idle", "red", []))
+
+    # Guards: another company's AI, its work handed in, awaits the session that launched it; its question waits on me.
+    def test_a_finished_outside_ai_awaits_its_launcher(self):
+        import ties
+        codex = {**MINE, "ai": "codex-1", ties.KEY: {"seat": "16", "session": "s16"}}
+        for said, expected in (("Both reports are written.", ("awaiting", "red", ["16"])),
+                               ("**Your move**\n\nAction: compare both looks.", ("idle", "red", []))):
+            with mock.patch.object(wake.transcripts, "last_kept", return_value=[("", "", [said], "")]):
+                self.assertEqual(self.waits("", mine=codex), expected)
+
+    # Guards: a command waiting on sessions names them; one on its own helpers, or any other, is no such wait.
+    def test_a_command_names_the_sessions_it_waits_on(self):
+        on = wake.transcripts.waits_on
+        self.assertEqual(on("python3 .claude/tools/transcript.py wait 05 11 --since 2026-12-18T12:51:00"), ["05", "11"])
+        self.assertEqual(on("cd /p && python3 .claude/tools/outside-ai.py wait 15"), ["15"])
+        self.assertEqual(on("python3 .claude/tools/transcript.py wait --awake"), [])
+        self.assertIsNone(on("python3 .claude/tools/transcript.py wait a.md b.md --all"))
+        self.assertIsNone(on("pnpm test"))
+
+    # Guards: auto-send hears a turn end on a wait as on me, and that wait turning to me; nothing on it working again.
+    # A run waiting its turn ended no turn: joining the line is not heard, and its end is.
+    def test_a_turn_ending_on_a_wait_is_acted_on(self):
+        works, mine, waits, line = ("green", "working"), ("red", "idle"), ("red", "awaiting"), ("green", "queued")
+        for was, now, heard in ((works, mine, 1), (works, waits, 1), (waits, mine, 1), (waits, works, 0),
+                                (mine, waits, 0), (works, line, 0), (line, works, 0), (line, mine, 1),
+                                (line, waits, 1)):
+            acts = []
+            with mock.patch.object(page, "colours", return_value={"10": (*now, "")}):
+                page.acted({"10": (*was, "")}, [lambda *a: acts.append(a)])
+            self.assertEqual(len(acts), heard, (was, now))
+
+
+# The made-up AI is process 40. One command of its own runs under Claude in its shell, under Codex bare.
+SHELL = (41, 40, "/bin/bash -c source /x/shell-snapshots/snapshot-bash-a.sh && eval 'pnpm test'")
+CHECK = (41, 40, "/opt/homebrew/bin/python3 .claude/tools/prototype.py check 10 agenda")
+# Its run's place in the line, and that run once its turn came.
+DOOR = (42, 41, "node code/checks/heavy-turn.ts a hidden browser")
+LIMIT = (42, 41, "node ../../checks/test-limit.ts node --test a.test.ts")
+TURN = (43, 42, "node --test a.test.ts")
+
+
+class AWaitInThisMacsLineReadsGreen(unittest.TestCase):
+    """A session's own run waiting behind other sessions' runs is told apart from one in its turn, by its word."""
+
+    def read(self, procs: list, places: list, status: str = "busy", asked: tuple = ("Bash",), said: str = "", **mine) -> tuple:
+        """The made-up AI's (word, colour), and what it waits its turn for, its last calls ASKED unanswered."""
+        tab = page.tool("tests-page")
+        with tempfile.TemporaryDirectory() as tmp:
+            os.mkdir(os.path.join(tmp, "queue"))
+            for place in places:
+                open(os.path.join(tmp, "queue", place), "w").close()
+            talk = os.path.join(tmp, "t.jsonl")
+            with open(talk, "w", encoding="utf-8") as f:
+                f.write(json.dumps({"type": "assistant", "message": {"content": [
+                    {"type": "tool_use", "id": f"c{i}", "name": name, "input": {}} for i, name in enumerate(asked)]}}) + "\n")
+            mine = {**MINE, "transcript": talk, **mine}
+            rec = {"pid": 40, "status": status}
+            with mock.patch.object(tab, "LIMIT_LOG", os.path.join(tmp, "log")), \
+                 mock.patch.object(tab, "LOGS", os.path.join(tmp, "runs")), \
+                 mock.patch.object(wake, "table", return_value=[(40, 1, "claude"), (50, 1, "node other.ts"), *procs]), \
+                 mock.patch.object(wake.registry, "entries", return_value={"10": mine}), \
+                 mock.patch.object(wake.registry, "claude_records", return_value={}), \
+                 mock.patch.object(wake.registry, "browsers", return_value=[]), \
+                 mock.patch.object(tab, "standings", return_value=[]), \
+                 mock.patch.object(wake.transcripts, "of", return_value=talk), \
+                 mock.patch.object(wake.transcripts, "last_said", return_value=("", "", said)):
+                got = page.live_state(rec, mine)[:2]
+                return (*got, {k: v for k, v in page.in_line.of("10").items() if k != "tops"})
+
+    # Guards: a command only waiting its turn reads queued, whatever AI runs it, and working once its turn starts.
+    def test_a_codex_and_a_claude_session_read_green_in_the_line_and_in_their_turn(self):
+        ahead = ["1797620000000-50", "1797620001000-50"]
+        for what, own, ai in (("Claude", [SHELL, LIMIT], {}), ("Codex", [CHECK, DOOR], {"ai": "codex-1"})):
+            waits = self.read(own, [*ahead, "1797620002000-42"], **ai)
+            self.assertEqual(waits, ("queued", "green", {"before": 2, "at": 1797620002}), what)
+            turn = self.read([*own, TURN], ahead, **ai)
+            self.assertEqual(turn, ("working", "green", {}), what)
+            print(f"{what}: in the line {waits}, in its turn {turn}")
+        # Its turn over, its test still waiting behind a push's proof and a team's run, which go first.
+        self.assertEqual(self.read([SHELL, LIMIT], ["1797620002000-42", "0-1797620009000-50", "1-1797620009000-50"],
+                                   "shell", ()), ("queued", "green", {"before": 2, "at": 1797620002}))
+
+    # Guards: a session working beside its wait, one whose move waits on me, or a place its run left.
+    def test_a_session_doing_anything_else_keeps_its_colour(self):
+        place = ["1797620002000-42"]
+        other = (44, 40, SHELL[2].replace("pnpm test", "node build.ts"))
+        beside = (45, 41, "node --test b.test.ts")
+        for why, got in {
+                "it thinks": self.read([SHELL, LIMIT], place, asked=()),
+                "it reads a file too": self.read([SHELL, LIMIT], place, asked=("Bash", "Read")),
+                "another command of its runs": self.read([SHELL, LIMIT, other], place),
+                "another test of its runs": self.read([SHELL, LIMIT, beside], place),
+                "its run left the line": self.read([SHELL, LIMIT], ["1797620002000-77"])}.items():
+            self.assertEqual(got, ("working", "green", {}), why)
+        self.assertEqual(self.read([SHELL, LIMIT], place, "shell", (), said="Ruling: keep the plan."), ("idle", "red", {}))
 
 
 if __name__ == "__main__":

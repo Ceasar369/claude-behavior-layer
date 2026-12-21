@@ -27,10 +27,22 @@ class BuildCopy(unittest.TestCase):
         with tempfile.TemporaryDirectory() as top, redirect_stdout(StringIO()):
             root, dst = os.path.join(top, "p"), os.path.join(top, "p-build-05")
             put(root, {"code/a.ts": "a\n", "code/c.ts": "c\n", "code/.env": "k\n", "code/.env.local": "k\n",
-                       "code/.env.example": "P=1\n", "node_modules/x.js": "x\n", "package.json": "{}\n", "AGENTS.md": "m\n"})
+                       "code/.env.example": "P=1\n", "node_modules/x.js": "x\n", "package.json": "{}\n", "AGENTS.md": "m\n",
+                       "code/app/node_modules/y/y.js": "y\n", "code/app/node_modules/.vite/z": "z\n",
+                       "code/tokens/t.css": "t\n", "pnpm-workspace.yaml": "packages:\n  - code/*\n"})
+            os.symlink("../../tokens", os.path.join(root, "code/app/node_modules/tokens"))
             build.make(root, dst)
-            self.assertEqual(sorted(os.listdir(dst)), [".git", "code", "node_modules", "package.json"])
-            self.assertEqual(sorted(os.listdir(os.path.join(dst, "code"))), [".env.example", "a.ts", "c.ts"])
+            # A vendor's package is my project's own. Ours is the copy's, so a colour changed there shows there.
+            real = lambda top, rel: os.path.realpath(os.path.join(top, rel))
+            for link in ("node_modules/x.js", "code/app/node_modules/y"):
+                self.assertEqual(real(dst, link), real(root, link))
+            self.assertEqual(real(dst, "code/app/node_modules/tokens"), real(dst, "code/tokens"))
+            self.assertEqual(sorted(os.listdir(os.path.join(dst, "code/app/node_modules"))), ["tokens", "y"])
+            # Guards: a pnpm script in a copy began installing my project's own packages again.
+            with open(os.path.join(dst, "pnpm-workspace.yaml")) as f:
+                self.assertIn("\nverifyDepsBeforeRun: false\n", f.read())
+            self.assertEqual(sorted(os.listdir(dst)), [".git", "code", "node_modules", "package.json", "pnpm-workspace.yaml"])
+            self.assertEqual(sorted(os.listdir(os.path.join(dst, "code"))), [".env.example", "a.ts", "app", "c.ts", "tokens"])
             put(dst, {"code/a.ts": "a2\n", "code/b.ts": "b\n", "package.json": "{1}\n"})
             os.remove(os.path.join(dst, "code/c.ts"))
             put(root, {"code/c.ts": "c, newer\n"})

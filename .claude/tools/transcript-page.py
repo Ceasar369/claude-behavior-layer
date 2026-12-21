@@ -5,18 +5,22 @@
 # 1100 reads the pane's screen through iTerm only when the session's state moves, and never while its tab is hidden.
 
 import base64
-import glob
 import hashlib
 import json
 import os
+import pickle
 import re
 import sys
+import threading
 import time
-from collections import Counter
+from collections import Counter, OrderedDict
 from itertools import groupby
 
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "lib"))
 import ais  # noqa: E402
+import awaited  # noqa: E402
+import follow  # noqa: E402
+import in_line  # noqa: E402
 import iterm  # noqa: E402
 import live  # noqa: E402
 import models  # noqa: E402
@@ -32,6 +36,7 @@ import stall_alarm  # noqa: E402
 import transcripts  # noqa: E402
 import wake  # noqa: E402
 import warm  # noqa: E402
+from sentences import SEND_TO  # noqa: E402
 
 esc = page.esc
 
@@ -71,13 +76,9 @@ def located(nn: str, look: bool = False) -> str:
 def status(nn: str) -> str:
     """Claude Code's word for session NN, or an outside AI's own record's: busy, idle, shell or waiting."""
     sid = (registry.entries().get(nn) or {}).get("session_id")
-    for folder in [*(f"{base}/sessions" for base in registry.LIVE), ais.RUNS] if sid else ():
-        for f in glob.glob(os.path.expanduser(f"{folder}/*.json")):
-            try:
-                with open(f) as fh:
-                    d = json.load(fh)
-            except (OSError, ValueError):
-                continue
+    for _, records in registry.published() if sid else ():
+        for f in records.values():
+            d = registry.kept(f, registry.loaded) or {}
             if d.get("sessionId") == sid:
                 return str(d.get("status", ""))
     return ""
@@ -103,6 +104,7 @@ QUOTE = re.compile(r"^ {0,3}> ?")
 UNDER = re.compile(r"^ {0,3}(?:=+|-+) *$")
 INDENTED = re.compile(r"^ {4}")
 START, END = "▼▼▼ START COPY ▼▼▼", "▲▲▲ END COPY ▲▲▲"
+SENT_TO = re.compile(rf"^{SEND_TO}\.\Z", re.M)
 # A hand-off written inside a paragraph, in one of talking.md's shapes: a
 # command to type, here or in another session; my verdicts on a session's page;
 # a file to paste elsewhere.
@@ -262,7 +264,10 @@ def blocks(src: str, top: bool = True) -> list:
             i += 1
             if line.strip() != START:
                 chart = CHART.match(line[FENCE.match(line).end():])
-                out.append(("chart" if chart else "pre", "\n".join(body)))
+                # A fence right under "Send to session NN.", alone on its line, is that session's words, as between the markers.
+                to = not chart and out and out[-1][0] == "p" and SENT_TO.search(out[-1][1])
+                out.append(("paste", (to.group(1), "\n".join(body).strip())) if to
+                           else ("chart" if chart else "pre", "\n".join(body)))
                 continue
             # A copy block under a "Send to session NN." line is for that session's pane.
             last = next((b for b in reversed(out) if b[0] != "hand"), ("", ""))
@@ -355,9 +360,11 @@ def listing(kind: str, got, depth: int, own: str = "") -> str:
 def block(kind: str, got, depth: int = 0, own: str = "") -> str:
     """One block, drawn; `own` is the number of the session whose page draws it, so its own hand-off reads Send."""
     if kind == "table":
-        row = lambda r, tag: "<tr>" + "".join(f"<{tag}>{inline(c)}</{tag}>" for c in r) + "</tr>"
-        return (f'<div class="fence"><div class="grid"><table class="{pictures.TABLE}"><thead>{row(got[0], "th")}</thead>'
-                f'<tbody>{"".join(row(r, "td") for r in got[1:])}</tbody></table></div></div>')
+        got, looks = pictures.closest(got)
+        row = lambda r, tag: "<tr>" + "".join(f"<{tag}>{pictures.dressed(inline(c), look, tag == 'th')}</{tag}>"
+                                              for c, look in zip(got[r], looks[r])) + "</tr>"
+        return (f'<div class="fence"><div class="grid"><table class="{pictures.TABLE}"><thead>{row(0, "th")}</thead>'
+                f'<tbody>{"".join(row(r, "td") for r in range(1, len(got)))}</tbody></table></div></div>')
     if kind in ("ul", "ol"):
         return listing(kind, got, depth, own)
     if kind == "quote":
@@ -396,7 +403,7 @@ def block(kind: str, got, depth: int = 0, own: str = "") -> str:
 
 def group(key: str, to: str, own: str = "") -> str:
     """A hand-off's group, one width each (page rules 4 and 40): Copy, Type, then Send, naming its receiver unless `own`."""
-    send = (f'<button class="{page.into(to)}" data-send="yes">{page.icon("send", 11)}Send to {to}</button>'
+    send = (f'<button class="{outside(page.into, to)}" data-send="yes">{page.icon("send", 11)}Send to {to}</button>'
             if to and to != own
             else f'<button class="btn go own" data-send="yes">{page.icon("send", 11)}Send</button>')
     return f'<span class="group" data-hand="{key}">{page.CP}<button class="btn">Type</button>{send}</span>'
@@ -408,12 +415,12 @@ def handoff(how: str, to: str, words: str, own: str = "") -> str:
     # nor a proposal. A file: Copy file, holding its words as they read now.
     key = sign(how, to, words)
     if how == "file":
-        text = filed(words)
+        text = outside(filed, words)
         return "" if text is None else (f'<div class="hand"><div class="txt" hidden>{esc(text)}</div>'
                                         + page.CP.replace("<span>Copy</span>", "<span>Copy file</span>") + "</div>")
     if how == "answers":
-        off = "" if clarify.ready(to) else " disabled"
-        return (f'<div class="hand"><span class="group" data-hand="{key}"><button class="{page.into(to)}" '
+        off = "" if outside(clarify.ready, to) else " disabled"
+        return (f'<div class="hand"><span class="group" data-hand="{key}"><button class="{outside(page.into, to)}" '
                 f'data-send="yes"{off}>{page.icon("send", 11)}Send answers to {to}</button></span></div>')
     # A command to type sits in a blue-barred block, as a paste does (page rule 49).
     return f'<div class="copy to"><div class="txt">{esc(words)}</div>{group(key, to, own)}</div>'
@@ -434,18 +441,57 @@ def filed(path: str):
         return None
 
 
+# Each session's wave_cases(), beside the parsed waves it was made from.
+CASES: dict = {}
+
+
 def wave_cases(nn: str) -> dict:
     # A say-back also numbers from 1. Match the title too, newest wave first.
     import waves
-    cases = {}
-    for _, path in reversed(waves.waves(nn)):
-        try:
-            with open(path) as f:
-                for it in waves.parse(f.read())[1]:
-                    cases.setdefault(case_key(it["n"], it.get("title", "")), it)
-        except OSError:
-            continue
+    found = [got for _, path in reversed(waves.waves(nn)) if (got := registry.kept(path, waves.parsed))]
+    was, cases = CASES.get(nn, ((), {}))
+    if len(was) != len(found) or any(a is not b for a, b in zip(was, found)):
+        cases = {}
+        for _, its in found:
+            for it in its:
+                cases.setdefault(case_key(it["n"], it.get("title", "")), it)
+        CASES[nn] = (found, cases)
     return cases
+
+
+# What a drawn turn asked outside its own words, while its thread draws one.
+ASKED = threading.local()
+
+
+def outside(fn, *args):
+    """`fn`'s answer, kept beside the turn being drawn, which stands while every such answer does."""
+    got = fn(*args)
+    if (found := getattr(ASKED, "found", None)) is not None:
+        found[fn, args] = got
+    return got
+
+
+# Each session's turn as last drawn: its words and steps, what it asked
+# outside them, and its html. The oldest drawn go past TURNS_KEPT.
+TURNS: OrderedDict = OrderedDict()
+TURNS_KEPT = 4096
+
+
+def standing(i: int, n: int, t: dict, tag: str, own: str = "") -> str:
+    """theirs(), drawn again only once the turn, or what it asked outside itself, moved."""
+    said, held = pickle.dumps((n, t, tag), 5), TURNS.get((own, i))
+    if held and held[0] == said and all(fn(*args) == got for (fn, args), got in held[1].items()):
+        TURNS.move_to_end((own, i))
+        return held[2]
+    ASKED.found = {}
+    try:
+        html = theirs(i, n, t, tag, own)
+        TURNS[own, i] = (said, ASKED.found, html)
+    finally:
+        ASKED.found = None
+    while len(TURNS) > TURNS_KEPT:
+        TURNS.popitem(last=False)
+    return html
 
 
 def case_key(n: str, title: str) -> tuple:
@@ -461,7 +507,7 @@ def unfolded(found: list, own: str, seed: str) -> list:
         if not own or kind != "label" or not ITEM.match(got) or found[i + 1:i + 2] == [("label", "Question")]:
             continue
         if cases is None:
-            cases = wave_cases(own)
+            cases = outside(wave_cases, own)
         n, title = got.split("·", 1)
         n = n.strip()
         if it := cases.get(case_key(n, title)):
@@ -472,7 +518,7 @@ def unfolded(found: list, own: str, seed: str) -> list:
     return out
 
 
-def reply(text: str, own: str = "", head: str = '<div class="reply">') -> str:
+def reply(text: str, own: str = "") -> str:
     found = unfolded(blocks(text), own, mark(text))
     # A copy block repeating the command a hand-off just drew is drawn once.
     def last_hand(b) -> str:
@@ -492,21 +538,7 @@ def reply(text: str, own: str = "", head: str = '<div class="reply">') -> str:
     move = MOVE_TYPE.sub(lambda m: f'{m.group(1)}<span class="chip {m.group(2).lower()}">{m.group(2)}</span>'
                          '<span class="gap">: </span>', move, 1)
     whole = f'<div class="whole"><div class="txt" hidden>{esc(text)}</div>{page.CP}</div>'
-    return f'{head}{whole}{body}{move}</div>'
-
-
-def versions(words: str, held: list, own: str = "") -> str:
-    # A held one says why. While the session writes its reply again, the newest held one shows.
-    names = (["Sent"] if words else []) + (["Held"] if len(held) == 1 else [f"Held {k + 1}" for k in range(len(held))])
-    cards = ([(words, [])] if words else []) + [(h["t"], h["why"]) for h in held]
-    on = 0 if words else len(cards) - 1
-    out = ""
-    for k, (text, why) in enumerate(cards):
-        bar = "".join(f'<button class="{"on" if j == k else ""}">{name}</button>' for j, name in enumerate(names))
-        head = (f'<div class="reply{"" if words and not k else " past"}"{"" if k == on else " hidden"}>'
-                f'<div class="pills">{bar}</div>' + "".join(f'<p class="why">{esc(w)}</p>' for w in why))
-        out += reply(text, own, head)
-    return f'<div class="versions">{out}</div>'
+    return f'<div class="reply">{whole}{body}{move}</div>'
 
 
 def sign(how: str, to: str, words: str) -> str:
@@ -676,7 +708,7 @@ def ran(s: dict) -> str:
     model, effort = (s or {}).get("ran") or ("", "")
     if not model:
         return ""
-    said = models.name(model)
+    said = outside(models.name, model)
     said = said.capitalize() if said == model and model.isalpha() else said
     return f'<span class="tail">{esc(" · ".join(x for x in (said, effort) if x))}</span>'
 
@@ -708,7 +740,7 @@ def woke(s: dict) -> str:
     return line + expandable(f"wk {tool}", s["id"], what + ARROWS)
 
 
-def stretch(steps: list, own: str = "", held: list = ()) -> list:
+def stretch(steps: list, own: str = "") -> list:
     # Only the trailing text forms the reply. Earlier text is a running note.
     end = len(steps)
     while end and steps[end - 1]["k"] == "text":
@@ -726,8 +758,8 @@ def stretch(steps: list, own: str = "", held: list = ()) -> list:
             else:
                 out.append(woke(s) if s["k"] == "arrived" else row(s))
     words = "\n\n".join(s["t"] for s in steps[end:])
-    if held or end < len(steps):
-        out.append(versions(words, held, own) if held else reply(words, own))
+    if end < len(steps):
+        out.append(reply(words, own))
     return out
 
 
@@ -735,7 +767,7 @@ def theirs(i: int, n: int, t: dict, tag: str, own: str = "") -> str:
     steps, out, cut = t["steps"], [], 0
     for k, s in enumerate(steps + [None]):
         if s is None or s["k"] == "wake":
-            out += stretch(steps[cut:k], own, [h for h in t.get("held", []) if cut <= h["at"] <= k])
+            out += stretch(steps[cut:k], own)
             out += [woke(s)] if s else []
             cut = k + 1
     took = (t["end"] - t["start"]).total_seconds() if t["start"] and t["end"] else 0
@@ -749,7 +781,7 @@ def theirs(i: int, n: int, t: dict, tag: str, own: str = "") -> str:
 def turned(nn: str, th, claude: str) -> str:
     # A prompt I took back is skipped, as the pane no longer shows it.
     tag = tag_of(nn)
-    return "".join(yours(i, n, t, nn) if t["who"] == "you" else theirs(i, n, t, tag, nn)
+    return "".join(yours(i, n, t, nn) if t["who"] == "you" else standing(i, n, t, tag, nn)
                    for i, t, n in th.numbered(claude == "idle"))
 
 
@@ -765,7 +797,7 @@ def running(th, nn: str, now: str) -> str:
     mine = registry.entries().get(nn)
     rec = registry.claude_records().get(mine.get("session_id")) if mine else None
     steps = th.running(wake.started(rec)) if th and rec else []
-    if th and now == "working":
+    if th and now in ("working", "queued"):
         steps.extend(s for s in th.calls.values() if s["k"] == "call" and s["tool"] == "agent" and s["out"] < 0)
     if not steps:
         return '<div id="running"></div>'
@@ -998,9 +1030,9 @@ def amend(nn: str, pane: str, line: str) -> str:
     _, choices, foot = ask(screen(nn))
     free = next((n for n, label, _ in choices if label == FREE), "")
     if free:
-        done = panes.say(pane, free, enter=False) and panes.say(pane, line)
+        done = panes.say(pane, free, enter=False) and panes.say(pane, line, by="")
     elif AMEND in foot and choices and choices[-1][1].startswith("No"):
-        done = panes.press(pane, *["down"] * (len(choices) - 1), "tab") and panes.say(pane, line)
+        done = panes.press(pane, *["down"] * (len(choices) - 1), "tab") and panes.say(pane, line, by="")
     else:
         return "This dialog takes no words. Tap one of its choices."
     return "" if done else page.gone(nn)
@@ -1014,7 +1046,7 @@ TYPABLE = ("idle", "shell", "busy")
 
 
 def press(nn: str, action, allowed: tuple = TYPABLE):
-    why, _, pane = page.typable(nn, allowed)
+    why, _, pane = page.typable(nn, allowed, show=True)
     return why or serve.Typing(lambda: "" if action(pane) else page.gone(nn))
 
 
@@ -1064,7 +1096,7 @@ def take(nn: str, form: dict):
     asked = status(nn) == "waiting"
     if asked and get("plain") == "yes":
         return f"Session {nn} has a question open; answer it first."
-    why, _, pane = page.typable(nn, ("waiting",) if asked else TYPABLE)
+    why, _, pane = page.typable(nn, ("waiting",) if asked else TYPABLE, show=True)
     if why:
         return why
     try:
@@ -1074,7 +1106,7 @@ def take(nn: str, form: dict):
     line = " ".join([text] + paths if text else paths)
     if asked:
         return serve.Typing(lambda: amend(nn, pane, line))
-    return serve.Typing(lambda: "" if panes.say(pane, line) else page.gone(nn))
+    return serve.Typing(lambda: "" if panes.say(pane, line, by="") else page.gone(nn))
 
 
 BOX = """<div class="box" id="box"><div class="menu" id="menu" hidden></div><div id="offer"></div>
@@ -1083,10 +1115,10 @@ BOX = """<div class="box" id="box"><div class="menu" id="menu" hidden></div><div
 <button class="b0 send" id="send" disabled>Send</button></div>
 <input id="pick" type="file" multiple hidden></div>"""
 
-# The Info tab at the top right, and its panel: the status line, the
-# keep-warm line, the stall alarm, four arrows, the mode and the paperclip.
+# The Info tab at the top right, and its panel: the status line, what the
+# session waits on and runs, the keep-warm line, the stall alarm, four arrows, the mode and the paperclip.
 INFO = """<div class="inf" id="inf"><button class="b0 itab" id="itab" aria-label="Info" title="Info" aria-expanded="false">{info}</button>
-<div class="rows">{meter}<div id="warm">{warm}</div><div id="alarm">{alarm}</div>
+<div class="rows">{meter}<div id="waits">{waits}</div><div id="warm">{warm}</div><div id="alarm">{alarm}</div>
 <div class="moves"><button class="b0" id="first" aria-label="First message" title="First message" disabled>{first}</button>
 <button class="b0" id="prev" aria-label="Previous prompt" title="Previous prompt" disabled>{up}</button>
 <button class="b0" id="next" aria-label="Next prompt" title="Next prompt" disabled>{down}</button>
@@ -1124,6 +1156,35 @@ def alarm(nn: str) -> str:
     return info_row("Stall alarm", to + about, clock(max(got["at"], time.time())))
 
 
+def waits(nn: str) -> str:
+    """One row for each thing session NN waits on or runs, with since when: its turn, its sessions, then its shells."""
+    # A test, proof, push or deploy shows on its Tests tab alone.
+    tab, turn, rows, said = page.tool("tests-page"), in_line.of(nn), [], []
+    if turn:
+        n = turn["before"]
+        note = ("behind another test file" if n is None else f"behind {page.count(n, 'run')}" if n
+                else "next, behind the run in its turn")
+        rows.append(info_row("In line", note, clock(turn["at"])))
+    for s in sorted(tab.shells_of(nn), key=lambda s: s["at"]):
+        names = transcripts.waits_on(s["cmd"])
+        if names is not None and (names := names or awaited.of(nn)):
+            if names not in said:
+                said.append(names)
+                rows.append(info_row("Waits on", follow.said(names), clock(s["at"])))
+        elif s["pid"] not in turn.get("tops", ()):
+            rows.append(info_row("Shell", s["what"] + (", its session gone" if s["stopped"] else ""), clock(s["at"])))
+    if not said and (names := awaited.of(nn)):
+        mine = registry.entries().get(nn) or {}
+        rec = registry.claude_records().get(mine.get("session_id")) or {}
+        rows.append(info_row("Waits on", follow.said(names), clock((rec.get("statusUpdatedAt") or rec.get("updatedAt") or 0) / 1000)))
+    return "".join(rows)
+
+
+def waiting() -> tuple:
+    """What every session waits on and runs, which no file carries whole."""
+    return awaited.drawn(), in_line.line(), page.tool("tests-page").shells_shown()
+
+
 def rings() -> str:
     """What the stall alarm types next, which no file carries."""
     return repr(stall_alarm.NEXT)
@@ -1156,7 +1217,7 @@ def drawn(nn: str) -> str:
                        "icons": {"file": page.icon("read", 18), "x": page.icon("close", 16)}}).replace("</", "<\\/")
     # Load the scripts before the box so it can take focus before first paint.
     script = lambda name: f'<script src="{live.src(name)}"></script>\n'
-    info = INFO.format(**ICONS, meter=meter(nn), warm=warmth(nn), alarm=alarm(nn))
+    info = INFO.format(**ICONS, meter=meter(nn), waits=waits(nn), warm=warmth(nn), alarm=alarm(nn))
     panel = f'<div class="tp">{live.part("The panel", advisor.drawn, nn)}' if adv else ""
     turns = live.part("The turns", turned, nn, th, claude) if th else ""
     body = (live.watch(mine) + script("transcript.js") + script("advisor.js") + page.ZOOM + script("charts.js")
@@ -1164,7 +1225,8 @@ def drawn(nn: str) -> str:
             + f'<div class="tx" id="tx" data-state="{esc(now)}" data-claude="{esc(claude)}"'
             f' data-t="{esc(os.path.basename(path))}"{steers}><div class="ip">{info}{panel}'
             f'<div class="scroll" id="scroll"><div id="turns">{turns}</div>{running(th, nn, now)}{queued(th)}'
-            f'{page.blank(empty)}</div>{"</div>" if adv else ""}</div>{BOX.format(nn=nn)}</div>'
+            f'{page.blank(empty)}</div><div class="tsb" id="tsb" aria-hidden="true"><i></i></div>'
+            f'{"</div>" if adv else ""}</div>{BOX.format(nn=nn)}</div>'
             f'<div class="viewer" id="viewer" hidden><img alt=""><button class="b0 shut" aria-label="Close">'
             f'{page.icon("close", 20)}</button></div>' + page.ANYWHERE + page.COPY
             + f'<script type="application/json" id="tdata">{data}</script>\n')
@@ -1198,4 +1260,4 @@ def panes_open():
 
 
 # The page's contract, lib/live.py's: its address, its draw, its files, its look, its take.
-LIVE = live.Page(serve.address("transcript", r"(\d{2})"), drawn, files=files, looks=[panes_open, rings], take=take)
+LIVE = live.Page(serve.address("transcript", r"(\d{2})"), drawn, files=files, looks=[panes_open, rings, waiting], take=take)

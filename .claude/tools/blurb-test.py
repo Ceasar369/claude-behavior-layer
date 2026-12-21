@@ -40,7 +40,7 @@ class Muse(unittest.TestCase):
         self.assertIn(f"Read its `{blurb.project.BRANCH}` branch, never `main`", text)
         self.assertIn("- If I mention the vault, read knowledge/MOC.md.", text)
         # Guards: a brief from Muse retelling the project to a session holding CLAUDE.md.
-        self.assertIn('- If I ask for a session brief, read .claude/rules/talking.md, under "Writing for another reader". '
+        self.assertIn('- If I ask for a session brief, read .claude/moments/writing.md, under "Writing for another reader". '
                       "Write it in the chat itself. A session already holds CLAUDE.md: never retell it.", text)
         for absent in ("=== FILE", "Code word", "AGENTS.md", "Communication"):
             self.assertNotIn(absent, text)

@@ -19,6 +19,7 @@ from unittest import mock
 import accounts
 import context
 import finish
+import heavy
 import iterm
 import models
 import page
@@ -311,9 +312,10 @@ def browsers(script: str, env: dict | None = None, stdin: str = "") -> subproces
     """One Node script, run after PRELUDE with the Playwright .mcp.json pins, so no test names a version."""
     with open(os.path.join(ROOT, ".mcp.json")) as f:
         pin = re.search(r"@playwright/mcp@[\w.-]+", f.read()).group()
-    return subprocess.run(["npx", "-y", "-p", pin, "-c", 'node -e "$TRIAL_SCRIPT"'], input=stdin,
-                          capture_output=True, text=True,
-                          env={**os.environ, **(env or {}), "TRIAL_SCRIPT": PRELUDE + script})
+    with heavy.turn("a hidden browser"):
+        return subprocess.run(["npx", "-y", "-p", pin, "-c", 'node -e "$TRIAL_SCRIPT"'], input=stdin,
+                              capture_output=True, text=True,
+                              env={**os.environ, **(env or {}), "TRIAL_SCRIPT": PRELUDE + script})
 
 
 # What a browser script says to a server kept_up() runs, at TRIAL_BASE:

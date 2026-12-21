@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Reason: a ruled flow. Check hooks/turn-shape.py holds a turn past CLAUDE.md's limits, and an advisor's command to type that names no session; and that lib/sentences.py's limits are CLAUDE.md's."""
+"""Reason: a ruled flow. Check hooks/turn-shape.py leaves a lesson for a turn past CLAUDE.md's limits, holds a body past 16 sentences and an advisor's command to type that names no session; and that lib/sentences.py's limits are CLAUDE.md's."""
 
 import json
 import os
@@ -14,6 +14,9 @@ CLAUDE_MD = os.path.join(os.path.dirname(os.path.dirname(os.path.dirname(HOOK)))
 # Every run counts its holds in this made-up project, never the real one.
 PROJECT = tempfile.mkdtemp()
 LIB = os.path.join(os.path.dirname(os.path.dirname(HOOK)), "lib")
+os.environ["CLAUDE_PROJECT_DIR"] = PROJECT
+sys.path.insert(0, LIB)
+import turn_lessons  # noqa: E402
 # Runs the hook with a made-up sessions folder in the real one's place.
 SEATED = ("import runpy, sys; sys.path.insert(0, sys.argv[2]); import registry, typist; "
           "registry.WORK = sys.argv[3]; typist.path = lambda nn: f'{sys.argv[3]}/../typed/{nn}.jsonl'; runpy.run_path(sys.argv[1], run_name='__main__')")
@@ -41,6 +44,13 @@ def run(message: str, active: bool = False, transcript: str = "", session: str =
     return json.loads(out.stdout)["reason"] if out.stdout.strip() else ""
 
 
+def learned(message: str, session: str = "made-up-id", **kwargs) -> str:
+    """What the hook teaches the session as it holds nothing, or the hold's own words when it holds."""
+    turn_lessons.take(session)
+    held = run(message, session=session, **kwargs)
+    return held or turn_lessons.take(session)
+
+
 class TurnShape(unittest.TestCase):
     # Guards: a command typed into the advisor's own pane by a hand-off naming no session; a turn
     # titled by its item or verdict, as seven misread ones were; a long sentence
@@ -57,50 +67,62 @@ class TurnShape(unittest.TestCase):
         print("held: an advisor's command naming no session; its own stop passes")
 
         for title in ("Item 17: agree", "Items 6 to 8", "Item 7 becomes feedback", "Item 2: take"):
-            self.assertIn("names an item or a verdict", run(GOOD.replace("Hook built", title)), title)
+            self.assertIn("named an item or a verdict", learned(GOOD.replace("Hook built", title)), title)
         for title in ("Hook built", "Session 20's dot explained", "Four checks, one finding"):
-            self.assertEqual(run(GOOD.replace("Hook built", title)), "", title)
-        print("held: a title naming an item or verdict; a subject passes")
+            self.assertEqual(learned(GOOD.replace("Hook built", title)), "", title)
+        print("taught: a title naming an item or verdict; a subject passes")
 
         long = "Please read the whole plan file again and then tell me every place where the stage order is wrong."
         handed = f"Send to session 07.\n\n▼▼▼ START COPY ▼▼▼\n\n{long}\n\n▲▲▲ END COPY ▲▲▲"
-        self.assertIn("handed to another session, has 19 words", run(GOOD.replace("It names each sentence it counted.", handed)))
+        self.assertIn("a sentence of 19 words", learned(GOOD.replace("It names each sentence it counted.", handed)))
         command = f"Paste this line into Terminal.\n\n▼▼▼ START COPY ▼▼▼\n\n{long}\n\n▲▲▲ END COPY ▲▲▲"
-        self.assertEqual(run(GOOD.replace("It names each sentence it counted.", command)), "")
-        print("held: a long hand-off sentence; any other copy block passes")
+        self.assertEqual(learned(GOOD.replace("It names each sentence it counted.", command)), "")
+        print("taught: a long hand-off sentence; any other copy block passes")
 
-    # Guards: item 91: the hook held a sentence past twelve words and a body past fourteen, and never
-    # a title, while CLAUDE.md asks nine, eight and five.
-    def test_a_turn_is_held_at_claude_mds_limits(self):
+    # Guards: a wording slip held a turn, and the session rewrote its whole conversation for it.
+    def test_a_wording_slip_leaves_a_lesson_and_only_a_body_past_16_holds(self):
         body = "It names each sentence it counted."
-        # A slip of one or two words passes; the hold still asks nine.
-        twelve = "The hook now holds each long sentence past eleven words right here."
-        said = run(GOOD.replace(body, twelve))
-        self.assertIn("This sentence has 12 words", said)
-        self.assertIn("Cut it to 9 words or fewer", said)
-        self.assertEqual(run(GOOD.replace(body, twelve.replace(" right", ""))), "")
-        print("held: a 12-word sentence, asked to nine; an 11-word one passes")
+        fifteen = "The hook now holds each long sentence past fourteen words, and lets shorter ones through."
+        self.assertEqual(learned(GOOD.replace(body, fifteen)),
+                         "Your last turn had a sentence of 15 words. Keep each to 9.")
+        print("taught: a 15-word sentence, asked to nine")
+        self.assertEqual(learned(GOOD.replace(body, fifteen.replace(" now", ""))), "")
+        print("passed: a 14-word sentence")
 
-        got = run(GOOD.replace("Hook built", "The hook is built and tested"))
-        self.assertIn("has 6 words. Cut it to 5 words or fewer.", got)
-        self.assertEqual(run(GOOD.replace("Hook built", "The hook is built, tested")), "")
-        print("held: a 6-word title; a 5-word one passes")
+        self.assertEqual(learned(GOOD.replace("Hook built", "The hook is built and tested")),
+                         "Your last turn had a title of 6 words. Keep it to 5.")
+        self.assertEqual(learned(GOOD.replace("Hook built", "The hook is built, tested")), "")
+        print("taught: a 6-word title; a 5-word one passes")
 
         # GOOD's body holds one sentence beside these.
-        nine = "\n\n".join(f"Sentence {n} stands alone." for n in range(1, 9))
-        held = run(GOOD.replace(body, nine))
-        self.assertIn("Your body has 9 sentences. CLAUDE.md allows 8.", held)
+        sentences = lambda n: "\n\n".join(f"Sentence {k} stands alone." for k in range(1, n))
+        self.assertEqual(learned(GOOD.replace(body, sentences(9))),
+                         "Your last turn had a body of 9 sentences. Keep it to 8.")
+        self.assertEqual(learned(GOOD.replace(body, sentences(16))),
+                         "Your last turn had a body of 16 sentences. Keep it to 8.")
+        self.assertEqual(learned(GOOD.replace(body, sentences(8))), "")
+        print("taught: bodies of 9 and 16 sentences; 8 pass")
+        held = run(GOOD.replace(body, sentences(17)))
+        self.assertIn("Your body has 17 sentences. CLAUDE.md allows 8.", held)
         # Guards: a session answered a hold with its fix alone, pointing me "above".
         self.assertTrue(held.endswith("I never see a held turn, only the one after it: write your whole "
                                       "answer again, fixed, then end your turn."), held)
-        self.assertEqual(run(GOOD.replace(body, nine.replace("\n\nSentence 8 stands alone.", ""))), "")
-        print("held: a body of nine sentences; eight pass")
+        self.assertNotIn("Change the wording", held)
+        print("held: a body of 17 sentences")
         # Guards: an outside AI's four steps were cut to eight sentences, and lost what each waits on.
         steps = "\n".join(f"{n}. **{who}** — Do part {n}.\n   after: step {n} · result: its page.\n   Done when it shows."
                           for n, who in enumerate(("You", "Me", "Session 31", "New session", "You"), 1))
-        self.assertEqual(run(GOOD.replace(body, steps)), "")
-        self.assertIn("This sentence has 13 words", run(GOOD.replace(body, steps.replace("Do part 2.", twelve))))
-        self.assertIn("Your body has 9 sentences", run(GOOD.replace(body, f"{steps}\n\n{nine}")))
+        self.assertEqual(learned(GOOD.replace(body, steps)), "")
+        self.assertIn("a sentence of 16 words", learned(GOOD.replace(body, steps.replace("Do part 2.", fifteen))))
+        self.assertIn("a body of 9 sentences", learned(GOOD.replace(body, f"{steps}\n\n{sentences(9)}")))
+
+    # Guards: a turn held for a late Your move lost the wording lesson it earned beside it.
+    def test_a_held_turn_still_leaves_its_lessons_each_once(self):
+        turn_lessons.take("made-up-id")
+        slipped = GOOD.replace("Hook built", "The hook is built and tested") + "\n\nText after."
+        for _ in range(2):
+            self.assertIn("Text follows Your move", run(slipped))
+        self.assertEqual(turn_lessons.take("made-up-id"), "Your last turn had a title of 6 words. Keep it to 5.")
 
     # Guards: talking.md's own "/9-stop 22 23" example, held in an advisor's turn as a command naming
     # no session, though /9-stop names its sessions.
@@ -130,23 +152,23 @@ class TurnShape(unittest.TestCase):
 
     # Guards: "I build both now.", a ruling I could not read alone.
     def test_a_move_names_what_its_pronoun_means(self):
-        move = lambda said: run(GOOD.replace("Ruling: keep the hook.", said))
+        move = lambda said: learned(GOOD.replace("Ruling: keep the hook.", said))
         for said, word in (("Ruling: I build both now.", "both"), ("Ruling: session 24 moves them.", "them"),
                            ("Ruling: I send them, then report.", "them"), ("Action: scan it with your iPhone.", "it"),
                            ("Ruling: it reads \"Paid\".", "it"), ("Ruling: I make these now.", "these"),
                            ("Wait: both finish, then I write my report.", "both")):
-            self.assertIn(f"Your move says \"{word}\"", move(said), said)
+            self.assertIn(f"Your last turn's move said \"{word}\"", move(said), said)
         for said in ("Ruling: open flow 36, and rule it.", "Ruling: Codex may write your library. I check its work.",
                      "Wait: sessions 21 and 22 finish. I check both, then report.",
                      "Wait: both runs end, then I report.", "Ruling: agree item 14, with its side note: \"Keep it\".",
                      "Action: type `/9-stop 13`. It stops session 13.", "Ruling: I land the fix, then close it.",
                      "Wait: that run ends, then I report.", "Answer: does an app create people it never stores?"):
-            self.assertNotIn("Your move says", move(said), said)
-        self.assertEqual(run(GOOD.replace("It names each sentence it counted.", "I build both now.")), "")
-        print("held: a move's pronoun with no name before it; passed: one repeating a name, and any in the body")
+            self.assertNotIn("move said", move(said), said)
+        self.assertEqual(learned(GOOD.replace("It names each sentence it counted.", "I build both now.")), "")
+        print("taught: a move's pronoun with no name before it; passed: one repeating a name, and any in the body")
 
     # Guards: a mission's turn I never read, held and written again for one long sentence.
-    def test_a_turns_wording_is_held_only_where_i_read(self):
+    def test_a_turns_wording_is_taught_only_where_i_read(self):
         root = os.path.join(PROJECT, "read")
         seats = os.path.join(root, ".claude", "state", "sessions")
         spoke = os.path.join(root, "22.jsonl")
@@ -173,40 +195,38 @@ class TurnShape(unittest.TestCase):
         with open(os.path.join(root, ".claude", "state", "typed", "22.jsonl"), "w") as f:
             f.write(json.dumps({"at": "2026-12-16T11:00:00", "by": "20", "line": typist.digest(line)}) + "\n")
         long = GOOD.replace("Hook built", "The hook is built and tested")
-        held = lambda turn=long, hook=HOOK: run(turn, session="mission-id", seats=seats, transcript=spoke, hook=hook)
+        held = lambda turn=long, hook=HOOK: learned(turn, session="mission-id", seats=seats, transcript=spoke, hook=hook)
         # Guards: a handed-over mission read as one I typed into, by its successor's own first message.
         said(line, "First, run the skill `0-session` with exactly `22 keep`. It gives you session 22's number.")
         self.assertEqual(held(), "", "its lead alone typed there")
-        for other, turn in (("plain.py", "The logo still needs a deploy."), ("shown.py", "Read recipes-rules.ts:1181 first.")):
-            self.assertEqual(held(turn, HOOK.replace("turn-shape.py", other)), "", other)
         # A Wait naming no step it needs is no wording: it stalls the work, read or not.
         self.assertIn("no step you need from it", held(GOOD.replace("Ruling: keep the hook.", "Wait: session 10 pushes and deploys.")))
         self.assertEqual(held(GOOD.replace("Ruling: keep the hook.", "Wait: session 20 drives me next.")), "", "its driver")
         said(line, "why is the hook red?")
-        self.assertIn("has 6 words", held(), "I typed there too")
+        self.assertIn("title of 6 words", held(), "I typed there too")
         for topic in (None, "its start"):
             said(line, topic=topic)
-            self.assertIn("has 6 words", held(), f"driven on {topic}, so I read it")
-        print("passed: a mission's long title; held: the same, once I typed there, or with no driver")
+            self.assertIn("title of 6 words", held(), f"driven on {topic}, so I read it")
+        print("passed: a mission's long title; taught: the same, once I typed there, or with no driver")
 
     # Guards: a turn its session's own wait woke, read as already held, so no check of mine ever read it.
     def test_a_woken_turn_is_held_once_like_any_other(self):
         path = os.path.join(PROJECT, "woken.jsonl")
         woke = {"type": "user", "message": {"role": "user", "content": "<task-notification>\nWoke on 11.\n</task-notification>"}}
         held = {"type": "user", "isMeta": True, "message": {"role": "user", "content": "Stop hook feedback:\nToo long."}}
-        long = GOOD.replace("Hook built", "The hook is built and tested")
+        long = GOOD + "\n\nText after."
         for records, holds in (([woke], True), ([woke, held], False), ([held, woke], True)):
             with open(path, "w") as f:
                 f.write("".join(json.dumps(r) + "\n" for r in records))
             self.assertEqual(bool(run(long, active=True, transcript=path)), holds, records)
 
     # Guards: my ask for "slightly less verbose, even more?"
-    def test_a_filler_word_is_held_outside_code_and_quotes(self):
+    def test_a_filler_word_is_taught_outside_code_and_quotes(self):
         body = "It names each sentence it counted."
-        self.assertIn("\"actually\" is filler", run(GOOD.replace(body, "It actually names each sentence.")))
+        self.assertIn("filler word \"actually\"", learned(GOOD.replace(body, "It actually names each sentence.")))
         for kept in ("It names `currently` in code.", "It quotes \"simply\" as given."):
-            self.assertEqual(run(GOOD.replace(body, kept)), "", kept)
-        print("held: \"actually\" in prose; passed: in a code span, in a quote")
+            self.assertEqual(learned(GOOD.replace(body, kept)), "", kept)
+        print("taught: \"actually\" in prose; passed: in a code span, in a quote")
 
 
 # CLAUDE.md writes its limits in words.

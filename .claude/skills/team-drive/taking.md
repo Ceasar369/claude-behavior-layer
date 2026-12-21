@@ -21,12 +21,13 @@ python3 .claude/tools/clarify-page.py row NN <<'EOF'
 EOF
 ```
 
-Teams in a row run with no driver: my advisor's seat, 01, holds them, in its own pane. `chain` moves the plan of teams there, `seat` puts each team's plan in its own seat's folder, and `row` puts the first team's row on my advisor's page, for my press:
+Teams in a row run with no driver: my advisor's seat, 01, holds them, in its own pane. `chain` moves the plan of teams there, `seat` puts each team's plan in its own seat's folder, and `row` puts the first team's row on my advisor's page. It fires that row, as `knowledge/0010-playbook/0011-teams/the-stages.md` rules under "An agreed plan starts by itself":
 
 ```
 python3 .claude/tools/drive.py chain 01 MM
 python3 .claude/tools/drive.py seat 01 SS
 python3 .claude/tools/drive.py row 01 SS
+python3 .claude/tools/schedule.py fire 01
 ```
 
 ## Several teams, a thinker's
@@ -38,6 +39,6 @@ python3 .claude/tools/drive.py take NN MM
 python3 .claude/tools/teams.py show NN
 ```
 
-Your thinker's conversation is the only source of your answers. Read each file in `.claude/state/sessions/MM/handovers/` whole, oldest first, then copy the conversation and read the copy whole: `python3 .claude/tools/transcript.py copy MM --into NN`. Read each plan and each mission whole. Say in one line what you drive: each team, by its seat and name.
+Your thinker's conversation is the only source of your answers. Read each file in `.claude/state/sessions/MM/handovers/` whole, oldest first, then copy the conversation and read the copy whole: `python3 .claude/tools/transcript.py copy MM --into NN`. Say in one line what you drive: each team, by its seat and name.
 
 Read `knowledge/0010-playbook/0017-walking/walking-protocols/protocol-i-walk-my-app.md` whole. While I walk my app myself, it rules your seat.

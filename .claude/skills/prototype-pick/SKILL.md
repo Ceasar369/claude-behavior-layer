@@ -15,20 +15,18 @@ Your number, as `CLAUDE.md` defines it. Run `python3 .claude/tools/prototype.py 
 
 The generation I name, or the newest `code/prototypes/<subject>/g<N>.json`.
 
-It holds one variation, its numbers all sections → say "Nothing to pick: g<N> holds one variation, in sections." Stop. `knowledge/0010-playbook/0014-prototyping/the-prototyping-axioms.md` section 4 defines sections.
+It holds one variation, its numbers all sections → say "Nothing to pick: g<N> holds one variation, in sections." Stop. `knowledge/0010-playbook/0014-prototyping/prototyping-protocols/protocol-the-prototyping-recipe.md`, step 3, defines sections.
 
 Each of its variations, `code/prototypes/src/routes/<subject>/g<N>/v<M>.tsx`.
 
-Its subject's own rules, whole, by the table in `knowledge/0010-playbook/0014-prototyping/the-prototyping-axioms.md`, section 11.
-
-My words in this subject's rounds. A compacted chat → run `python3 .claude/tools/transcript.py copy NN --into NN`, and read `.claude/state/sessions/NN/transcript-NN.md`.
+Its subject's own rules, whole, by the table in `knowledge/0010-playbook/0014-prototyping/prototyping-protocols/protocol-the-prototyping-recipe.md`, step 3.
 
 ## Step 3 — Weigh each variation
 
 Weigh in this order. A higher one outranks a lower one.
 
 1. My words in this subject's rounds.
-2. Its subject's own rules, by the axioms' section 11 table.
+2. Its subject's own rules, by that table.
 3. A precedent in a real frontend under `code/`, named as a precedent.
 
 A choice none of them covers is a gap.
@@ -37,11 +35,9 @@ A choice none of them covers is a gap.
 
 One `general-purpose` agent, with `model: sonnet`, sees every claim about a width, at that width, with Playwright. Its brief lists each claim, its route, `/<subject>/g<N>/v<M>`, on the port `python3 .claude/tools/prototype.py status NN` prints, and its width. At a phone's width, it passes the touch emulation in `.claude/skills/prototype-generation/scripts.md` first. It answers in text: what it saw, claim by claim.
 
-Never take a screenshot yourself.
-
 ## Step 5 — Say it
 
-`knowledge/0010-playbook/0014-prototyping/the-prototyping-axioms.md` rules it, under "11. My taste is written down".
+Give it only because I asked. Each For and Against names what it rests on.
 
 The pick comes first: one variation, or a blend for the next generation.
 
@@ -55,4 +51,3 @@ Then each gap, one line each.
 
 Never build, edit or delete a variation.
 
-Never pick from a variation you did not read.

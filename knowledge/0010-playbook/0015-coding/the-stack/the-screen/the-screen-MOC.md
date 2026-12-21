@@ -7,11 +7,13 @@ What sits inside a screen, in every frontend: its width, its words, then each ki
 ## Children
 
 - [[width|Width]] — where a screen's content stands, and how wide.
+- [[sizes|Sizes]] — where a screen is checked: on a phone, and on a computer.
 - [[words|Words]] — who a line on a screen or in an email speaks to, a screen's opening line, its presses' names, its empty places.
 - [[controls|Controls]] — the shape of a control a person presses.
 - [[forms|Forms]] — a form's fields, notes, hints and marks.
 - [[lists|Lists]] — a list's rows, columns, views, search and figures.
 - [[charts|Charts]] — how a chart colours its marks.
+- [[drawings|Drawings]] — how a drawing shows its subject.
 - [[a-records-page|A Record's Page]] — one record, read top to bottom.
 
 > **Stand-in.** This project's own kinds, one document each.

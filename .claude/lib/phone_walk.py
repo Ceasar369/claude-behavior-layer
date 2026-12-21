@@ -1,7 +1,7 @@
 """phone_walk.py — walks our page's screens holding a field on the simulated iPhone: its keyboard up, then closed."""
 # lib/screen_walk.py says which steps show a field, so no list names them. Safari's page tells nothing from outside, so
 # the phone opens it through a go-between on this Mac: our page whole, and one script saying where a button stands.
-# Each touch is the phone's own. The page it serves frames no vendor: a bank's window is never opened for a keyboard.
+# Each touch is the phone's own. The page it serves frames no vendor: an outside window is never opened for a keyboard.
 
 import http.client
 import http.server
@@ -15,15 +15,15 @@ import time
 import urllib.parse
 
 import registry
-from prototype_walk import WORDS
-from screen_walk import FIELDS
+import shot_path
+from prototype_walk import FIELDS, WORDS
 
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "tools"))
 import phone  # noqa: E402
 
 # Safari's page starts under the clock, on the glass of phone.KIND.
 CLOCK = 47
-# That page's width, which each picture's name ends on.
+# That page's width, whose size word each picture's name carries.
 WIDE = 390
 # Where a fault was met, and a picture taken, as its label says.
 WHERE = "on the simulated iPhone"
@@ -185,8 +185,11 @@ class Hand:
         # A Mac keyboard attached leaves a bar 100 tall; the phone's own takes three times that.
         return self.page.ask("stands")["seen"] < self.rest["seen"] - 200
 
-    def shot(self, letter: str, what: str) -> None:
-        file = f"{self.n:02d}{letter}-{what}-en-{WIDE}.png"
+    def shot(self, what: str) -> None:
+        try:
+            file = shot_path.name(self.n, what, shot_path.size_of(WIDE), "en")
+        except ValueError as wrong:
+            raise Fault(str(wrong))
         phone.used(self.nn, lambda: phone.run("simctl", "io", phone.device(), "screenshot", os.path.join(self.folder, file)))
         self.shots.append(file)
 
@@ -207,12 +210,12 @@ class Hand:
         if not now["field"] or now["field"]["y"] < 0 or now["field"]["y"] + now["field"]["h"] > now["seen"]:
             self.found(f"the keyboard hides the field \"{words or 'first'}\"")
         if first:
-            self.shot("A", "keyboard-up")
+            self.shot("keyboard-up")
 
     def lowered(self, words: str, row: str) -> None:
         """The main button, WORDS, swiped to under the keyboard; then the keyboard closed, and the page whole again."""
         if self.typed:
-            self.shot("B", f"{slug(self.typed[0]) if len(self.typed) == 1 else 'fields'}-typed")
+            self.shot(f"{slug(self.typed[0]) if len(self.typed) == 1 else 'fields'}-typed")
         hidden = lambda now: now["button"]["y"] + now["button"]["h"] > now["seen"]
         was, now = None, self.page.ask("stands", words, row)
         while now["button"] and now["button"] != was and hidden(now):
@@ -232,7 +235,7 @@ class Hand:
         off = max(now["top"], now["past"], self.rest["seen"] - now["seen"])
         if off > 1:
             self.found(f"the keyboard closed, and the page stays displaced, {off} points")
-        self.shot("C", "keyboard-closed")
+        self.shot("keyboard-closed")
 
 
 def woken(nn: str, page: Between) -> None:
@@ -302,7 +305,7 @@ def walked(walk: dict, fields: dict) -> dict:
         hand.wrong.append(f"{step[0]} · {said} · {WHERE}: {str(why).splitlines()[0]}")
         hand.n = step[0]
         try:
-            hand.shot("A", "failed")
+            hand.shot("failed")
         except (RuntimeError, OSError):
             pass
     finally:

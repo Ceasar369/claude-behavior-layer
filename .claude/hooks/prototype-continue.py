@@ -58,11 +58,11 @@ def main() -> None:
                       "Ask again once its turn ends.")
     prototypes.hold(number, subject)
     said = (f"Prototype {subject} successfully taken, "
-            + (f"from session {', '.join(others)}." if others else "from 1400's Saved list."))
+            + (f"from session {', '.join(others)}." if others else "from no session: it was saved."))
     if mine and not prototypes.winner(mine):
         said += f" {mine} is saved."
     if why := prototype_shown.before_shown(number, subject):
-        # It shows on this session's tab now, so this turn goes on, to check it. hooks/prototype-hold.py ends no turn before.
+        # It shows on this session's tab now, so this turn goes on, to check it.
         said += f" {why}. Its skill's own words ask nothing more."
         if hook.answering == "UserPromptSubmit":
             hook.answering = hook.ASIDE

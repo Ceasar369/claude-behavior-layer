@@ -13,7 +13,7 @@ Your number, MM, as `CLAUDE.md` defines it.
 
 Take the session as `team-answer` Step 1 does.
 
-Its answer opens "# Holds: its own proofs pass" → it closed itself, every `Run:` line proven by `mission-close.py`. Read its report in `.claude/state/sessions/MM/reports/<id>/`, then Step 5. Step 3's runs are done. A fault → a small mission joins the plan, through `team-stages`.
+Its answer opens "# Holds: its own proofs pass" → it closed itself, every `Run:` line proven by `mission-close.py`. Read its report in `.claude/state/sessions/MM/reports/<id>/`, then Step 5. Step 3's runs are done. A fault → a small mission joins the plan, through `team-stages`. A helper or a builder, on no plan: its title is its `<id>`, and its "Each line" must prove all its "Asked" sets. A fault → a fresh session mends it.
 
 ## Step 2 — Read its report
 
@@ -23,11 +23,9 @@ Your old `.claude/state/sessions/MM/answers/<id>.md` names its bookmark in its h
 python3 .claude/tools/transcript.py new NN --since T
 ```
 
-It prints every turn after T, then the next bookmark. Its last session turn is its report, or names the report file holding it. Read that file whole. No old answer → no `--since`.
+It prints every turn after T, then the next bookmark. Its last session turn is its report, or names the file holding it, its own or the one `mission-close.py` wrote. No old answer → no `--since`.
 
-Another company's AI → it prints its last words alone. Its report is `.claude/state/sessions/NN/report.md`.
-
-Read its mission file.
+Another company's AI → its report is `.claude/state/sessions/NN/report.md`.
 
 ## Step 3 — Re-run what nothing proves
 
@@ -40,8 +38,6 @@ python3 .claude/tools/proven.py files NN <each test file, from the project's roo
 A `proven` file is not run again: its session's green stands, and nothing it reads changed since, by anyone. A `run it` file is re-run, read-only. Never a whole folder, never a browser walk. A package's types and style: `python3 .claude/tools/proven.py checks <its folder>`, the same way.
 
 Run the guard files of what it changed: `python3 .claude/tools/proven.py guards <each path its report says it changed>` prints each command, run once. A guard's red on a file this mission wrote → not done. On another session's file → it holds, and your answer names the file and line.
-
-Re-run in the background, never in the foreground. Go on with your other work until the result wakes you.
 
 Every other claim its report makes is read on disk: its files, and the output it pastes.
 
@@ -82,7 +78,7 @@ One bullet per check, with its proof.
 
 Not done → one `##` per fix after the checks, with its why.
 
-A `> ` line goes to the session word for word. I never paste it. `.claude/rules/talking.md` rules its voice, under "Writing for another reader".
+A `> ` line goes to the session word for word. I never paste it. `.claude/moments/writing.md` rules its voice, under "Writing for another reader".
 
 ## Step 5 — Carry what it taught
 
@@ -114,7 +110,7 @@ Lay the answer out in chat: its verdict, each check with its proof, and its move
 
 Who stops a checked mission: axiom 3 of `knowledge/0010-playbook/0011-teams/the-teams-axioms.md`. It holds, and its stop is yours → stop it through `9-stop`. Its stop shows under Done.
 
-In a drive, your verdict returns to `1-team` Step 8. It stops the session, or sends the fixes. Steps left to my hands reach me by `team-drive` Step 3. A session you drive gets its words typed, never handed, as `.claude/rules/talking.md` sets under Your move.
+In a drive, your verdict returns to `1-team` Step 8. It stops the session, or sends the fixes. Steps left to my hands reach me by `team-drive` Step 3. A session you drive gets its words typed, never handed, as `.claude/moments/talking.md` sets under Your move.
 
 Outside a drive, I asked for your help, never your hands, but for a held mission's stop. I send each other move myself, from 1100.
 

@@ -35,6 +35,3 @@ NN is a thinker → you do the work your launch names. A launch for my group's o
 2. Your opinion on NN's open wave goes under each item, through `team-answer`, by your own number, MM. It never replaces my advisor's: an item holds one opinion per session.
 3. A ruling I say in your pane is not kept here. Say so in one line: I say it to NN.
 
-## Never
-
-Step 1 holds the never: you are MM, never NN.

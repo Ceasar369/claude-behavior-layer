@@ -25,8 +25,7 @@ def answered_waves(nn: str) -> list:
     out = []
     for k, path in waves.waves(nn):
         try:
-            with open(path) as f:
-                head, items = waves.parse(f.read())
+            head, items = waves.read(path)
         except OSError:
             continue
         if head.get("sent"):

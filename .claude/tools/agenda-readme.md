@@ -116,7 +116,7 @@ Every line keeps its meaning: the items most on the left are dealt with first. O
 
 ## Its phases
 
-A project may split its agenda into phases, named in `topics.json` after its screens, in order, as `"phases": ["1", "2"]`. None named, the agenda has none. Each phase's heading is named there too, as `"headings": {"1": "Phase 1: Launch"}`.
+A project may split its agenda into phases, named in `topics.json` after its screens, in order, as `"phases": ["1", "2"]`. None named, the agenda has none. Each phase's heading is named there too, as `"headings": {"1": "Stage 1: Launch"}`.
 
 Each phase is then its own chart, with its own rectangles, the first on top.
 

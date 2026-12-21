@@ -13,6 +13,7 @@ import time
 import launch
 import ports
 import registry
+import sentences
 import transcripts
 
 # The wait ends itself after 50 minutes, so its session wakes before
@@ -31,6 +32,9 @@ TOOL = "/shell-snapshots/snapshot-"
 # A move asking me something: a ruling, an action or an answer. Any other
 # move asks me nothing, a progress note with no move line too.
 ASKS = re.compile(r"^(?:ruling|action|answer)\b", re.I)
+
+# A move handing me words to type, paste or send: it waits on my hands, though it names no type.
+HANDS = re.compile(rf"^{sentences.HANDOFF_SHAPE}", re.I)
 
 # A move asking me to press Launch on its session's launch page: launch's own.
 PRESS = re.compile(r"^action\b.*\bpress launch\b", re.I)
@@ -87,6 +91,69 @@ def opened(transcript: str, out: str, after: float) -> bool:
     return False
 
 
+# A wake's words, and each session that woke it, one a line: "05 · done · Action: …".
+WOKE = re.compile(r"\bWoke (?:on \d|at its limit)|Nothing can wake this wait")
+NAMES = re.compile(r"^\d\d · .+$", re.M)
+
+
+def told(d: dict) -> list:
+    """Each session's line in one record's wake; none when the record is no wake."""
+    if d.get("type") == "attachment":
+        held = d.get("attachment") if isinstance(d.get("attachment"), dict) else {}
+        origin, said = held.get("origin"), str(held.get("prompt") or "")
+    elif d.get("type") == "user":
+        origin, said = d.get("origin"), transcripts.texts(d.get("message") or {})
+    else:
+        return []
+    # Only the harness's own notice is a wake: any file a tool reads can quote one.
+    if not isinstance(origin, dict) or origin.get("kind") != "task-notification" or not WOKE.search(said):
+        return []
+    return NAMES.findall(said)
+
+
+def silent(path: str, prompt: str = "") -> list:
+    """Each session's line of every wake its seat handled with no words since my last message, PROMPT aside, with its time."""
+    # PROMPT may stand in the transcript already: it is the message being answered.
+    if not os.path.isfile(path):
+        return []
+    mine = lambda d: d.get("type") in ("user", "attachment") and bool(transcripts.mine(d)) and not transcripts.warms(d)
+    got = transcripts.back(path, lambda records: sum(map(mine, records)) > 1)
+    if got and prompt and (last := next((i for i in range(len(got) - 1, -1, -1) if mine(got[i])), None)) is not None \
+            and transcripts.mine(got[last]) == prompt:
+        got = got[:last]
+    start = next((i for i in range(len(got) - 1, -1, -1) if mine(got[i])), -1)
+    out, here, spoke = [], [], False
+    for d in got[start + 1:]:
+        if transcripts.opener(d):
+            out, here, spoke = out + ([] if spoke else here), [], False
+        here += [f"{transcripts.when(d, '%H:%M')} · {line}" for line in told(d)]
+        # Words before a tool call are a note on the way: only a turn's last words speak to me.
+        if d.get("type") == "assistant" and (d.get("message") or {}).get("content"):
+            spoke = bool(transcripts.words(d["message"]))
+    return out + ([] if spoke else here)
+
+
+# Seconds between a queued line leaving its line and its turn's first record.
+HANDED = 5
+
+
+def queued(transcript: str, out: str, after: float) -> bool:
+    """Whether a wake's words, naming `out` and queued after `after`, still wait in line in its seat's transcript."""
+    if not out or not os.path.isfile(transcript):
+        return False
+    told, waits = f"Read `{os.path.relpath(out, registry.ROOT)}` whole", False
+    for d in transcripts.tail(transcript):
+        if d.get("type") != "queue-operation":
+            continue
+        at = transcripts.moment(d)
+        if d.get("operation") != "enqueue":
+            # Taken from the line a moment ago, it opens the turn a moment later; after that, opened() tells.
+            waits = waits and bool(at) and time.time() - at.timestamp() < HANDED
+        elif told in str(d.get("content") or "") and at and at.timestamp() > after - 1:
+            waits = True
+    return waits
+
+
 # One draw asks for the process table once per session it shows. Inside
 # once(), this thread asks ps the first time, and every table() after
 # reads that same list. So with each reading shared() names.
@@ -95,14 +162,17 @@ _held = threading.local()
 
 @contextlib.contextmanager
 def once():
-    """Every table() inside, on this thread, reads one ps call's list."""
+    """Every table() inside, on this thread, reads one ps call's list, and each file is asked about once."""
     outer = getattr(_held, "on", False)
     _held.on = True
+    if not outer:
+        registry.LOOK.seen = {}
     try:
         yield
     finally:
         if not outer:
             _held.on, _held.procs, _held.above, _held.shared = False, None, None, None
+            registry.LOOK.seen = None
 
 
 def shared(name: str, read):
@@ -160,16 +230,23 @@ def testing(rec) -> bool:
             while parent > 1 and parent not in above:
                 above.add(parent)
                 parent = procs.get(parent, (0, ""))[0]
-    # A whole run started detached sits under no session: its folder names
-    # its session's process, as the Tests tab reads it.
-    for folder in tab.runs():
-        pid, named = tab.text(folder, "pid").strip(), tab.text(folder, "session").split()
-        if (pid.isdigit() and len(named) == 2 and named[1].isdigit() and not tab.text(folder, "exit").strip()
-                and what(procs.get(int(pid), (0, ""))[1])):
-            above.add(int(named[1]))
+    above |= detached(procs)
     if getattr(_held, "on", False):
         _held.above = above
     return int(rec.get("pid") or 0) in above
+
+
+def detached(procs: dict) -> set:
+    """The process of each session whose whole run, started detached, runs among PROCS, {pid: (parent, command)}."""
+    # It sits under no session: its folder names its session's process, as the Tests tab reads it.
+    import page  # page.py loads this module, so it is named here, at the first ask
+    tab, out = page.tool("tests-page"), set()
+    for folder in tab.runs():
+        pid, named = tab.text(folder, "pid").strip(), tab.text(folder, "session").split()
+        if (pid.isdigit() and len(named) == 2 and named[1].isdigit() and not tab.text(folder, "exit").strip()
+                and tab.what(procs.get(int(pid), (0, ""))[1])):
+            out.add(int(named[1]))
+    return out
 
 
 def started(rec) -> datetime.datetime:
@@ -184,12 +261,17 @@ def over(rec, mine: dict) -> bool:
     return status in ("idle", "shell") or (status == "busy" and transcripts.ended(mine.get("transcript", "")))
 
 
+def asks(move: str) -> bool:
+    """Whether a move waits on me: a Ruling, Action or Answer, or a hand-off."""
+    return bool(ASKS.match(move) or HANDS.match(move))
+
+
 def waiting(rec, mine: dict) -> bool:
     """Whether a session's turn ended on work still running, asking me nothing."""
     if not rec or not over(rec, mine):
         return False
     path = mine.get("transcript", "")
-    if ASKS.match(transcripts.last_said(path)[2]):
+    if asks(transcripts.last_said(path)[2]):
         return False
     return bool(transcripts.thread(path).running(started(rec))) or armed(int(rec.get("pid") or 0)) or testing(rec)
 
@@ -212,7 +294,7 @@ def pushing() -> set:
 def pushed(rec, mine: dict) -> bool:
     """Whether a session's turn ended asking me nothing while its push's tests run."""
     # It moves what a page shows alone: a driver's wait still hears the turn end, by lib/finish.py.
-    if not rec or not over(rec, mine) or ASKS.match(transcripts.last_said(mine.get("transcript", ""))[2]):
+    if not rec or not over(rec, mine) or asks(transcripts.last_said(mine.get("transcript", ""))[2]):
         return False
     return not pushing().isdisjoint({mine.get("number"), int(rec.get("pid") or 0)})
 

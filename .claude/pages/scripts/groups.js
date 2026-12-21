@@ -9,11 +9,11 @@
   let D = null,
     ICON = {},
     given = "";
-  // What I hold until Send: the session picked, every waiting move, my edits of each advisor's message, and
-  // the line the last Send left: done, or its refusal, kept past the redraw its own lists' move brings.
+  // What I hold until Move: the session picked, every waiting move, and the line the last Move left: done, or
+  // its refusal, kept past the redraw its own groups' change brings.
+  // A move's `to` is "" when it takes its sessions out to no group. Its `tell` is its switch, Silent until I press Tell.
   let picked = "",
     moves = [],
-    edits = {},
     receipt = "",
     trouble = "";
 
@@ -25,159 +25,152 @@
   const isAdvisor = (n) => D.advisors.includes(n);
   const teamOf = (n) =>
     Object.keys(D.teams).find((t) => D.teams[t].includes(n)) || "";
-  const holder = (lists, n) =>
-    Object.keys(lists).find((a) => lists[a].includes(n)) || "";
-  const after = (lists, ms) => {
-    const out = {};
-    for (const a of Object.keys(lists)) out[a] = lists[a].slice();
-    for (const m of ms) {
-      for (const a of Object.keys(out))
-        out[a] = out[a].filter((n) => !m.who.includes(n));
-      out[m.to] = [...out[m.to], ...m.who].sort();
-    }
-    return out;
-  };
+  // The group holding a session, by its head, or "". One thing alone in its group, a session or a whole team,
+  // has no other to leave.
+  const holder = (n) =>
+    Object.keys(D.groups).find((g) => D.groups[g].includes(n)) || "";
   const moveOf = (n, to) => {
     const team = teamOf(n),
-      who = team ? D.teams[team] : [n];
-    return { who, team, from: holder(D.lists, who[0]), to };
+      who = team ? D.teams[team] : [n],
+      at = holder(who[0]);
+    const from = at && D.groups[at].length > who.length ? at : "";
+    return { who, team, from, to };
   };
-  // An empty advisor listed by another draws inside that one's group, not as its own.
-  const folded = (lists, a) =>
-    isAdvisor(a) && !lists[a].length && !!holder(lists, a);
-  // Never an advisor under itself, nor under one it holds.
-  const fits = (lists, m, to) => {
-    if (!m || m.from === to) return false;
-    for (let n = to, seen = 0; n && seen < 99; n = holder(lists, n), seen++)
-      if (m.who.includes(n)) return false;
-    return true;
-  };
+  // The sessions of group G: a session standing alone is the group it would start.
+  const inside = (g) => D.groups[g] || [g];
+  // A session of group G that stays there: a move names it, so a head moved away takes no newcomer along.
+  const stays = (g, pick) =>
+    inside(g).find((n) => !waitsOn(n) && !pick?.who.includes(n)) || "";
+  const fits = (m, g) => !!m && !inside(g).includes(m.who[0]) && !!stays(g, m);
+  const pickedName = () => (teamOf(picked) ? `team ${teamOf(picked)}` : picked);
   const named = (m) =>
     m.team
       ? `team ${m.team} (sessions ${and(m.who)})`
       : isAdvisor(m.who[0])
         ? `advisor ${m.who[0]}`
         : `session ${m.who[0]}`;
-
-  // One message per advisor: all it gains, then all it lets go of that it follows, drives or checks.
-  function drafts() {
-    const out = {};
-    const told = (m) =>
-      m.from ? m.who.filter((n) => D.tends[m.from]?.[n]) : [];
-    const who = [
-      ...new Set([
-        ...moves.map((m) => m.to),
-        ...moves.filter((m) => told(m).length).map((m) => m.from),
-      ]),
-    ];
-    for (const a of who.sort()) {
-      const gains = moves.filter((m) => m.to === a),
-        losses = moves.filter((m) => m.from === a && told(m).length),
-        words = [];
-      if (gains.length) {
-        const many = gains.length > 1 || gains[0].team;
-        words.push(
-          `${cap(and(gains.map(named)))} ${many ? "join" : "joins"} your group.`,
-        );
-        for (const n of gains.flatMap((m) => m.who))
-          words.push(`Advise me on session ${n}.`);
-      }
-      for (const m of losses)
-        words.push(
-          `${cap(named(m))} ${m.team ? "leave" : "leaves"} your group, for advisor ${m.to}.`,
-          ...told(m).map(
-            (n) => `You no longer need to ${D.tends[m.from][n]} session ${n}.`,
-          ),
-        );
-      out[a] = words.join(" ");
-    }
-    return out;
-  }
+  const waitsOn = (n) => moves.find((m) => m.who.includes(n));
+  const where = (m) => (m.to ? `to ${esc(m.to)}` : "out");
 
   const chip = (n) =>
     `<span class="sq" style="background-color:var(--${esc(D.sessions[n].colour)})">${esc(n)}</span>`;
+  const role = (n) =>
+    (D.roles[n] || [])
+      .map((r) =>
+        r === "advisor"
+          ? `<span class="role" title="Advisor">${ICON.advisor}</span>`
+          : `<span class="role" title="Driver">${ICON.plan}</span>`,
+      )
+      .join("");
+  const takeOut = (n, label) =>
+    `<button type="button" class="x" data-out="${esc(n)}" aria-label="Take out ${esc(label)}">Take out</button>`;
+  const isPicked = (n) => !!picked && moveOf(picked, "").who.includes(n);
 
+  // A session alone in a group carries its own Take out; a team's sits on its title.
   function row(n) {
-    const waits = moves.find((m) => m.who.includes(n));
-    const on = picked && moveOf(picked, "").who.includes(n);
-    return (
-      `<button type="button" class="row${waits ? " waits" : ""}" data-pick="${esc(n)}" aria-pressed="${!!on}">` +
+    const waits = waitsOn(n);
+    const button =
+      `<button type="button" class="row${waits ? " waits" : ""}" data-pick="${esc(n)}" aria-pressed="${isPicked(n)}">` +
       `${chip(n)}<span class="nm">${esc(D.sessions[n].name)}</span>` +
-      (waits ? `<span class="to">to ${esc(waits.to)}</span>` : "") +
-      (isAdvisor(n)
-        ? `<span class="role" title="Advisor">${ICON.advisor}</span>`
-        : "") +
-      "</button>"
+      (waits ? `<span class="to">${where(waits)}</span>` : "") +
+      role(n) +
+      "</button>";
+    const beside =
+      moveOf(n, "").from && !teamOf(n) && !waits
+        ? takeOut(n, n)
+        : picked && !holder(n) && fits(moveOf(picked, ""), n)
+          ? `<button type="button" class="add" data-add="${esc(n)}">+ Group with ${esc(pickedName())}</button>`
+          : "";
+    return beside ? `<div class="line">${button}${beside}</div>` : button;
+  }
+
+  function team(t) {
+    const waits = waitsOn(t);
+    return (
+      `<div class="tm"><div class="tt">${ICON.plan} Team ${esc(t)}` +
+      (waits
+        ? `<span class="to">${where(waits)}</span>`
+        : moveOf(t, "").from
+          ? takeOut(t, `team ${t}`)
+          : "") +
+      `</div>${D.teams[t].map(row).join("")}</div>`
     );
   }
 
-  function box(a) {
-    const pick = picked ? moveOf(picked, "") : null;
-    const rest = pick
-      ? moves.filter((m) => !m.who.some((n) => pick.who.includes(n)))
-      : moves;
-    const ok = pick && fits(after(D.lists, rest), pick, a);
-    const joining = moves.filter((m) => m.to === a).flatMap((m) => m.who);
-    if (folded(D.lists, a) && !ok && !joining.length) return "";
-    const own = D.lists[a].filter((n) => !teamOf(n));
-    const teams = [...new Set(D.lists[a].map(teamOf).filter(Boolean))];
-    const word = ok
-      ? `Add ${pick.team ? `team ${pick.team}` : picked} to ${a}`
-      : "Add";
+  // A card holds one group of the rail. Its title is its advisor, else its first session alone; a team
+  // by itself wears its own title. The titled session is picked and taken out there. Under it, why the group
+  // stands; a session alone that another waits to join has its card already.
+  function card(g) {
+    const teams = [...new Set(inside(g).map(teamOf).filter(Boolean))],
+      alone = inside(g).filter((n) => !teamOf(n)),
+      a = alone.find(isAdvisor) || alone[0] || "",
+      waits = a && waitsOn(a);
+    const pick = picked ? moveOf(picked, "") : null,
+      ok = fits(pick, g);
+    const joining = moves.filter((m) => m.to === g).flatMap((m) => m.who);
+    const word = ok ? `Add ${pickedName()} to ${a || `team ${g}`}` : "Add";
+    const head = a
+      ? `<div class="hd"><button type="button" class="pick" data-pick="${esc(a)}" aria-pressed="${isPicked(a)}">` +
+        `${chip(a)}<span class="nm">${esc(D.sessions[a].name)}</span>${role(a)}</button>` +
+        (waits
+          ? `<span class="to">${where(waits)}</span>`
+          : moveOf(a, "").from
+            ? takeOut(a, a)
+            : "") +
+        `</div><div class="dim">${esc(D.why[g] || "Grouped by you")}</div>`
+      : "";
     return (
-      `<section class="card"><div class="hd">${chip(a)}<span>${esc(D.sessions[a].name)}</span></div>` +
-      `<div class="in">${own.map(row).join("")}` +
-      teams
-        .map(
-          (t) =>
-            `<div class="tm"><div class="tt">${ICON.plan} Team ${esc(t)}</div>${D.teams[t].map(row).join("")}</div>`,
-        )
+      `<section class="card">${head}<div class="in">` +
+      alone
+        .filter((n) => n !== a)
+        .map(row)
         .join("") +
+      teams.map(team).join("") +
       joining
         .map(
           (n) =>
             `<div class="row ghost">${chip(n)}<span class="nm">${esc(D.sessions[n].name)}</span><span class="to">joining</span></div>`,
         )
         .join("") +
-      `<button type="button" class="add" data-add="${esc(a)}"${ok ? "" : " disabled"}>+ ${esc(word)}</button></div></section>`
+      `<button type="button" class="add" data-add="${esc(g)}"${ok ? "" : " disabled"}>+ ${esc(word)}</button></div></section>`
     );
+  }
+
+  // One switch a move: Silent tells nobody, Tell types one line into each session the move touches.
+  function told(m, i) {
+    const side = (tell, word) =>
+      `<button type="button" role="radio" data-tell="${tell ? 1 : ""}" data-i="${i}" aria-checked="${!!m.tell === tell}">${word}</button>`;
+    return `<div class="switch" role="radiogroup" aria-label="Who is told of ${esc(named(m))}">${side(false, "Silent")}${side(true, "Tell")}</div>`;
   }
 
   function waiting() {
     if (!moves.length) return "";
-    const drafted = drafts(),
-      to = Object.keys(drafted).sort();
-    const text = (a) => (edits[a] ? edits[a].text : drafted[a]);
     const lines = moves
       .map(
         (m, i) =>
-          `<div class="what"><b>${esc(cap(named(m)))}</b>${m.from ? ` from ${chip(m.from)}` : ""} to ${chip(m.to)}` +
+          `<div class="what"><b>${esc(cap(named(m)))}</b>${m.from ? ` from ${chip(m.from)}` : ""} to ${m.to ? chip(m.to) : "no group"}` +
+          told(m, i) +
           `<button type="button" class="x" data-remove="${i}">Remove ${esc(m.team ? `team ${m.team}` : m.who[0])}</button></div>`,
       )
       .join("");
-    const boxes = to
-      .map(
-        (a) =>
-          `<label class="msg"><span>To <b>${esc(a)} ${esc(D.sessions[a].name)}</b></span>` +
-          `<textarea data-to="${esc(a)}" data-draft="no">${esc(text(a))}</textarea>` +
-          (edits[a] && edits[a].drafted !== drafted[a]
-            ? `<span class="stale">A move changed after your edit. <button type="button" class="x" data-redraft="${esc(a)}">Redraft</button></span>`
-            : "") +
-          "</label>",
-      )
-      .join("");
-    const blank = to.some((a) => !text(a).trim());
     return (
-      `<section class="move" aria-label="Waiting moves"><div class="list">${lines}</div><div class="msgs">${boxes}</div>` +
-      `<div class="btns"><button type="button" class="btn send" id="send"${blank ? " disabled" : ""}>Send to ${esc(and(to))}</button>` +
+      `<section class="move" aria-label="Waiting moves"><div class="list">${lines}</div>` +
+      '<div class="btns"><button type="button" class="btn send" id="move">Move</button>' +
       '<button type="button" class="btn" id="cancel">Cancel all</button></div></section>'
     );
   }
 
   function draw() {
-    const listed = new Set(Object.values(D.lists).flat());
-    const alone = Object.keys(D.sessions).filter(
-      (n) => !listed.has(n) && !isAdvisor(n),
+    const started = new Set(
+      moves.map((m) => m.to).filter((n) => n && !D.groups[n]),
+    );
+    const alone = Object.keys(D.sessions)
+      .filter((n) => !holder(n) && !started.has(n))
+      .sort();
+    const leaving = moves.filter((m) => !m.to).flatMap((m) => m.who);
+    // In the rail's order: each group at the place of its lowest number.
+    const top = [...Object.keys(D.groups), ...started].sort((x, y) =>
+      inside(x)[0].localeCompare(inside(y)[0]),
     );
     $("gp").innerHTML =
       waiting() +
@@ -185,41 +178,50 @@
         ? `<p class="done" role="status">${ICON.check}<span>${esc(receipt)}</span></p>`
         : "") +
       (trouble ? `<p class="bad" role="alert">${esc(trouble)}</p>` : "") +
-      (D.advisors.length
-        ? `<h2>Groups</h2><div class="grid">${D.advisors.map(box).join("")}</div>`
-        : '<div class="empty"><p>No advisor runs.</p></div>') +
-      (alone.length
-        ? `<h2>In no group</h2><div class="pool">${alone.map(row).join("")}</div>`
+      (top.length
+        ? `<h2>Groups</h2><div class="grid">${top.map(card).join("")}</div>`
+        : '<div class="empty"><p>No group stands.</p></div>') +
+      (alone.length || leaving.length
+        ? `<h2>In no group</h2><div class="pool">${alone.map(row).join("")}` +
+          leaving
+            .map(
+              (n) =>
+                `<div class="row ghost">${chip(n)}<span class="nm">${esc(D.sessions[n].name)}</span><span class="to">leaving</span></div>`,
+            )
+            .join("") +
+          "</div>"
         : "");
   }
 
-  // Each Add waits with the rest. A session added again replaces its earlier move; added back where it sits,
-  // it leaves the list.
-  function add(to) {
-    const m = moveOf(picked, to),
-      rest = moves.filter((x) => !x.who.some((n) => m.who.includes(n)));
-    if (!fits(after(D.lists, rest), m, to)) return;
-    moves = m.from === to ? rest : [...rest, m];
+  // Each Add or Take out waits with the rest. A session moved again replaces its earlier move. One moving away
+  // ends the group it was about to start.
+  function place(m) {
+    if (m.to ? !fits(m, m.to) : !m.from) return;
+    const rest = moves.filter(
+      (x) =>
+        !x.who.some((n) => m.who.includes(n)) &&
+        (D.groups[x.to] || !m.who.includes(x.to)),
+    );
+    moves = [...rest, m];
     picked = "";
     receipt = "";
     trouble = "";
     draw();
   }
 
-  async function send(b) {
-    const drafted = drafts(),
-      messages = {};
-    for (const a of Object.keys(drafted))
-      messages[a] = edits[a] ? edits[a].text : drafted[a];
-    const sent = moves.map((m) => ({ who: m.who, to: m.to }));
+  async function land(b) {
+    // Typing takes seconds, and 1100 redraws meanwhile: what was sent is kept here, as read() drops what landed.
+    const sent = moves,
+      names = cap(and(sent.map(named)));
+    const all = sent.map((m) => ({
+      who: m.who,
+      to: m.to && (stays(m.to) || m.to),
+      tell: !!m.tell,
+    }));
     const got = await live.pressed(
       b,
-      {
-        act: "send",
-        moves: JSON.stringify(sent),
-        messages: JSON.stringify(messages),
-      },
-      { word: "Sent", not: "Not sent" },
+      { act: "send", moves: JSON.stringify(all) },
+      { word: "Moved", not: "Not moved" },
     );
     if (!got.ok) {
       trouble = got.said;
@@ -227,9 +229,10 @@
       return;
     }
     trouble = "";
-    receipt = `${cap(and(moves.map(named)))} moved. Sent to ${and(Object.keys(messages).sort())}.`;
-    moves = [];
-    edits = {};
+    receipt = `${names} moved. ${got.said || (sent.some((m) => m.tell) ? "Each session a Tell move touches was told." : "Nobody was told.")}`;
+    moves = moves.filter(
+      (m) => !sent.some((s) => s.who[0] === m.who[0] && s.to === m.to),
+    );
     draw();
   }
 
@@ -238,44 +241,38 @@
     if (!t || t.disabled || !$("gp").contains(t)) return;
     if (t.dataset.pick) {
       const n = t.dataset.pick;
-      picked = picked && moveOf(picked, "").who.includes(n) ? "" : n;
+      picked = isPicked(n) ? "" : n;
       receipt = "";
       draw();
-    } else if (t.dataset.add) add(t.dataset.add);
-    else if (t.dataset.remove) {
-      moves.splice(Number(t.dataset.remove), 1);
+    } else if (t.dataset.add) place(moveOf(picked, t.dataset.add));
+    else if (t.dataset.out) place(moveOf(t.dataset.out, ""));
+    else if (t.dataset.i) {
+      moves[Number(t.dataset.i)].tell = !!t.dataset.tell;
       draw();
-    } else if (t.dataset.redraft) {
-      delete edits[t.dataset.redraft];
+    } else if (t.dataset.remove) {
+      moves.splice(Number(t.dataset.remove), 1);
       draw();
     } else if (t.id === "cancel") {
       moves = [];
-      edits = {};
       draw();
-    } else if (t.id === "send") send(t);
-  });
-  document.addEventListener("input", (e) => {
-    const a = e.target.dataset?.to;
-    if (!a) return;
-    edits[a] = { text: e.target.value, drafted: drafts()[a] };
-    const s = $("send");
-    if (s)
-      s.disabled = [...document.querySelectorAll("#gp textarea")].some(
-        (x) => !x.value.trim(),
-      );
+    } else if (t.id === "move") land(t);
   });
 
-  // 1100 put new data in place: the groups are drawn again, what I hold kept. A move whose session no longer
-  // runs, or whose advisor no longer does, leaves.
+  // 1100 put new data in place: the groups are drawn again, what I hold kept. A move whose session left the
+  // rail, or whose group no longer stands, leaves; so does one already landed. A session alone that joined a
+  // group meanwhile starts none.
   function read() {
     given = $("data").textContent;
     D = JSON.parse(given);
-    moves = moves.filter(
-      (m) => D.advisors.includes(m.to) && m.who.every((n) => D.sessions[n]),
-    );
     moves = moves
-      .map((m) => ({ ...m, from: holder(D.lists, m.who[0]) }))
-      .filter((m) => m.from !== m.to);
+      .filter((m) => m.who.every((n) => D.sessions[n]))
+      .map((m) => ({ ...moveOf(m.who[0], m.to), tell: m.tell }))
+      .filter((m) =>
+        m.to
+          ? (D.groups[m.to] || (D.sessions[m.to] && !holder(m.to))) &&
+            !inside(m.to).includes(m.who[0])
+          : m.from,
+      );
     if (picked && !D.sessions[picked]) picked = "";
   }
   live.drawn(() => {

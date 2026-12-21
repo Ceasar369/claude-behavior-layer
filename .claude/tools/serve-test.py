@@ -104,8 +104,9 @@ class HeardTest(unittest.TestCase):
             for fd in filler:
                 os.close(fd)
 
-    # Guards: an AI inside its lock could press Launch, or my agree, on any page of mine.
-    def test_a_press_from_inside_an_outside_ais_lock_is_refused_and_mine_goes_through(self):
+    # Guards: an AI inside its lock could press Launch, or my agree, on any page of mine; a second opinion
+    # could not place its own verdicts on the wave it was asked about.
+    def test_a_press_from_inside_an_outside_ais_lock_is_refused_but_its_signed_opinion_and_mine_go_through(self):
         spec = importlib.util.spec_from_file_location("outside_ai", os.path.join(ROOT, ".claude", "tools", "outside-ai.py"))
         outside = importlib.util.module_from_spec(spec)
         spec.loader.exec_module(outside)
@@ -136,6 +137,17 @@ class HeardTest(unittest.TestCase):
                 self.assertEqual(said(*press, "-H", "X-Forwarded-For: 127.0.0.1"), by.MINE)
                 said(*press, "-H", "X-Forwarded-For: 100.64.0.9")
                 self.assertEqual(len(PRESSED), 2)
+                # Its own opinion on a session's wave, signed by its company's name, passes; signed as a session,
+                # or any other press there, does not.
+                wave = f"http://127.0.0.1:{HEARD_PORT}/p/clarify/35"
+                opinion = lambda signed, act="propose": subprocess.run(
+                    [*inside, "/usr/bin/curl", "-s", "--data-urlencode", f"act={act}", "--data-urlencode",
+                     f"text=agree\nby: {signed}", wave], capture_output=True, text=True).stdout
+                self.assertEqual(opinion("Codex"), "")
+                self.assertEqual(PRESSED[2:], ["/p/clarify/35"])
+                for refused in (opinion("02"), opinion("Codex\nby: 02"), opinion("Codex", "agree")):
+                    self.assertEqual(refused, by.WHY)
+                self.assertEqual(len(PRESSED), 3)
                 runs.kill()
 
 

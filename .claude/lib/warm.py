@@ -22,7 +22,7 @@ COLD = 60 * 60
 ANSWERING = 10 * 60
 
 # The finishes a session sits open at its prompt on, lib/finish.py's.
-OPEN = ("idle", "asking", "waits", "done")
+OPEN = ("idle", "asking", "waits", "note", "done")
 
 STATE = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "state", "keep-warm")
 LOG = "typed.log"

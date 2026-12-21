@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 """advising.py — who my advisor is, by its name, and the running advisors' lists."""
-# An advisor's seat name ends -advisor; a second advisor's ends -second-advisor and never holds a list.
+# An advisor's seat name ends -advisor, or -behaviour-lead, my behaviour lead advising me too;
+# a second advisor's ends -second-advisor and never holds a list.
 # An advisor's list, LIST in its folder, names the sessions it advises on; tools read who holds whom here,
 # so they never disagree.
 
@@ -13,8 +14,13 @@ LIST = "advising.json"
 
 
 def seated(name: str) -> bool:
-    """Whether a session, by its whole name, as 01-advisor, is the advisor."""
-    return name.endswith("-advisor")
+    """Whether a session, by its whole name, as 01-advisor or 20-behaviour-lead, is an advisor."""
+    return name.endswith("-advisor") or lead(name)
+
+
+def lead(name: str) -> bool:
+    """Whether a session, by its whole name, as 20-behaviour-lead, is my behaviour lead."""
+    return name.endswith("-behaviour-lead")
 
 
 def second(name: str) -> bool:
@@ -43,6 +49,17 @@ def first(nn: str, held: dict) -> bool:
 def keeps_list(nn: str, held: dict) -> bool:
     """Whether seat NN is an advisor holding a list. A second advisor never is."""
     return first(nn, held) and os.path.isfile(os.path.join(registry.folder(nn), LIST))
+
+
+def give(a: str, numbers: list, held: dict) -> None:
+    """Sessions NUMBERS go on advisor A's list, and leave every other: a session hears from one advisor alone."""
+    for other in held:
+        path = os.path.join(registry.folder(other), LIST)
+        if other != a and set(numbers) & set(follow.records(path)):
+            follow.update(other, path, lambda d: [d.pop(n, None) for n in numbers])
+    # Whole again: an entry a drive added would leave as that drive ends.
+    follow.update(a, os.path.join(registry.folder(a), LIST),
+                  lambda d: d.update({n: follow.identity(n) for n in numbers if n != a}))
 
 
 def adopt(launcher: str, nn: str) -> bool:

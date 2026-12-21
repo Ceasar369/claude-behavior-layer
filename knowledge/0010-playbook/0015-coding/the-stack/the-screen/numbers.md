@@ -8,4 +8,4 @@ A large count shortens to one decimal and a letter, in the reader's language. A 
 
 A part is one section of a screen, under its own heading.
 
-Parts side by side head their totals one way: one size, one weight, one colour, money or count. No total stands apart from its neighbours.
+Parts side by side head their totals one way: one size, one weight, one colour, value or count. No total stands apart from its neighbours.

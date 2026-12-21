@@ -13,11 +13,10 @@ My words name a child's job → call that child through Skill, and stop.
 
 | Child | Its job |
 |---|---|
-| `behaviour-review` | Sorts what my next export carries to my layer |
 | `behaviour-send` | Sends a project's fix back to the layer's builder |
 | `behaviour-update` | Brings the public layer's newest version into a project |
 | `behaviour-skill` | Writes a new skill to this layer's standard |
-| `behaviour-lead` | Thinks each behaviour fix through with me, and sends it to a fresh session |
+| `behaviour-lead` | Thinks each behaviour fix through with me, and sends it to a fresh session; advises me too |
 
 ## Step 1 — Know my number
 
@@ -39,8 +38,6 @@ No file changed, and no feedback → go to step 5.
 
 Every checker goes with `model: sonnet`.
 
-Before sending any agent, say their number and models in one line.
-
 Read my feedback: one `general-purpose` agent per ten files in `.claude/state/sessions/NN/doctor/feedback/`. Each returns every correction of mine, its quote, and the rule that should have held, with file and line.
 
 Audit what changed, by the window's size:
@@ -48,8 +45,8 @@ Audit what changed, by the window's size:
 | Window files | Who audits |
 |---|---|
 | Ten or fewer | One `general-purpose` agent runs every slice |
-| Eleven to forty | One `general-purpose` agent per slice, in the background. Within `.claude/rules/thinking.md`'s cap |
-| Over forty, or `all` | A team, through `session-new`. Its brief is the doctor's folder. Its missions are one family each, listed from the layer's folders by `ls`. Each mission writes one report. Its missions grant no agents: each mission reads its own slices itself |
+| Eleven to forty | One `general-purpose` agent per slice, in the background. Within `.claude/moments/thinking.md`'s cap |
+| Over forty, or `all` | A team, through `session-new`. Its brief is the doctor's folder. Its missions are one family each, listed from the layer's folders by `ls`. Each mission writes one report. |
 
 The slices:
 

@@ -15,8 +15,7 @@ PLAN = "stages.json"
 def plan(nn: str) -> dict:
     """One team lead's plan, or an empty one."""
     try:
-        with open(os.path.join(registry.folder(nn), PLAN)) as f:
-            return json.load(f)
+        return json.loads(registry.kept(os.path.join(registry.folder(nn), PLAN), registry.words) or "")
     except (OSError, ValueError):
         return {"stages": []}
 
@@ -88,9 +87,9 @@ def team(nn: str) -> str:
     held = registry.entries()
     if nn in (owned := owners(held)):
         return owned[nn][0]
-    rec = held.get(nn) or {}
-    by = str((rec.get("launched_by") or {}).get("seat") or "")
-    return by if by and rec.get("title", "").endswith(WRITER) and plan(by).get("stages") else ""
+    import ties  # its own imports reach this module's, so it is named at the first ask
+    by = ties.launcher(nn, held)
+    return by if by and (held.get(nn) or {}).get("title", "").endswith(WRITER) and plan(by).get("stages") else ""
 
 
 def unfinished(lead: str, but=()) -> bool:

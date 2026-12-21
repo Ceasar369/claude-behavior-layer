@@ -19,7 +19,7 @@ freeze = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(freeze)
 
 FONT = b"wOF2 Inter's own bytes"
-# A docs server's page as Zudoku draws it: its styles name Inter's file and the site's mark by the server's own addresses.
+# A docs server's page as The docs tool draws it: its styles name Inter's file and the site's mark by the server's own addresses.
 SITE = {
     "/docs/team/settings": b'<html><head><link rel="stylesheet" href="/s.css"></head><body><h1>Settings</h1></body></html>',
     freeze.STYLES: b"@font-face{src:url(/docs/@fs/Users/me/node_modules/inter/files/inter-latin-wght-normal.woff2)}"

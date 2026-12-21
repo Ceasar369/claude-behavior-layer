@@ -17,9 +17,9 @@ A frontend's routes, parts and base, as [[the-layout|The Layout]] places them. I
 2. Take each word a person reads from the words I ruled for that screen. A word nobody ruled is a marked stand-in, as `thinking.md` rules.
 3. Before I see them, send your new sentences, titles included, to one fresh Explore agent, each with its place and its reader, and nothing else. It runs on the model System's chart names for a swarmed helper. It says what each line means to its reader, or Unclear. Rewrite each unclear line, then send it once more. Two reads at most: then they reach me.
 4. Run it on your own ports, from [[running-locally|Running Locally]].
-5. While building, run tests as [[protocol-testing|Testing]] rules. Check each changed screen at 1500 wide, in English, with no screenshot.
+5. While building, run tests as [[protocol-testing|Testing]] rules. Check each changed screen at 1500 wide, in English, with no screenshot. A mission with a tester then goes to step 9: [[protocol-a-screens-mission|A Screens Mission]] says what it proves, and its tester runs the rest.
 6. At the end, pass the screen's gate, as Testing rules, up to its looks.
-7. Then prove every changed screen, through your own frontend port, with the walker: `python3 .claude/tools/walk.py --help`. It takes your steps in words, measures each screen at six sizes in both languages, and names its pictures. On no plan, its steps file sits in `.claude/state/sessions/NN/missions/<your work>-walk/`. Give me the screen's link. I open the link and use the screen myself. [[the-tools|The Tools]] holds the browser's traps.
+7. Then prove every changed screen, through your own frontend port, with this project's own walker, when it has one, at every size [[sizes|Sizes]] names. Give me the screen's link. I open the link and use the screen myself. [[the-tools|The Tools]] holds the browser's traps.
 8. Then run the gate's looks, where the frontend has them.
 9. A built winner's prototype leaves, as `5-coder` rules. The prototypes app still builds.
 

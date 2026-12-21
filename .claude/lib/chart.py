@@ -39,6 +39,7 @@ SEED = (
         ("A hard knot", "A bug two tries missed.", "fable", "medium", "opus", "high"),
         ("Code: security, logins, two backends", "A code mission on security, logins, or two backends.", "opus", "high", "opus", "medium"),
         ("Code: edits spelled out", "A code mission whose edits its mission spells out.", "opus", "medium", "sonnet", "medium"),
+        ("Checking screens", "Walking each new screen at every size, and mending how it fits.", "sonnet", "medium", "sonnet", "medium"),
         ("Docs: sentences ruled", "A docs mission whose sentences are ruled.", "opus", "medium", "sonnet", "medium"),
         ("Almanac flows", "Redrawing or rechecking almanac flows from code.", "opus", "medium", "sonnet", "medium"),
     )),

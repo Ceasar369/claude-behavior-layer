@@ -1,0 +1,70 @@
+/* full-size.css — a prototype's page alone, at the window's own size, and the pill over it. */
+iframe {
+  position: fixed;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  border: 0;
+  background: #fff;
+  visibility: hidden;
+}
+iframe.on {
+  visibility: visible;
+}
+#pill {
+  position: fixed;
+  right: 16px;
+  bottom: max(16px, env(safe-area-inset-bottom));
+  display: flex;
+  align-items: center;
+  width: max-content;
+  padding: 4px;
+  border-radius: 999px;
+  border: 1px solid var(--grey);
+  background: var(--panel);
+  box-shadow: 0 8px 24px rgb(0 0 0 / 0.4);
+  touch-action: none;
+  user-select: none;
+  cursor: grab;
+}
+#pill:active {
+  cursor: grabbing;
+}
+#pill .handle {
+  display: grid;
+  place-items: center;
+  width: 28px;
+  color: var(--dim);
+}
+#pill .group {
+  gap: 0;
+}
+#pill .btn {
+  border: 0;
+  border-radius: 999px;
+  height: 28px;
+}
+#pill .btn:hover {
+  background: var(--hover);
+}
+#pill .btn[aria-pressed="true"] {
+  background: var(--blue);
+  color: var(--bg);
+}
+#pill #back {
+  margin-left: 4px;
+}
+@media (hover: none) and (pointer: coarse), (max-width: 520px) {
+  #pill {
+    right: 50%;
+    transform: translateX(50%);
+  }
+  #pill .handle,
+  #pill .btn {
+    min-width: 44px;
+    height: 44px;
+  }
+  #pill .btn {
+    padding: 0 6px;
+  }
+}

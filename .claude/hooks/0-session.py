@@ -221,6 +221,9 @@ def main() -> None:
     # still mine, so the session is told to carry on with it.
     rest = " Go on with the rest of my message." \
         if hook.answering == "PreToolUse" else ""
+    # A pane split from an outside AI's held pane copies its hold, and would refuse the title /rename sets.
+    if pane:
+        iterm.name(pane, title, free=True)
     panes.say(pane, f"/rename {title}", 1.5)
     if hook.answering == hook.ASIDE:
         hook.done(f"This session holds number {number}, claimed on my first message to it. "

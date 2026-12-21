@@ -747,6 +747,8 @@
       set = r[key],
       co = company(r);
     if (key === "company") return co;
+    // A relation names a session, or no one: System gives it nothing.
+    if (D.relations.includes(key)) return String(set || "");
     if (co !== "claude") {
       const its = D.ais[co];
       return key === "ai"
@@ -1002,7 +1004,14 @@
     } else if (b.dataset.pill === "company") {
       // Another company's AI: its own account, model and effort, which 1100 draws. It drives nothing.
       if (b.dataset.v === company(r)) return;
-      for (const k of ["ai", "account", "model", "effort", "drive"])
+      for (const k of [
+        "ai",
+        "account",
+        "model",
+        "effort",
+        "drive",
+        ...D.relations,
+      ])
         delete r[k];
       if (b.dataset.v !== "claude") r.ai = b.dataset.v;
       changed();

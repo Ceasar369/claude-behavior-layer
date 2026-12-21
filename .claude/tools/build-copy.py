@@ -20,6 +20,12 @@ TAKES = ("node_modules", "biome.json", "knip.jsonc", "package.json", "pnpm-lock.
          "tsconfig.base.json", ".gitignore", "*.grit")
 # What never reaches a copy: each .env file but its example, as outside-ai.py's lock refuses it.
 SECRET = re.compile(r"\.env(?!\.example$)(\..*)?$")
+# The packages our code installs: thousands of files, which copied or deleted overload my Mac.
+PACKAGES = "node_modules"
+# What tools write among them as they run: a copy starts its own, never writing in my project's.
+WRITTEN = re.compile(r"\.(vite|cache)")
+# pnpm installs before each script once a package file looks newer: in a copy, that reaches my project's own.
+WORKSPACE, NO_INSTALL = "pnpm-workspace.yaml", "\nverifyDepsBeforeRun: false\n"
 
 USAGE = """outside-ai.py's lock opens a Codex seat's own copy. protocol-an-outside-ai.md, "When it builds", says the rest.
 
@@ -28,7 +34,9 @@ USAGE = """outside-ai.py's lock opens a Codex seat's own copy. protocol-an-outsi
   build-copy.py bring NN           each changed file of code/, written into my code
   build-copy.py end NN             the copy, removed
 
-The copy holds code/ and TAKES, cloned by cp -c, no secret among them. Its own git
+The copy holds code/ and TAKES, cloned by cp -c, no secret among them. Each package is a
+link to my project's own, never copied: end removes the links alone. A package of our own
+code, as code/tokens, is the copy's. No pnpm script installs anything there. Its own git
 tags its start `base`: a change is what differs from it. bring is refused whole while
 a file it would write changed in my code since: that work would be lost. Each file
 brought is noted as the bringing session's, so its stop commits it."""
@@ -42,12 +50,31 @@ def git(dst: str, *args: str, raw: bool = False):
     return r.stdout
 
 
+def mixed(src: str) -> bool:
+    """Whether a folder holds packages or a secret, however deep."""
+    for _, folders, files in os.walk(src):
+        if PACKAGES in folders or any(SECRET.match(f) for f in files):
+            return True
+    return False
+
+
+def linked(src: str, dst: str) -> None:
+    """Each package of the folder SRC, linked in DST: ours to the copy's own code, any other to my project's."""
+    os.makedirs(dst)
+    for e in os.listdir(src):
+        at = os.path.join(src, e)
+        if not WRITTEN.match(e):
+            ours = os.path.islink(at) and PACKAGES not in os.path.realpath(at).split(os.sep)
+            os.symlink(os.readlink(at) if ours else os.path.realpath(at), os.path.join(dst, e))
+
+
 def clone(src: str, dst: str) -> None:
-    """SRC cloned to DST, a folder holding a secret outside node_modules walked entry by entry, the secret left out."""
+    """SRC cloned to DST: its packages linked, never copied, and each secret left out."""
     if SECRET.match(os.path.basename(src)):
         return
-    if os.path.isdir(src) and not os.path.islink(src) and os.path.basename(src) != "node_modules" and any(
-            SECRET.match(f) for top, dirs, fs in os.walk(src) if "node_modules" not in top.split(os.sep) for f in fs):
+    if os.path.basename(src) == PACKAGES:
+        linked(src, dst)
+    elif os.path.isdir(src) and not os.path.islink(src) and mixed(src):
         os.makedirs(dst)
         for e in os.listdir(src):
             clone(os.path.join(src, e), os.path.join(dst, e))
@@ -61,7 +88,14 @@ def make(root: str, dst: str) -> None:
     os.makedirs(dst)
     for name in ["code", *(n for n in sorted(os.listdir(root)) if any(fnmatch.fnmatch(n, t) for t in TAKES))]:
         clone(os.path.join(root, name), os.path.join(dst, name))
-    for args in (("init", "-q"), ("add", "-A"), ("commit", "-qm", "base", "--no-verify"), ("tag", "base")):
+    if os.path.exists(os.path.join(dst, WORKSPACE)):
+        with open(os.path.join(dst, WORKSPACE), "a") as f:
+            f.write(NO_INSTALL)
+    git(dst, "init", "-q")
+    # A build never brings a package back.
+    with open(os.path.join(dst, ".git", "info", "exclude"), "a") as f:
+        f.write(f"{PACKAGES}\n")
+    for args in (("add", "-A"), ("commit", "-qm", "base", "--no-verify"), ("tag", "base")):
         git(dst, *args)
 
 

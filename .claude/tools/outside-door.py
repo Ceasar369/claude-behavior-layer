@@ -121,7 +121,7 @@ def session(nn: str, get) -> tuple:
         return (200, "\n\n".join(got)) if got else (409, f"Session {nn} has no turn {turn}.")
     words, at, move = transcripts.last_said(path)
     state = {"working": "is working", "idle": "waits on the owner", "waiting": "waits on the owner, a dialog open",
-             "shell": "waits on the owner", "closed": "has closed its pane"}.get(tp.state(nn), "has ended")
+             "awaiting": "waits on another session", "queued": "waits its turn behind other sessions' runs", "shell": "waits on the owner", "closed": "has closed its pane"}.get(tp.state(nn), "has ended")
     return 200, "\n".join([f"Session {nn}, {title}, {state}."] + (
         [f"Its move: {move}", "", f"Its last words, at {transcripts.clock(at)}:", "", words] if words else
         ["It has said nothing since the owner's last message. Its turns read the rest."]))

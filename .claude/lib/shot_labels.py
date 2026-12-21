@@ -1,11 +1,12 @@
 #!/usr/bin/env python3
-"""shot_labels.py — what each picture of a walk shows: its kind, site, screen and address, kept beside it in labels.json."""
+"""shot_labels.py — what each picture of a walk shows: its path gives kind and site; its screen and address sit beside it in labels.json."""
 
 import json
 import os
 import urllib.parse
 
 import project
+import shot_path
 
 FILE = "labels.json"
 # Why a picture was taken: to check what we built, to check a drawing, to study how others do it, to check a
@@ -64,9 +65,10 @@ def read(folder: str) -> dict:
     return {k: v for k, v in got.items() if isinstance(v, dict)} if isinstance(got, dict) else {}
 
 
-def of(labels: dict, name: str) -> dict:
-    """One picture's label out of its folder's, or {} unless it names a known kind and a site."""
-    got = {**labels.get(ALL, {}), **labels.get(name, {})}
+def of(labels: dict, name: str, path: str = "") -> dict:
+    """One picture's label out of its folder's, or {} unless it names a known kind and a site; PATH, when it holds the rule, gives both."""
+    # A picture taken before the path ruled still carries its kind and site in labels.json.
+    got = {**labels.get(ALL, {}), **labels.get(name, {}), **shot_path.label(path)}
     got = {k: got[k] for k in PARTS if isinstance(got.get(k), str) and got[k]}
     return got if got.get("kind") in KINDS and got.get("site") else {}
 

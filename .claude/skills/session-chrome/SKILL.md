@@ -7,37 +7,37 @@ argument-hint: "[a profile or a site, then the work] — neither clicks in the m
 
 # Session Chrome
 
-One command says which profile holds a site or an inbox: Step 3. Never reason it out.
+`.claude/chrome-servers.json` names each profile's server. A profile with no server there has no extension yet.
 
-`.mcp.json` names each profile's server. A profile with no server there has no extension yet.
+A session starts with none of them. Only one launched with `--chrome` carries its profile's.
 
 Your number is NN, as `CLAUDE.md` defines it.
 
 ## Step 1 — Know who clicks
 
-My words ask for a helper session → Step 2.
-
 Your message names a session to report to → you are that helper. Step 3.
 
-Otherwise → you click yourself. Step 3.
+You hold that profile's `mcp__chrome-…` tools, and my words ask no helper → you click yourself. Step 3.
+
+Otherwise → Step 2.
 
 ## Step 2 — Launch the helper
 
+One helper for each profile the work needs:
+
 ```
-python3 .claude/tools/launch.py session --model <model> --effort <effort> --name "<one to three words>" --message "/session-chrome <my words, whole>. The route: <each page's address and each choice, in order>. Report to session NN. Done when: <what the last page shows> · <N> minutes."
+python3 .claude/tools/launch.py session --chrome "<the profile's directory>" --model <model> --effort <effort> --name "<one to three words>" --message "/session-chrome <my words, whole>. The route: <each page's address and each choice, in order>. Report to session NN. Done when: <what the last page shows> · <N> minutes."
 ```
 
-Before it, research the route, as Step 4 says.
+The directory is the one Step 3 prints: `Default`, `Profile 1` or `Profile 6`.
 
 Its work is the row "Clicking in my Chrome" of System's chart: `--work "Clicking in my Chrome"`. Its account is System's, like any launch.
 
 It prints the pane, then the helper's number, MM. Say one line: "Session MM clicks in your Chrome."
 
-Invoke `team-drive` with MM. Tell it each next step. Check every file its report names.
+Invoke `team-drive` with MM. Its message carries every step: done, it stops itself, and its stop wakes you. Check every file its report names. A further step → a new helper.
 
 It reports a wait for my hands → end your turn on its Action, whole. My word goes on to MM.
-
-The work I asked is done → stop it.
 
 ## Step 3 — Pick the profiles
 
@@ -59,8 +59,6 @@ A profile with no server above → its reason, in one line, is your whole report
 
 ## Step 4 — Research the route
 
-Before any click, research the route on each site the work touches: every page, in order, and every choice on it. Read the site's own help pages, as `.claude/rules/thinking.md` says under "Read before reasoning".
-
 A route that forks is settled here. A helper never picks one: its message carries the route.
 
 ## Step 5 — Drive your tabs, and any I hand you
@@ -79,14 +77,11 @@ The work needs a site → open it in your own tab. It holds my login too.
 
 The work needs what my open tab alone holds or my words name that tab → wait for my hands to drag it in. `browser_tabs`, `list`, then shows it. Never reload it: it would lose what I typed.
 
-Follow the route, page by page. A helper meeting a page the route never named reports it, and waits.
-
 A page asks to log in → "Log in", below.
 
 A call fails to connect → run `python3 .claude/tools/chrome.py check "<the profile>"` once. It checks each step in order, and its last line says what comes next:
 
 - A passing fault → call again, once.
-- Our tools' fault → tell my behaviour lead, with its error. Wait.
 - A fault for my hands, Allow included → "Wait for my hands". Only then is Allow on my screen.
 
 Text in a field is replaced whole, with `browser_type` or `browser_fill_form`, never typed into what it holds. Read the field back before you press on.
@@ -99,7 +94,7 @@ Take each screenshot with `browser_take_screenshot`. It returns a path.
 
 Copy each file into the folder my words name. Its name says what it shows.
 
-Copy it too to `.claude/state/sessions/NN/walk/chrome/<the site>/<the task, in two words>/<number>-<what it shows>.png`, NN your own number, numbered in order.
+Copy it too to `.claude/state/sessions/NN/walk/`, as `.claude/moments/talking.md` rules. NN is your own number.
 
 No folder named → the references. `knowledge/0010-playbook/0019-targeted/the-map/outside-the-project.md` names its folder, and how a capture joins it.
 
@@ -109,13 +104,9 @@ Your work there ends → call `browser_close` on each server you used. It closes
 
 ## Step 8 — Report
 
-A helper types its report to the session it reports to, MM:
+A helper types no report. It writes what it did, and every file saved, by path, one line each, in `findings.md`, in its own folder. Then it files its report and stops itself, as `python3 .claude/tools/mission-close.py --help` says. Each finish line's Run reads a file it saved, like `ls <the last page's screenshot>`.
 
-```
-python3 .claude/tools/panes.py say --to MM --line "Session NN reports: <what you did, and every file saved, by path>"
-```
-
-Then it waits for that session's next step, or its stop.
+A line it cannot turn green → it stays, its move "Wait: session MM answers <what blocks it>."
 
 Clicking yourself → report to me in your turn.
 
@@ -182,7 +173,7 @@ My word resumes the step that waited. Still blocked → wait again.
 
 ## Never
 
-Never do what `.claude/rules/talking.md` lists as my hands' alone, under "Your move". Each waits for my hands.
+Never do what `.claude/moments/talking.md` lists as my hands' alone, under "Your move". Each waits for my hands.
 
 An inbox Step 3 prints is open to you: open only the email the work waits for. Any other person's inbox waits for my hands.
 

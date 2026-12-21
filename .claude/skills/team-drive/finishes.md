@@ -6,9 +6,10 @@
 
 | State | Driving | Watching |
 |---|---|---|
-| `asking` | Step 3. | Your task goes on. |
-| `done` | Its work is reported done. Check it on disk. Holds → close it. | Your task goes on. |
-| `waits` | Its turn ended on a Wait naming you, or it wrote its report. Do what it waits on, or check its report. | Its Wait names you → your part starts now. Otherwise your task goes on. |
+| `asking` | Its ask is yours → Step 3. Past its handover threshold alone → Step 6. | Your task goes on. |
+| `done` | Its work is reported done. Check it on disk. Holds → close it, before your turn ends. | Your task goes on. |
+| `waits` | Its turn ended on a Wait naming you, or it wrote its report. Do what it waits on, or check its report. It waits on its tester, or a tester on its builders → type nothing, and launch that tester once `needs.py ready` names it. | Its Wait names you → your part starts now. Otherwise your task goes on. |
+| `note` | It asks nothing, and wakes you only past its handover threshold → Step 6. | Your task goes on. |
 | `capped until HH:MM` | Type nothing. The wait returns at the reset. | Nothing. |
 | `capped until HH:MM, due now` | Type "Go on with your mission." into it, once. | Nothing. |
 | `error, one more try at HH:MM` | Type nothing. The wait returns then. | Nothing. |
@@ -17,7 +18,8 @@
 | `full` | Type nothing: Step 6 hands it over. | It reaches me. |
 | `blocked` | Type nothing into it, ever. It reaches me. | It reaches me. |
 | `gone` | Keep its work, then it reaches me: resume it, or `9-stop`. `As told before.` → nothing. | It reaches me. |
-| `stopped`, or another holds its number | The wait released it. Its answer reads "Holds: its own proofs pass" → launch what it frees, then read its report. Otherwise tell me. | Tell me the watch ended. |
+| `stopped`, or another holds its number | The wait released it. Its answer reads "Holds: its own proofs pass" → launch what it frees, then read its report, which the wake names for a helper or a builder. Otherwise tell me. | One you launched → read the report the wake names, as `team-check` Step 1 says. None named → tell me. Any other → tell me the watch ended. |
+| `I spoke to it myself` | The wait let it go. Tell me so once, with what hands it back. Type nothing more into it. | Your task goes on. |
 
 ## Keep its work, then close it
 

@@ -21,13 +21,16 @@ import plans  # noqa: E402
 import registry  # noqa: E402
 import serve  # noqa: E402
 import shot_labels  # noqa: E402
+import shot_path  # noqa: E402
 
 WALK = "walk"
 SHOT = re.compile(r"(\d+)([A-Z]*)(?:-[\w-]+)?\.png")
 # A numbered name, read: its step, its size said first, its title, its language, its width.
-NAMED = re.compile(r"(\d+[A-Z]*)(?:-((?i:mac|phone))(?=-|$))?(?:-(.+?))??(?:-(en|fr))?(?:-(\d{3,4}))?")
+NAMED = re.compile(r"(\d+[A-Z]*)(?:-((?i:mac|phone))(?=-|$))?(?:-(.+?))??(?:-(en|es))?(?:-(\d{3,4}))?")
 # A picture narrower than this is a phone's: no Mac window of ours is.
 PHONE = 600
+# The size words of shot_path that are a phone's, held sideways or not.
+PHONES = tuple(w for w in shot_path.SIZES if w.startswith("phone"))
 SPEEDS = [1, 1.5, 2, 3]
 BASE = 1500
 # A driver's plan of teams, tools/teams.py's, and a looks picture's name.
@@ -38,6 +41,8 @@ NO_PICTURE = "No picture of this drive yet"
 OWN = "This session"
 # The heading of each picture whose name SHOT refuses.
 UNNAMED = "Not labelled"
+# The kinds whose site holds walks, or generations: any other's holds its pages directly.
+WALKED = ("Ours", "Prototype")
 
 
 # ---- what the walk left -----------------------------------------------------------
@@ -62,12 +67,24 @@ def sources(nn: str) -> list:
 
 def missions(lead: str, k: str = "*") -> list:
     """The walk folder of mission K in LEAD's plan, or of each."""
-    return sorted(glob.glob(os.path.join(registry.folder(lead), "missions", f"{k}-walk")))
+    at = os.path.join(registry.folder(lead), "missions")
+    return sorted(os.path.join(at, n) for n in registry.listing(at)
+                  if n.endswith("-walk") and not n.startswith(".") and k in ("*", n[:-len("-walk")]))
 
 
 def folders(base: str) -> list:
     """A walk folder and every folder inside it."""
-    return [here for here, _, _ in os.walk(base)]
+    inner = registry.kept(base, below)
+    return [] if inner is None else [base, *(deep for name in inner for deep in folders(os.path.join(base, name)))]
+
+
+def below(here: str):
+    """The folders right inside HERE, read again by registry.kept() only once a name in it moved."""
+    try:
+        with os.scandir(here) as found:
+            return [e.name for e in found if e.is_dir(follow_symlinks=False)]
+    except OSError:
+        return None
 
 
 def title(journey: str) -> str:
@@ -101,7 +118,7 @@ def pictures(nn: str) -> list:
             flow, look, name = file.split(os.sep)[-3:]
             if m := PICTURE.fullmatch(name):
                 got = shot(file, j=f"{seat}/{flow}", team=line, journey=flow, name=f"{look} · {m[1]} · {m[2]}",
-                           step=("", f"{look} · {m[1]}", "", "Phone" if int(m[2]) < PHONE else "Mac"), label={})
+                           step=("", f"{look} · {m[1]}", "", "Phone" if int(m[2]) < PHONE else "Mac", ""), label={})
                 key = (flow, look, m[1], -int(m[2]))
                 if got and got["at"] >= newest.get(key, got)["at"]:
                     newest[key] = got
@@ -134,10 +151,13 @@ def measured(file: str, _written: int) -> tuple:
 
 
 def read_name(name: str, width: int) -> tuple:
-    """A numbered picture's step, as (its number, title, language, "Mac" or "Phone"); WIDTH is its own."""
+    """A numbered picture's step, as (number, title, language, "Mac" or "Phone", look: "dark", "before"...); WIDTH is its own."""
+    if m := shot_path.NAME.fullmatch(name + ".png"):
+        look = "-".join(filter(None, ("dark" if m["dark"] else "", m["state"] or "")))
+        return m[1], title(m["step"]), m["lang"], "Phone" if m["size"] in PHONES else "Mac", look
     n, size, words, lang, wide = NAMED.fullmatch(name).groups()
     phone = size.lower() == "phone" if size else int(wide or width) < PHONE
-    return n, title(words or ""), lang or "", "Phone" if phone else "Mac"
+    return n, title(words or ""), lang or "", "Phone" if phone else "Mac", ""
 
 
 def shots(nn: str) -> list:
@@ -157,14 +177,14 @@ def walked(nn: str) -> list:
             # Its section leads: a peer's research files each peer as one section, so the peer's name shows.
             where = " · ".join(title(p) for p in inside.split(os.sep)[-2:] if p != ".")
             labels = shot_labels.read(here)
-            for file in glob.glob(os.path.join(here, "*.png")):
-                name = os.path.basename(file)
+            for name in (n for n in registry.listing(here) if n.endswith(".png") and not n.startswith(".")):
+                file = os.path.join(here, name)
                 m = SHOT.fullmatch(name)
                 journey = where or "Pictures" if m else " · ".join(filter(None, (UNNAMED, where)))
                 if got := shot(file, j=f"{base}/{inside}/{not m}", team=team, journey=journey, name=name[:-4],
-                               label=shot_labels.of(labels, name)):
+                               label=shot_labels.of(labels, name, file)):
                     wide = got["size"][0]
-                    got["step"] = read_name(name[:-4], wide) if m else ("", name[:-4], "", "Phone" if wide < PHONE else "Mac")
+                    got["step"] = read_name(name[:-4], wide) if m else ("", name[:-4], "", "Phone" if wide < PHONE else "Mac", "")
                     order = (int(m[1]), m[2], name) if m else (got["at"], "", name)
                     groups.setdefault((not m, inside), []).append((order, got))
         for k in sorted(groups, key=lambda k: (k[0], min(s["at"] for _, s in groups[k]))):
@@ -199,29 +219,50 @@ def answer(nn: str, rest: str):
 
 def sheet(nn: str, s: list) -> list:
     """Session NN's screenshots, S, as the tab shows them: each journey, its steps, then each step's pictures."""
-    # A step is {n, title, label, pics}; pics is {language: {"Mac" or "Phone": a picture}}. Two pictures of one
-    # step, language and size are two steps: none hides behind another.
+    # A step is {n, title, label, look, pics, alt}; pics is {language: {"Mac" or "Phone": a picture}} of its look,
+    # "" or "dark", "before", "dark-after"; alt holds its other looks the same way. Two pictures of one step,
+    # look, language and size are two steps: none hides behind another.
     out, was, places = [], None, {}
     for x in s:
         if x["j"] != was:
             was, places = x["j"], {}
             out.append({"team": x["team"], "who": f"{nn} · {OWN}" if x["team"] == OWN else x["team"],
-                        "journey": x["journey"], "site": "", "steps": []})
-        n, name, lang, size = x["step"]
+                        "journey": x["journey"], "steps": []})
+        n, name, lang, size, look = x["step"]
         j = out[-1]
-        j["site"] = j["site"] or x["label"].get("site", "")
-        step = next((p for p in places.get((n, name), []) if size not in p["pics"].get(lang, {})), None)
+        held = lambda p: p["pics"] if p["look"] == look else p["alt"].get(look, {})
+        step = next((p for p in places.get((n, name), []) if size not in held(p).get(lang, {})), None)
         if not step:
-            step = {"n": n, "title": name, "label": x["label"], "pics": {}}
+            step = {"n": n, "title": name, "label": x["label"], "look": look, "pics": {}, "alt": {}}
             j["steps"].append(step)
             places.setdefault((n, name), []).append(step)
         step["label"] = step["label"] or x["label"]
-        step["pics"].setdefault(lang, {})[size] = {
+        (step["pics"] if step["look"] == look else step["alt"].setdefault(look, {})).setdefault(lang, {})[size] = {
             "id": x["id"], "file": os.path.relpath(x["file"], registry.ROOT), "w": x["size"][0], "h": x["size"][1], "time": x["time"]}
-    for j in out:
-        # A peer's folder is named for it, so its journey opens on the same word its label does.
-        j["journey"] = j["journey"].removeprefix(f"{j['site']} · ")
-    return out
+    return grouped(out)
+
+
+def grouped(journeys: list) -> list:
+    """JOURNEYS under one heading per company, its pages as one journey, and one per site, each walk inside it."""
+    # Each gains its group, the heading, and inside, its walk's name, "" for a company's pages.
+    out = {}
+    for j in journeys:
+        of = next((s["label"] for s in j["steps"] if s["label"].get("site")), {})
+        group, inside = j["journey"], ""
+        # A misnamed picture keeps a heading of its own, so its fault shows.
+        if of and not group.startswith(UNNAMED):
+            group = title(of["site"]) if shot_path.SLUG.fullmatch(of["site"]) else of["site"]
+            if of.get("kind") in WALKED:
+                inside = j["journey"].removeprefix(f"{group} · ")
+            elif len(j["steps"]) == 1:
+                # A page alone in its folder counts nothing.
+                j["steps"][0]["n"] = ""
+        walks = out.setdefault((j["team"], group), {})
+        if inside in walks:
+            walks[inside]["steps"] += j["steps"]
+        else:
+            walks[inside] = {**j, "group": group, "inside": inside, "journey": " · ".join(filter(None, (group, inside)))}
+    return [j for walks in out.values() for j in walks.values()]
 
 
 # ---- my notes, sent -----------------------------------------------------------------
@@ -305,7 +346,9 @@ def rail() -> str:
             '<button class="btn" id="play">Play</button><button class="btn" id="next">Next</button>'
             '<button class="btn" id="speed" title="Speed">1×</button></span></div><div class="menus">'
             + menu("show", "Show", choose((v, v) for v in ("Both", "Mac", "Phone")))
-            + menu("language", "Language", choose((("en", "English"), ("fr", "French"))))
+            + menu("language", "Language", choose((("en", "English"), ("es", "Spanish"))))
+            + menu("theme", "Theme", choose((v, v) for v in ("Light", "Dark")))
+            + menu("state", "State", choose((("before", "Before"), ("after", "After"))))
             + menu("zoom", "Zoom", zoom) + menu("layout", "Layout", choose((v, v) for v in ("Row", "Column")))
             + '</div></div><button id="send" disabled>Send</button></header>\n')
 

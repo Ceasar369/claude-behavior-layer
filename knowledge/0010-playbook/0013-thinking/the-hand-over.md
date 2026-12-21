@@ -8,11 +8,11 @@ Where a thinking's agreed work goes: once I end it, or part by part.
 
 Workload decides how a ruled build goes out.
 
-Work stays with its session: `.claude/rules/thinking.md`, "My advisor is mine to involve".
+Work stays with its session: `.claude/moments/thinking.md`, "My advisor is mine to involve".
 
 Work for one session goes out as one. Its thinker launches it, through `session-launch`, with one clear mission. One session: no stage of its plan holds two missions.
 
-That session drives itself, and reports to me. It joins its thinker's group on 1100. Its thinker follows it only on my word.
+That session drives itself, and reports to me. It stands alone on 1100. Its thinker follows it only on my word.
 
 A job one session ends within an hour, its agents and helpers included, stays that session's. It never goes to a team. A session with its helpers is no team.
 
@@ -24,15 +24,17 @@ A lone driver is a session launched only to drive. It comes only for several tea
 
 A subject a team will build is thought in parts. Its first wave lists the parts seen so far, and asks me once for the team. The list may grow: nobody fixes the number first.
 
-A part leaves once three things hold:
+A part is ruled once three things hold:
 
 - I agreed its wave.
 - Each look it builds is locked.
 - No open question of the subject changes it.
 
-They hold → your turn says "Part 1 can leave", and it goes out that turn. My agree on the part is my yes.
+Part 1 holds them → your turn says "Part 1 can leave", and it goes out that turn. My agree on the part is my yes.
 
-The first part launches the team, through `session-new`, with its waves and items as its rulings. Each later part joins that team's plan: type it to its lead, through `session-message`, its waves and items named. The team closed meanwhile → the next part launches a new one.
+It launches the team, through `session-new`. Its rulings are every ruled part's waves and items. It names each part still to rule. The team plans every ruled part at once, as [[the-stages|The Stages]] rules under "A subject in parts".
+
+A part ruled later joins that team's plan: type it to its lead, through `session-message`, its waves and items named. The team closed meanwhile → that part launches a new one.
 
 ## Who builds it
 
@@ -45,9 +47,9 @@ Work I name for teams → plan it with me, by `knowledge/0010-playbook/0011-team
 ## The hand-over, for a lone driver's drive
 
 1. Its plan is written and checked, in your own folder.
-2. You put `team-drive`'s row on your wave's own line, as `.claude/rules/talking.md` rules under "A hand-off takes one of five shapes". `team-drive` Step 1 writes its words.
-3. My advisor readies the row. The launch page shows it.
-4. I press Launch, on 1100.
+2. You put `team-drive`'s row on your wave's own line, as `.claude/moments/writing.md` rules under "A hand-off takes one of five shapes". `team-drive` Step 1 writes its words.
+3. My advisor readies the row, alone on its launch page.
+4. It fires the row, as [[the-stages|The Stages]] rules under "An agreed plan starts by itself". Tool: `schedule.py fire`.
 5. `team-drive` takes the plan whole and runs it. You launch nothing, and stay open until its drive ends.
 6. A lead or the driver asks you. You answer in that pane.
 
@@ -55,7 +57,7 @@ Work I name for teams → plan it with me, by `knowledge/0010-playbook/0011-team
 
 What [[the-drives|The Drives]] sends a thinker reaches your pane, typed by a team's lead: "Session NN, my team's lead, asks …". Answer in that lead's pane, through `session-message`: "Session MM, my thinker, answers that …". An act, or work with no lead, comes from your driver: "Session NN, my driver, reports that …". Answer that one in your driver's pane.
 
-On how to build, decide, as `.claude/rules/thinking.md` rules under "Settled is decided by the session". On how a flow behaves, give your recommendation, and never rule it for me. It blocks work → lay it out at once as one item, through `clarify-items`. It blocks none → it waits on your list.
+On how to build, decide, as `.claude/moments/thinking.md` rules under "Settled is decided by the session". On how a flow behaves, give your recommendation, and never rule it for me. It blocks work → lay it out at once as one item, through `clarify-items`. It blocks none → it waits on your list.
 
 ## The end of the drive
 

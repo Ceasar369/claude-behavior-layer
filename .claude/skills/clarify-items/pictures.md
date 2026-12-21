@@ -20,6 +20,10 @@ A comparison table takes one row per point, a few words a cell. Each cell reads 
 | Instead | Nothing exists today, or a rival way differs point by point |
 | Proposed | Always, last |
 
+Several sessions' opinions each take their own last column, by name: `Session 99 proposes`, then `Session 97 proposes`. The writer's own view joins, as `Session 98's view`, when it differs.
+
+Each proposal cell ends on the column it sits closest to, in braces, judged row by row: `{Today}`, `{Peers}`, `{My co-founder}`, or `{New}`. Two equally close name both: `{Today, My co-founder}`. The page draws its chip, and underlines that column's cell, in that column's colour.
+
 What the table says, no line repeats: `decision` keeps what it cannot hold. A row where every cell agrees is dropped.
 
 A tree marks changed lines, two spaces past the name. `+` is new, `~` changes, `-` goes: `└── retry.ts   + new`.

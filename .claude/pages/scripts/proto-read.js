@@ -66,37 +66,6 @@ window.protoRead = {
           ? window.protoRead.sizeOf(on[0]).name
           : `${on.length} sizes`;
   },
-  /* The zoom inside every frame, as a browser's own: the frame keeps its
-     size and ratio, and its page is laid out that much narrower, drawn
-     that much larger. Kept on this device; a whole page's is 1. */
-  zoom() {
-    const kept = Number(localStorage.getItem("proto-zoom"));
-    return kept >= 0.25 && kept <= 2 ? kept : 1;
-  },
-  /* The Zoom menu set to PERCENT, held inside its slider's ends. With
-     `near`, as the slider is dragged, a checkpoint within 3 takes it. */
-  zoomTo(percent, near) {
-    const { min, max } = document.getElementById("zoom-at"),
-      stop = Math.round(percent / 25) * 25,
-      to = near && Math.abs(percent - stop) <= 3 ? stop : percent;
-    localStorage.setItem(
-      "proto-zoom",
-      String(Math.min(max, Math.max(min, to)) / 100),
-    );
-    window.protoRead.paintZoom();
-  },
-  paintZoom() {
-    const at = Math.round(window.protoRead.zoom() * 100),
-      now = document.getElementById("zoom-now");
-    if (!now) return;
-    now.textContent = `${at}%`;
-    document.getElementById("zoom-at").value = at;
-    for (const b of document.querySelectorAll("#zoom [data-zoom]"))
-      b.classList.toggle("on", Number(b.dataset.zoom) === at);
-  },
-  // How wide a size's page is laid out, at the zoom picked.
-  wideOf: (key) =>
-    Math.round(window.protoRead.sizeOf(key).w / window.protoRead.zoom()),
   /* A frame's scale, its ratio always kept: the one its grip was dragged
      to, else its screen whole inside `w` by `h`. */
   dragged: {},
@@ -123,23 +92,27 @@ window.protoRead = {
       P.size(b, key, one ? P.scaleOf(key, w, h) : tall / P.sizeOf(key).h);
     }
   },
-  /* One frame drawn at scale `s`: its screen laid out at its own size, less
-     the zoom inside, shown that much smaller or larger. Both pages draw
-     every frame here, so the picker and the studio never differ. The
-     page's zoom is undone inside, as WebKit applies it again within a
-     frame. */
+  /* One frame drawn at scale `s`: its screen laid out at its own size,
+     shown that much smaller or larger, its label ending on the percent I
+     see. The page's zoom is undone inside, as WebKit applies it again
+     within a frame. */
   size(box, key, s) {
     const { w, h } = window.protoRead.sizeOf(key),
-      wide = window.protoRead.wideOf(key),
-      z = parseFloat(document.documentElement.style.zoom) || 1;
+      z = parseFloat(document.documentElement.style.zoom) || 1,
+      said = `${window.protoRead.label(key)} · ${Math.round(100 * s * z)}%`,
+      label = box.querySelector(".pp-w");
     box.style.width = `${w * s}px`;
     box.style.height = `${h * s}px`;
     Object.assign(box.querySelector("iframe").style, {
-      width: `${wide}px`,
-      height: `${(h * wide) / w}px`,
+      width: `${w}px`,
+      height: `${h}px`,
       zoom: z === 1 ? "" : String(1 / z),
-      transform: `scale(${(s * z * w) / wide})`,
+      transform: `scale(${s * z})`,
     });
+    label.textContent = said;
+    // Too long for a narrow frame, it takes two lines.
+    if (label.scrollWidth > label.clientWidth)
+      label.textContent = said.replace(" · ", "\n");
   },
   /* A frame's corner grip: dragging it scales the frame, its ratio kept; a
      double click fits it to the stage again. `refit` redraws. */

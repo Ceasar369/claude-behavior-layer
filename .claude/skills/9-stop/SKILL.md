@@ -23,8 +23,6 @@ Only one thing holds it: work I asked for, still unfinished.
 
 Each item quotes my words asking for it. No quote, no item.
 
-Read only this conversation. Nothing else.
-
 ## Step 2 — Nothing holds it
 
 First end each pane the hook listed, launched to test or help, through `/9-stop NN`. It never holds the stop.
@@ -43,7 +41,8 @@ One session ends another through `/9-stop NN`, its finished files saved first: i
 
 | Case | It ends through |
 |---|---|
-| A session a drive runs, its work finished | `/9-stop NN`, by its driver |
+| A mission, helper or builder, its finish proven by `mission-close.py`, its report filed with its launcher | `/9-stop`, by itself, at once, unasked |
+| A session another launched or drives, its work judged: a trial, a test pane, a drawing replaced or locked in, any AI alike | `/9-stop NN`, by that one, at once, unasked. A round waiting for my pick stays, and one I opened or talk with |
 | My words naming the session | `/9-stop NN` |
 | A gone session, no Claude left | `/9-stop NN` |
 | This session itself | `/9-stop` |

@@ -18,9 +18,9 @@ Each session takes its own ports, as [[the-coding-axioms|The Coding Axioms]] rul
 ## The steps, in order
 
 1. **Split the work into pieces.** No two pieces write one file. Two that must, run one after the other.
-2. **Brief each piece.** One target, the files it writes, and its finish: `.claude/rules/talking.md`, "Writing for another reader". The brief lists each subagent's exact edits.
+2. **Brief each piece.** One target, the files it writes, and its finish: `.claude/moments/writing.md`, "Writing for another reader". The brief lists each subagent's exact edits.
 3. **Launch through the skill that already launches.** A helper through `session-helper`, of its swarmed kind. A mission through its plan's launch page, on the model that kind names.
 4. **Each session spreads its piece over subagents.** Each subagent takes one exact list.
 5. **Wait for all at once.** Each session writes its results file, and types into no pane. You wake once, as `team-drive` rules under "Helpers launched together".
-6. **Rerun every proof a session reports.** Haiku sometimes reports work done without checking it.
+6. **Rerun every proof a session reports.**
 7. **Stop each session once its proof holds.**

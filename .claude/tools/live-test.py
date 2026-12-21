@@ -63,7 +63,19 @@ def rests() -> tuple:
         return f.read(), "text/plain"
 
 
-TABLE = live.Table([live.Page(serve.address("trial", r"(\d{2})"), trial, take=take),
+# A page naming a session's folder: the names in it, and how often it was drawn.
+FOLDER = os.path.join(os.path.dirname(MOVED_BY), "session")
+os.makedirs(FOLDER)
+NAMED: list = []
+
+
+def names() -> tuple:
+    NAMED.append(time.time())
+    return repr({n: registry.loaded(os.path.join(FOLDER, n)) for n in registry.named(FOLDER) if n != registry.STATUSLINE}).encode(), "text/plain"
+
+
+TABLE = live.Table([live.Page("/folder", names, files=lambda: [FOLDER]),
+                    live.Page(serve.address("trial", r"(\d{2})"), trial, take=take),
                     live.Page("/rests", rests, files=lambda: [MOVED_BY], rest=0.5),
                     live.Page("/acts", rests, files=lambda: [MOVED_BY], acts=True)])
 
@@ -156,6 +168,25 @@ try:
         key = ask("GET", f"/heard?path=/rests&key={key}")[1]
     took = time.time() - began
     check(took <= 1, f"A page that rested through a write showed it {took:.1f} seconds on, as its rest ended.")
+
+    # Guards: every open page drawn again as any session's status line is swapped in, every few seconds,
+    # and a file swapped beside it going unheard.
+    registry.write_whole(os.path.join(FOLDER, "record.json"), '{"n": 1}')
+    key = ask("GET", "/heard?path=/folder&key=")[1]
+    told: list = []
+    held = threading.Thread(target=lambda: told.append((ask("GET", f"/heard?path=/folder&key={key}", timeout=30)[1], time.time())))
+    held.start()
+    time.sleep(1)
+    before = len(NAMED)
+    for n in range(8):
+        registry.write_whole(os.path.join(FOLDER, registry.STATUSLINE), f"line {n}")
+        time.sleep(0.4)
+    quiet, swapped = len(NAMED) - before, time.time()
+    registry.write_whole(os.path.join(FOLDER, "record.json"), '{"n": 2}')
+    held.join(10)
+    took = told[0][1] - swapped if told and told[0][0] != key else 99
+    check(quiet == 0 and took <= 1, f"A page naming a session's folder drew {quiet} times as its status line was swapped "
+                                    f"8 times, and was told of a record swapped beside it {took:.1f} seconds on.")
 
     # Guards: a page I only read going before one I act on.
     ranks = [TABLE.rank(p) for p in (path, "/acts", "/rests", "/no-such-page")]

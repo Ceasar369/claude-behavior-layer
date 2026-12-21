@@ -3,13 +3,14 @@
 import calendar
 import fnmatch
 import functools
-import glob
 import json
+import operator
 import os
 from os.path import basename, dirname, join
 import re
 import subprocess
 import sys
+import threading
 import time
 from collections import Counter, defaultdict
 from operator import itemgetter
@@ -17,7 +18,7 @@ from statistics import median
 
 sys.path.insert(0, join(dirname(dirname(os.path.abspath(__file__))), "lib"))
 import live, page, ports, project, reader, serve, wake  # noqa: E402, E401
-from shells import LSOF, NOTICE, STOPPED, TASK_ID, TASK_OUT  # noqa: E402
+from shells import LSOF, TASK_ID, TASK_OUT  # noqa: E402
 from page import esc, registry  # noqa: E402
 
 ROOT = registry.ROOT
@@ -95,7 +96,9 @@ def text(path: str, name: str = "") -> str:
             return f.read()
     except OSError:
         return ""
-entries = registry.named
+entries = registry.listing
+# A command line reads the same each time, and the process list hands over the same few hundred on every look.
+told_once = functools.lru_cache(maxsize=4096)
 def records(key):
     try:
         return [r for r in json.loads(text(place(key)) or "[]") if isinstance(r, dict)]
@@ -110,11 +113,17 @@ class Greens(dict):
         self[key] = (super().get(key, []) + [seconds])[-GREENS:]
     def get(self, key): return middle(super().get(key, []))
     def usual(self): return {k: median(v) for k, v in self.items()}
+# Each process steady()'s read asks after, on its own thread, and how it stood.
+ASKS = threading.local()
 def alive(pid):
     try:
-        return ports.there(int(pid))
+        there = ports.there(int(pid))
     except (TypeError, ValueError):
         return False
+    if (asked := getattr(ASKS, "pids", None)) is not None:
+        asked[int(pid)] = stands(int(pid))
+    return there
+def stands(pid: int) -> tuple: return ports.there(pid), processes().get(pid, (0, ""))[1]
 def proof_gone(s):
     pid = s.get("pid", "")
     if s.get("end"):
@@ -131,9 +140,12 @@ def by_pid(records):
 def seats(): return by_pid(registry.entries())
 def owner_of(above, seated): return next((seated[p] for p in above if p in seated), None)
 
+def holders_kept(path) -> tuple:
+    """Every claim kept, oldest first, and which session, number and process each names."""
+    history = sorted(records("HOLDERS"), key=lambda h: h.get("since", 0))
+    return history, {(h.get("nn"), h.get("sid"), h.get("pid")) for h in history}
 def holders():
-    history = records("HOLDERS")
-    known = {(h.get("nn"), h.get("sid"), h.get("pid")) for h in history}
+    history, known = registry.kept(place("HOLDERS"), holders_kept) or ([], set())
     live_records = registry.claude_records() if ports.PROCESSES.running() else {}
     added = []
     for nn, record in registry.entries().items():
@@ -150,15 +162,24 @@ def holders():
         cutoff = max(h.get("since", 0) for h in history + added) - HELD_FOR
         history = [h for h in history if h.get("since", 0) > cutoff] + added
         registry.write_whole(place("HOLDERS"), json.dumps(history) + "\n")
-    return sorted(history, key=lambda h: h.get("since", 0))
+        history.sort(key=lambda h: h.get("since", 0))
+    return history
 
+# The claims owned() last judged by, every seat's session then, a mark each run judged by them wears, and
+# each claim by its process, number and session.
+CLAIMS: list = [None, None, None, None]
+GOING = ("running", "waiting")
 def owned(found):
     # A seat can change hands. Match the claim at the start, newest first.
     held = {nn: str(r.get("session_id", "")) for nn, r in registry.entries().items()}
-    book = defaultdict(list)
-    for h in reversed(holders()):
-        for field in ("pid", "nn", "sid"):
-            book[field, h.get(field)].append(h)
+    history = holders()
+    if CLAIMS[0] is not history and CLAIMS[0] != history or CLAIMS[1] != held:
+        book = defaultdict(list)
+        for h in reversed(history):
+            for field in ("pid", "nn", "sid"):
+                book[field, h.get(field)].append(h)
+        CLAIMS[:] = [history, held, object(), book]
+    mark_, book = CLAIMS[2:]
 
     def starter(t):
         pid = t.get("claude")
@@ -177,6 +198,10 @@ def owned(found):
             return dict(nn=seat, sid="", pid=pid or 0, since=0)
 
     for t in found:
+        # An ended run's starter stands while the claims do.
+        if t.get("claims") is mark_ and t["kind"] not in GOING:
+            continue
+        t["claims"] = mark_
         by = t["by"] = starter(t)
         t["owner"] = by["nn"] if by and by["sid"] and held.get(by["nn"]) == by["sid"] else None
         t["nobody"] = by is None and not any(t.get(k) for k in ("claude", "pids", "stopped"))
@@ -306,10 +331,15 @@ def proofs(seated, found):
     return out, [w for f, w in by_folder.items() if f not in taken]
 
 # Test-limit, kept runs and individual tool tests.
-def limit_lines(): return registry.kept(place("LIMIT_LOG"), limit_read) or []
-def limit_read(path):
-    return [(local(m[1]), m[2], *(WHO.findall(m[2]) or [("", ".")])[-1])
-            for line in text(path).splitlines() if (m := LINE.match(line))]
+# Thousands of lines, one more every few seconds while tests run: each is read, then judged, once.
+LIMIT_READ: dict = {}
+def limit_lines() -> list:
+    """The limit's log, line by line: one list, longer as the log grows, a new one once it is written over."""
+    state, fresh = appended(place("LIMIT_LOG"), LIMIT_READ)
+    lines = state.setdefault("out", [])
+    lines.extend((local(m[1]), m[2], *(WHO.findall(m[2]) or [("", ".")])[-1])
+                 for line in fresh if (m := LINE.match(line)))
+    return lines
 def named(words, folder, deploy):
     if any(w.endswith("whole-test-run.ts") for w in words):
         return None
@@ -358,10 +388,14 @@ def elsewhere(root: str) -> bool:
     return here != real(ROOT) and "project-deploy-" not in here
 @functools.lru_cache(maxsize=4096)
 def real(path): return os.path.realpath(path)
+# How far ended_limit() judged limit_lines()'s list: what is still open there, and each end found.
+JUDGED: dict = {"lines": None}
 def ended_limit(lines, seated, live_names):
-    starts, cuts, out = {}, {}, []
+    if JUDGED["lines"] is not lines:
+        JUDGED.update(lines=lines, at=0, first=None, starts={}, cuts={}, out=[])
+    starts, cuts, out = JUDGED["starts"], JUDGED["cuts"], JUDGED["out"]
     # Before the first recorded end, no run kept its verdict.
-    first = next((i for i, (_, w, _, _) in enumerate(lines) if w.startswith("ends · ")), len(lines))
+    first = JUDGED["first"]
 
     def origin(name, claude=""):
         seat = name[8:] if name.startswith("session ") else ""
@@ -369,16 +403,20 @@ def ended_limit(lines, seated, live_names):
         return dict(seat=seat, claude=int(claude or bare), nobody=not seat)
     def died(name):
         at, folder, i = starts[name]
-        if i > first:
-            who = origin(name)
-            owner = who["seat"] if who["seat"] in seated.values() else None
-            out.append(test(f"a run in {folder}", "failed", "files" if folder == "." else "programs",
-                            owner, at, why="ended with no verdict: its process is gone", **who))
+        if first is None or i <= first:
+            return []
+        who = origin(name)
+        owner = who["seat"] if who["seat"] in seated.values() else None
+        return [test(f"a run in {folder}", "failed", "files" if folder == "." else "programs",
+                     owner, at, why="ended with no verdict: its process is gone", **who)]
 
-    for i, (at, line, name, folder) in enumerate(lines):
+    since, JUDGED["at"] = JUDGED["at"], len(lines)
+    for i, (at, line, name, folder) in enumerate(lines[since:], since):
+        if first is None and line.startswith("ends · "):
+            first = JUDGED["first"] = i
         if line.startswith("starts"):
             if name in starts:
-                died(name)
+                out.extend(died(name))
             starts[name] = at, folder, i
             continue
         if m := re.match(r"^cuts · .+? · pid (\d+) · ", line):
@@ -415,19 +453,21 @@ def ended_limit(lines, seated, live_names):
         reason = CUT if cut else f"stopped by {how}" if how.startswith("SIG") else how
         out.append(test(title, "passed" if ok else "failed", group, seated.get(int(claude or 0)), at - (seconds or 0),
                         seconds=seconds, why="" if ok else reason, **origin(name, claude), **extra))
-    for name in starts:
-        pid = re.search(r", pid (\d+)$", name)
-        if name not in live_names and not (pid and alive(pid[1])):
-            died(name)
-    return out
+    # One still open is judged again each time: its end may yet be written.
+    gone_ = [t for name in starts if name not in live_names
+             and not ((pid := re.search(r", pid (\d+)$", name)) and alive(pid[1])) for t in died(name)]
+    return out + gone_
 
-def ended_tools(seated):
-    return [test(name, STEP_KIND[state], "tools", seated.get(int(claude or 0)), int(start), seconds=int(seconds),
+# owned() gives each its owner, so a run stands as read until the log moves.
+def ended_tools(): return registry.kept(place("TOOL_LOG"), tool_ends) or []
+def tool_ends(path):
+    return [test(name, STEP_KIND[state], "tools", None, int(start), seconds=int(seconds),
                  pid=int(pid), nobody=not claude, claude=int(claude or 0))
-            for line in text(place("TOOL_LOG")).splitlines() if (m := TOOL_END.match(line))
+            for line in text(path).splitlines() if (m := TOOL_END.match(line))
             for start, state, name, seconds, claude, pid in [m.groups()]]
 def claude_above(procs: dict, up: list) -> int:
     return next((p for p in up if p in procs and first(procs[p][3]) == "claude"), 0)
+@told_once
 def what(command):
     words, program = command.split(), first(command).lower()
     if program.startswith("node"):
@@ -443,6 +483,22 @@ def what(command):
         if next((w for w in words[1:] if not w.startswith("-")), "").endswith("-test.py"):
             return "outside"
     return ""
+TIMING = "Page timing"
+@told_once
+def turn_of(command):
+    words = command.split()
+    return " ".join(words[2:]) if first(command) == "node" and words[1:2] and words[1].endswith("/heavy-turn.ts") else ""
+@told_once
+def check_of(command):
+    words = command.split()
+    if not first(command).lower().startswith("python"):
+        return ""
+    for word, verb in zip(words[1:], [*words[2:], ""]):
+        name = basename(word).removesuffix(".py")
+        if word.endswith(".py") and (verb == "check" or name.endswith("-check")):
+            return TIMING if name == "page-speed" else f"{name.removesuffix('-check').replace('-', ' ').capitalize()} check"
+    return ""
+@told_once
 def first(command): return basename((command.split() or [""])[0])
 def utc(lstart: str) -> int:
     return calendar.timegm(time.strptime(" ".join(lstart.split()), "%a %b %d %H:%M:%S %Y"))
@@ -450,6 +506,7 @@ def live_tests(procs, seated, lines, done):
     out, names, copies = [], set(), []
     kinds = {pid: what(p[3]) for pid, p in procs.items()}
     lost, kids = outlived(procs), defaultdict(list)
+    queued = {pid for pid, _ in page.in_line.line()}
     for pid, p in procs.items():
         kids[p[0]].append(pid)
 
@@ -470,7 +527,7 @@ def live_tests(procs, seated, lines, done):
         up, words = ancestors(procs, pid), command.split()
         owner, claude = owner_of(up, seated), claude_above(procs, up)
         parents = [p for p in up if p in procs]
-        if runs(pid, "host/test-copy.ts") and not any(runs(p, "host/proof.ts") for p in parents):
+        if runs(pid, "checks/test-copy.ts") and not any(runs(p, "checks/proof.ts") for p in parents):
             if not any(kinds[k] in ("whole", "limit") for k in below(pid)):
                 copies.append(test("a test copy", "running", "copy", owner, utc(lstart), since=utc(lstart), claude=claude))
         if pid in lost:
@@ -503,17 +560,24 @@ def live_tests(procs, seated, lines, done):
                 why = waited(said[-1][1], name) if said else "waits to start"
                 out.append(test(label[1], "waiting", label[0], owner, at, claude=claude, asked=at, why=why))
         elif kind == "tools":
-            child = next((procs[k] for k in below(pid) if (args := procs[k][3].split()) and TEST_FILE.search(args[-1])), None)
+            turn = next((k for k in below(pid) if turn_of(procs[k][3])), 0)
+            child = next((procs[k] for k in below(pid) if k != turn and (args := procs[k][3].split())
+                          and TEST_FILE.search(args[-1])), None)
             if child:
                 name = os.path.relpath(child[3].split()[-1], ROOT)
                 out.append(test(name, "running", "tools", owner, utc(child[1]), since=utc(child[1]), claude=claude))
                 continue
             ended = {t["name"] for t in done if t.get("pid") == pid}
             picked = page.tool("tool-tests").pick(words[words.index("run") + 1:])[0]
-            if name := next((p for p in picked if p not in ended), ""):
-                turn = text(place("TURN")).strip()
+            if turn in queued:
+                asks = turn_of(procs[turn][3])
+                if test_ := next((p for p in picked if basename(p) == asks), ""):
+                    out.append(test(test_, "waiting", "tools", owner, at, asked=at, claude=claude,
+                                    why=line_words(lines, f"{asks} of {name}")))
+            elif name := next((p for p in picked if p not in ended), ""):
+                holder = text(place("TURN")).strip()
                 out.append(test(name, "waiting", "tools", owner, at, asked=at, claude=claude,
-                                why=f"waits behind {turn}" if turn else "waits its turn"))
+                                why=f"waits behind {holder}" if holder else "waits its turn"))
         else:
             if kind == "check":
                 folder = next((f for _, w, _, f in reversed(lines) if (m := CHECK_START.match(w)) and m[1] == str(pid)), ".")
@@ -523,15 +587,42 @@ def live_tests(procs, seated, lines, done):
                 group = "tools" if kind == "outside" else "files" if files else "programs"
                 title = (os.path.relpath(files[0], ROOT) if kind == "outside" and os.path.isabs(files[0])
                          else ", ".join(files) or " ".join(words)) + {"node": AROUND, "outside": OUTSIDE}.get(kind, "")
+            # A check or kept run in the line starts nothing until its turn.
+            newest = next((w for _, w, n, _ in reversed(lines) if n == name), "") if kind in ("kept", "check") else ""
+            if newest.startswith("waits") and not kids[pid]:
+                out.append(test(title, "waiting", group, owner, at, asked=at, claude=claude, why=waited(newest, name)))
+                continue
             out.append(test(title, "running", group, owner, at, since=at, pid=pid, lstart=lstart, around=kind, claude=claude))
-    return out + copies, names
+    return out + copies + live_checks(procs, seated, lines, kinds, queued), names
+
+def live_checks(procs, seated, lines, kinds, queued):
+    out, turns = [], {p[0]: pid for pid, p in procs.items() if turn_of(p[3])}
+    for pid, (_, lstart, _, command) in sorted(procs.items()):
+        title, turn = check_of(command), turns.get(pid)
+        # A page timing takes two turns: between them it still runs.
+        if not title or not (turn or title == TIMING):
+            continue
+        up, at = ancestors(procs, pid), utc(lstart)
+        if any(kinds.get(p) for p in up):
+            continue
+        owner, claude = owner_of(up, seated), claude_above(procs, up)
+        if turn in queued:
+            name = f"session {owner}" if owner else f"a session with no number, pid {claude}" if claude else "no session"
+            out.append(test(title, "waiting", "turns", owner, at, asked=at, claude=claude,
+                            why=line_words(lines, f"{turn_of(procs[turn][3])} of {name}")))
+        else:
+            out.append(test(title, "running", "turns", owner, at, since=at, claude=claude))
+    return out
+def line_words(lines, who):
+    newest = next((w for _, w, _, _ in reversed(lines) if f" · {who} · " in f"{w} · "), "")
+    return waited(newest, who)
 
 def outlived(procs):
     folder, out = join(dirname(place("LIMIT_LOG")), "watched"), {}
     for name in entries(folder):
         writer = name.removesuffix(".json")
         if writer.isdigit() and int(writer) not in procs:
-            record = registry.loaded(join(folder, name)) or {}
+            record = registry.kept(join(folder, name), registry.loaded) or {}
             for one in record.get("processes") or ():
                 if isinstance(one, dict) and (process := procs.get(one.get("pid"))) and isinstance(one.get("start"), (int, float)):
                     if abs(utc(process[1]) - one["start"]) <= 2:
@@ -579,14 +670,25 @@ def ancestors(procs: dict, pid: int) -> list:
     return up
 
 # Deploy logs and shell transcripts grow between draws. Retain only complete lines.
+ENDED_ON = 64
+def ended_on(path, at) -> bytes:
+    """The last bytes before `at` in a file."""
+    try:
+        with open(path, "rb") as f:
+            f.seek(max(0, at - ENDED_ON))
+            return f.read(min(at, ENDED_ON))
+    except OSError:
+        return b""
 def appended(path, cache, tail=0):
     try:
-        size = os.path.getsize(path)
+        st = os.stat(path)
     except OSError:
         return {}, ()
-    if path not in cache or size < cache[path]["at"]:
-        cache[path] = dict(at=max(0, size - tail) if tail else 0, out=[], calls={}, tasks={}, newest=0)
-    state = cache[path]
+    size, state = st.st_size, cache.get(path)
+    # A log swapped, cut or written over is read from its start again.
+    if state is None or state["ino"] != st.st_ino or size < state["at"] or size > state["at"] and ended_on(path, state["at"]) != state["end"]:
+        state = cache[path] = dict(at=max(0, size - tail) if tail else 0, tasks={}, ino=st.st_ino, end=b"")
+        state["end"] = ended_on(path, state["at"])
     def lines():
         if size <= state["at"]:
             return
@@ -596,11 +698,13 @@ def appended(path, cache, tail=0):
                 chunk = f.read(1 << 20) + f.readline()
                 complete = chunk.rfind(b"\n") + 1
                 state["at"] += complete
+                state["end"] = (state["end"] + chunk[:complete])[-ENDED_ON:]
                 yield from chunk[:complete].decode("utf-8", "replace").splitlines()
                 if not complete or complete < len(chunk):
                     break
     return state, lines()
 
+@told_once
 def deploy_folder(command: str) -> str:
     words = command.split()
     if "--keep" in words[:-1] and node_runs(command, "deploy.ts"):
@@ -610,12 +714,15 @@ def node_runs(command, script):
     return first(command).lower().startswith("node") and any(w.endswith(script) for w in command.split())
 DOOR_NAME = "the deploy's door"
 DOOR_WAITS = re.compile(r"^(?:GitHub's checks still run on \S+|A proof runs now): the deploy waits")
-def deploy_files():
+def deploy_files(): return wake.shared("deploy files", lambda: list(deploys_kept()))
+def deploys_kept():
     for name in sorted(entries(DEPLOYS)):
         folder = join(DEPLOYS, name)
-        names = entries(folder)
-        runs = sorted((int(m[1]), join(folder, f)) for f in names if (m := re.match(r"^run-(\d+)\.log$", f)))
-        yield folder, runs, [join(folder, f) for f in names if re.match(r"^door(?:-\d+)?\.log$", f)]
+        yield folder, *(registry.kept(folder, deploy_logs) or ([], []))
+def deploy_logs(folder: str) -> tuple:
+    names = registry.named(folder)
+    runs = sorted((int(m[1]), join(folder, f)) for f in names if (m := re.match(r"^run-(\d+)\.log$", f)))
+    return runs, [join(folder, f) for f in names if re.match(r"^door(?:-\d+)?\.log$", f)]
 
 def seen_deploys(procs, seated, folders):
     active = {folder: (pid, p[1]) for pid, p in procs.items() if (folder := deploy_folder(p[3]))}
@@ -635,11 +742,11 @@ def keep_session(folder: str, procs: dict, up: list, seated: dict):
         registry.write_whole(join(folder, "session"), f"{owner or '--'} {claude}\n")
     return owner
 def kept_session(folder: str) -> dict:
-    seat, _, pid = text(folder, "session").strip().partition(" ")
+    seat, _, pid = (registry.kept(join(folder, "session"), text) or "").strip().partition(" ")
     return {"seat": seat if seat.isdigit() else "", "claude": int(pid) if pid.isdigit() else 0}
 def born(path): return int(registry.born(path))
 def deploys(procs, seated):
-    folders = list(deploy_files())
+    folders = deploy_files()
     active = seen_deploys(procs, seated, folders)
     pid = next((pid for pid, p in procs.items() if "--deploy" in p[3].split() and node_runs(p[3], "proof.ts")), None)
     out, doors = [], []
@@ -669,9 +776,15 @@ def deploys(procs, seated):
 
 def deploy_run(path, number, count, active):
     state, fresh = appended(path, READ_SO_FAR)
-    lines = state.get("out", [])
+    lines = state.setdefault("out", [])
     lines.extend(filter(DEPLOY_LINE.match, fresh))
     seen, kept = DEPLOYED.get(path, {}), kept_session(dirname(path))
+    asked = (number, count, active, seen, kept, state.get("at"), os.path.getmtime(path))
+    if state.get("asked") != asked:
+        state.update(asked=asked, run=deploy_read(path, number, count, active, lines, seen, kept))
+    return state["run"]
+
+def deploy_read(path, number, count, active, lines, seen, kept):
     owner, at = seen.get("owner") or kept["seat"] or None, seen.get("at") or born(path)
     target, code, error, weighed = None, None, "", False
     rows, gates = [], []
@@ -716,14 +829,20 @@ def deploy_run(path, number, count, active):
 
 WRAPPER = re.compile(r"\beval '((?:[^']|'\\'')*)'")
 NOT_SHELLS = ("caffeinate", "rg", "ripgrep")
-SHELLS_SEEN, ENDED_SHELLS = {}, {}
-NOTICE_TAIL, ENDED_TAIL, ENDED_FOR = 2_000_000, 64_000_000, 86400
+SHELLS_SEEN, TASKS_READ = {}, {}
+NOTICE_TAIL, TASKS_TAIL = 2_000_000, 64_000_000
+BOOTED = 60  # seconds another company's AI takes to start its own programs
+# The wait hooks/unwatched.py arms: no tool call started it, so no transcript names it.
+REWAKE = re.compile(r"(\.claude/tools/transcript\.py wait\b.*?) --rewake\b")
 def shell_command(command: str) -> str:
+    if m := REWAKE.search(command):
+        return f"python3 {m.group(1)}"
     m = WRAPPER.search(command.replace("\\012", "\n"))
     return m.group(1).replace("'\\''", "'").strip() if m else command.strip()
+@told_once
 def is_shell(command: str) -> bool:
     program = first(command)
-    return program not in NOT_SHELLS and ("@playwright/mcp" in command or
+    return REWAKE.search(command) is not None or program not in NOT_SHELLS and ("@playwright/mcp" in command or
            (program in ("bash", "zsh", "sh") and "eval '" in command))
 def plain_folder(folder: str) -> str:
     return " ".join(folder.removeprefix("code/").replace("-", " ").split("/")).strip()
@@ -774,6 +893,8 @@ def shell_name(cmd: str, cwd: str, sid: str = "") -> str:
         return f"Shell script, {basename(m.group(1))}"
     if m := re.search(r"(\S+(?:\.test\.[cm]?[jt]sx?|-test\.py))", cmd):
         return f"Tests, {basename(m.group(1))}"
+    if m := re.search(r"([\w-]+\.py)\b", cmd):
+        return f"Script, {m.group(1)}"
     return f"Command, {first(cmd) or 'shell'}"
 def opened(pids: list) -> dict:
     try:
@@ -787,37 +908,18 @@ def opened(pids: list) -> dict:
         if names:
             out[int(pid)] = names.get("1", ""), names.get("cwd", "")
     return out
-HOW = {"completed": "ended", "failed": "crashed", "killed": "stopped"}
-def stamped(line: str) -> int:
-    m = re.search(r'"timestamp":\s*"(\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d)', line)
-    return calendar.timegm(time.strptime(m.group(1), "%Y-%m-%dT%H:%M:%S")) if m else 0
-def read_ended(lines: list, kept: dict) -> None:
-    calls, tasks, out = kept["calls"], kept["tasks"], kept["out"]
-    for line in lines:
-        kept["newest"] = stamped(line) or kept["newest"]
-        if ('"tool_use"' in line and '"Bash"' in line) or TASK_ID.search(line):
-            for b in blocks(line):
-                said = b.get("input") or {}
-                if b.get("type") == "tool_use" and b.get("name") == "Bash" and said.get("command"):
-                    calls.setdefault(b.get("id"), (str(said.get("command", "")).strip(),
-                                                   str(said.get("description", "")), stamped(line)))
-                elif b.get("type") == "tool_result" and (m := TASK_ID.search(json.dumps(b.get("content")))):
-                    tasks[m.group(1)] = b.get("tool_use_id")
-        elif ("<task-notification>" in line and (m := NOTICE.search(line))) or (m := STOPPED.search(line)):
-            task, status, code = m.groups() if m.re is NOTICE else (m.group(1), "killed", None)
-            if (call := calls.get(tasks.get(task))) is None or any(s["task"] == task for s in out):
-                continue
-            cmd, words, at = call
-            out.append({"what": words or shell_name(cmd, ""), "cmd": cmd, "task": task, "at": at,
-                        "end": stamped(line), "how": HOW.get(status, "ended"),
-                        "exit": int(code) if code is not None else None})
-    out[:] = [s for s in out if s["end"] >= kept["newest"] - ENDED_FOR]
+def outsiders() -> dict:
+    """Each running session of another company's AI, by process, and when its own programs had all started."""
+    live_ = registry.claude_records()
+    return {int(r.get("pid") or 0): live_[r["session_id"]].get("startedAt", 0) / 1000 + BOOTED
+            for r in registry.entries().values() if r.get("ai") and r.get("session_id") in live_}
 
-def read_shells() -> dict:
-    procs, seated = processes(), seats()
+def read_shells() -> list:
+    procs, seated, others = processes(), seats(), outsiders()
     claudes = {pid for pid, p in procs.items() if first(p[3]) == "claude"}
-    fresh = [pid for pid, p in procs.items() if p[0] in claudes and (pid, p[1]) not in SHELLS_SEEN
-             and is_shell(p[3])]
+    # Another company's AI marks no command of its own: what it starts once booted is one.
+    fresh = [pid for pid, p in procs.items() if (pid, p[1]) not in SHELLS_SEEN
+             and (p[0] in claudes and is_shell(p[3]) or p[0] in others and utc(p[1]) > others[p[0]])]
     files_ = opened(fresh) if fresh else {}
     sids = by_pid(registry.claude_records()) if fresh else {}
     for pid in fresh:
@@ -828,57 +930,72 @@ def read_shells() -> dict:
         SHELLS_SEEN[(pid, lstart)] = {
             "pid": pid, "claude": parent, "seat": seated.get(parent, ""), "what": shell_name(cmd, cwd, sid),
             "cmd": cmd, "at": utc(lstart), "task": task.group(1) if task else "", "sid": sid,
-            "end": None, "how": "", "exit": None, "stopped": False}
+            "stopped": False, "untold": parent in others or bool(REWAKE.search(command))}
     for (pid, lstart), s in list(SHELLS_SEEN.items()):
         if procs.get(pid, (0, ""))[1] == lstart:
-            s["stopped"] = procs[pid][0] not in claudes
+            s["stopped"] = procs[pid][0] not in claudes and procs[pid][0] not in others
         else:
             del SHELLS_SEEN[(pid, lstart)]
-    ended, tasks, book = [], {}, holders()
+    # Only a session one of these shells runs under is read: hundreds of ended ones keep their transcripts.
+    tasks, book, wanted = {}, holders(), {s["sid"] for s in SHELLS_SEEN.values()}
     for nn, r in registry.entries().items():
         here, own = str(r.get("transcript", "")), str(r.get("session_id", ""))
         paths = {own: here} | {h["sid"]: join(dirname(here), f"{h['sid']}.jsonl")
                                for h in book if h.get("nn") == nn and h.get("sid") not in ("", own)}
         for sid, path in sorted(paths.items()):
+            if sid not in wanted:
+                continue
             tasks[sid] = {}
             for helper, source in [("", path), *helpers(path)]:
-                kept, fresh = appended(source, ENDED_SHELLS, ENDED_TAIL)
+                kept, fresh = appended(source, TASKS_READ, TASKS_TAIL)
                 if not kept:
                     continue
-                read_ended(fresh, kept)
+                for line in fresh:
+                    if TASK_ID.search(line):
+                        kept["tasks"].update({m.group(1): "" for b in blocks(line) if b.get("type") == "tool_result"
+                                              and (m := TASK_ID.search(json.dumps(b.get("content"))))})
                 tasks[sid].update(dict.fromkeys(kept["tasks"], helper))
-                for s in kept["out"]:
-                    title = f"{s['what']} · {helper}" if helper else s["what"]
-                    ended.append(dict(s, claude=0, seat=nn, sid=sid, pid=0, stopped=False, what=title))
-    live_ = []
+    out = []
     for s in SHELLS_SEEN.values():
         helper = tasks.get(s["sid"], {}).get(s["task"])
-        live_.append(dict(s, background=bool(s["task"]) and helper is not None,
-                          what=f"{s['what']} · {helper}" if helper else s["what"]))
-    return {"live": live_, "ended": ended}
+        out.append(dict(s, background=s["untold"] or bool(s["task"]) and helper is not None,
+                        what=f"{s['what']} · {helper}" if helper else s["what"]))
+    return out
 def helpers(path: str) -> list:
-    for said in sorted(glob.glob(join(path.removesuffix(".jsonl"), "subagents", "agent-*.jsonl"))):
-        meta = registry.loaded(said.removesuffix(".jsonl") + ".meta.json") or {}
+    folder = join(path.removesuffix(".jsonl"), "subagents")
+    for said in sorted(join(folder, n) for n in entries(folder) if n.startswith("agent-") and n.endswith(".jsonl")):
+        meta = registry.kept(said.removesuffix(".jsonl") + ".meta.json", registry.loaded) or {}
         kind, title = str(meta.get("agentType") or "").strip(), str(meta.get("description") or "").strip()
         yield ", ".join(filter(None, (f"{kind} helper".strip().capitalize(), title))), said
-SHELLS = reader.Reader(read_shells, every=3, blank={"live": [], "ended": []})
+SHELLS = reader.Reader(read_shells, every=3, blank=[])
 def latest(reader, default):
     if ports.PROCESSES.running():
         reader.start()
     return reader.last() or default
-def shells_of(nn: str) -> dict:
-    return {key: [r for r in rows if r["owner"] == nn or (r.get("by") and r["by"]["nn"] == nn)]
-            for key, rows in wake.shared("shells", lambda: steady("shells", every_shell)).items()}
-def every_shell():
-    found = latest(SHELLS, {"live": [], "ended": []})
-    ended = {"crashed": "failed", "stopped": "skipped"}
-    out = {"live": shown_live(found["live"], processes()), "ended": found["ended"]}
-    for key, rows in out.items():
-        out[key] = [dict(s, owner=None, kind="running" if key == "live" else ended.get(s["how"], "passed"),
-                         stopped=(f"session {s['seat']}" if s["seat"] else "a session") if s["stopped"] else "")
-                    for s in rows]
-        owned(out[key])
+# What this tab draws, as a command under a shell names it: that shell shows here, never in the Info panel.
+DRAWN = re.compile(r"\b(?:test-copy|proof|whole-test-run)\.ts\b|\b8-ship\.py\b|push-watch\.py\b")
+def shells_of(nn: str) -> list:
+    """Each shell session NN holds that runs no test, proof, push or deploy: its Info panel draws them."""
+    return [r for r in wake.shared("shells", lambda: steady("shells", every_shell))
+            if r["owner"] == nn or (r.get("by") and r["by"]["nn"] == nn)]
+def every_shell() -> list:
+    procs = processes()
+    tested = {p for pid, (_, _, _, command) in procs.items() if what(command) or DRAWN.search(command) or deploy_folder(command)
+              for p in (pid, *ancestors(procs, pid))}
+    out = [dict(s, owner=None, kind="running",
+                stopped=(f"session {s['seat']}" if s["seat"] else "a session") if s["stopped"] else "")
+           for s in shown_live(latest(SHELLS, []), procs) if s["pid"] not in tested]
+    owned(out)
     return out
+# What shells_shown() last answered, beside the shells and the processes it was read from.
+SHOWN_OF: list = [None, None, []]
+def shells_shown() -> list:
+    """Each shell a page can show now: a short command, started and ended inside a turn, moves none."""
+    got, procs = SHELLS.got, processes()
+    if SHOWN_OF[0] is not got or SHOWN_OF[1] is not procs:
+        SHOWN_OF[:] = [got, procs, [(s["pid"], s["at"], s["what"], s["stopped"], s["seat"])
+                                    for s in shown_live(got or [], procs)]]
+    return SHOWN_OF[2]
 BROWSER = re.compile(r"ms-playwright|chrome-headless-shell|headless_shell")
 def shown_live(live_: list, procs: dict) -> list:
     out, opened_ = [], [(p, ancestors(procs, pid)) for pid, p in procs.items() if BROWSER.search(p[3])]
@@ -889,17 +1006,16 @@ def shown_live(live_: list, procs: dict) -> list:
         elif s.get("background"):
             out.append(s)
     return out
-def counted(rows: list) -> int:
-    return sum(bool(r.get("background")) and not r.get("stopped") for r in rows)
 
 # A push can outlive its watch. Keep local and GitHub timings separate.
 def ship_lines(log):
     for line in log.splitlines():
         if (m := LINE.match(line)) and (s := SHIP.match(m[2])):
             yield local(m[1]), *s.groups()
-def shipped():
+def shipped(): return registry.kept(place("SHIPS"), ships_read) or ({}, None, {})
+def ships_read(path):
     pending, newest, times = {}, {}, []
-    for at, how, seconds, nn, pid, reason in ship_lines(text(place("SHIPS"))):
+    for at, how, seconds, nn, pid, reason in ship_lines(text(path)):
         seconds = int(seconds or 0)
         newest[nn] = how, at, seconds, reason
         if how == "starts":
@@ -918,6 +1034,7 @@ def ships(seated):
                        why=f"refused: {reason}" if reason else "refused", seat=nn if nn.isdigit() else "")
                   for nn, (how, at, seconds, reason) in newest.items() if how == "refused"]
 
+@told_once
 def watch_of(command: str) -> tuple:
     if WATCH not in command or not first(command).lower().startswith("python"):
         return "", ""
@@ -1015,13 +1132,14 @@ def pushes(): return latest(GITHUB, {})
 def checks_over(sha: str, nn: str) -> bool:
     got = pushes().get(nn) if ports.PROCESSES.running() else None
     return bool(got and got["sha"] == sha and not got["said"] and got["checks"] and not got["running"])
+@told_once
 def is_push(command):
     return node_runs(command, "push-checked.ts") or (first(command) == "git" and command.split()[1:2] == ["push"])
 def leaving() -> tuple:
-    procs = processes()
-    now = [(pid, p) for pid, p in procs.items() if is_push(p[3])]
+    now = [(pid, p) for pid, p in near().items() if is_push(p[3])]
     if not now:
         return ()
+    procs = processes()
     book, seated, stamp = records("PUSHERS"), seats(), int(time.time())
     for pid, p in now:
         up, at = ancestors(procs, pid), utc(p[1])
@@ -1049,17 +1167,40 @@ def pushed_by(push: dict, nn: str) -> str:
     owned([t])
     return tag(t, nn)
 
+# Draws and the stall alarm gather on threads of their own, and what is judged once is judged by one at a time.
+GATHERING = threading.Lock()
 def every() -> list:
+    with GATHERING:
+        return gathered()
+# Each name's runs as usual_each() last timed them, beside their newest greens.
+TIMED: dict = {}
+def usual_each(ended: list) -> Greens:
+    """Each ended run given what its name usually took before it; a name with no new run keeps its answers."""
+    usual, named_ = Greens(), defaultdict(list)
+    for t in ended:
+        named_[t["name"]].append(t)
+    for name in TIMED.keys() - named_.keys():
+        del TIMED[name]
+    for name, mine in named_.items():
+        was, greens = TIMED.get(name, ((), None))
+        if len(was) != len(mine) or not all(map(operator.is_, was, mine)):
+            own = Greens()
+            for t in mine:
+                t["usual"] = own.get(name)
+                if t["seconds"] is not None and t["kind"] == "passed":
+                    own.add(name, t["seconds"])
+            greens = dict.get(own, name)
+            TIMED[name] = (mine, greens)
+        if greens:
+            usual[name] = greens
+    return usual
+def gathered() -> list:
     seated, procs, lines = seats(), processes(), limit_lines()
-    done = ended_tools(seated)
+    done = ended_tools()
     now, names = live_tests(procs, seated, lines, done)
     limited = ended_limit(lines, seated, names)
     ended = sorted(limited + done + around(procs, now, [t for t in limited if "kept" in t]), key=by_start)
-    usual = Greens()
-    for t in ended:
-        t["usual"] = usual.get(t["name"])
-        if t["seconds"] is not None and t["kind"] == "passed":
-            usual.add(t["name"], t["seconds"])
+    usual = usual_each(ended)
     for t in now:
         name = bare(t)
         under = [n for n in usual if n.endswith(f"/{name}")]
@@ -1136,7 +1277,7 @@ def small(t): return "block" not in t
 def standing(t):
     failed = t.get("gone") and t.get("block") == "whole" or any(p["kind"] == "failed" for p in pieces_of(t))
     return "failed" if failed else t["kind"]
-def going(t): return t["kind"] in ("running", "waiting")
+def going(t): return t["kind"] in GOING
 def ended_at(t: dict):
     if going(t):
         return None
@@ -1164,7 +1305,7 @@ def slow_runs(now: float, limit: int) -> list:
             walks.add(t["name"], t["seconds"])
     out = []
     for t in found:
-        if small(t) and t["kind"] == "running" and t["owner"]:
+        if small(t) and t["kind"] == "running" and t["owner"] and t["group"] != "turns":
             since, walk = t["since"] or t["at"], t["group"] == "walks"
             own = (walks.get(t["name"]) or WALK_UNKNOWN) if walk else limit
             if now - since >= own + walk:
@@ -1186,8 +1327,8 @@ def usual_now(names=()):
 # Keep the six table cells in order. usual.py reads the running rows.
 MARK_COLOUR = {"failed": "red", "running": "blue", "passed": "green", "waiting": "dim", "unknown": "dim",
                "skipped": "grey", "notready": "gold"}
-def mark(kind: str) -> str:
-    return (f'<span class="tp-mark {kind}" style="--c:var(--{MARK_COLOUR[kind]})">'
+def mark(kind: str, colour: str = "") -> str:
+    return (f'<span class="tp-mark {kind}" style="--c:var(--{colour or MARK_COLOUR[kind]})">'
             f'{"✕" if kind == "failed" else "<i></i>"}</span>')
 def so_far(start: int, end) -> str:
     return human(end - start) if end is not None else f'<span data-since="{start}">{human(0)}</span>'
@@ -1208,17 +1349,6 @@ def place_row(t: dict, nn: str) -> str:
     title = whose(t, nn) + (" · " + esc(why) if why else "")
     sign = " " + late_mark(late_at(t["since"] or t["at"], t["usual"])) if small(t) and t["kind"] == "running" else ""
     return row(standing(t), title, where_of(t), t["at"], ended_at(t), usually(t["usual"]), sign)
-def shell_row(r, nn, live=False):
-    kind, title = r["kind"], tagged(esc(r["what"]), tag(r, nn))
-    if live:
-        title += f'<span class="tp-cmd">{esc(r["cmd"])}</span>'
-    elif r["exit"] is not None:
-        title += f" · {esc(r['how'])}, exit {r['exit']}"
-    elif r["how"] == "stopped":
-        title += " · stopped by its session"
-    else:
-        kind, title = "unknown", title + " · ended, how not kept"
-    return row(kind, title, THIS_MAC, r["at"], None if live else r["end"])
 def fold(head, body):
     return f'<details class="tp-earlier"><summary><span>{head}</span></summary>{body}</details>'
 def waiting_fold(waiting, nn):
@@ -1285,8 +1415,9 @@ def notice(kind, name, reason):
     css = "tp-ready" if kind == "notready" else "tp-red"
     return f'<div class="{css}">{mark(kind)}<b>{esc(name)}:</b> {esc(reason)}</div>'
 def table(rows: list) -> str:
-    return ('<table class="tp-where"><thead><tr><th></th><th>What</th><th>Where</th><th>Started</th>'
-            f'<th>So far</th><th>Usually</th></tr></thead><tbody>{"".join(rows)}</tbody></table>')
+    heads = ("<thead><tr><th></th><th>What</th><th>Where</th><th>Started</th>"
+             "<th>So far</th><th>Usually</th></tr></thead>")
+    return f'<table class="tp-where">{heads}<tbody>{"".join(rows)}</tbody></table>'
 def pieces_of(t): return flat([t]) if t.get("block") in ("proof", "whole") else []
 def red_words(t):
     return "".join(notice("failed", part_name(p["name"]), why) for p in pieces_of(t) if p["kind"] == "failed"
@@ -1431,10 +1562,13 @@ def parts_of(t):
     return [] if t.get("elsewhere") else [(p["name"], p["kind"]) for p in pieces]
 def globs(part: str) -> list:
     folder, _, script = part.partition(" ")
-    package = registry.kept(join(ROOT, folder, "package.json"), registry.loaded) or {}
-    scripts = package.get("scripts", {})
-    command = scripts.get(script, "") if isinstance(scripts, dict) else ""
-    return [os.path.normpath(join(folder, g)) for g in re.findall(r'"([^"]*\*[^"]*)"', command)]
+    path = join(ROOT, folder, "package.json")
+    return wake.shared(path, lambda: registry.kept(path, scripts_globs) or {}).get(script, [])
+def scripts_globs(path: str) -> dict:
+    """Each script of one package.json that names files by a pattern, and those patterns."""
+    scripts, folder = (registry.loaded(path) or {}).get("scripts", {}), os.path.relpath(dirname(path), ROOT)
+    return {name: [os.path.normpath(join(folder, g)) for g in re.findall(r'"([^"]*\*[^"]*)"', command)]
+            for name, command in scripts.items()} if isinstance(scripts, dict) else {}
 GITHUB_GREEN = "github: "
 def covers(passed: str, red: str) -> bool:
     if passed == red:
@@ -1448,33 +1582,45 @@ def covers(passed: str, red: str) -> bool:
     return bool(matched) and all(TEST_FILE.search(f) and any(fnmatch.fnmatch(f, g) for g in matched)
                                  for f in files)
 def still_red(earlier: list, everything: list) -> list:
-    passes = [(t["at"], n) for t in everything if not t.get("narrowed")
-              for n, k in parts_of(t) if k == "passed"] + (pushes().get("") or {}).get("greens", [])
-    ran = [(t["at"], {f for f in t["ran"] if not WILD.search(f)}, [wildcard(f) for f in t["ran"] if WILD.search(f)])
-           for t in everything if t["kind"] == "passed" and t.get("ran") and not t["narrowed"]
-           and not t.get("elsewhere")]
+    # Only a name's newest pass can answer a red, and each name is held against that red once.
+    newest = {}
+    for at, n in [(t["at"], n) for t in everything if not t.get("narrowed")
+                  for n, k in parts_of(t) if k == "passed"] + (pushes().get("") or {}).get("greens", []):
+        newest[n] = max(at, newest.get(n, at))
+    passes = [(at, n) for n, at in newest.items()]
+    @functools.cache
+    def ran() -> dict:
+        """When each file, or pattern of files, last ran and passed."""
+        last = {}
+        for t in everything:
+            if t["kind"] == "passed" and t.get("ran") and not t["narrowed"] and not t.get("elsewhere"):
+                for f in t["ran"]:
+                    last[f] = max(t["at"], last.get(f, t["at"]))
+        return last
+    @functools.cache
+    def patterns() -> list: return [(at, wildcard(f)) for f, at in ran().items() if WILD.search(f)]
     def passed_each(t: dict) -> bool:
-        later = [(files, wild) for at, files, wild in ran if at > t["at"]]
         had = opened_files(t.get("ran") or [])
-        return bool(had) and all(any(f in files or any(w.match(f) for w in wild) for files, wild in later)
-                                 for f in had)
+        return bool(had) and all(not WILD.search(f) and ran().get(f, t["at"]) > t["at"]
+                                 or any(at > t["at"] and w.match(f) for at, w in patterns()) for f in had)
     out = []
     for t in sorted(earlier, key=lambda t: -t["at"]):
+        if not (failed := [n for n, k in parts_of(t) if k == "failed"]):
+            continue
         by_name = [(at, p) for at, p in passes if p.startswith(GITHUB_GREEN)] \
             if any(WILD.search(f) for f in t.get("ran") or []) else passes
-        for n, k in parts_of(t):
-            if k == "failed" and all(n != x[1] for x in out) \
+        for n in failed:
+            if all(n != x[1] for x in out) \
                     and not any(at > t["at"] and covers(p, n) for at, p in by_name) and not passed_each(t):
                 out.append((t, n))
     return out
-def before(own: list, live_: list, found: list, ended: list, nn: str, reds_too: list = (),
-           shells_: list = (), waits: int = 0, said: str = "") -> str:
-    newest = max([*map(by_start, own), *(at for at, _ in [*ended, *shells_])], default=0)
+def before(own: list, live_: list, found: list, ended: list, nn: str, reds_too: list = (), said: str = "") -> str:
+    newest = max([*map(by_start, own), *(at for at, _ in ended)], default=0)
     today_ = day(newest)
     past = [t for t in own if t not in live_ and not going(t)]
     rest = [t for t in past if day(t["at"]) == today_]
     reds = still_red(past + list(reds_too), found)
-    if not rest and not ended and not reds and not shells_ and not said:
+    if not rest and not ended and not reds and not said:
         return ""
     lines, other, owners = [], [], {}
     for t, name in reds:
@@ -1496,11 +1642,11 @@ def before(own: list, live_: list, found: list, ended: list, nn: str, reds_too: 
     tiny = [t for t in rest if small(t) and t["group"] != "checks"]
     newest_of = {(t["group"], t["name"]): t for t in sorted(tiny, key=by_start)}
     shown = [t for t in newest_of.values() if standing(t) in ("failed", "unknown")]
-    rows = [row for _, row in sorted([*((t["at"], place_row(t, nn)) for t in big + checks + shown), *ended, *shells_],
+    rows = [row for _, row in sorted([*((t["at"], place_row(t, nn)) for t in big + checks + shown), *ended],
                                      key=lambda r: -r[0])]
     newest = newest or max((t["at"] for t, _ in reds), default=0)
     head = f'<span data-day="{newest}" data-word="">Earlier today</span>'
-    for n, unit in ((len(big + checks) + len(ended), "run"), (len(shells_) - waits, "shell"), (len(tiny), "small run")):
+    for n, unit in ((len(big + checks) + len(ended), "run"), (len(tiny), "small run")):
         head += f" · {n} {unit}{'s' * (n != 1)}" if n else ""
     head += f" · {len(reds)} still red" if reds else ""
     inside = "".join(lines) + said + (table(rows) if rows else "") + restarted
@@ -1522,7 +1668,7 @@ def deploy_red(t: dict) -> str:
         return ""
     reason = notice(t["kind"], f"Deploy, {where_of(t)}", t["why"] or f"deploy exit {t['exit']}")
     return reason + (f'<div class="tp-step">{deploy_checks(t["rows"])}</div>' if t["rows"] else "")
-def body_for(nn, found, sh):
+def body_for(nn, found):
     own = sorted((t for t in found if t["owner"] == nn and t.get("block") != "deploy"), key=by_start)
     others = sorted((t for t in found if t["owner"] != nn and going(t)), key=by_start)
     past = [t for t in found if not going(t) and t["owner"] is None and not t["nobody"] and t.get("block") != "deploy"]
@@ -1533,7 +1679,7 @@ def body_for(nn, found, sh):
     watched, latest = push_of(nn), pushes().get("")
     if watched and latest and watched["sha"] == latest["sha"]:
         latest = None
-    if not any((own, others, earlier, stale, watched, latest, deploys, sh["live"], sh["ended"])):
+    if not any((own, others, earlier, stale, watched, latest, deploys)):
         return page.blank("No test run on this Mac.")
 
     terminal = sorted((t for t in found if t["nobody"] and not going(t) and t.get("block") != "deploy"), key=by_start)
@@ -1575,37 +1721,85 @@ def body_for(nn, found, sh):
         if active:
             charts.append(("Running now", alone_clock(active, nn), ""))
     rows = [r for _, r in sorted(top, key=itemgetter(0))]
-    if shells := sh["live"]:
-        rows.append(f'<tr class="tp-sec"><th colspan="6">Shells · {counted(shells) or "none"} running</th></tr>')
-        rows.extend(shell_row(r, nn, True) for r in sorted(shells, key=by_start))
-    history = before(own + terminal + earlier, now + pinned, found, ended, nn, stale,
-                     [(s["at"], shell_row(s, nn)) for s in sh["ended"]],
-                     sum("transcript.py wait" in s["cmd"] for s in sh["ended"]), said)
+    history = before(own + terminal + earlier, now + pinned, found, ended, nn, stale, said)
     return ('<div class="tp">' + (table(rows) if rows else page.blank("Nothing runs now."))
             + waiting_fold(list(filter(small, waiting)), nn) + words + clocks(charts)
             + "".join(map(step_words, live_runs)) + history + "</div>")
 
 def drawn(nn):
-    found = every()
+    found = steady("tests", every)
     usuals(found)
-    body = body_for(nn, found, shells_of(nn))
+    body = body_for(nn, found)
     owner = (registry.entries().get(nn) or {}).get("session_id", "")
     return page.render(f"{nn}-tests", [("", live.watch(owner) + STYLE + body
                                         + f'<script src="{live.src("tests.js")}"></script>\n')], refresh=0)
+@told_once
+def matters(command: str) -> bool:
+    return bool(what(command) or turn_of(command) or check_of(command) or deploy_folder(command) or is_push(command)
+                or watch_of(command)[0] or DRAWN.search(command) or BROWSER.search(command) or "proof.ts" in command)
+# The process list in hand, and near()'s answer about it.
+NEAR: list = [None, {}]
+def near() -> dict:
+    """Each process this tab reads, with every one over it and under it."""
+    procs = processes()
+    if NEAR[0] is not procs or not ports.PROCESSES.running():
+        kids, mine = defaultdict(list), [pid for pid, p in procs.items() if matters(p[3])]
+        for pid, p in procs.items():
+            kids[p[0]].append(pid)
+        found, todo = set(), mine.copy()
+        while todo:
+            if (pid := todo.pop()) not in found:
+                found.add(pid)
+                todo.extend(kids[pid])
+        found.update(p for pid in mine for p in ancestors(procs, pid) if p in procs)
+        NEAR[:] = [procs, {pid: p for pid, p in procs.items() if pid in found}]
+    return NEAR[1]
 STEADY: dict = {}
 def steady(name: str, read):
+    """What `read` answers, read again once anything it reads moved, or after live.CHECK seconds."""
     if not ports.PROCESSES.running():
         return read()
-    marks = (ports.PROCESSES.at, SHELLS.at, [(f, live.mark(f)) for f in heard()])
-    kept = STEADY.get(name)
-    if kept is None or kept[0] != marks:
-        kept = STEADY[name] = (marks, read())
-    return kept[1]
-def tab(nn):
+    now, kept = (wake.shared("resting on", resting_on), name == "shells" and SHELLS.got), STEADY.get(name)
+    if (kept is None or kept[0] != now or not 0 <= time.time() - kept[1] < live.CHECK
+            or any(stands(pid) != was for pid, was in kept[2].items())):
+        ASKS.pids = {}
+        try:
+            got = read()
+            kept = STEADY[name] = (now, time.time(), ASKS.pids, got)
+        finally:
+            ASKS.pids = None
+    return kept[3]
+def resting_on() -> tuple:
+    """Everything every() and every_shell() read: processes, records, the line and files."""
+    procs = processes()
+    files_ = [*heard(), place("HOLDERS")]
+    # A run going writes inside its folder, which moves no folder's mark.
+    for folder in runs():
+        if not (registry.kept(join(folder, "exit"), text) or "").strip():
+            files_ += [join(folder, n) for n in ("run.log", "lanes", "exit", "pid", "session")]
+    files_ += [join(f, REAL_LOG) for f in stamped_folders(place("PROOFS"))[-2:]]
+    # Only a deploy just made, or one running, still writes inside its folder.
+    kept, mine = deploy_files(), near()
+    running_ = {f for p in mine.values() if (f := deploy_folder(p[3]))}
+    for folder, logs, doors in [d for i, d in enumerate(kept) if i >= len(kept) - 3 or d[0] in running_]:
+        files_ += [join(folder, "session"), *(path for _, path in logs), *doors]
+    return (mine, kept, outlived(procs),[k for k in SEEN if procs.get(k[0], (0, ""))[1] == k[1]], registry.entries(),
+            {sid: r.get("pid") for sid, r in registry.claude_records().items()}, page.in_line.line(),
+            [(f, live.mark(f)) for f in files_])
+# Each seat's tests among the gather they were sorted from.
+BY_SEAT: list = [None, {}]
+def tests_of(nn: str) -> list:
     tests = wake.shared("tests", lambda: steady("tests", every))
+    if BY_SEAT[0] is not tests:
+        seats_ = defaultdict(list)
+        for t in tests:
+            seats_[t["owner"]].append(t)
+        BY_SEAT[:] = [tests, seats_]
+    return BY_SEAT[1].get(nn, [])
+def tab(nn):
     # Only the latest run of each kind in the newest batch drives the tab.
     batch, end = {}, 0
-    for t in sorted((t for t in tests if t["owner"] == nn), key=by_start):
+    for t in sorted(tests_of(nn), key=by_start):
         if t["at"] > end + GAP:
             batch.clear()
         batch[t["group"], t["name"]] = t["kind"]
@@ -1616,20 +1810,14 @@ def tab(nn):
         line = "running" if "running" in states or pushing else "waits"
         newest = runs(nn) if batch else []
         return line, newest[-1] if newest else place("LIMIT_LOG" if batch else "PUSHES")
-    live_ = shells_of(nn)["live"]
-    if not live_:
-        return None
-    n = counted(live_)
-    line = (f"{n} shell{'s' * (n != 1)} running" if n else
-            "hidden browser open" if any("@playwright/mcp" in r["cmd"] for r in live_) else "stopped shells run")
-    return line, place("HOLDERS")
+    return None
 def heard():
     proof = place("PROOFS")
     files = [LOGS, *runs(), proof]
     for folder in stamped_folders(proof):
         files.extend([folder, join(folder, "standing.json")])
     files.extend([place("LIMIT_LOG"), place("TOOL_LOG"), place("TURN"), DEPLOYS])
-    for folder, logs, _ in reversed(list(deploy_files())):
+    for folder, logs, _ in reversed(deploy_files()):
         if logs:
             files.extend([folder, *(path for _, path in logs)])
             break
@@ -1640,13 +1828,15 @@ def gone() -> tuple:
     return (tuple(f for f in runs() if not text(f, "exit").strip() and not alive(text(f, "pid").strip()))
             + tuple(s["file"] for s in standings() if proof_gone(s)))
 def running() -> tuple:
-    procs = processes()
-    watched = {pid: what(p[3]) for pid, p in procs.items()}
+    procs, mine = processes(), near()
+    watched = {pid: what(p[3]) for pid, p in mine.items()}
     if any(k in ("node", "kept", "outside") and (pid, procs[pid][1]) not in SEEN for pid, k in watched.items()):
         around(procs, live_tests(procs, seats(), [], [])[0])
-    deploy = {pid for pid, p in procs.items() if deploy_folder(p[3])}
+    deploy = {pid for pid, p in mine.items() if deploy_folder(p[3])}
     if deploy:
         seen_deploys(procs, seats(), deploy_files())
-    parents = {p[0] for p in procs.values()}
-    return tuple(sorted((pid, pid in parents) for pid, k in watched.items() if k or pid in deploy))
+    # Whatever a process here started is here too: near().
+    parents = {p[0] for p in mine.values()}
+    return tuple(sorted((pid, pid in parents) for pid, k in watched.items()
+                        if k or pid in deploy or turn_of(procs[pid][3]) or check_of(procs[pid][3]) == TIMING))
 LIVE = live.Page(serve.address("tests", r"(\d{2})"), drawn, files=files, looks=(gone, running, pushes, leaving))

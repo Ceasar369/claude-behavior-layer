@@ -61,6 +61,22 @@ class Lists(Seats):
         self.assertEqual(advisor.listing("06"), {})
         self.assertEqual(self.numbers("06"), [])
 
+    # Guards: my behaviour lead, which also advises me, unreached by my Transcript tab's advise press.
+    def test_my_behaviour_lead_holds_an_advisors_seat(self):
+        import advising
+        self.held["06"] = {**self.held["06"], "title": "06-behaviour-lead"}
+        self.assertTrue(advisor.seat("06"))
+        self.assertFalse(advisor.seat("05"))
+        advisor.keep_list("06", ["02"])
+        self.assertEqual(self.numbers("06"), ["02"])
+        self.assertTrue(advising.adopt("06", "04"))
+        # It still launches each fix's builder, with no --for me.
+        found = importlib.util.spec_from_file_location("launch_tool_seat", os.path.join(HERE, "launch.py"))
+        tool = importlib.util.module_from_spec(found)
+        found.loader.exec_module(tool)
+        self.assertEqual(tool.refusal("06-behaviour-lead", "session", ""), "")
+        self.assertTrue(tool.refusal("06-advisor", "session", ""))
+
     # Guards: my advisor launching a session for me, and leaving it off its list.
     def test_a_session_my_advisor_launches_joins_its_list(self):
         import advising
@@ -105,6 +121,24 @@ class Lists(Seats):
         successor.take("06", ["05"], "the typos")
         successor.take("06", ["05"])
         self.assertEqual([successor.taken("06")[n]["topic"] for n in ("04", "05")], ["", "the typos"])
+
+    # One press on my launch row sets its advisor, driver and follower; each seat is told to start its wait.
+    def test_a_rows_relation_pills_set_its_advisor_driver_and_follower(self):
+        import follow
+        import launch
+        import stall_alarm
+        import successor
+        self.held["06"] = {**self.held["06"], "title": "06-advisor"}
+        row = {"uid": 1, "n": "04", "name": "test", "message": "Fix the typo.",
+               "advisor": "06", "driver": "02", "follower": "05"}
+        with patch.object(launch, "arrive", return_value=True), patch.object(launch, "mark"), \
+                patch.object(stall_alarm, "tell", return_value=True) as tell:
+            launch.follow("00", row, "pane", "", {})
+        self.assertEqual(sorted(advisor.listing("06")), ["04"])
+        self.assertEqual(successor.taken("02")["04"]["topic"], "")
+        self.assertIn("04", follow.records(follow.path("05")))
+        self.assertEqual([c.args[1:] for c in tell.call_args_list],
+                         [("02", "/team-drive 04"), ("05", "/team-drive 04, watching")])
 
     def test_a_list_shows_only_its_sessions(self):
         advisor.keep_list("06", ["02", "04", "05"])
@@ -152,62 +186,6 @@ class Lists(Seats):
         self.assertEqual(self.numbers("06"), [])
 
 
-class Groups(Seats):
-    def setUp(self):
-        super().setUp()
-        self.station = advisor.page.tool("workstation")
-        self.plan = {"10": {"stages": [{}]}}
-        p = patch.object(self.station.plans, "plan", side_effect=lambda h: self.plan.get(h, {}))
-        p.start()
-        self.addCleanup(p.stop)
-        self.held["10"] = {"number": "10", "title": "10-lead", "session_id": "sid-10"}
-        self.held["11"] = {"number": "11", "title": "11-member", "session_id": "sid-11"}
-        self.real = self.station.views.advisor
-        self.teams = [("01", []), ("02", []), ("04", []), ("05", []), ("06", []), ("10", ["11"])]
-        self.seats = {"01": {"role": "advisor"}, "06": {"role": "advisor"}}
-
-    def grouped(self):
-        with patch.object(self.real, "listed", side_effect=lambda nn, held: {"06": ["02", "04", "10", "11"]}.get(nn, [])):
-            return self.station.advisor_groups(self.teams, self.held, {**{n: {} for n in self.held}, **self.seats})
-
-    def test_the_advisor_heads_its_group_whatever_its_number(self):
-        self.assertIn(("06", ["02", "04"]), self.grouped())
-
-    def test_a_grouped_session_leaves_the_rail_as_its_own_hub(self):
-        heads = [h for h, _ in self.grouped()]
-        self.assertNotIn("02", heads)
-        self.assertIn("05", heads)
-
-    def test_a_team_keeps_its_sessions(self):
-        self.assertIn(("10", ["11"]), self.grouped())
-
-    def test_an_advisor_with_no_list_stands_alone(self):
-        self.assertIn(("01", []), self.grouped())
-
-    # Guards: a launched session standing alone on the rail, away from its launcher.
-    def test_a_launched_session_joins_its_launchers_group(self):
-        self.held["05"] = {**self.held["05"], **ties.tie("10", self.held)}
-        self.assertIn(("10", ["05", "11"]), self.grouped())
-        # Its launcher sits on an advisor's list: the list alone fills that group.
-        self.held["05"].update(ties.tie("04", self.held))
-        self.assertIn(("06", ["02", "04"]), self.grouped())
-        self.assertIn(("05", []), self.grouped())
-        # An advisor's group is its list alone.
-        self.held["05"].update(ties.tie("01", self.held))
-        self.assertIn(("05", []), self.grouped())
-        # Any session heads the sessions I listed under it.
-        with patch.object(self.real, "listed", side_effect=lambda nn, held: {"05": ["02"]}.get(nn, [])):
-            got = self.station.advisor_groups(self.teams, self.held, {**{n: {} for n in self.held}, **self.seats})
-        self.assertIn(("05", ["02"]), got)
-
-    # Guards: a new holder of a reused number heading the launches of the old holder on the rail.
-    def test_a_reused_number_never_heads_the_old_holders_launches(self):
-        self.held["05"] = {**self.held["05"], **ties.tie("10", self.held)}
-        self.held["10"] = {**self.held["10"], "session_id": "sid-new-10"}
-        self.assertIn(("05", []), self.grouped())
-        self.assertIn(("10", ["11"]), self.grouped())
-
-
 class Presses(Seats):
     def test_advising_on_itself_is_refused_and_types_nothing(self):
         with patch.object(advisor.page, "typable") as typable:
@@ -248,26 +226,38 @@ class Drawn(unittest.TestCase):
         got = advisor.drawn("01")
         self.assertIn('data-act="unfollow" title="Stop following session 05">Following</button>', got)
 
-    def test_no_row_draws_a_drive_button_even_on_a_session_its_seat_drives(self):
+    def test_a_drive_reads_on_its_row_alone(self):
         tt.stand(self.w, "g")
         got = advisor.drawn("01")
-        self.assertEqual(re.findall(r'class="row" data-nn="(\d\d)"', got), ["05", "10", "11"])
-        self.assertEqual(sorted(set(re.findall(r'data-act="(\w+)"', got))), ["follow", "send", "type"])
-        for word in ("Drive", "Driving", "drive"):
-            self.assertNotIn(word, got)
+        self.assertEqual(re.findall(r'data-act="(drive|undrive)" title="([^"]+)">(\w+)<', got),
+                         [("drive", "Drive session 05", "Drive"), ("drive", "Drive session 10", "Drive"),
+                          ("undrive", "Stop driving session 11", "Driving")])
 
-    def test_a_drive_press_is_refused_and_types_nothing(self):
-        for how in ("drive", "undrive"):
-            with patch.object(advisor.page, "typable") as typable:
-                said = advisor.take("01", {"act": ["advise"], "how": [how], "nn": ["05"]})
-            self.assertEqual(said, f"This page has no {how} button. Nothing was typed.")
-            self.assertFalse(typable.called)
+    # A Drive press leaves its line unsent; sent as it stands, or with my details, it asks that drive alone.
+    def test_a_drive_press_types_an_ask_the_take_accepts(self):
+        successor = advisor.page.tool("successor")
+        typed = []
 
-    def test_its_files_name_its_list_follows_and_every_record(self):
+        def press(how):
+            with patch.object(advisor.page, "typable", return_value=("", {}, "pane-1")), \
+                    patch.object(panes, "say", lambda pane, line, enter=True: typed.append((line, enter)) or True), \
+                    patch.object(advisor.serve, "Typing", side_effect=lambda f: f()):
+                self.assertEqual(advisor.take("01", {"act": ["advise"], "how": [how], "nn": ["05"]}), "")
+            return typed[-1]
+
+        line, enter = press("drive")
+        self.assertFalse(enter)
+        for words in (line, line + "close it once its page is built"):
+            self.assertEqual([n for n in ("01", "05", "10", "11") if successor.asks(words, n)], ["05"])
+        line, enter = press("undrive")
+        self.assertEqual((line.strip(), enter), ("Stop driving session 05.", False))
+        self.assertFalse(successor.asks(line, "05"))
+
+    def test_its_files_name_its_list_follows_drives_and_every_record(self):
         named = advisor.files("01")
         for n in ("01", "05", "10", "11", "12"):
             self.assertIn(os.path.join(self.w.work, n, registry.RECORD), named)
-        for f in (os.path.join(self.w.work, "01", advisor.LIST), advisor.follow.path("01")):
+        for f in (os.path.join(self.w.work, "01", advisor.LIST), advisor.follow.path("01"), advisor.successor.path("01")):
             self.assertIn(f, named)
 
     def test_it_has_no_page_of_its_own(self):
@@ -370,7 +360,7 @@ const caught = async (p, c) => {
     await t.click('#words');
     await t.keyboard.type('Which one');
     await state('f');
-    await t.waitForSelector('#adv .btn.fo.on', {state: 'attached', timeout: 8000});
+    await t.waitForSelector('#adv .btn.follow.on', {state: 'attached', timeout: 8000});
     await stands(t);
     const shut = await t.evaluate(() => !document.getElementById('adv').classList.contains('open'));
     await t.click('#atab');

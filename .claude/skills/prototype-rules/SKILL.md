@@ -25,7 +25,7 @@ My words about this subject are the rounds.
 
 Read the winner, the one `code/prototypes/src/routes/<subject>/g<N>/v<M>.tsx` left.
 
-Read its subject's own rules, whole, by the table in `knowledge/0010-playbook/0014-prototyping/the-prototyping-axioms.md`, section 11.
+Read its subject's own rules, whole, by the table in `knowledge/0010-playbook/0014-prototyping/prototyping-protocols/protocol-the-prototyping-recipe.md`, step 3.
 
 ## Step 4 — Find the rules
 
@@ -50,8 +50,6 @@ One item per rule: "Does this rule join The Screen, under <kind>?", "Does this r
 Its `from` quotes my words, with their turn in the transcript copy.
 
 ## Step 6 — Write what I agree
-
-Read `knowledge/standard.md`.
 
 Only `the-screen/` and `.claude/lib/page.py` go through the copy: they are my layer, and a live edit of one is refused. Write each of their rules in this session's copy, at the same path under it. A side's document is edited live. No copy yet → `python3 .claude/tools/fix.py copy NN`, NN my number. Once every rule is written there, `python3 .claude/tools/fix.py check NN`. Nothing refuses it → show its lines, and `python3 .claude/tools/fix.py land NN`. My agree in Step 5 is the ruling these standards wait for.
 

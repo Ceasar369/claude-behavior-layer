@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Reason: a ruled flow. Checks my advisor's launch is refused without --for me, and which rows a launch takes."""
+"""Reason: a ruled flow. Checks my advisor's launch is refused unless my words ask it, and which rows a launch takes."""
 
 import importlib.util
 import json
@@ -19,39 +19,24 @@ import registry  # noqa: E402
 
 
 class Refusals(unittest.TestCase):
-    # Guards: the refusal of a launch by my advisor's seat without --for me; a
-    # finish, "the docs' tests passing", sending 257 tests three times, while a finish naming
-    # its own test files passes.
-    def test_an_advisor_without_for_me_and_a_finish_naming_a_packages_tests_are_refused(self):
-        self.assertTrue(tool.refusal("01-advisor", "session", ""))
+    # Guards: my agree on a fix leaving its builder waiting on a press; a launch I never agreed going out on one.
+    def test_my_agree_launches_its_builder_and_nothing_else(self):
         self.assertEqual(tool.refusal("01-advisor", "session", "me"), "")
-        self.assertTrue(tool.finish_refused("Rewrite the page. Done when: it reads well, with the docs' "
-                                            "tests passing, their line quoted."))
-        for finish in ("Done when: `pages/introduction.test.ts` passes, its line quoted.",
-                       "Done when: each test file you changed passes, its line quoted.",
-                       "Done when: the page reads well on this Mac."):
-            self.assertFalse(tool.finish_refused(f"Rewrite the page. {finish}"), finish)
-
-    # Guards: most launches saying no finish, so no session knew when to end.
-    def test_a_first_message_names_its_finish_and_its_minutes(self):
-        def why(message: str, purpose: str = "", **row) -> str:
-            return tool.unfinished({"message": message, **row}, purpose)
-
-        self.assertEqual(why("Rewrite the settings page."), tool.NO_FINISH)
-        self.assertIn('"the page reads well"', why("Rewrite it. Done when: the page reads well."))
-        self.assertIn('"two, it is live"', why("Go. Done when: one, it reads well · 20 minutes; two, it is live."))
-        for message in ("Rewrite it. Done when: the page reads well · 20 minutes.",
-                        "Go. Done when: one, it reads well · 20 minutes; two, it is live · 1 minute. Say it back first.",
-                        "Think settings through with me. Done when: I agree your wave."):
-            self.assertEqual(why(message), "", message)
-        # A clone, a successor, an advisor, a test pane, and a session handed its brief later carry none.
-        self.assertEqual(why("/session-clone 01 clone-of-01 Go on.", clone="01"), "")
-        self.assertEqual(why("First, run the skill `0-session` with exactly `23 keep`. Then go on."), "")
-        self.assertEqual(why("Run `/thinker-advisor`.", name="advisor"), "")
-        self.assertEqual(why("/verify-walk 8", "test"), "")
-        self.assertEqual(why(""), "")
-        # A mission's objectives file is its finish.
-        self.assertEqual(why("Read your mission, `missions/AA-settings.md`, whole, and its objectives beside it."), "")
+        with tempfile.TemporaryDirectory() as top:
+            for k, sent in ((1, "yes"), (2, "")):
+                with open(os.path.join(top, f"wave-{k}.md"), "w") as f:
+                    f.write(f"# Wave {k}\nsent: {sent}\n\n## 4 · Yes. A fix.\nquestion: Which?\nagree: yes\n\n"
+                            "## 5 · Yes. Another.\nquestion: Which?\nagree:\nfeedback: No.\n\n"
+                            "## 6 · It slips.\nkind: explaining\nquestion: Why?\nagree: yes\n")
+            build = "Build it. Done when: the page reads well."
+            with mock.patch("waves.folder", lambda nn: top):
+                why = lambda items, message=build: tool.refusal("01-advisor", "session", "", "01", message, items)
+                self.assertEqual(why("1.4"), "")
+                self.assertEqual(why("1.4", "/team-drive itself Cut .claude/skills/thinker-advisor/SKILL.md."), "")
+                for items in ("1.5", "1.6", "1.4, 1.5", "2.4", "3.4", "1.9", "four"):
+                    self.assertIn("is no item I agreed", why(items), items)
+                for message in ("/3-thinker the themes page.", "Run `/1-team`.", "Think it. Done when: I agree your wave.", ""):
+                    self.assertEqual(why("1.4", message), tool.NO_BUILDER, message)
 
     # Guards: a launch by number onto a seat a Codex session holds, its tab closed, never stopped.
     def test_a_launch_by_number_onto_a_held_seat_is_refused_with_both_proposals(self):
@@ -66,6 +51,44 @@ class Refusals(unittest.TestCase):
             self.assertIn("launching it as 07", why)
             self.assertIn("`session-resume 06`", why)
             self.assertEqual(tool.held_seat("08", "01"), "")
+
+    # Guards: my advisor readying a page when my words asked it to launch a session and drive it.
+    def test_my_advisor_launches_the_session_my_newest_message_asks_for_and_no_other(self):
+        with tempfile.TemporaryDirectory() as top:
+            said = os.path.join(top, "01.jsonl")
+
+            def launches(words: str, purpose: str = "", before: str = "") -> str:
+                with open(said, "a") as f:
+                    if before:
+                        f.write(json.dumps({"type": "assistant", "message": {"content": [
+                            {"type": "text", "text": before}]}}) + "\n")
+                    f.write(json.dumps({"type": "user", "message": {"content": words}}) + "\n")
+                return tool.refusal("01-advisor", "session", purpose, "01")
+            with mock.patch.object(registry, "entries", lambda: {"01": {"transcript": said}}):
+                for words in ("I would like for you to please launch a session as session number 5 and fully drive it.",
+                              "Launch two builders for the themes page.", "Can you start a new session on the export?",
+                              "It reads well, launch it.", "Clone session 01.", "Don't wait, launch a session now."):
+                    self.assertEqual(launches(words), "", words)
+                    self.assertEqual(launches(words, "help"), "", words)
+                self.assertEqual(launches("Yes.", before="Your move\n\nRuling: launch a session on the export."), "")
+                for words in ("Which rows are clear?",
+                              "Do not commit, push or deploy anything, and launch nothing for it.",
+                              "Don't launch a session yet.", "Do not push or launch a session.",
+                              "Why did you launch a session?", "Should we launch a session on it?",
+                              "I do not want you to launch a session.", "Read the launch session's report.",
+                              "Launch no session."):
+                    self.assertEqual(launches(words), tool.ADVISOR_REFUSED, words)
+                    self.assertEqual(launches(words, "help"), tool.ADVISOR_REFUSED, words)
+
+    # Guards: a session driving itself with nobody following it, its finish never told.
+    def test_a_session_driving_itself_is_followed_by_the_advisor_that_launched_it(self):
+        taken = []
+        seats = {"01": {"title": "01-advisor"}, "02": {"title": "02-themes"}}
+        with mock.patch.object(registry, "entries", lambda: seats), \
+                mock.patch.object(tool.follow, "take", lambda mm, nn, *a: taken.append((mm, nn))):
+            self.assertIn("01 follows 09", tool.followed("01", "09"))
+            self.assertEqual(tool.followed("02", "09"), "")
+        self.assertEqual(taken, [("01", "09")])
 
     # Guards: a clear fix row waiting on my press until morning, my advisor's
     # launch refused; a night launch with no goodnight, or saying push when my goodnight never did.
@@ -95,6 +118,8 @@ class Refusals(unittest.TestCase):
 
     # Guards: a team lead launched on Fable medium, its row Opus high; a prototype session on Fable
     # high, its row Opus xhigh. A resumed session keeps its own model; my own words win over the chart.
+    # The chart's seed alone: a row I change on System changes no test.
+    @mock.patch.object(launch.models_chart, "saved", lambda: {})
     def test_a_launch_follows_its_chart_row_unless_it_keeps_its_own_or_my_words_set_it(self):
         lead = "Leading a team"
 
@@ -117,6 +142,13 @@ class Refusals(unittest.TestCase):
                 self.assertIn(why, off(row(**named), lead))
         self.assertEqual(off(row(account="3"), lead), "")
         self.assertIn("no row of", off(row(), "A team lead"))
+        # A prototype round goes to Codex with no words of mine, on the account, model and effort I ruled.
+        r = row(ai="codex-1")
+        self.assertEqual(off(r, "A prototype round"), "")
+        self.assertEqual((r["ai"], r["model"], r["effort"]), ("codex-1", "gpt-6.3-astra", "high"))
+        self.assertIn("not xhigh", off(row(ai="codex-1", effort="xhigh"), "A prototype round"))
+        self.assertIn("not gemini-1", off(row(ai="gemini-1"), "A prototype round"))
+        self.assertEqual(off(row(ai="codex-1")), tool.AI_UNSAID)
         # A clone, or a successor taking its seat, names no row and passes.
         self.assertEqual(off(row(clone="01")), "")
         self.assertEqual(off(row(message="First, run the skill `0-session` with exactly `23 keep`. Then go on.")), "")
@@ -129,6 +161,13 @@ class Refusals(unittest.TestCase):
             with mock.patch.object(registry, "entries", lambda: {"12": {"transcript": said}}):
                 self.assertEqual(off(row(model="fable", effort="high"), mine="fable high, for this one"), "")
                 self.assertEqual(off(row(), mine="Opus max"), tool.MINE_UNSAID)
+                # A bug that happened: my words typed beside a paste were dropped, and the launch refused.
+                with open(said, "a") as f:
+                    f.write(json.dumps({"type": "user", "message": {"content": (
+                        '\n\n<pasted_content id="903e">\nLaunch a session as session 11.\n</pasted_content id="903e">'
+                        "\n\n  please make sure to launch it on account 4 fable high")}}) + "\n")
+                for words in ("launch it on account 4 fable high", "Launch a session as session 11."):
+                    self.assertEqual(off(row(model="fable", effort="high"), mine=words), "", words)
                 # My feedback on a wave I sent named a helper's model, and its launch was refused.
                 import waves
                 wave = os.path.join(top, "wave-1.md")
@@ -355,6 +394,22 @@ class NumberedAccount(unittest.TestCase):
         row = launch.read("30")[0]
         launch.start(row, "pane-1")
         self.assertEqual((row["account"], typed), ("3", ["boot on account 3"]))
+
+
+class ChromeHelper(unittest.TestCase):
+    """A session launched with --chrome starts with that profile's server alone, passed as one quoted JSON string."""
+
+    def test_chrome_profile_6_adds_its_server_alone_to_the_boot_line(self):
+        import shlex
+        row = {"n": "31", "name": "click", "message": "Go.", "account": "1", "chrome": "Profile 6"}
+        with mock.patch.object(launch, "default", lambda: {"model": "opus", "effort": "medium"}), \
+                mock.patch.object(launch.panes, "CONFIG", {"1": ""}):
+            words = shlex.split(launch.line(row))
+            self.assertEqual(launch.line({**row, "chrome": ""}).count("--mcp-config"), 0)
+        given = json.loads(words[words.index("--mcp-config") + 1])
+        self.assertEqual(list(given["mcpServers"]), ["chrome-profile-6"])
+        self.assertIn("--profile-dir-name 'Profile 6'", given["mcpServers"]["chrome-profile-6"]["args"][-1])
+        self.assertEqual(launch.problems([{**row, "chrome": "Profile 9"}])[0].split(":")[1].strip()[:9], "no server")
 
 
 class AccountRule(unittest.TestCase):

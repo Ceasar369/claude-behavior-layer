@@ -5,7 +5,7 @@
 # A read-only key never returns a check's ping link, only unique_key: the SHA-1 of the first 16 characters of
 # its UUID, hyphens dropped. The links sit on this Mac (uptime.env, prune.env, log-copies.env), so this Mac derives
 # each link's key and a check whose key matches takes its link's name. Neither a link nor a UUID leaves this module.
-# A backend's own link, UPTIME_LINK_MAIN_MACHINE, names its site, SITE; every other check lands in Other checks.
+# A backend's own link, UPTIME_LINK_MAIN_SERVER, names its site, SITE; every other check lands in Other checks.
 
 from __future__ import annotations
 
@@ -26,9 +26,9 @@ LINK_FILES = ("uptime.env", "prune.env", "log-copies.env")
 API = "https://healthchecks.io/api/v3/checks/"
 # Healthchecks.io's states, and what System shows for each.
 STATES = {"up": "up", "grace": "late", "down": "down", "new": "new", "paused": "paused"}
-# A backend's own link names its site: UPTIME_LINK_MAIN_MACHINE is the
-# Main machine's Backend row.
-SITES = ("Main machine", "Second machine", "Admin console", "Shop console")
+# A backend's own link names its site: UPTIME_LINK_MAIN_SERVER is the
+# Main server's Backend row.
+SITES = ("Main server", "Second server", "Admin console", "Web console")
 SITE = {"UPTIME_LINK_" + s.upper().replace(" ", "_"): s for s in SITES}
 LINK = re.compile(r"UPTIME_LINK_[A-Z_]+|[A-Z_]+_LINK")
 UUID = re.compile(r"[0-9a-f]{8}-?[0-9a-f]{4}-?[0-9a-f]{4}-?[0-9a-f]{4}-?[0-9a-f]{12}", re.I)

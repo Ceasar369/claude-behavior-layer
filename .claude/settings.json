@@ -3,9 +3,10 @@
   "env": {
     "CLAUDE_CODE_SHELL": "/bin/bash",
     "CLAUDE_CODE_DISABLE_BG_SHELL_PRESSURE_REAP": "1",
-    "CLAUDE_CODE_MAX_CONCURRENT_SUBAGENTS": "6",
+    "CLAUDE_CODE_MAX_CONCURRENT_SUBAGENTS": "4",
     "BASH_DEFAULT_TIMEOUT_MS": "60000",
     "BASH_MAX_TIMEOUT_MS": "60000",
+    "BASH_MAX_OUTPUT_LENGTH": "16000",
     "CLAUDE_CODE_MCP_AUTO_BACKGROUND_MS": "60000"
   },
   "permissions": {
@@ -114,8 +115,7 @@
     ]
   },
   "enabledMcpjsonServers": [
-    "playwright",
-    "chrome-default"
+    "playwright"
   ],
   "disableClaudeAiConnectors": true,
   "hooks": {
@@ -221,14 +221,6 @@
     ],
     "PreToolUse": [
       {
-        "hooks": [
-          {
-            "type": "command",
-            "command": "python3 \"$CLAUDE_PROJECT_DIR/.claude/hooks/wave-written.py\""
-          }
-        ]
-      },
-      {
         "matcher": "Skill",
         "hooks": [
           {
@@ -270,6 +262,10 @@
             "type": "command",
             "command": "python3 \"$CLAUDE_PROJECT_DIR/.claude/hooks/own-hooks.py\"",
             "timeout": 900
+          },
+          {
+            "type": "command",
+            "command": "python3 \"$CLAUDE_PROJECT_DIR/.claude/hooks/skill-once.py\""
           }
         ]
       },
@@ -315,10 +311,6 @@
           {
             "type": "command",
             "command": "python3 \"$CLAUDE_PROJECT_DIR/.claude/hooks/live-layer.py\""
-          },
-          {
-            "type": "command",
-            "command": "python3 \"$CLAUDE_PROJECT_DIR/.claude/hooks/page-first.py\""
           }
         ]
       },
@@ -345,10 +337,6 @@
         "hooks": [
           {
             "type": "command",
-            "command": "python3 \"$CLAUDE_PROJECT_DIR/.claude/hooks/stray-wait.py\""
-          },
-          {
-            "type": "command",
             "command": "python3 \"$CLAUDE_PROJECT_DIR/.claude/hooks/code-writes.py\""
           }
         ]
@@ -358,10 +346,6 @@
       {
         "matcher": "Write|Edit",
         "hooks": [
-          {
-            "type": "command",
-            "command": "python3 \"$CLAUDE_PROJECT_DIR/.claude/hooks/prototype-hold.py\""
-          },
           {
             "type": "command",
             "command": "python3 \"$CLAUDE_PROJECT_DIR/.claude/hooks/words-added.py\""
@@ -414,33 +398,9 @@
         "hooks": [
           {
             "type": "command",
-            "command": "python3 \"$CLAUDE_PROJECT_DIR/.claude/hooks/prototype-hold.py\""
-          },
-          {
-            "type": "command",
-            "command": "python3 \"$CLAUDE_PROJECT_DIR/.claude/hooks/shown.py\""
-          },
-          {
-            "type": "command",
             "command": "python3 \"$CLAUDE_PROJECT_DIR/.claude/hooks/unwatched.py\" arm",
             "asyncRewake": true,
             "timeout": 43200
-          },
-          {
-            "type": "command",
-            "command": "python3 \"$CLAUDE_PROJECT_DIR/.claude/hooks/handed.py\""
-          },
-          {
-            "type": "command",
-            "command": "python3 \"$CLAUDE_PROJECT_DIR/.claude/hooks/open-wave-draft.py\""
-          },
-          {
-            "type": "command",
-            "command": "python3 \"$CLAUDE_PROJECT_DIR/.claude/hooks/plain.py\""
-          },
-          {
-            "type": "command",
-            "command": "python3 \"$CLAUDE_PROJECT_DIR/.claude/hooks/chrome-steps.py\""
           },
           {
             "type": "command",
@@ -465,6 +425,84 @@
   },
   "disableWorkflows": true,
   "enableArtifact": false,
+  "skillOverrides": {
+    "behaviour-lead": "name-only",
+    "behaviour-review": "name-only",
+    "behaviour-send": "name-only",
+    "behaviour-skill": "name-only",
+    "behaviour-update": "name-only",
+    "clarify-document": "name-only",
+    "clarify-edge-cases": "name-only",
+    "clarify-items": "name-only",
+    "clarify-items-fold": "name-only",
+    "clarify-recap-items": "name-only",
+    "clarify-steps": "name-only",
+    "clarify-understood": "name-only",
+    "clarify-wave-document": "name-only",
+    "clarify-where-we-stand": "name-only",
+    "coder-backend": "name-only",
+    "coder-behaviour": "name-only",
+    "coder-screen": "name-only",
+    "my-logins": "name-only",
+    "night-lead": "name-only",
+    "prototype-continue": "name-only",
+    "prototype-generation": "name-only",
+    "prototype-lock-in": "name-only",
+    "prototype-pick": "name-only",
+    "prototype-remove": "name-only",
+    "prototype-rules": "name-only",
+    "prototype-save": "name-only",
+    "reset-test-data": "name-only",
+    "session-chrome": "name-only",
+    "session-clone": "name-only",
+    "session-handover": "name-only",
+    "session-helper": "name-only",
+    "session-launch": "name-only",
+    "session-new": "name-only",
+    "session-report": "name-only",
+    "session-resume": "name-only",
+    "ship-deploy": "name-only",
+    "team-answer": "name-only",
+    "team-check": "name-only",
+    "team-drive": "name-only",
+    "team-mission": "name-only",
+    "team-stages": "name-only",
+    "test-account": "name-only",
+    "thinker-advisor": "name-only",
+    "thinker-almanac": "name-only",
+    "thinker-behaviour": "name-only",
+    "thinker-flows": "name-only",
+    "thinker-library": "name-only",
+    "thinker-parts": "name-only",
+    "thinker-peers": "name-only",
+    "thinker-second-opinion": "name-only",
+    "verify-almanac": "name-only",
+    "verify-almanac-touched": "name-only",
+    "verify-code": "name-only",
+    "verify-docs": "name-only",
+    "verify-sandbox": "name-only",
+    "verify-security": "name-only",
+    "verify-walk": "name-only",
+    "dataviz": "name-only",
+    "update-config": "name-only",
+    "keybindings-help": "name-only",
+    "code-review": "name-only",
+    "simplify": "name-only",
+    "ship": "name-only",
+    "steward": "name-only",
+    "fewer-permission-prompts": "name-only",
+    "claude-approvals": "name-only",
+    "loop": "name-only",
+    "schedule": "name-only",
+    "eval-builder": "name-only",
+    "claude-api": "name-only",
+    "claude-in-chrome": "name-only",
+    "computer-use": "name-only",
+    "run": "name-only",
+    "plugin-authoring": "name-only",
+    "init": "name-only",
+    "security-review": "name-only"
+  },
   "statusLine": {
     "type": "command",
     "command": "python3 \"$CLAUDE_PROJECT_DIR/.claude/tools/statusline.py\""

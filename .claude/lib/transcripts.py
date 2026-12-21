@@ -89,13 +89,27 @@ def title_of(path: str) -> str:
     return custom or ai
 
 
+def of(rec: dict) -> str:
+    """A seat's transcript: its record's, or another company's AI's conversation, as lib/outside_talk.py keeps it."""
+    if (rec or {}).get("ai"):
+        import outside_talk  # noqa: PLC0415  it reads this module's marks
+        return outside_talk.path(rec)
+    return (rec or {}).get("transcript", "")
+
+
+def by_id(sid: str) -> list:
+    """Each transcript of the session holding this id, in any account's folder."""
+    return [p for account in registry.LIVE if sid
+            for p in glob.glob(os.path.expanduser(f"{account}/projects/{SLUG}/{sid}.jsonl"))]
+
+
 def find(number: str) -> tuple:
     """Session NN's transcript and title: its record's, else the newest title opening with its number."""
     rec = registry.entries().get(number)
     if rec and os.path.isfile(rec.get("transcript", "")):
         return rec["transcript"], rec.get("title", number)
-    if rec and rec.get("ai"):  # another company's AI keeps none here: an older session's is never its own
-        return "", rec.get("title", number)
+    if rec and rec.get("ai"):  # an older session's is never its own
+        return of(rec), rec.get("title", number)
     found = []
     for account in registry.LIVE:
         found += glob.glob(os.path.expanduser(f"{account}/projects/{SLUG}/*.jsonl"))
@@ -159,6 +173,23 @@ def texts(message: dict) -> str:
                      if isinstance(b, dict) and b.get("type") == "text")
 
 
+# The one line a wake with nothing for me ends on. Claude Code refuses a turn with no text, so it says what it waits on.
+QUIET = "Still waiting on session 11."
+# That line whole, whatever it waits on, and the mark transcripts already written hold in its place.
+STILL = re.compile(r"Still waiting on [^\n.!?:]+\.|·")
+
+
+def quiet(said: str) -> bool:
+    """Whether a turn's words are a silent wake's line alone, or none."""
+    return not said.strip() or bool(STILL.fullmatch(said.strip()))
+
+
+def words(message: dict) -> str:
+    """What one record says to me, or "" for nothing, a silent wake's line included."""
+    said = texts(message).strip()
+    return "" if quiet(said) else said
+
+
 def opener(d: dict) -> bool:
     """A record that starts a turn: my prompt, a picture alone too, or a task's notice."""
     if d.get("type") != "user" or d.get("isMeta") or d.get("sourceToolUseID"):
@@ -166,6 +197,20 @@ def opener(d: dict) -> bool:
     content = (d.get("message") or {}).get("content")
     return not (isinstance(content, list) and any(
         isinstance(b, dict) and b.get("type") == "tool_result" for b in content))
+
+
+def began(path: str):
+    """When a transcript's last turn began, or None; the whole file is read only past its tail."""
+    if not os.path.isfile(path):
+        return None
+    for got in (registry.tail(path), records(path)):
+        found = None
+        for d in got:
+            if opener(d):
+                found = d
+        if found:
+            return moment(found)
+    return None
 
 
 def move(text: str) -> str:
@@ -182,13 +227,6 @@ def held(d: dict) -> bool:
     """Whether a record is a stop hook holding the session's answer, which its next answer replaces."""
     return (d.get("type") == "user" and bool(d.get("isMeta"))
             and texts(d.get("message") or {}).startswith(HELD))
-
-
-def reasons(d: dict) -> list:
-    """Why a hook held a reply, each reason its line's first sentence: its first line, and each before its "Why:"."""
-    lines = [s.strip().removeprefix("- ").lstrip("[") for s in texts(d.get("message") or {})[len(HELD):].strip().split("\n")]
-    why = next((i for i, s in enumerate(lines) if s.startswith("Why:")), 1)
-    return [re.split(r"(?<=[.!?])\s+(?=[A-Z])", s)[0] for s in lines[:max(why, 1)] if s]
 
 
 def mine(d: dict) -> str:
@@ -212,8 +250,8 @@ def mine(d: dict) -> str:
         return f"{typed.group(1)} {(typed.group(2) or '').strip()}".strip()
     if BODY.match(text):
         return ""
-    held = PASTED.findall(text)
-    text = "\n\n".join(p.strip() for p in held) if held else REMINDER.sub("", text).strip()
+    # A paste is mine, and so are the words I type beside it: each keeps its place, its tags dropped.
+    text = "\n\n".join(p.strip() for p in PASTED.split(REMINDER.sub("", text)) if p.strip())
     if not text or any(text.startswith(n) for n in NOISE):
         return ""
     return text
@@ -263,8 +301,18 @@ def tail(path: str) -> list:
     if kept and kept[0] is got:
         return kept[1]
     out = list(unwarmed(got))
-    UNWARMED[path] = (got, out)
+    UNWARMED[path] = (got, out, {})
     return out
+
+
+def of_tail(path: str, read):
+    """What `read` answers of tail(path)'s records, read again only once the tail moved."""
+    got, kept = tail(path), UNWARMED.get(path)
+    if not kept or kept[1] is not got:
+        return read(got)
+    if read not in kept[2]:
+        kept[2][read] = read(got)
+    return kept[2][read]
 
 
 def back(path: str, enough) -> list:
@@ -302,14 +350,24 @@ def newest_mine(path: str) -> str:
 
 def last_said(path: str) -> tuple:
     """A session's last words since my turn, as (words, the record carrying them, move), else ("", {}, "")."""
+    said, at, waits = of_tail(path, saying)
+    if waits and idle(path):
+        said, at = waits[0]
+    if not said:
+        return "", {}, ""
+    return said, at, move(said) or said.splitlines()[-1].replace("**", "").strip()
+
+
+def saying(records: list) -> tuple:
+    """The last words in a transcript's records, their record, and my prompt still unanswered, for last_said()."""
     # A prompt I took back is no turn of mine; one a hook answered is, though no user record holds it.
     said, at, waits = "", {}, None
-    for d in tail(path):
+    for d in records:
         if waits and (got := settles(d, waits[1])):
             said, at = waits[0] if got == "back" else (said, at)
             waits = None
         if d.get("type") == "assistant":
-            text = texts(d.get("message") or {}).strip()
+            text = words(d.get("message") or {})
             if text:
                 said, at = text, d
         elif d.get("type") == "user" and mine(d):
@@ -317,11 +375,7 @@ def last_said(path: str) -> tuple:
             said, at = "", {}
         elif d.get("type") == "system" and str(d.get("content") or "").startswith(HOOK_ANSWERED):
             said, at, waits = "", {}, None
-    if waits and idle(path):
-        said, at = waits[0]
-    if not said:
-        return "", {}, ""
-    return said, at, move(said) or said.splitlines()[-1].replace("**", "").strip()
+    return said, at, waits
 
 
 def last_turn(path: str) -> str:
@@ -333,23 +387,10 @@ def last_turn(path: str) -> str:
         if opener(d):
             opened = True
         elif opened and d.get("type") == "assistant":
-            text = texts(d.get("message") or {}).strip()
+            text = words(d.get("message") or {})
             if text:
                 return text
     return ""
-
-
-def since_said(path: str, words: str):
-    """Each shell command run since an earlier turn last said `words`, or None beyond the tail's reach."""
-    got = tail(path)
-    start = next((i for i in range(len(got) - 1, -1, -1) if opener(got[i])), None)
-    at = next((i for i in range(start - 1, -1, -1) if got[i].get("type") == "assistant"
-               and words in texts(got[i].get("message") or {})), None) if start is not None else None
-    if at is None:
-        return None
-    return [(b.get("input") or {}).get("command", "") for d in got[at + 1:] if d.get("type") == "assistant"
-            for b in (d.get("message") or {}).get("content") or []
-            if isinstance(b, dict) and b.get("type") == "tool_use" and b.get("name") == "Bash"]
 
 
 def written(block: dict) -> str:
@@ -397,7 +438,12 @@ def ended(path: str) -> bool:
 
 def closed_at(path: str):
     """When the session ended its last turn, at its turn_duration record, as a bookmark; None while one runs."""
-    for d in reversed(tail(path)):
+    return of_tail(path, closing)
+
+
+def closing(records: list):
+    """closed_at(), read in a transcript's records."""
+    for d in reversed(records):
         if d.get("isSidechain") or d.get("queueTranscriptOnly"):  # answered by no turn, so it opens none
             continue
         if d.get("type") == "system" and d.get("subtype") == "turn_duration":
@@ -409,6 +455,11 @@ def closed_at(path: str):
 
 def closed(path: str, since: str) -> list:
     """Each turn closed after `since`, oldest first, as (when its last words were written, its move)."""
+    return [(at, move(said) or said.splitlines()[-1].replace("**", "").strip()) for at, said in closings(path, since)]
+
+
+def closings(path: str, since: str) -> list:
+    """Each turn closed after `since`, oldest first, as (when its last words were written, those words whole)."""
     recs = tail(path)
     if recs and since and min((stamp(d) for d in recs if moment(d)), default="") > since:
         recs = list(records(path))
@@ -417,13 +468,13 @@ def closed(path: str, since: str) -> list:
         if d.get("isSidechain"):
             continue
         if d.get("type") == "assistant":
-            if text := texts(d.get("message") or {}).strip():
+            if text := words(d.get("message") or {}):
                 said, at = text, d
         elif d.get("type") == "user" and mine(d):
             said, at = "", {}
         elif d.get("type") == "system" and d.get("subtype") == "turn_duration" and said:
             if stamp(at) > since:
-                out.append((stamp(at), move(said) or said.splitlines()[-1].replace("**", "").strip()))
+                out.append((stamp(at), said))
             said, at = "", {}
     return out
 
@@ -450,7 +501,7 @@ def turns(path: str, number: str) -> list:
                 waits = (out[-1], d.get("parentUuid")) if kind == "user" and d.get("uuid") else waits
         elif kind == "assistant":
             message = d.get("message") or {}
-            lines = ([t] if (t := texts(message).strip()) else []) + acts(message)
+            lines = ([t] if (t := words(message)) else []) + acts(message)
             if not lines:
                 continue
             if not out or out[-1][0] != f"Session {number}":
@@ -742,6 +793,16 @@ STOPS = ("TaskStop", "KillShell", "KillBash")
 # A server, as the command starting it reads. It runs all session long, so
 # it never counts as work still running.
 SERVER = re.compile(r"\bPORT=\d+|\b(?:pnpm|npm run) dev\b")
+# A command waiting on other sessions. One with --all waits on its own session's helpers.
+WAITS_ON = re.compile(r"\b(?:transcript|outside-ai)\.py wait\b(?![^|;&\n]* --all\b)([^|;&\n]*)")
+
+
+def waits_on(command: str) -> list | None:
+    """The sessions a command waits on, by number; [] when it names none, None when it is no such wait."""
+    got = WAITS_ON.search(command)
+    return re.findall(r"(?<!\S)\d{2}(?!\S)", got.group(1)) if got else None
+
+
 # A task's notice names the call it answers, how it ended, and what it took.
 TOLD = re.compile(r"<tool-use-id>([^<\s]+)</tool-use-id>")
 # An agent's last notice can name only its task.
@@ -963,15 +1024,9 @@ class Thread:
             return
         if held(d):
             turn = self.turns[-1] if self.turns and self.turns[-1]["who"] == "session" else {"steps": []}
-            steps, words = turn["steps"], []
+            steps = turn["steps"]
             while steps and steps[-1]["k"] == "text":
-                words.insert(0, steps.pop()["t"])
-            kept = turn.setdefault("held", [])
-            if words:
-                kept.append({"at": len(steps), "t": "\n\n".join(words), "why": []})
-            # A second hook holding the same reply adds its reasons to it.
-            if kept:
-                kept[-1]["why"] += [w for w in reasons(d) if w not in kept[-1]["why"]]
+                steps.pop()
             return
         said = mine(d) if kind in ("user", "attachment") else ""
         if said:
@@ -1028,7 +1083,8 @@ class Thread:
                 else:
                     tool, say = summary(name, got)
                     step = {"k": "call", "tool": tool, "say": say,
-                            "server": name == "Bash" and bool(SERVER.search(str(got.get("command", ""))))}
+                            "server": name == "Bash" and bool(SERVER.search(str(got.get("command", "")))),
+                            "waits": waits_on(str(got.get("command", ""))) if name == "Bash" else None}
                 if name in ("Agent", "Task"):
                     # What its call names, and what its session itself runs on.
                     step.update(asked={k: str(got.get(k) or "") for k in ("model", "effort", "subagent_type")},

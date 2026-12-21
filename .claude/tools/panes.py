@@ -28,7 +28,7 @@ USAGE = """\
   panes.py open  [--where down] [--from 07] [--cwd DIR]
   panes.py boot  [--where down] [--from 07] [--words "search api"]
                  [--acct 1] [--model sonnet] [--effort medium] [--number 04]
-  panes.py say   --to 07 --line "/model opus" [--dropped "<why>"]
+  panes.py say   --to 07 --line "/model opus"
   panes.py close --to 07
   panes.py list
 
@@ -53,11 +53,9 @@ session but that advisor: the team hears through its advisor alone. The
 lead's driver, its drive's thinker, and any session the lead drives, plans
 or launched are exempt. A line from outside any session, mine, is typed.
 
-say then meets lib/panes.py's door(): a waiting wave, a session I typed into
-lately, and my newest message's sentences naming the reader. My newest
-message asking a send passes the first two, and is never carried. A ruling
-left out on purpose passes with --dropped "<why>". A line a session sends is
-kept as that session's, so a close never reads it as mine."""
+say then meets lib/panes.py's door(): a waiting wave, and a session I typed
+into lately. My newest message asking the send passes both. A line a session
+sends is kept as that session's, so a close never reads it as mine."""
 
 def advisor_of(nn: str, held: dict) -> str:
     """The running advisor whose list holds team lead NN, or "": a second advisor never counts."""
@@ -124,7 +122,6 @@ def main() -> None:
         if verb == "say":
             p.add_argument("--line", required=True)
             p.add_argument("--no-enter", dest="enter", action="store_false")
-            p.add_argument("--dropped", default="")
 
     sub.add_parser("list")
     args = ap.parse_args()
@@ -145,7 +142,7 @@ def main() -> None:
             if why:
                 sys.exit(why)
             # A line left unsent is mine to send: it meets no door.
-            if args.enter and (why := panes.door(nn, args.line, me or "", args.dropped)):
+            if args.enter and (why := panes.door(nn, args.line, me or "")):
                 sys.exit(why)
             why, mine, _ = page.typable(nn, ("idle", "shell", "busy"))
             if why:
@@ -164,8 +161,6 @@ def main() -> None:
         if busy:
             print(f"Typed: session {nn} is working, so the line waits in line, seconds behind a command. "
                   "Never type it again.", file=sys.stderr)
-        if args.dropped.strip():
-            print(f"Dropped my ruling: {' '.join(args.dropped.split())} Show me why under Done.", file=sys.stderr)
     elif args.verb == "close":
         print(panes.anchor(args.to) if panes.close(panes.anchor(args.to)) else "")
     else:

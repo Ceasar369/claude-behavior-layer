@@ -5,15 +5,50 @@
 # holds the seat, and follows the session to a number it moved to. A fresh claim of the seat holds no tie.
 # Only this module reads or writes KEY; tools/ties-test.py refuses any other file naming it.
 
+# A tie also keeps "with_me": whether that launch opened a session to work with me.
+
+import os
+import re
+
 import follow
+import transcripts
 
 KEY = "launched_by"
 
+# The rows of System's chart whose work is done with me.
+WITH_ME = ("Thinking with me", "Advising me", "A second opinion", "A prototype session")
+# A first message opening work with me: "Think my recipes through with me", "through /4-prototype",
+# "Run /thinker-almanac first", "Done when: I agree your wave".
+MESSAGE = re.compile(r"^(?:think|research|discuss|prototype|rework|work)\b[^.]*\bwith me\b|\bthrough with me\b"
+                     r"|(?:^|\b(?:through|run|by)\s+(?:the\s+skill\s+)?)[`/]+(?:2-clarify|3-thinker|4-prototype|thinker-[a-z-]+)"
+                     r"|\bI agree (?:your|the|its) wave\b", re.I)
 
-def tie(seat: str, held: dict) -> dict:
+
+def for_me(message: str, work: str = "", purpose: str = "") -> bool:
+    """Whether a launch opens a session to work with me, by its first message, its chart row and its --for."""
+    return purpose == "me" or not purpose and (work in WITH_ME or bool(MESSAGE.search(message.strip())))
+
+
+def tie(seat: str, held: dict, with_me: bool = False) -> dict:
     """The record fields tying a launch to the session holding SEAT now; {} when none holds it."""
     sid = (held.get(seat) or {}).get("session_id", "")
-    return {KEY: {"seat": seat, "session": sid}} if seat and sid else {}
+    return {KEY: {"seat": seat, "session": sid, "with_me": with_me}} if seat and sid else {}
+
+
+def with_me(nn: str, held: dict) -> bool:
+    """Whether session NN was launched to work with me; one launched before its tie said so reads its first message."""
+    rec = held.get(nn) or {}
+    got = rec.get(KEY) or {}
+    if "with_me" in got:
+        return bool(got["with_me"])
+    # A successor's own first message only takes the seat: the work's sits in the seat's oldest conversation.
+    import launch  # launch imports this
+    for path in [*transcripts.handed(nn), transcripts.of(rec)]:
+        said = next((m for d in transcripts.records(path) if (m := transcripts.mine(d))), "") \
+            if os.path.isfile(path) else ""
+        if said and not launch.TAKES_SEAT.match(said):
+            return for_me(said)
+    return False
 
 
 def kept(rec: dict | None) -> dict:
