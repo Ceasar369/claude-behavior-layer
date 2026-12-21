@@ -19,16 +19,15 @@ The push runs only when all four are clean.
 
 | Check | Result |
 | --- | --- |
-| Whole-branch read: private words, emails, home folders, key shapes | 494 files read, none found |
+| Whole-branch read: private words, emails, home folders, key shapes | 615 files read, none found |
 | gitleaks secret scan | No findings |
-| Python syntax | All 214 layer Python files parsed |
+| Python syntax | All 302 layer Python files parsed |
 | JSON syntax | Five configuration/manifest files parsed |
-| Configured hooks | All 54 run through `python3`, each path quoted |
-| `walk-clear-test.py` | 2 passed |
-| `drive-test.py` | 4 passed |
-| `follow-test.py` | 18 passed |
-| `launch-plan-test.py` | 12 passed |
-| Full isolated check runner | Passed on macOS, Python 3.12 and 3.14, with an empty home folder |
+| Configured hooks | All 47 run through `python3`, each path quoted |
+| `drive-test.py` | 11 passed |
+| `follow-test.py` | 17 passed |
+| `launch-plan-test.py` | 7 passed |
+| Full isolated check runner | Passed on macOS. GitHub runs it on Python 3.12 and 3.14 at each push |
 
 Run the same isolated checks with:
 
