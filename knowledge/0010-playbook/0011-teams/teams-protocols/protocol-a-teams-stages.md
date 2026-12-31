@@ -9,14 +9,18 @@ Run by: `team-stages`, `1-team`.
 
 1. What unblocks the most work goes first.
 2. The fewest stages that still reach the end. A stage exists only for what truly needs the one before.
-3. Equal loads, side by side: eight missions, near the same count of files. None writes over twice another's. Too big, it is cut. Too small, it joins a neighbour.
+3. In a stage that only reads, searches or tests, equal loads, side by side: up to nine small missions, its tester among them. None writes over twice another's files. Too big, it is cut. Too small, it joins a neighbour.
+
+## A stage that builds
+
+It takes one session for each area, then its tester. An area is never cut for its size. [[the-stages|The Stages]] holds the rule, under the same name.
 
 ## The four kinds
 
 | Kind | It holds | It opens | It closes |
 |---|---|---|---|
 | Looks | A prototype of each screen I never settled | Beside the first Build | I locked each look |
-| Build, once or twice | Up to eight builders, then the tester | What it needs is green. Screens wait on their locked look | Its tester is green |
+| Build, once or twice | One session for each area, then the tester | What it needs is green. Screens wait on their locked look | Its tester is green |
 | Check | The screen check and docs, a walk when the plan holds one, then the tester | The last Build is green | Each ruling is marked |
 | Redraw | The almanac, alone | No code moves | No drawing of the team names something gone |
 
@@ -24,7 +28,7 @@ Run by: `team-stages`, `1-team`.
 
 ## The tester
 
-Each Build and each Check ends on one, its ninth seat. It sits in the stage it tests, and needs each other mission of that Build or Check, never a Looks beside it. A mission of the next stage needs the tester alone, never the builders behind it. It writes no file.
+Each Build and each Check ends on one. It sits in the stage it tests. A Build's needs its builders alone, never a Looks or a screen check beside it. A Check's needs each other mission of that Check. The team's last tester also needs every screen check. A mission of the next stage needs the tester alone, never the builders behind it. It writes no file.
 
 Missions that run are not limited. Their heavy commands take turns in this Mac's one line.
 

@@ -17,13 +17,15 @@ Your first message names what you read, whole: the report your predecessor wrote
 
 ## Step 2 — Take the role
 
-A role skill's description starts "Makes this session" or "Puts this session".
+A role skill's description starts "Makes this session" or "Puts this session". `coder-checklist` and `session-checklist` are two more.
 
 `grep -h '^→ ran ' .claude/state/sessions/NN/handovers/*.md` lists each skill run, as `→ ran <skill> <words>`. Find the last one naming a role skill that still exists in `.claude/skills/`.
 
 Run that skill, with the same words. None found → go on.
 
 Its steps that take a seat or a number are skipped: the seat is held. Its line against reading a handover never binds a successor.
+
+`coder-checklist` or `session-checklist` → go on at once, by `coder-checklist`'s step 6, then your own skill's step 3, from the list as it stands: `objectives.md` in your folder, or your mission's objectives file. Never write the list again. Steps 3 to 6 below are skipped, and nobody types you a word first.
 
 ## Step 3 — Know where the work stands
 

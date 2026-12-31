@@ -14,7 +14,11 @@ Each number, question, page or coined word it names is restated or defined there
 
 It names only what I can see.
 
+Anything 1100 shows me is named by its session, never an address: "Check the prototype in session 13." A page outside 1100 keeps its address.
+
 A wake asking me nothing, breaking nothing, putting nothing live gets only: "Still waiting on session 11." My next message lists them briefly, under Done.
+
+In a session driving others, something may still wait on me: `team-drive` Step 2 rules its turns, under "What waits on me".
 
 ### A session calls itself "I"
 
@@ -28,7 +32,7 @@ It is the only `#` heading in the turn.
 
 The answer comes first.
 
-It never says the title again. Its first sentence adds to it.
+It never says the title again.
 
 A section opens with a bold label, alone on its line.
 
@@ -74,11 +78,9 @@ What it asks shows in this turn, whole, above it.
 
 A wave still open on my page, laid out whole in an earlier turn, is named, never shown again.
 
-So is an item open on another session's page, its session named in the body.
+So is an item open on another session's page.
 
 Whole is every part it was laid out with.
-
-A look adds where I open its picture.
 
 It is my next act on this session's work.
 
@@ -95,7 +97,7 @@ Nobody asks me to answer a session still working.
 
 A session waiting on me comes first, when this work drives it or waits on it.
 
-What waits after it sits in the body, in order.
+What waits after it sits in the body, in order. A session driving others holds it all in its table.
 
 **Ruling** — only I decide, and this session carries it out. It is written as your recommendation. I say yes or no.
 
@@ -293,7 +295,7 @@ A verdict opposing my ruling goes there too, flagged.
 
 A wave I ask explained is the exception: `clarify-wave-document`.
 
-Chat never holds it. Chat names where it sits.
+Chat never holds it.
 
 No wave open → words for that session stay a hand-off.
 

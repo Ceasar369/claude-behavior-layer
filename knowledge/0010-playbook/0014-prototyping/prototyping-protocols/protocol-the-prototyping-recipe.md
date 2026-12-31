@@ -45,8 +45,9 @@ Your first message says it was done → a name, a number, a hold and Today are t
 
 **A page that exists, by its kind**
 
+- **Several pages, of any kind: docs, 1100's, a console's, emails.** Each page is a step, never a look: my page gives each a row I press. Frozen ones go to `FrozenPage` by step, `looks={{ "1": { "Support": support, "Themes": themes } }}`. A console's shell takes `pages={{ "/support": "Support" }}`. A link to one then opens it.
 - **A console's page.** Both looks are my real site, and no drawing is written. Its record names both, 1 Today and 2 Proposed, in group A, with the usual `route`. Each page is a step, its languages its ways: `"ways": [{"name": "English", "screens": ["Support English"], "press": ""}, {"name": "Spanish", "screens": ["Support Spanish"], "press": ""}]`.
-  1. `prototype.py site <subject> web "Support=/help"`, or `operator`, keeps Today. It prints the record's `screens`.
+  1. `prototype.py site <subject> customer "Support=/help"`, or `operator`, keeps Today. It prints the record's `screens`.
   2. `build-copy.py make NN` makes your copy of my code. Make the one change there.
   3. `prototype.py keep NN <subject> g<N>/v<M>` keeps Proposed. It is step 4 whole, and takes no picture. Your copy stays until I lock: the look is built from it.
 - **A console's page in a state my local data lacks.** Import the real screen, its shell, and its data sets from its frontend's `src/fixtures/<screen>.ts`: Empty, Few, Full. None there → write that file first.
@@ -117,7 +118,7 @@ Nothing else checks a drawing: no browser of yours, no test, nothing installed. 
 
 The check takes them: what I see first and what changed, on Mac and phone. Each different fault adds one. Take none yourself: a fifth refuses the round.
 
-Say "G1 is built.", and its address: `http://localhost:1400/proto/?subject=<subject>`. Then one line a variation: its id, its source, what it shows. Looks go under it, by number, each group under its letter. Then each button to press, and what follows. Then each value outside my look, and each thing still wrong.
+Say "G1 is built.", then "Check the prototype in session NN.", never a web address. There, NN is the one session `prototype.py status` names for it, yours or not. Then one line a variation: its id, its source, what it shows. Looks go under it, by number, each group under its letter. Then each button to press, and what follows. Then each value outside my look, and each thing still wrong.
 
 My next words come straight to you: go back to step 1.
 

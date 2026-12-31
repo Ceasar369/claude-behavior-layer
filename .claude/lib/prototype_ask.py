@@ -16,6 +16,7 @@ import ais
 import iterm
 import launch
 import page
+import panes
 import prototype_asked
 import prototypes
 import registry
@@ -25,7 +26,7 @@ import transcripts
 DRAWERS = ("codex", "gemini", "claude")
 NAMED = re.compile(rf"\bwith\s+((?:{'|'.join(DRAWERS)})(?:(?:\s*,\s*|\s+and\s+|\s*,\s*and\s+)(?:{'|'.join(DRAWERS)}))*)\b", re.I)
 # System's chart sets each one's model and effort, by these works.
-DRAWS, CLAUDE_WORK = "A prototype round", "A prototype session"
+DRAWS, CLAUDE_WORK = launch.DRAWING
 # 1100's own pages, as I name them.
 RAIL = {name: f"/{name}" for name in ("system", "files", "skills", "library", "agenda", "groups")} | {
     "prototypes": prototypes.BASE}
@@ -159,20 +160,21 @@ def boots(row: dict, by: str = "") -> str:
     except Exception as e:
         why = f"{type(e).__name__}: {e}."
     registry.release(row["n"])
-    return why or "Its pane did not open."
+    return why or iterm.unopened()
 
 
-def seat(subject: str) -> dict:
-    """A launch row in a tab of its own, its number held; {} when none is free."""
-    # A stopped session's copy of my code may still stand under its number: a drawer makes its own.
-    n = next((c for c in launch.free() if not os.path.exists(ais.build_copy(c)) and registry.reserve(c)), "")
+def seat(subject: str, by: str = "") -> dict:
+    """A launch row, its number held, below BY, a session's number or a pane, or in a tab of its own on my press; {} when none is free."""
+    n = next((c for c in launch.free(draws=True) if registry.reserve(c)), "")
+    if n and by:
+        return {"n": n, "name": subject, "at": {"anchor": f"p:{panes.anchor(by)}", "side": "down"}}
     windows = iterm.tree() if n else []
     return {"n": n, "name": subject, "tab": "N1", "win": f"L:{windows[0]['window']}" if windows else "N1"} if n else {}
 
 
-def row_for(subject: str, ai: str, model: str = "", effort: str = "") -> dict:
+def row_for(subject: str, ai: str, model: str = "", effort: str = "", by: str = "") -> dict:
     """The launch row of a drawer: its company's account, model and effort by System's chart, unless my words named them."""
-    row = seat(subject)
+    row = seat(subject, by)
     if not row:
         return {}
     company = ai.split("-")[0]
@@ -217,7 +219,7 @@ def opened(words: str, named: str = "", ai: str = "", model: str = "", effort: s
             kept = today(subject, name, site, at)
         except SystemExit as why:
             undo(str(why))
-        row = row_for(subject, company, model, effort)
+        row = row_for(subject, company, model, effort, by)
         if not row:
             undo("No number is free.")
         n = row["n"]
@@ -245,11 +247,11 @@ def building(subject: str) -> str:
     return n if n and (registry.reserved(n) or registry.pid_of(registry.entries().get(n) or {}, registry.claude_records())) else ""
 
 
-def builder(subject: str, pick: str) -> tuple:
+def builder(subject: str, pick: str, by: str = "") -> tuple:
     """Take a number for the one fresh Claude session that builds PICK, as g1/v1 · A: look 2: its launch row, and why none."""
     if n := building(subject):
         return {}, f"Session {n} builds {subject} already."
-    row = seat(f"{subject} build")
+    row = seat(f"{subject} build", by)
     if not row:
         return {}, "No number is free."
     row.update(work=CLAUDE_WORK, message=to_build(subject, pick, row["n"]))

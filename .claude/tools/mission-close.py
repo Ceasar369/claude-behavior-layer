@@ -2,6 +2,8 @@
 """mission-close.py — proves a session's finish lines and files its report, so it stops itself, nothing typed."""
 
 import argparse
+import datetime
+import json
 import os
 import re
 import shlex
@@ -12,6 +14,7 @@ import time
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "lib"))
 import drive  # noqa: E402
 import missions  # noqa: E402
+import needs  # noqa: E402
 import page  # noqa: E402
 import plans  # noqa: E402
 import registry  # noqa: E402
@@ -42,6 +45,12 @@ hold → the mission's answer and its report are written in its lead's folder,
 its conversation kept there, and the session stops itself through 9-stop.
 The next mission then launches, and the lead reads the report after.
 
+A session that changed code/ closes only once its work is green too: the types
+and the style of each package it changed, and each test file it changed, by any
+session's run begun after its own last change there. What is missing is named,
+with the command of each check. A mission its stage's tester follows is left
+out: that tester runs them.
+
 The report holds each line with its output, each file the session changed,
 and its findings: the lines of findings.md in its own folder, if it wrote
 one. A session that wrote its own report.md keeps that one instead.
@@ -61,6 +70,9 @@ IN_QUOTES = re.compile(r"""'[^']*'|"(?:[^"\\`$]|\\.)*\"""")
 RUNS_WORDS = re.compile(r"\b(?:(?:ba|da|z)?sh|eval|awk|perl|ruby)\b|\bpython3? -c|\bnode -e")
 TESTS = re.compile(r"^node \S*test-limit\.ts node (?:src/run/test\.ts|--test)\s")
 CHECK = re.compile(r"^pnpm (?:-s )?(typecheck|lint)$")
+TEST = re.compile(r"\.test\.[cm]?[jt]sx?$")
+# The two checks of a folder with no package.json, as the host's.
+BARE = {"typecheck": "tsc --noEmit", "lint": "biome check ."}
 # Seconds one command may take, its wait for this Mac included.
 LONGEST = 1200
 # The test runner's own words on its wait for this Mac, never a command's output.
@@ -71,8 +83,6 @@ TALLY = re.compile(r"(\bat least )?`?\b(\d+) (pass|fail)\b`?( or more\b)?")
 NUMBER = re.compile(r"(?:\b(two|three|four|five|six) lines\b[^`,]*)?(\bat least )?(?:`(\d+)`|\bcount of (\d+)\b)( or more\b)?")
 PRINTED = re.compile(r"(?:(?!\S*//)\S+:)?(\d+)")
 FAILED = re.compile(r"(?:bash|grep|ls|cat|jq|find|sed|wc): ")
-# A helper's own finish lines, in its folder, shaped as a mission's objectives file.
-OBJECTIVES = "objectives.md"
 # What a session writes for its report: each finding, one line.
 FINDINGS = "findings.md"
 
@@ -106,6 +116,72 @@ def own_changes(mine: dict):
         f == p or f.startswith(p.rstrip("/") + "/") for p in paths)), default=(0.0, ""))
 
 
+def own_code(files: dict):
+    """own_changes() for the close itself: every file of code/ among FILES counts, and for a check, "", a deleted one too."""
+    def left(f: str) -> float:
+        # A deleted file's time is that of the nearest folder still standing.
+        while not os.path.isdir(at := os.path.join(registry.ROOT, os.path.dirname(f))):
+            f = os.path.dirname(f)
+        return os.path.getmtime(at)
+    code = {f: (t, t or left(f)) for f, t in files.items() if f.startswith("code/")}
+    return lambda test: lambda paths: max(((at, f) for f, (t, at) in code.items() if (
+        f == test or t and ".test." not in f if test else True) and any(
+        f == p or f.startswith(p.rstrip("/") + "/") for p in paths)), default=(0.0, "nothing of its own"))
+
+
+def checks(files: list, tool) -> list:
+    """Each type and style check the packages of FILES answer, as (its kind, its folder, its command)."""
+    found = {}
+    for f in files:
+        # No package holds a layer's vendors, which its backend checks, nor the host, which checks itself.
+        layer = "/".join(f.split("/")[:2])
+        at = tool.package(f) or next((d for d in (f"{layer}/backend", layer) if os.path.isfile(
+            os.path.join(registry.ROOT, d, "tsconfig.json"))), "")
+        if not at or at in found:
+            continue
+        try:
+            with open(os.path.join(registry.ROOT, at, "package.json")) as held:
+                scripts = json.load(held).get("scripts", {})
+            found[at] = [(kind, at, f"cd {at} && pnpm {kind}") for kind in tool.KINDS if kind in scripts]
+        except FileNotFoundError:
+            found[at] = [(kind, at, f"cd {at} && pnpm exec {BARE[kind]}") for kind in tool.KINDS]
+    return [one for at in sorted(found) for one in found[at]]
+
+
+def ungreen(nn: str, files: dict, tool) -> list:
+    """What session NN's close still owes on the code among FILES, those it changed: each check, then each test file changed, no run proves."""
+    code = {f: t for f, t in files.items() if f.startswith("code/")}
+    if not code:
+        return []
+    runs, lanes, out = tool.kept_runs(), tool.lanes(), []
+    passed = [t for t in runs if t["kind"] == "passed"]
+
+    def why(verdict, test: str, name: str) -> str:
+        ok, said = verdict(runs, own_code(code)(test))
+        greens = [t["at"] for t in passed if name == t["name"] or name in t.get("ran", [])]
+        if ok or not greens:
+            return "" if ok else said
+        # Green once, then changed by another session alone, even in a file both wrote, holds nobody else.
+        start = datetime.datetime.fromtimestamp(max(greens), datetime.timezone.utc)
+        since = transcripts.writers(set(code), nn, {nn: registry.entries().get(nn) or {}}, start)
+        mine = own_code({f: code[f] for f in since})(test)
+        return "" if verdict(passed, mine)[0] and not verdict(passed, tool.newest)[0] else said
+    for kind, at, command in checks(list(code), tool):
+        if said := why(lambda rs, changed: tool.check_verdict(kind, at, rs, lanes, changed), "",
+                       page.tool("tests-page").check_name(kind, at)):
+            out.append(f"{kind}, {at} · {said} · run `{command}`")
+    for f in (f for f, t in code.items() if t and TEST.search(f)):
+        if said := why(lambda rs, changed: tool.verdict(f, "", rs, lanes, changed), f, f):
+            out.append(f"{f} · {said}")
+    return out
+
+
+def tested(nn: str) -> bool:
+    """Whether a tester of its stage follows session NN's mission."""
+    lead, k, planned = reader(nn)
+    return planned and bool(needs.tester(plans.plan(lead), k))
+
+
 def proven_whole(command: str, nn: str, tool, runs: dict) -> bool:
     """Whether runs kept already prove every piece of COMMAND."""
     at, proofs = ".", 0
@@ -122,7 +198,7 @@ def proven_whole(command: str, nn: str, tool, runs: dict) -> bool:
                 words = shlex.split(piece)
             except ValueError:
                 return False
-            files = [os.path.normpath(os.path.join(at, w)) for w in words if re.search(r"\.test\.[cm]?[jt]sx?$", w)]
+            files = [os.path.normpath(os.path.join(at, w)) for w in words if TEST.search(w)]
             if not files or any(w.startswith("--test-name-pattern") for w in words) or not all(
                     tool.verdict(f, nn, runs["mine"], runs["lanes"], runs["changed"](f))[0] for f in files):
                 return False
@@ -251,15 +327,16 @@ def reader(nn: str) -> tuple:
 
 def checklist(nn: str) -> str:
     """Session NN's finish lines: its mission's objectives file, else the one it wrote in its own folder."""
-    return missions.found(nn)[1] or os.path.relpath(os.path.join(registry.folder(nn), OBJECTIVES), registry.ROOT)
+    return missions.found(nn)[1] or os.path.relpath(os.path.join(registry.folder(nn), missions.OBJECTIVES), registry.ROOT)
 
 
 def refusal(nn: str) -> str:
     """Why session NN closes another way, or ""."""
-    lead, _, planned = reader(nn)
+    lead, k, planned = reader(nn)
     if not lead:
         return f"No session that launched {nn} runs, and no plan holds it: its finish comes to me, in its turn."
-    if planned and not drive.driving(drive.read(lead)):
+    # One I think through with its session closes on my word, whatever its plan's drive does.
+    if planned and not drive.driving(drive.read(lead)) and not plans.with_me(plans.mission(lead, k)):
         return "No drive of this plan runs, so its missions stop on my word."
     if helpers := successor.launched(nn):
         return f"Its helpers still run: {', '.join(helpers)}. Check and stop each first."
@@ -323,8 +400,12 @@ def close(nn: str) -> int:
             state, why, said = line(row, nn, tool, runs)
             read.append((i, state, why, said))
             print(f"{state} · {why}" + (f", it printed: {said}" if state == "red" else "") + f" · {rows[i][6:]}", flush=True)
-    if any(state == "red" for _, state, *_ in read):
-        print("Nothing was closed. Fix each red line, then run this again."
+    # Read last: a line's own command may have just run one.
+    owed = [] if tested(nn) else ungreen(nn, files, tool)
+    for one in owed:
+        print(f"not green · {one}")
+    if owed or any(state == "red" for _, state, *_ in read):
+        print("Nothing was closed. Fix each line red or not green, then run this again."
               + ("" if planned else f" One you cannot fix → end your turn on \"Wait: session {lead} answers <what blocks you>.\""))
         return 1
     # A mission written the old way had its session write its report: that one stands.

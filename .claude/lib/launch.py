@@ -54,6 +54,14 @@ def named_of(number: str) -> dict | None:
     got = got if isinstance(got, dict) else {}
     return {k: got[k] for k in ("model", "effort") if isinstance(got.get(k), str) and got[k]}
 
+# The first number a session takes when none is named: 01 is my advisor's seat, 02 my behaviour lead's.
+FIRST_FREE = 3
+
+# The works that draw a prototype: another company's AI's, then Claude's own.
+DRAWING = ("A prototype round", "A prototype session")
+# What opens a mission's first message, told()'s or its driver's: it prototypes in its own seat.
+MISSION = re.compile(r"^(?:/3-thinker )?Read your mission\b")
+
 # A claim's rename lands within seconds. One not landed after this many was
 # lost on the way, and is typed again.
 RENAME = 10
@@ -226,17 +234,33 @@ def lead_of(row: dict) -> str:
                  if team_work(nn, name)), "")
 
 
-def free(taken=(), by: str = "", name: str = "") -> list:
-    """The numbers a launch by session `by`, named `name`, may take, in order, as running-locally.md rules."""
+def drawer(row: dict) -> bool:
+    """Whether a launch row opens a prototype's drawer: its work says so, or, naming none, its message hands it the recipe."""
+    work, said = row.get("work"), str(row.get("message") or "").strip()
+    if row.get("mission") or MISSION.match(said) or re.match(r"[a-z0-9]+-helper\b", registry.kebab(str(row.get("name") or ""))):
+        return False
+    return work in DRAWING if work else os.path.basename(prototype_asked.RECIPE) in said
+
+
+def draws(row: dict) -> bool:
+    """Whether a launch row opens a drawer for its launcher; a locked look's builder shares a drawer's work, never its recipe."""
+    return drawer(row) and os.path.basename(prototype_asked.RECIPE) in str(row.get("message") or "")
+
+
+def free(taken=(), by: str = "", name: str = "", draws: bool = False) -> list:
+    """The numbers a launch by session `by`, named `name`, may take, in order, as running-locally.md rules; one that DRAWS sits outside every team."""
     held, taken, running = registry.entries(), set(taken), registry.claude_records()
     led = teams(held)
     ten = str(by)[:1] if re.fullmatch(r"\d{2}", str(by)) else ""
-    if ten in led and team_work(f"{ten}0", name):
+    if ten in led and not draws and team_work(f"{ten}0", name):
         own = own_seat(f"{ten}0", name)
         pool = [own] * bool(own) + [f"{ten}{i}" for i in range(1, 10) if f"{ten}{i}" != own]
     else:
-        pool = [n for n in (f"{i:02d}" for i in range(2, 100)) if n[0] not in led]
-        if ten in led and registry.kebab(name).endswith(plans.WRITER):
+        pool = [n for n in (f"{i:02d}" for i in range(FIRST_FREE, 100)) if n[0] not in led]
+        if draws:
+            # A stopped session's copy of my code may still stand under its number: a drawer makes its own.
+            pool = [n for n in pool if not os.path.exists(ais.build_copy(n))]
+        elif ten in led and registry.kebab(name).endswith(plans.WRITER):
             pass  # it writes while the team's nine seats build
         elif ten in led:
             pool = [f"{ten}{i}" for i in range(1, 10)] + pool
@@ -391,6 +415,21 @@ def keeps_own(row: dict) -> bool:
     return bool(row.get("clone")) or bool(TAKES_SEAT.match(str(row.get("message") or "")))
 
 
+# The works of System's chart that run no test of their own: a launch of one never waits on the test line.
+TESTLESS = {"Thinking with me", "Advising me", "A second opinion", "A prototype session", "Walking my app",
+            "Clicking in my Chrome", "Writing missions", "Leading a team", "Driving teams", "A lookup"}
+# A first message opening a session I think with, a team's lead, or its driver.
+THINKS = re.compile(r"\bDone when: I agree\b|\A\W*(?:run (?:the skill )?\W*)?"
+                    r"(?:1-team|3-thinker|4-prototype|team-drive take|thinker-[a-z-]+)\b", re.I)
+
+
+def builds(row: dict) -> bool:
+    """Whether a row starts a new builder, which waits while the test line is full."""
+    message = str(row.get("message") or "")
+    return bool(message) and not (browser(row) or keeps_own(row) or row.get("for") in ("me", "test")
+                                  or row.get("work") in TESTLESS or THINKS.search(message))
+
+
 def take_row(row: dict) -> None:
     """A row naming its work takes the model and effort its row sets, where it named none."""
     got = chart().get(str(row.get("work") or ""))
@@ -435,9 +474,11 @@ def going(rows: list, ready=(), seats: int = 9) -> list:
     return [r for r in rows if not r.get("mission") or id(r) in taken]
 
 
-def told(file: str) -> str:
-    """A mission row's first message: read its mission file whole, then do it."""
-    return f"Read your mission file whole, {file}, then do what it says."
+def told(file: str, with_me: bool = False) -> str:
+    """A mission row's first message: read its mission file whole, then do it, or think it through WITH_ME."""
+    # Opening on /3-thinker, it launches as any session I work with: lib/ties.py's for_me(), and builds() here.
+    return (f"/3-thinker Read your mission file whole, {file}, then think it through with me." if with_me else
+            f"Read your mission file whole, {file}, then do what it says.")
 
 
 def staged(rows: list, plan: dict) -> list:
@@ -452,8 +493,8 @@ def staged(rows: list, plan: dict) -> list:
         if m and m["id"] not in seen:
             old = str(r.get("mission") or "")
             if old and old != m["id"]:
-                if r.get("message") == told(m["file"].replace(f"/{m['id']}-", f"/{old}-")):
-                    r["message"] = told(m["file"])
+                if r.get("message") == told(m["file"].replace(f"/{m['id']}-", f"/{old}-"), plans.with_me(m)):
+                    r["message"] = told(m["file"], plans.with_me(m))
             r["mission"] = m["id"]
             if not r.get("account") and (m.get("again") or {}).get("account"):
                 r["account"] = m["again"]["account"]
@@ -462,7 +503,7 @@ def staged(rows: list, plan: dict) -> list:
     for m in waiting:
         if m["id"] in seen:
             continue
-        row = {"mission": m["id"], "name": m["name"], "message": told(m["file"])}
+        row = {"mission": m["id"], "name": m["name"], "message": told(m["file"], plans.with_me(m))}
         row.update({k: m[k] for k in ("ai", "model", "effort") if m.get(k)})
         if (m.get("again") or {}).get("account"):
             row["account"] = m["again"]["account"]
@@ -477,7 +518,7 @@ def renumber(launching: list, free) -> None:
         if browser(r) or not r.get("mission"):
             continue
         n = str(r.get("n", ""))
-        new = next((m for m in free(r.get("name", "")) if m not in took), "")
+        new = next((m for m in free(r) if m not in took), "")
         if new and new != n:
             r["n"] = new
             d = re.search(r"[1-9]$", str(r["mission"]))
@@ -585,7 +626,7 @@ def fill(rows: list, free, place: tuple, opened, nn: str) -> None:
                 ks.add(browser_number(nn, r["name"]))
             continue
         if not r.get("n"):
-            r["n"] = next((n for n in free(r.get("name", "")) if n not in taken), "")
+            r["n"] = next((n for n in free(r) if n not in taken), "")
             taken.add(r["n"])
 
 
@@ -811,7 +852,7 @@ def arrive(row: dict, pane: str, by: str = "") -> bool:
         held = registry.entries()
         said, work, purpose = (str(row.get(k) or "") for k in ("message", "work", "for"))
         with open(os.path.join(registry.folder(row["n"]), registry.RECORD)) as f:
-            registry.write({**json.load(f), **ties.tie(by, held, ties.for_me(said, work, purpose))})
+            registry.write({**json.load(f), **ties.tie(by, held, ties.for_me(said, work, purpose), draws(row))})
         # Launched by my advisor, or a session on its list: it joins that list.
         advising.adopt(by, row["n"])
         # Its finish wakes its launcher, with nothing armed by hand. An advisor's launch is refused without --for me,
@@ -1238,7 +1279,7 @@ def opening(nn: str, waits: list) -> None:
         if not pane:
             if not browser(r):
                 registry.release(r["n"])
-            mark(nn, r["uid"], "failed: the pane did not open.")
+            mark(nn, r["uid"], f"failed: {iterm.unopened()}")
             continue
         made[str(r["uid"])] = pane
         if planned:

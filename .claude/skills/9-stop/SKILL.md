@@ -2,7 +2,7 @@
 name: 9-stop
 description: Stops this session once nothing I asked for holds it, or ends the sessions I name, their finished files saved first. "Stop a session" and "Kill sessions 3, 4 and 5" mean this skill.
 allowed-tools: Read, Glob, Skill
-argument-hint: "[now · NN NN … · NN keep <files>] — bare checks, then stops this session; now stops it at once; numbers end those sessions; keep takes that session's files first, or all"
+argument-hint: "[now · NN NN … · NN … with MM … · dry NN … · NN keep <files>] — bare checks, then stops this session; now stops it at once; numbers end those sessions; with saves the resting sessions MM too, and they go on; dry only reads what the save meets; keep takes that session's files first, or all"
 ---
 
 # 9 — Stop
@@ -12,6 +12,8 @@ argument-hint: "[now · NN NN … · NN keep <files>] — bare checks, then stop
 `/9-stop now`, `/9-stop NN …` and your own Skill call never reach this body. Your own Skill call reaching it means the hook did not fire. Report that, and stop.
 
 Every stop first commits the files holding its session's uncommitted lines, and no other: no session waits on another's commit. It reads those alone: secrets, style, names and lean. Publishing runs after it. A red one → the stop is refused, and names it. `now`, and a session with no Claude left, end anyway: the line says what stays unsaved.
+
+`/9-stop NN NN …` saves them all in one commit, so idle sessions needing each other's files go together. A file a session at work still writes, or one red, refuses them all: nothing is saved, nobody ends. A stage's save, `with` and `dry`: `team-drive`'s `finishes.md`, under "Your own plan".
 
 The hook's line says my stop is refused → fix what it names first, at once. Then go on below.
 

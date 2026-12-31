@@ -53,7 +53,7 @@ A session is two digits, `01` through `99`.
 
 `/0-session` gives a session its digits. Without it, a session holds no ports.
 
-`.claude/lib/launch.py` decides which seat a launch takes: my advisor's `01`, a team lead's ten, a mission's, or a side number.
+`.claude/lib/launch.py` decides which seat a launch takes: my advisor's `01`, my behaviour lead's `02`, a team lead's ten, a mission's, or a side number.
 
 > **Stand-in.** A session's port, from this project's digits.
 

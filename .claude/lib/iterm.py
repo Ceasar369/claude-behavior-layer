@@ -62,6 +62,17 @@ def why() -> str:
     return FAILED[0]
 
 
+NO_ROOM = ("No room is left below the launcher's pane. Nothing opened. "
+           "Close a finished test session, then try again.")
+
+
+def unopened() -> str:
+    """Why the last pane asked did not open, in one line."""
+    if "CANNOT_SPLIT" in why():
+        return NO_ROOM
+    return "The pane did not open." + (f" iTerm said: {why()}." if why() else "")
+
+
 def tree() -> list:
     """Every window, each tab's split tree. Empty when iTerm did not answer."""
     try:

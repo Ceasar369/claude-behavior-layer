@@ -292,9 +292,9 @@ def standing(n: str, kept: dict, held: dict, mark: str) -> dict:
 
 
 def left_open(me: str, n: str, r: dict) -> dict:
-    """The wave session N sits on, an item of it ME's to answer and unanswered, told once to this session of ME; else {}."""
+    """The wave session N sits on, an item of it ME's to answer or to list, and unanswered, told once to this session of ME; else {}."""
     items, sid = waves.unvoiced(n, me), (registry.entries().get(me) or {}).get("session_id")
-    if not items or follow.mine_to_answer(me, n, r):
+    if not items or follow.mine_alone(me, n, r):
         return {}
     now, told = {"wave": follow.newest_wave(n), "items": items, "by": sid}, r.get("open") or {}
     same = all(told.get(k) == now[k] for k in ("wave", "by")) and set(items) <= set(told.get("items", []))
@@ -462,7 +462,7 @@ def filed(me: str, r: dict) -> str:
     return os.path.relpath(path, registry.ROOT) if wrote >= r.get("taken", "") else ""
 
 
-def role(file: str, r: dict, n: str = "", f: dict | None = None) -> str:
+def role(file: str, r: dict, n: str = "", f: dict | None = None, me: str = "") -> str:
     """What the seat does with one session, as its block's head says it."""
     if on_waves(file, r):
         k = follow.newest_wave(n)
@@ -499,14 +499,20 @@ def role(file: str, r: dict, n: str = "", f: dict | None = None) -> str:
     if file.endswith(follow.FILE):
         return (f"you follow it for: {r.get('for') or 'no task named'}. "
                 f"It ends when: {r.get('ends') or 'it stops, or I stop it'}")
-    return f"you drive it on: {r['topic']}" if r.get("topic") else "you drive it fully"
+    if r.get("topic"):
+        return f"you drive it on: {r['topic']}"
+    asks = f and (f["kind"] in SITS or follow.ON_YOU.match(f.get("move") or ""))
+    if asks and follow.teamed(me, n) and follow.mine_to_answer(me, n, r):
+        return ("you drive it, and I talk with it: I alone answer what it asks me, and its row joins your table, "
+                "by team-drive's Step 2")
+    return "you drive it fully"
 
 
 def seat_block(me: str, n: str, file: str, r: dict, f: dict, mark: str, late: str, first: bool) -> str:
     """One session's block in the one wait; returns its next bookmark, or "" when it keeps it."""
     # A gone one is told whole the `first` time.
     # A record keeps the title it took: the number may hold another now.
-    head = f"# {r.get('title') or n} · {role(file, r, n, f)}"
+    head = f"# {r.get('title') or n} · {role(file, r, n, f, me)}"
     if f["kind"] == "reused":
         print(f"{head}\n\nState: another session holds {n} now, {f['title']}. The wait released it.\n")
         return ""
@@ -585,7 +591,8 @@ def self_armed(me: str, sid: str, limit: int) -> int:
             os.remove(dead)
         print(f"{text.split(chr(10) + '# ', 1)[0].strip()}\n\nRead `{os.path.relpath(path, ROOT)}` whole, then act "
               "by `team-drive` Step 2. I must act, something broke or a work went live → say it. Otherwise handle it, "
-              f"and answer one plain line alone, like \"{transcripts.QUIET}\", no title and no move: "
+              f"and answer one plain line, no title and no move. Something waits on me → that line is its news, then "
+              f"Step 2's table, headed `{transcripts.TABLE}`. Nothing does → that line alone, like \"{transcripts.QUIET}\": "
               "my next message asks you for the list. "
               "Your wait arms itself again as your turn ends.", file=sys.stderr)
         return 2

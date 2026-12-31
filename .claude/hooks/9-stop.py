@@ -239,23 +239,102 @@ def untaken(numbers: list, more: dict) -> str:
     return f"{'; '.join(why)}. Nothing stopped." if why else ""
 
 
-def others(numbers: list, mine: str, more: dict | None = None) -> str:
-    """Each named session ended, one line each, its finished files saved first, and MORE of its folder."""
+def sides(words: list, mine: str | None, kept: bool, dry: bool) -> tuple:
+    """The sessions WORDS end, those after `with` they only save, then why the words do nothing, or ""."""
+    at = words.index("with") if "with" in words else len(words)
+    ending, resting = words[:at], words[at + 1:]
+    if why := refused(ending + resting, mine):
+        return [], [], why if "othing stopped" in why else f"{why} Nothing stopped."
+    ending, resting = (list(dict.fromkeys(f"{int(w):02d}" for w in side)) for side in (ending, resting))
+    if not ending or at < len(words) and not resting:
+        return [], [], ("Name the finished sessions, then `with` and the resting ones: `/9-stop 12 14 with 15 16`. "
+                        "Nothing stopped.")
+    if both := sorted(set(ending) & set(resting)):
+        return [], [], f"Session {both[0]} is named on both sides of `with`. Nothing stopped."
+    if kept and (resting or dry):
+        return [], [], "`keep` goes with neither `with` nor `dry`. Nothing stopped."
+    # A slip in a number, in a stop of a whole stage, would end or save the wrong one.
+    if (resting or dry) and (gone := [nn for nn in ending + resting if nn not in registry.entries()]):
+        return [], [], f"No session holds number {', '.join(gone)}. Nothing stopped."
+    return ending, resting, ""
+
+
+def working(numbers: list, held: dict) -> list:
+    """Those of NUMBERS whose turn still runs; a background shell alone is no turn."""
+    live = registry.claude_records()
+    return [nn for nn in numbers if registry.pid_of(held[nn])
+            and (live.get(held[nn].get("session_id")) or {}).get("status") not in ("idle", "shell")]
+
+
+def closed(nn: str, mine: str, held: dict, owned: dict) -> bool:
+    """Whether session MINE plans or drives NN, so successor.py close ends it."""
+    return owned.get(nn, ("", ""))[0] == mine or successor.driven(nn, held) == mine
+
+
+def reading(ending: list, resting: list, mine: str) -> str:
+    """What the stop of ENDING, RESTING saved too, would meet now: its own checks run, nothing saved, nobody ended."""
+    held, line = registry.entries(), f"`/9-stop {' '.join(ending + (['with', *resting] if resting else []))}`"
+    said, held_it = successor.saved(*ending, *resting, dry=True)
+    if held_it is None:
+        return f"Dry reading: nothing was saved, nobody ended. Its checks crashed, so it says nothing of {line}: {said}"
+    owned, busy, out, stays = plans.owners(held), working(ending, held), [], []
+    for nn in ending:
+        if closed(nn, mine, held, owned):
+            r = subprocess.run([sys.executable, CLOSE, "close", nn, "--by", mine, "--dry"], capture_output=True, text=True)
+            if r.returncode:
+                stays.append(nn)
+                out.append((r.stdout + r.stderr).strip())
+        elif nn in busy:
+            out.append(f"Session {nn} still works" + (": it finishes first." if resting else ": this stop ends it mid-turn."))
+    alive = any(registry.pid_of(held[nn]) for nn in ending)
+    if held_it and not resting and not alive:
+        out.append("No Claude is left there, so each ends all the same, its files unsaved.")
+        held_it = False
+    no = held_it or resting and busy or stays == ending and len(ending) == 1 and not resting
+    ends = [nn for nn in ending if nn not in stays]
+    if not no:
+        out.insert(0, (f"It ends {', '.join(ends)}." if ends else "It ends nobody.")
+                   + (f" {', '.join(stays)} stays open, its files saved." if stays else "")
+                   + (f" {', '.join(resting)} {'goes' if len(resting) == 1 else 'go'} on." if resting else ""))
+    return "\n".join([f"Dry reading: nothing was saved, nobody ended. {line} would {'be refused' if no else 'go'} now.",
+                      *out, *([said] if said else [])])
+
+
+def others(numbers: list, mine: str, more: dict | None = None, resting: list = ()) -> str:
+    """Each named session ended, one line each, its finished files saved first, and MORE of its folder.
+
+    RESTING, each session whose files go in that same save, goes on."""
     held = registry.entries()
     owned = plans.owners(held)
     lines, pids, shut = [], [], []
+    # Saved in one commit: finished sessions whose files need each other would each hold the other's.
+    group = [nn for nn in dict.fromkeys([*numbers, *resting]) if held.get(nn)]
+    if together := len(group) > 1:
+        # A stage's save ends finished sessions alone.
+        if resting and (busy := working(numbers, held)):
+            return (f"Refused {', '.join(group)}: session {', '.join(busy)} still works, so nothing was saved and nobody was "
+                    f"ended. Name it after `with`, or wait for its finish.")
+        said, held_it = successor.saved(*group, sure=bool(resting))
+        # With no Claude left in any, nobody fixes a hold: they end, as one alone does.
+        if held_it and (resting or any(registry.pid_of(held[nn]) for nn in group)):
+            again = " ".join([*numbers, *(["with", *resting] if resting else [])])
+            return (f"Refused {', '.join(group)}: their files are not all saved, so nobody was ended. Fix what holds them, "
+                    f"then `/9-stop {again}` again. An idle session holding a file → name it after `with`: its files are "
+                    f"saved too, and it goes on. `/9-stop dry {again}` reads it all first, and stops nobody.\n{said}")
+        lines += [said] if said else []
+        lines += [f"Session {nn} goes on." for nn in resting]
     for nn in numbers:
         rec = held.get(nn) or {}
         if not rec and not os.path.isdir(registry.folder(nn)):
             lines.append(f"No folder for {nn}. Nothing ended.")
             continue
-        if owned.get(nn, ("", ""))[0] == mine or successor.driven(nn, held) == mine:
+        if closed(nn, mine, held, owned):
             r = subprocess.run([sys.executable, CLOSE, "close", nn, "--by", mine,
                                 *(f"--keep={p}: {why}" for p, why in (more or {}).items())], capture_output=True, text=True)
             lines.append((r.stdout + r.stderr).strip() or f"successor.py close printed nothing, exit {r.returncode}.")
             continue
         pid = registry.pid_of(rec) if rec else 0
-        said, held_it = successor.saved(nn)
+        said, held_it = ("", False) if together else successor.saved(nn)
         # With no Claude left, nobody fixes a hold: it ends, and its line says what stays unsaved.
         if held_it and pid:
             lines.append(f"Refused {nn}: its files are not all saved, so it still runs. Session {nn} fixes what "
@@ -284,8 +363,10 @@ def main() -> None:
         "With no verb, the hook behind /9-stop. /9-stop: this session checks nothing I asked for holds it, "
         "then stops itself. /9-stop now: it stops at once, with no check. /9-stop 22 23: sessions 22 and 23 "
         "end, pane or no pane. /9-stop 22 keep briefs/ waves/: 22's two folders come to this session's reports/ "
-        "first; keep all takes its whole folder. Each first commits the files the session wrote, through 8-ship.py own: a hold "
-        "refuses the stop, but for now's and a gone session's."))
+        "first; keep all takes its whole folder. /9-stop 12 14 with 15 16: one commit takes the four's files, 12 and 14 "
+        "end, 15 and 16 go on. dry before the numbers runs that save's checks, saves nothing and ends nobody. "
+        "Each first commits the files the session wrote, through 8-ship.py own, several "
+        "sessions' in one commit: a hold refuses the whole stop, but for now's and a gone session's."))
     ap.add_argument("verb", nargs="?", choices=["after"], help="after PID PANE NN: closes the pane once Claude has gone")
     ap.add_argument("rest", nargs="*")
     cli = ap.parse_args()
@@ -316,13 +397,14 @@ def main() -> None:
         itself(args.event, "\n".join(x for x in (said, told) if x))
         return
     mine = registry.number_of(args.event.get("session_id") or "")
-    words, more = taking(words)
-    if why := refused(words, mine):
+    dry = words[0] == "dry"
+    words, more = taking(words[dry:])
+    numbers, resting, why = sides(words, mine, more is not None, dry)
+    if why := why or (untaken(numbers, more) if more is not None else ""):
         hook.done(why)
-    numbers = [f"{int(w):02d}" for w in words]
-    if more is not None and (why := untaken(numbers, more)):
-        hook.done(why)
-    hook.done(others(numbers, mine, more))
+    if dry:
+        hook.done(reading(numbers, resting, mine))
+    hook.done(others(numbers, mine, more, resting))
 
 
 if __name__ == "__main__":

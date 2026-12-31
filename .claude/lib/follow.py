@@ -221,11 +221,11 @@ def aside(me: str, nn: str, r: dict, f: dict, since: str) -> bool:
         # Named only after the Wait's first step, ME moves once that step ends, which wakes NN, never ME.
         return f["kind"] == "waits" and not names(me, STEPS.split(move)[0]) and not settled(nn)
     if f["kind"] == "asking":
-        return mine_to_answer(me, nn, r)
+        return mine_alone(me, nn, r)
     if sessions(move) or TITLED.search(move) or SUCCESSOR.search(move):
         return True
     if ON_YOU.match(move):  # in a driven session, "you" is its driver, unless I answer it myself
-        return not typed_since(me, nn, since) and (working(nn) or mine_to_answer(me, nn, r))
+        return not typed_since(me, nn, since) and (working(nn) or mine_alone(me, nn, r))
     return not MY_DRIVER.search(move)
 
 
@@ -309,6 +309,11 @@ def mine_to_answer(me: str, nn: str, r: dict) -> bool:
             or drive.state(me) == "running"):
         return False
     return ties.with_me(nn, registry.entries())
+
+
+def mine_alone(me: str, nn: str, r: dict) -> bool:
+    """Whether what driven session NN asks is mine to answer, and its driver ME never hears it: a lead lists its team's."""
+    return mine_to_answer(me, nn, r) and not teamed(me, nn)
 
 
 def stop_typed(r: dict, path: str = "") -> bool:

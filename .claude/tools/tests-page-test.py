@@ -143,8 +143,8 @@ class Drawn(unittest.TestCase):
         with open(self.tool.TOOL_LOG, "a") as f:
             f.write("".join(f"{line}\n" for line in lines))
 
-    def process(self, pid: int, parent: int, command: str) -> None:
-        self.procs[pid] = (parent, PS_START, "ttys005", command)
+    def process(self, pid: int, parent: int, command: str, start: str = PS_START) -> None:
+        self.procs[pid] = (parent, start, "ttys005", command)
 
     def assertSeen(self, line: str, got: str) -> None:
         """One row of the tab reads `line`, whole."""
@@ -651,6 +651,35 @@ class Drawn(unittest.TestCase):
         # Its helper stops it: no row.
         del self.procs[50030]
         self.assertEqual(self.panel(), [])
+
+    # Guards: a run asked at 14:10 and started at 14:20 rung slow at 14:22, another run of its session having started.
+    def test_a_run_rings_five_minutes_past_its_own_start_and_never_from_the_line(self):
+        now = lambda clock: epoch(f"2026-11-24 {clock}")
+        utc = lambda clock: time.strftime("%a %b %d %H:%M:%S %Y", time.gmtime(now(clock)))
+        queue = os.path.join(self.dir, "queue")
+        os.makedirs(queue)
+        self.process(PID["05"], 1, "claude")
+        # Three ways a run waits: a backend's own runner, a run kept outside the limit, a check. Then one through the limit.
+        asked = {50010: "node src/run/test.ts src/a.test.ts", 50020: "node ../../checks/test-limit.ts kept node --test src/b.test.ts",
+                 50030: "node ../../checks/test-limit.ts check typecheck tsc --noEmit",
+                 50040: "node ../../checks/test-limit.ts node --test src/d.test.ts"}
+        for pid, command in asked.items():
+            self.process(pid, PID["05"], command, utc("14:10:00"))
+            open(os.path.join(queue, f"1-1797635841933-{pid}"), "w").close()
+        # A sibling of the same session starts: the session's newest line is no word on the four.
+        self.process(50001, PID["05"], "node src/run/test.ts src/first.test.ts", utc("14:12:00"))
+        self.process(50002, 50001, "node --test src/first.test.ts", utc("14:21:00"))
+        self.limit(f"2026-11-24 14:21:00 · takes its turn · session 05, in code/a · {READING}")
+        self.assertEqual(self.tool.slow_runs(now("14:22:00"), 300), [])
+        self.assertEqual(len([r for r in self.tool.every() if r["kind"] == "waiting"]), 4)
+        # One gets its turn at 14:20, its place gone, and works from there.
+        for pid in asked:
+            os.remove(os.path.join(queue, f"1-1797635841933-{pid}"))
+            self.process(pid + 1, pid, "node --test src/x.test.ts", utc("14:20:00"))
+        del self.procs[50001], self.procs[50002]
+        self.assertEqual(self.tool.slow_runs(now("14:24:59"), 300), [])
+        rung = self.tool.slow_runs(now("14:25:00"), 300)
+        self.assertEqual([(nn, since) for nn, _, since, _ in rung], [("05", now("14:20:00"))] * 4)
 
     # Guards: a stale red lighting an idle session's dot, as mine to act on; an older red leaving the dot unmarked,
     # an unknown result read as a pass; a tab showing seven reds of ended sessions, six of them passed whole since,

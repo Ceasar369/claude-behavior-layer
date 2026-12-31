@@ -7,9 +7,13 @@
 # An end with no group is a state to look at, as a data set: it leads nowhere.
 # An unknown may name its `step`; the generation's `changed` names each step its round changed.
 
+import re
+
 from flow_charts import happens
 
 GROUPS = {"well": "Goes well", "fails": "Fails", "rejected": "Rejected", "hold": "On hold"}
+# My Language menu moves a way to its twin by this word: .claude/pages/scripts/prototype.js, spoken().
+SPANISH = re.compile(r"\bSpanish\b")
 # What a record naming nobody shows: the page itself, at its own address, so a walk always has a step.
 NOBODY = {"Anyone": [{"name": "The page", "asked": False, "ways": [
     {"name": "As drawn", "screens": [""], "press": "", "flows": [], "ends": []}]}]}
@@ -74,6 +78,16 @@ def walk(generation: dict) -> dict:
         if mine:
             out[person["name"]] = mine
     return out or NOBODY
+
+
+def pages(generation: dict) -> list:
+    """Each page a row on my tab's left opens, as (who, screen): every screen walked, a Spanish way left to its English one."""
+    out = []
+    for who, steps in walk(generation).items():
+        for ways in (s["ways"] for s in steps):
+            names = {w["name"] for w in ways}
+            out += [(who, x) for w in ways if not (SPANISH.search(w["name"]) and SPANISH.sub("English", w["name"]) in names) for x in w["screens"]]
+    return list(dict.fromkeys(out))
 
 
 def unnamed(chart: dict, cites: list) -> list:

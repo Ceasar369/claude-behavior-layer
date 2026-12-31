@@ -11,6 +11,8 @@ import registry
 # A team lead's plan is one file in its own folder. Queue stamps a mission `queued` before its launch;
 # the session then claims a number, written into the mission as `session` and `title`.
 PLAN = "stages.json"
+# The protocol of a mission I think through myself: its lead writes and launches it, and never drives it.
+THINKING = "protocol-a-thinking-mission"
 
 def plan(nn: str) -> dict:
     """One team lead's plan, or an empty one."""
@@ -47,6 +49,11 @@ def mission(nn: str, k: str) -> dict:
             if m.get("id") == k:
                 return m
     return {}
+
+
+def with_me(m: dict) -> bool:
+    """Whether mission M is one I think through with its session myself."""
+    return m.get("protocol") == THINKING
 
 
 def found(m: dict, held: dict, nn: str) -> dict:

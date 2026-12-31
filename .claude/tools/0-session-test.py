@@ -173,6 +173,22 @@ class SeatWork(unittest.TestCase):
         self.assertEqual(first("<task-notification>done</task-notification>", "stopped-session"), "")
         self.assertFalse(registry.number_of("stopped-session", registry.entries()))
 
+    # A ruled flow: 02 is my behaviour lead's seat, as 01 is my advisor's. An unnamed claim starts from 03.
+    def test_an_unnamed_claim_takes_3_and_my_behaviour_lead_takes_2_or_hears_who_holds_it(self):
+        event = lambda sid: {"session_id": sid, "cwd": self.top}  # noqa: E731
+        line = self.run_hook(start, said(event("themes"), "themes"))
+        print("unnamed:", line)
+        self.assertIn("renamed to 03-themes", line)
+        line = self.run_hook(start, said(event("lead"), "02", "behaviour-lead"))
+        print("behaviour lead:", line)
+        self.assertIn("renamed to 02-behaviour-lead", line)
+        self.assertEqual(self.record("02"), "lead")
+        with mock.patch.object(registry, "pid_of", lambda rec, *a: 1 if rec.get("session_id") == "lead" else 0):
+            line = self.run_hook(start, said(event("other"), "02", "behaviour-lead"))
+        print("02 held:", line)
+        self.assertIn("02 is already held by a live session", line)
+        self.assertEqual(self.record("02"), "lead")
+
 
 if __name__ == "__main__":
     unittest.main(verbosity=2)

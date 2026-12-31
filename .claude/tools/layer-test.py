@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Check layer.py finish: a settled merge is committed with the trailer, and two refusals, in a made-up project."""
+"""Check layer.py: an old copy's update after a rewrite, a settled merge's commit, and two refusals, in a made-up project."""
 
 import importlib.util
 import os
@@ -79,6 +79,31 @@ class Finish(unittest.TestCase):
         self.assertIn(LAYER.project.TRAILER, message)
         self.assertIn("checked.", said)
         self.assertFalse(self.git("rev-parse", "-q", "--verify", "MERGE_HEAD"))
+
+    # Guards: the public history rewritten, two projects' next update clashed on 224 and 225 files.
+    def test_an_old_copy_takes_a_rewritten_layer_and_keeps_its_own_lines(self):
+        public = os.path.join(self.root, ".git", LAYER.project.LAYER)
+        there = lambda *args: subprocess.run(["git", "-C", public, *args], capture_output=True, text=True, check=True)
+        self.put("theirs.md", "one\n")
+        self.git("add", ".")
+        self.git("commit", "-q", "-m", "the layer, taken")
+        subprocess.run(["git", "clone", "-q", "-b", "work", self.root, public], check=True, capture_output=True)
+        there("branch", "-m", "main")
+        self.git("remote", "add", LAYER.REMOTE, public)
+        self.git("fetch", "-q", LAYER.REMOTE, "main")
+        self.put("shared.md", "this project's\n")
+        self.git("commit", "-q", "-am", "project")
+        there("checkout", "-q", "--orphan", "fresh")
+        with open(os.path.join(public, "theirs.md"), "w") as f:
+            f.write("two\n")
+        there("commit", "-q", "-am", "one commit")
+        there("branch", "-M", "main")
+        self.assertIn("Updated", LAYER.update())
+        for name, text in (("shared.md", "this project's\n"), ("theirs.md", "two\n")):
+            with open(os.path.join(self.root, name)) as f:
+                self.assertEqual(f.read(), text)
+        self.assertEqual(self.git("replace", "-l"), "")
+        self.assertIn("Up to date", LAYER.update())
 
 
 if __name__ == "__main__":

@@ -196,11 +196,15 @@
         name(to)?.includes(to) && ways.find((way) => way.name === name(to));
     return { now, as };
   }
-  // A page's own button moved it: the page says where, and is never loaded again for it.
+  // A page's own button moved it, "at": the page says where, and is never loaded again for it. A link asks for a
+  // step, "open", loaded as a row's press loads it. One to a page not drawn says so.
   addEventListener("message", (e) => {
-    if (e.origin !== location.origin || e.data?.proto !== "at") return;
+    if (e.origin !== location.origin) return;
     const f = stageFrames().find((one) => one.contentWindow === e.source);
     if (!f) return;
+    const does = e.data?.proto;
+    if (does === "said") return live.said(String(e.data.words));
+    if (does !== "at" && does !== "open") return;
     const walk = D.WALKS[gen(cur)],
       s = String(e.data.step);
     const people = [e.data.who, who, ...Object.keys(walk)];
@@ -208,8 +212,10 @@
     if (!next || (s === step && next === who)) return;
     who = next;
     step = s;
-    f.dataset.at = frameAddress(f.dataset);
-    shown = stageKey(things());
+    if (does === "at") {
+      f.dataset.at = frameAddress(f.dataset);
+      shown = stageKey(things());
+    }
     changed();
   });
 
@@ -863,6 +869,17 @@
     if (covers()) open = false;
     startFrom();
   }
+  // A page's row opens it in each frame in view: the looks compared stay so.
+  function viewPage(k, page) {
+    ({ who, step } = page);
+    if (k !== cur) viewPair(k);
+    else {
+      if (covers()) open = false;
+      changed();
+    }
+    // Opened alone on my phone, the panel stands under the frame.
+    $("stage").scrollIntoView({ block: "nearest" });
+  }
   function showGallery(as) {
     galleryAs = as;
     if (as === "This variation") return viewPair(cur);
@@ -963,6 +980,7 @@
     }
     if (t.matches(".pk-pick")) return choose(k, g, n);
     if (t.matches(".pp-thumb")) return tick(k, n);
+    if (t.matches(".pk-row[data-step]")) return viewPage(k, t.dataset);
     if (t.matches(".pk-row,.pk-card")) return viewPair(k);
     if (t.closest("#gallery-as")) return showGallery(v);
     if (t.id === "pickbar") {

@@ -50,7 +50,7 @@ An agree passes three checks, as hard as a feedback's proof:
 
 - It breaks no rule of mine. An item asking an exception is a feedback.
 - Each file, look, field and state it names exists: search for each.
-- Each difference from my co-founder has its open point named.
+- Each point of my co-founder's was weighed, as `.claude/moments/thinking.md` rules, and each difference has its open point.
 
 One fails → a feedback. All hold → the agree's `--why` says what was checked.
 
@@ -63,6 +63,15 @@ My rulings sit in my flows' decisions, then in my agreed docs. A flow's decision
 5. Every build point goes in one side note, for the session to settle: a file, a function, a key, a tool.
 
 Outside a wave, a point is a plain answer: no wave is spent.
+
+My words to you on the wave land whole. The five points above drop none of them.
+
+1. Split my message into its points: each ask, reason, standard, doubt, and choice I leave open.
+2. Each lands under its item, in its **Fix**, never in **Source** alone. One holding for the whole wave lands in the side note's **Every item**.
+3. A doubt stays a doubt, and a choice I leave open stays open. A word like "all" or "even" is never narrowed.
+4. Your own idea is named as yours: "My advisor proposes, for you to weigh: …". It never reads as my words.
+5. Before `propose`, read my message again, sentence by sentence. One landed nowhere → add it.
+6. Your turn names each point of mine you left off the page, and why. None → it says "All your points are on the page."
 
 The session that owns the item reworks from a feedback alone. So a feedback on an item takes four bold labels, in order, each opening its line:
 
@@ -177,4 +186,4 @@ Your move is an Action naming each send, in order: "Action: on 1100, send <each 
 
 Outside a drive, my press of Send is the ruling.
 
-Never write a change yourself. Name who writes it: one session, or split in two, with why.
+Never write a change yourself. Name who writes it: one session, or one for each area that touches no other, with why.

@@ -82,7 +82,7 @@ Gone → say so, and hand me the paragraph instead: "Send to session NN.", above
 
 ## Never
 
-Never hand me a draft before `panes.py say` refuses the line.
+Never hand me a draft while its session runs. `panes.py say` types it at once, even when I typed there lately.
 
 A message I want to read first is a hand-off in chat: "Send to session NN.", above a copy block. My next "send it" sends that draft unchanged, by Step 3.
 

@@ -7,10 +7,13 @@ The shape of a control a person presses.
 A control holding words is a rectangle, its corners from the radius scale.
 Never a pill, never a circle. A glyph alone stands with no edge.
 
-A press, a row or a card hovers to the surface. One with an edge also turns
+A press or a card hovers to the surface. One with an edge also turns
 its edge orange.
 
-A link takes its sentence's size, and is underlined at rest, in its accent colour.
+A row of a list, a table or a record never fills when hovered, nor does a
+card opening a page.
+
+A link takes its sentence's size. The line under it, there at rest, is in its accent colour.
 
 A press that accepts wears the primary orange. A press that refuses or
 destroys wears the danger red. One that opens a question first wears a red

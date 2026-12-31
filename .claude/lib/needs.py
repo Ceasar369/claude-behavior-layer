@@ -10,7 +10,10 @@ import plans
 # Where each mission protocol sits, and the one a stage's tester takes. A plan naming none runs the old way.
 PROTOCOLS = "knowledge/0010-playbook/0011-teams/teams-protocols/mission-protocols"
 TESTER = "protocol-a-final-check"
-KEYS =("file", "result", "word")
+# The protocols a mission builds by: each takes one whole area, so its plan marks it `checklist`.
+BUILDS = ("protocol-a-server-mission", "protocol-a-screens-mission", "protocol-a-docs-mission",
+          "protocol-an-almanac-redraw")
+KEYS = ("file", "result", "word", "ruling")
 PLACE = "python3 .claude/tools/needs.py place {nn} {k}"
 # A team's seats, 11 to 19: a stage holding fewer missions is narrow. One written before pairs never holds more.
 CAP = 9
@@ -23,13 +26,13 @@ JOINING = ("a", "an", "and", "as", "at", "by", "for", "from", "in", "of", "on", 
 FOLD = 3
 # A mission's forecast, in minutes, by its effort.
 MINUTES = {"high": 25, "medium": 15}
-# The files one mission writes, at most. Past it, its session fills before its work ends.
+# The files a mission that only reads, searches or tests writes, at most: past it, its session fills before its work ends.
 FILES = 40
 # A name in backticks, as `both` names its function.
 TICKED = re.compile(r"`([^`\s]+)`")
 # A `result` that is a path alone: one token holding a slash or an extension.
 PATH = re.compile(r"[`'\"]?[\w./-]*(/[\w.-]+|\.[a-z]{1,5})[`'\"]?")
-SEAM = "Way through: a seam mission, as team-stages lays out, or no need."
+SEAM = "Way through: one mission when both build, a seam when neither does, or no need."
 
 
 def of(m: dict) -> list:
@@ -82,6 +85,11 @@ def _out(last: dict, i: int, upto: str = "Z") -> bool:
 def _upto(k: str) -> str:
     """The last letter mission k's stage could hand it: I for a planned name, Z for an added one."""
     return PLANNED if str(k)[1:2] <= PLANNED else "Z"
+
+
+def whole(m: dict) -> bool:
+    """Whether mission m builds one whole area by a checklist, so nothing cuts it."""
+    return m.get("checklist") is True
 
 
 def tests(m: dict) -> bool:
@@ -299,7 +307,7 @@ def _sized(where: dict) -> list:
         if not isinstance(n, int):
             if fresh:
                 out.append(f"{k} names no count of the files it writes, as `files`.")
-        elif n > FILES:
+        elif n > FILES and not whole(m):
             out.append(f"{k} writes {n} files, past {FILES}. Cut it: pieces sharing no file run side by side.")
     return out
 
@@ -307,7 +315,9 @@ def _sized(where: dict) -> list:
 def _narrow(p: dict, where: dict) -> list:
     """What refuses plan P's first stage, short of CAP before its first launch, with no word on what holds the rest."""
     # A plan counting no files was written before this rule, or runs already: it keeps going as checked.
-    if any(_launched(m) for _, m in where.values()) or not any("files" in m for _, m in where.values()):
+    # A plan that builds opens on as many sessions as it has areas.
+    # Nor is a session I think with ever cut to widen a stage.
+    if any(_launched(m) or whole(m) or plans.with_me(m) for _, m in where.values()) or not any("files" in m for _, m in where.values()):
         return []
     first = [k for k, (i, _) in where.items() if i == 0]
     behind = [k for k, (_, m) in where.items() if k not in first and set(_on(m, where)) & set(first)]
@@ -320,8 +330,8 @@ def _narrow(p: dict, where: dict) -> list:
 
 
 def minutes(m: dict) -> int:
-    """Mission m's forecast, by its effort. An effort MINUTES does not hold counts as medium."""
-    return MINUTES.get(m.get("effort"), MINUTES["medium"])
+    """Mission m's forecast, by its effort, medium when MINUTES lacks it; none for one I think through myself."""
+    return 0 if plans.with_me(m) else MINUTES.get(m.get("effort"), MINUTES["medium"])
 
 
 def chain(p: dict, stopped=frozenset()) -> tuple:
@@ -357,7 +367,7 @@ def widths(p: dict) -> list:
 
 def uneven(ms: list) -> tuple:
     """A stage's missions MS, its tester aside: the fewest and most files one writes, then each over twice the fewest."""
-    counts = {m.get("id"): m["files"] for m in ms if not tests(m) and isinstance(m.get("files"), int)}
+    counts = {m.get("id"): m["files"] for m in ms if not tests(m) and not whole(m) and isinstance(m.get("files"), int)}
     if len(counts) < 2:
         return 0, 0, [], ""
     least = min(counts, key=counts.get)
@@ -375,7 +385,7 @@ def lines(p: dict) -> list:
     out, used = [], set()
     for k, (_, m) in where.items():
         ons = _on(m, where)
-        if len(ons) != 1 or any("word" in e for e in of(m)):
+        if len(ons) != 1 or plans.with_me(m) or any("word" in e for e in of(m)):
             continue
         a = ons[0]
         first = where[a][1]
@@ -460,7 +470,7 @@ def protocols() -> list:
 
 
 def _followed(where: dict) -> list:
-    """What refuses the protocols missions name: one nobody wrote, or a tester testing nothing."""
+    """What refuses the protocols missions name: one nobody wrote, a tester testing nothing, or a builder unmarked."""
     out, known = [], protocols()
     for k, (_, m) in where.items():
         if _launched(m) or not m.get("protocol"):
@@ -470,6 +480,8 @@ def _followed(where: dict) -> list:
                        f"They are {_listed(known) or 'none yet'}.")
         elif tests(m) and not _on(m, where):
             out.append(f"{k} tests a stage, and names no mission it tests.")
+        elif m["protocol"] in BUILDS and not whole(m):
+            out.append(f"{k} builds, and its plan lacks the mark. One session builds each whole area: `checklist`, true.")
     return out
 
 
@@ -502,14 +514,17 @@ def faults(p: dict, nn: str, stopped=frozenset()) -> list:
             elif on not in where:
                 out.append(f"{k} needs {on}, and the plan holds no {on}.")
                 aside = True
-            named = [key for key in KEYS if key in e]
-            if not named:
-                out.append(f"{k}'s need on {on} names no file, result or word.")
-            elif len(named) > 1:
-                out.append(f"{k}'s need on {on} names more than one of file, result and word.")
+            kinds = [key for key in KEYS if key in e]
+            if not kinds:
+                out.append(f"{k}'s need on {on} names no file, result, word or ruling.")
+            elif len(kinds) > 1:
+                out.append(f"{k}'s need on {on} names more than one of file, result, word and ruling.")
             elif "seams" in p and "file" in e and not str(e.get("both") or "").strip():
                 out.append(f"{k}'s need on {on} names a file alone. Say the function both rewrite, as `both`, "
-                           f"or name the result {k} uses. Each writing its own lines waits on nothing: a seam.")
+                           f"or name the result {k} uses. Two that build it in one stage are one mission. Two that only read or test wait on nothing: a seam.")
+            elif "ruling" in e and on in where and (settles := _settles(where[on][1])) and _said(e["ruling"]) not in settles:
+                out.append(f"{k} waits on a ruling {on}'s objectives never hold: {e['ruling']}. "
+                           f"Name one of them, word for word: {'; '.join(settles)}")
             elif "seams" in p and _shared(k, e):
                 out.append(_shared(k, e))
         if k in loops:
@@ -544,6 +559,22 @@ def holds(p: dict) -> list:
             for k, (_, m) in _where(p).items() for e in of(m) if "word" in e]
 
 
+def _said(text) -> str:
+    """An objective's words, spacing aside."""
+    return " ".join(str(text).split())
+
+
+def _settles(m: dict) -> dict:
+    """Each objective of mission m, by its words: whether it is marked."""
+    rows = missions.objectives_text(missions.objectives_path(m.get("file") or "", m.get("id"))).split("\n")
+    return {_said(rows[i][6:]): mark == "x" for i, mark, _ in missions.objectives(rows)}
+
+
+def ruled(m: dict, e: dict) -> bool:
+    """Whether need E waits on a ruling I already made in mission m: its objective is marked, m still running or not."""
+    return "ruling" in e and _settles(m).get(_said(e["ruling"]), False)
+
+
 def waits(p: dict, k: str, stopped, checked, passed) -> list:
     """Why mission k is not ready, one line per cause; empty when it is."""
     where = _where(p)
@@ -553,7 +584,12 @@ def waits(p: dict, k: str, stopped, checked, passed) -> list:
     if m.get("session"):
         return [f"it already has session {m['session']}"]
     out, seen = [], set()
-    for on in [e.get("on") for e in of(m)]:
+    for e in of(m):
+        on = e.get("on")
+        if "ruling" in e and on in where and on != k:
+            if not ruled(where[on][1], e):
+                out.append(f"{on} has not settled: {_said(e['ruling']).rstrip('.')}")
+            continue
         if on in seen:
             continue
         seen.add(on)
@@ -658,7 +694,7 @@ def ready(p: dict, stopped, checked, passed) -> list:
 
 
 def _entry(m: dict, on: str) -> dict:
-    return next((e for e in of(m) if e.get("on") == on and "word" in e), {})
+    return next((e for e in of(m) if e.get("on") == on and ("word" in e or "ruling" in e)), {})
 
 
 def _moved(p: dict, k: str, stopped) -> dict:
@@ -713,14 +749,14 @@ def restage(nn: str, stopped=frozenset()) -> list:
 
 
 def lift(nn: str, k: str, on: str, stopped=frozenset()) -> dict:
-    """Mission k's word behind `on` deleted, then k placed; raises ValueError when k holds no such word."""
+    """Mission k's word, or ruling, behind `on` deleted, then k placed; raises ValueError when k holds neither."""
     got: dict = {}
 
     def edit(p: dict):
         m = _where(p).get(k, (0, {}))[1]
         e = _entry(m, on)
         if not e:
-            raise ValueError(f"{k} holds no word behind {on}.")
+            raise ValueError(f"{k} holds no word nor ruling behind {on}.")
         m["needs"] = [x for x in m["needs"] if x is not e]
         if not m["needs"]:
             del m["needs"]

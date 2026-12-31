@@ -55,10 +55,12 @@ def need(e: dict) -> str:
     head = f"  needs {e.get('on')}"
     if "word" in e:
         return f"{head} · held by your word: {e['word']} · lifts once {e.get('on')} stops, checked"
+    if "ruling" in e:
+        return f"{head} · your ruling: {e['ruling']} · lifts once you make it there"
     for key in ("file", "result"):
         if key in e:
             return f"{head} · {key}: {e[key]}" + (f" · both rewrite {e['both']}" if e.get("both") else "")
-    return f"{head} · names no file, result or word"
+    return f"{head} · names no file, result, word or ruling"
 
 
 def tagged(m: dict) -> str:
@@ -139,7 +141,9 @@ def wide(p: dict, by: dict) -> None:
     stages = needs.widths(p)
     for at, (i, n, held) in enumerate(stages):
         head = f"Stage {needs.stage(p, i)} holds {n} mission{'' if n == 1 else 's'}"
-        if n >= needs.CAP:
+        if any(map(needs.whole, p["stages"][i]["missions"])):
+            print(f"{head}: one for each area it builds, and its tester when it has one.")
+        elif n >= needs.CAP:
             print(f"{head}.")
         elif not held:
             print(f"{head}, short of nine: " + ("no work is left past it." if at == len(stages) - 1 else
@@ -171,7 +175,8 @@ session's folder gone), checked (from its lead's answer, answers/<id>.md, whose 
   needs.py parts NN [--from MM]  each part, what it builds, and its state: to
                                  rule, ruled, planned, building or built
   needs.py lift NN <id> <on>     id's word behind on deleted, then id placed,
-                                 once I lift the hold in chat
+                                 once I lift the hold in chat, or made the
+                                 ruling in a session with no objectives file
   needs.py pair NN [<on>...] [--tester] [--from MM]
                                  the pair the plan hands a new mission needing
                                  each on: its stage's letter, then the next
@@ -192,7 +197,8 @@ session's folder gone), checked (from its lead's answer, answers/<id>.md, whose 
                                  holding a tester, how even its files are
 
 A tester, a mission on lib/needs.py's TESTER protocol, is ready once each mission it needs has every
-objective marked: they stay open until it is green. Any other waits for each to stop, checked.
+objective marked: they stay open until it is green. A need holding a ruling lifts once the objective it
+names is marked, its session still running. Any other waits for each to stop, checked.
 
 A mission is named as lib/plans.py's tag() names it, mission AC. A plan written before pairs carries
 its id beside it where a command takes one: mission 05, A5. A move keeps every id.

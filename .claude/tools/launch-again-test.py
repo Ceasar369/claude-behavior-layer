@@ -13,11 +13,15 @@ from unittest.mock import patch
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, os.path.join(os.path.dirname(HERE), "lib"))
 import accounts  # noqa: E402
+import heavy  # noqa: E402
 import launch  # noqa: E402
 import needs  # noqa: E402
 import panes  # noqa: E402
 import plans  # noqa: E402
 import registry  # noqa: E402
+
+# No launch here waits on this Mac's real test line.
+heavy.queued = lambda: 0
 
 
 def tool(name: str, as_: str):

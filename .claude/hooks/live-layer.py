@@ -128,6 +128,16 @@ def shipped(rel: str) -> bool:
     return said.returncode == 0 and not said.stdout.strip()
 
 
+def clashing(rel: str) -> bool:
+    """Whether an open merge clashes on REL: every session meets it broken already, and only an edit mends it."""
+    try:
+        said = subprocess.run(["git", "ls-files", "--unmerged", "--", rel], cwd=hook.ROOT, capture_output=True, text=True,
+                              timeout=5)
+    except (OSError, subprocess.SubprocessError):
+        return False
+    return said.returncode == 0 and bool(said.stdout.strip())
+
+
 def named(transcript: str, rel: str) -> bool:
     """Whether my latest message names REL, or its file's name, or says yes to a Ruling naming it."""
     import yes
@@ -156,7 +166,7 @@ def main() -> None:
     held = registry.entries()
     nn = registry.number_of(event.get("session_id") or "", held) or "NN"
     hook.answering = "PreToolUse"
-    if fix.layer(rel) and not copy:
+    if fix.layer(rel) and not copy and not clashing(rel):
         hook.done(f"Refused: {rel} is a live layer file. Every running session would meet this edit at "
                   f"its next call. Edit it in your copy: {os.path.join(fix.home(hook.ROOT, nn), rel)}. "
                   f"No copy yet: python3 .claude/tools/fix.py copy {nn}. Then fix.py check {nn}. "

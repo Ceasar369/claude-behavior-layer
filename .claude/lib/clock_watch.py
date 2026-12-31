@@ -87,7 +87,7 @@ def wake(found: dict) -> str:
     if not seats:
         return "No session started: no pane to open beside."
     r = subprocess.run([sys.executable, os.path.join(TOOLS, "launch.py"), "session", "--name", f"{found['id']} finding",
-                        "--work", WORK, "--from", seats[0], "--message", found["ask"]], capture_output=True, text=True)
+                        "--work", WORK, "--pressed", "--from", seats[0], "--message", found["ask"]], capture_output=True, text=True)
     said = (r.stderr if r.returncode else r.stdout).strip().splitlines()
     return f"Session {said[-1]} started on it." if not r.returncode and said else \
         f"No session started: {said[-1] if said else 'launch.py said nothing'}"

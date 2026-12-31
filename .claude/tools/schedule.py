@@ -9,11 +9,13 @@ import signal
 import subprocess
 import sys
 import threading
+import time
 
 sys.path.insert(0, os.path.join(
     os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "lib"))
 import drive  # noqa: E402
 import finish  # noqa: E402
+import heavy  # noqa: E402
 import iterm  # noqa: E402
 import launch  # noqa: E402
 import needs  # noqa: E402
@@ -27,6 +29,8 @@ import successor  # noqa: E402
 TRIES = finish.TRIES
 # What a scheduled page's after key holds once a fire leaves missions on it.
 NEEDS = "needs"
+# Each page whose fire waits for room in this Mac's test line, and whether it stood scheduled.
+WAITS: dict = {}
 # A refusal's last line.
 NOTHING = "Nothing was written."
 USAGE = """\
@@ -58,22 +62,27 @@ logged out, gives way, and its line says so. Rows not ready stay, the page
 scheduled again. A row that never claims its number launches again, three
 tries in all; one waiting at a dialog never does, since only my hand
 answers it. Each mission launched joins its team lead's drive, through
-lib/successor.py's take(). It exits lib/drive.py's LAUNCHED once every row
+lib/successor.py's take(), but one I think through with its session: its lead
+hears its stop alone. It exits lib/drive.py's LAUNCHED once every row
 launched, else 1. A fire ended by a signal fails the rows still booting, so
-the page is not left locked."""
+the page is not left locked. While more than four runs wait in this Mac's
+test line, a fire of a new builder waits first, says so in one line, and goes
+by itself once four or fewer do; my newest words asking a launch go at once,
+and so does my own press."""
 
 
-def unschedule(lp, nn: str) -> None:
-    """Take the key out of NN's launch.json. Its rows stay as they are."""
+def unschedule(lp, nn: str) -> bool:
+    """Take the key out of NN's launch.json, its rows as they are; whether it held one."""
     with lp.LOCK:
         try:
             d = lp.whole(nn)
         except lp.Unreadable:
-            return
+            return False
         if lp.AFTER not in d:
-            return
+            return False
         del d[lp.AFTER]
         lp.put(nn, d)
+        return True
 
 
 # ---- the fire --------------------------------------------------------------------
@@ -147,11 +156,13 @@ def sort(rows: list, left: dict, n: int, lines: dict, kept: list, opened: dict) 
 
 
 def takes(nn: str, missions: list) -> list:
-    """Team lead NN takes each launched mission's session, one by one; a line for each refused."""
+    """Team lead NN takes each launched mission's session, one by one, never one I think with; a line for each refused."""
     # One by one, so a refusal holds back no other.
     became = {k: n for n, (lead, k) in plans.owners(registry.entries()).items() if lead == nn}
     out = []
     for k in missions:
+        if plans.with_me(plans.mission(nn, k)):
+            continue
         n = became.get(k)
         if not n:
             out.append(f"{k} not taken: no session holds its title yet")
@@ -160,15 +171,51 @@ def takes(nn: str, missions: list) -> list:
     return out
 
 
+def held(nn: str, scheduled: bool) -> None:
+    """Wait for room in this Mac's test line, unless my newest words to the firing session ask a launch."""
+    # The page stays unscheduled meanwhile, so my own press launches at once. A wait cut short schedules it again.
+    wanted = page.tool("launch").wanted
+    me = registry.number_of(os.environ.get("CLAUDE_CODE_SESSION_ID", "")) or ""
+    WAITS[nn] = scheduled
+    heavy.room(lambda: wanted(me))
+    while launch.running(nn):  # my own press launches there now
+        time.sleep(1)
+    del WAITS[nn]
+
+
+def cut_short(lp, nn: str) -> None:
+    """NN's fire ended by a signal: its booting rows fail, or, still waiting for room, its page is scheduled again."""
+    # A waiting fire booted nothing: a row booting then is my press's, and stays.
+    if nn not in WAITS:
+        lp.unboot(nn)
+    elif WAITS[nn] and not launch.running(nn):
+        with lp.LOCK:
+            lp.put(nn, {**lp.whole(nn), lp.AFTER: NEEDS})
+
+
 def fire(nn: str, lp=None) -> tuple:
     """Launch session NN's launch page, as my Launch press does: each row's line, and whether all launched."""
     lp = lp or page.tool("launch-page")
-    unschedule(lp, nn)
+    scheduled, pressed = unschedule(lp, nn), []
     # A planned move is applied only by the user's own Launch press.
     if lp.moves(nn):
         return [f"Session {nn}'s planned moves need your press of Launch."], False
     with lp.LOCK:
         rows = lp.load(nn)
+    going = lp.takes(nn, rows)
+    if any(launch.builds(r) for r in going):
+        held(nn, scheduled)
+        with lp.LOCK:
+            rows = lp.load(nn)
+        # What my press launched meanwhile joins the lead's drive as the fire's do.
+        left = {r.get("mission") for r in rows}
+        owned = {k for lead, k in plans.owners(registry.entries()).values() if lead == nn}
+        pressed = [k for r in going if (k := r.get("mission")) in owned - left]
+        if pressed and not lp.takes(nn, rows):
+            if any(r.get("mission") for r in rows):
+                with lp.LOCK:
+                    lp.put(nn, {**lp.whole(nn), lp.AFTER: NEEDS})
+            return [f"{k} launched by your press" for k in pressed] + takes(nn, pressed), True
     if not rows:
         return [f"Session {nn}'s launch page holds no row."], False
     # The page's go() keeps each pane it opens to itself. Its place is
@@ -221,7 +268,8 @@ def fire(nn: str, lp=None) -> tuple:
             if any(r.get("mission") for r in now + back):
                 lp.put(nn, {**lp.whole(nn), lp.AFTER: NEEDS})
         out = [lines[r["uid"]] + "".join(f"; {w}" for w in launch.SAID.get(r["uid"], [])) for r in fired]
-        out += takes(nn, [r["mission"] for r in fired
+        out += [f"{k} launched by your press" for k in pressed]
+        out += takes(nn, pressed + [r["mission"] for r in fired
                           if r.get("mission") and lines[r["uid"]].startswith(f"{tag(r)} launched")])
         return out, all(lines[r["uid"]].startswith(f"{tag(r)} launched") for r in fired)
     finally:
@@ -282,7 +330,7 @@ def main() -> None:
     # A signal can land while this thread holds the page's lock, so another
     # thread fails the rows still booting.
     def cut(*_):
-        threading.Thread(target=lambda: (lp.unboot(nn), os._exit(1)), daemon=True).start()
+        threading.Thread(target=lambda: (cut_short(lp, nn), os._exit(1)), daemon=True).start()
 
     for sig in (signal.SIGTERM, signal.SIGINT, signal.SIGHUP):
         signal.signal(sig, cut)

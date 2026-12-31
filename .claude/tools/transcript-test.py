@@ -25,6 +25,7 @@ import ports  # noqa: E402
 import registry  # noqa: E402
 import successor  # noqa: E402
 import transcripts  # noqa: E402
+import typist  # noqa: E402
 import wake  # noqa: E402
 import waves  # noqa: E402
 
@@ -110,7 +111,6 @@ class WorkingTest(Seat):
     # Guards: a session asked a Ruling to push while I decided pushing with another, and one drafted words
     # for a session while I worked with it.
     def test_a_session_i_typed_in_lately_is_held_and_a_typed_line_never_counts(self):
-        import typist
         now = time.mktime((2026, 12, 9, 15, 0, 0, 0, 0, -1))
         at = lambda minutes: time.strftime(transcripts.STAMP, time.localtime(now - minutes * 60))
         said = {"11": [("User", "", ["remain idle, I deal with pushing here"], at(10)),
@@ -519,6 +519,80 @@ class MissedTest(unittest.TestCase):
             said = self.waited(lambda: self.status("waiting"))
         self.assertTrue(said.startswith("Woke on 11."), said)
         self.assertIn("11 · blocked", said)
+
+
+class TypedIntoTest(MissedTest):
+    """Seat 01 waits on 11 for real, 01's own line typed into 11 since its bookmark, as a driver's answer is."""
+
+    test_an_ask_or_a_status_moved_wakes_its_lead_before_the_limit = None
+
+    def setUp(self):
+        super().setUp()
+        for p in (patch.object(typist, "path", lambda nn: os.path.join(self.work.name, f"typed-{nn}.jsonl")),
+                  patch.object(wait_tool, "GRACE", 0.5)):
+            p.start()
+            self.addCleanup(p.stop)
+        with open(typist.path("11"), "w") as f:
+            f.write(json.dumps({"at": time.strftime(transcripts.STAMP, time.localtime(time.time() - 60)), "by": "01",
+                                "line": typist.digest("Go on.")}) + "\n")
+        self.write({"type": "user", "uuid": "u9", "origin": {"kind": "human"},
+                    "message": {"role": "user", "content": "Go on."}},
+                   *({"type": "assistant", "uuid": f"w{i}", "message": {"role": "assistant", "content": [
+                       {"type": "tool_use", "id": f"w{i}", "name": "Bash", "input": {"command": "ls"}}]}}
+                     for i in range(2000)))
+
+    def ends(self, words: str) -> None:
+        """11's turn ends on these words."""
+        self.write({"type": "assistant", "uuid": "a2", "message": {"role": "assistant", "content": [
+            {"type": "text", "text": f"# Built\n\n**Your move**\n\n{words}"}]}},
+                   {"type": "system", "subtype": "turn_duration", "durationMs": 3874})
+        self.status("idle")
+
+    def fails(self, error: str, words: str) -> None:
+        """11's turn ends on an API error."""
+        self.write({"type": "assistant", "uuid": "a2", "isApiErrorMessage": True, "error": error,
+                    "message": {"role": "assistant", "content": [{"type": "text", "text": words}]}},
+                   {"type": "system", "subtype": "turn_duration", "durationMs": 9})
+        self.status("idle")
+
+    def i_type(self) -> None:
+        """A line of mine reaches 11, its typing kept by no program."""
+        self.write({"type": "user", "uuid": "u10", "origin": {"kind": "human"},
+                    "message": {"role": "user", "content": "Leave this one to me, I look at it now."}})
+
+    # Guards: a wait that reads only what is new missing a finish it woke on when it read each conversation whole.
+    def test_each_finish_wakes_its_driver(self):
+        for state, then in (
+                ("done", lambda: self.ends("Action: stop this session. Type `/9-stop`.")),
+                ("asking", lambda: self.ends("Ruling: grant line 7 of that file.")),
+                ("waits", lambda: self.ends("Wait: session 01 reads my results.")),
+                ("blocked", lambda: self.status("waiting")),
+                ("error", lambda: self.fails("server_error", "API Error: 529 overloaded")),
+                ("capped", lambda: self.fails("rate_limit", "You've hit your limit")),
+                ("full", lambda: self.fails("invalid_request", "Prompt is too long")),
+                ("gone", lambda: os.remove(os.path.join(self.sessions, f"{self.pid}.json"))),
+                ("stopped", lambda: os.remove(os.path.join(registry.folder("11"), registry.RECORD))),
+                ("yours", self.i_type)):
+            with self.subTest(state):
+                fresh(self)
+                said = self.waited(then)
+                self.assertTrue(said.startswith("Woke on 11."), said)
+                self.assertIn(f"11 · {state}", said)
+
+    # Guards: session 10's wait on half a core for an afternoon, each of eight conversations read whole at each change of one.
+    def test_a_change_reads_what_is_new_alone(self):
+        loads, read = [], json.loads
+
+        def works():
+            for i in range(10):
+                self.write({"type": "assistant", "uuid": f"n{i}", "message": {"role": "assistant", "content": [
+                    {"type": "tool_use", "id": f"n{i}", "name": "Bash", "input": {"command": "ls"}}]}})
+                time.sleep(0.05)
+            self.ends("Ruling: grant line 7 of that file.")
+        with patch.object(json, "loads", side_effect=lambda *a, **k: loads.append(1) or read(*a, **k)):
+            self.waited(works)
+        # Its 2,000 records are read whole once by each of its two readers, and once more to say what woke it.
+        self.assertLess(len(loads), 4 * 2000)
 
 
 class OutputTest(unittest.TestCase):

@@ -7,7 +7,7 @@ argument-hint: "[the scope] — omit for the work in hand, or to fold my answers
 
 # Clarify Items
 
-An item is one of two kinds. A ruling item is one thing I rule on. An explaining item shows me one idea, or what exists today, and rules nothing. A wave may mix both. Every item a wave shows is new.
+An item is one of two kinds. A ruling item is one thing I rule on. An explaining item shows me one idea, or what exists today, and rules nothing. Every item a wave shows is new.
 
 `python3 .claude/tools/clarify-page.py` keeps the wave file. Never Write or Edit a wave file. My answers come through `answers`, never the file.
 
@@ -19,7 +19,9 @@ An item is one of two kinds. A ruling item is one thing I rule on. An explaining
 
 What the work needs ruled now, and nothing to fill the round. Settled, or not mine, by `.claude/moments/thinking.md` under "Settled is decided by the session" → no item.
 
-The most critical first: the item whose answer settles, drops or narrows the most others. Then foundations, the happy path, and the weightiest, up to the cap `wave` holds. An item that exists only if another passes waits for the next round. Easy rulings that depend on each other fold into one item.
+A wave holds one subject: the whole, or one of its parts. Two parts are two waves, never joined under a wider question. The next waits, as `.claude/moments/thinking.md` rules under "One subject at a time".
+
+The general first: the whole's wave, then each part's, the part before its details. On one level, the most critical: the item whose answer settles, drops or narrows the most others. Two explaining items at most open the rulings, each one I need to rule. `wave` holds the cap. An item that exists only if another passes waits for the next round. Easy rulings that depend on each other fold into one item.
 
 One that builds on another sits after it, as its `after`. A wait names what it waits on, then its need, in one of three forms:
 
@@ -31,45 +33,49 @@ One that builds on another sits after it, as its `after`. A wait names what it w
 
 ```
 after: item 1 · result: its ruling on what a booking does
-after: item 1 · file: .claude/tools/drive.py
-after: item 1 · held by your word alone
 ```
 
 No need named → it waits on nothing.
 
-What comes next is never an item. It opens the wave, above its first item, as `next:`. Its first line says how many waves come. Its further lines, indented two spaces, are a table: each wave, its items as questions in a few words, and what it waits on, in the forms above: `wave 2 · result: …`. Only what my ask still needs is a next wave: no measuring later, no idea of yours. None → no `next:` line. In chat, one line under the items says it.
+What comes next is never an item. It opens the wave, as `next:`. Its first line says how many waves come. Its further lines are a table: each wave, its question, and what it waits on, in the forms above: `wave 2 · result: …`. Only what my ask still needs is a next wave. None → no `next:` line. In chat, one line under the items says it.
 
-## Step 3 — What each field holds
+## Step 3 — What every item holds
 
 | Field | What it holds |
 |---|---|
 | `## ` and the title | What my agree means |
 | `question` | Exactly what is ruled |
-| `decision` | What the title cannot say, in short lines. Optional |
-| `why` | Its first line is the reason, naming one of my axes, in `knowledge/0010-playbook/0013-thinking/the-thinking-axioms.md`. Up to three facts follow |
-| `wrong` | The one fact that flips it, in one line. Never a fact a file settles |
-| `instead` | Each real alternative, one line, and why not |
-| `out` | What a reader expects, and agree leaves out |
+| `why` | Its first line is the reason, naming one of my axes, in `knowledge/0010-playbook/0013-thinking/the-thinking-axioms.md`. Up to three facts may follow |
 | `sources` | Each file it rests on |
-| `show` | Its pictures |
 
-A purpose I stated is quoted in each item it serves.
+Each sentence, the title too, keeps `CLAUDE.md`'s limit. `wave` refuses what breaks these.
 
-## Step 4 — Show only what the item needs
+## Step 4 — The tool belt
 
-A ruling item always takes `question`, `why`, `wrong`, `sources`, and two pictures in `show`: a chart, its case walked as boxes, then a comparison table, what is proposed beside today. Each sentence, the title too, keeps `CLAUDE.md`'s limit. `wave` refuses what breaks these.
+An item holds what I need to answer its question, and nothing else. Each tool comes out when its line is true, alone or with others. None is owed. None pushes another out.
 
-Each condition met adds its one field. Nothing else shows.
+| Tool | Its field | It comes out when |
+|---|---|---|
+| Comparison table | `show` | Two sides or more differ on what I weigh: before, today, a peer, my co-founder, the proposal |
+| Two pictures, a pair | `show` | Both pages exist, and their look matters. One pair for each two compared, even beside a table |
+| Prototype | None: `4-prototype` runs first | I have never seen the page. Its item waits until I opened it |
+| Chart | `show` | Steps follow in order, and I need their path to answer |
+| Table of dates | `show` | The answer changed, and that matters: one was reversed, or never built |
+| Tree | `show` | It turns on where files live |
+| Explaining item | Its own item, Step 4b | I must understand an idea before I rule |
+| Exact words | `today` | It turns on a line's words, quoted |
+| My words | `from` | It comes from my feedback, or a purpose I stated |
+| What the title cannot say | `decision` | Agree means more. Short lines |
+| Wrong if | `wrong` | Something no file settles would flip my answer |
+| Instead | `instead` | A real alternative could win. One line, and why not |
+| Left out | `out` | I would think agree covers it, and it does not |
 
-| When it | Add |
-|---|---|
-| turns on steps in order | its chart walks them, never a table |
-| turns on where files live | a tree in `show`, under its chart |
-| compares anything else point by point | one more table in `show` |
-| changes what a person sees | where I open its picture. None exists → it is made first, in an earlier wave. A flows group lists its looks once, as `protocol-a-group-of-flows.md` rules. I asked to see it → the picture comes next |
-| turns on a line's exact words | `today`, quoting it |
-| has a real alternative | `instead` |
-| comes from my feedback | `from`, the words of mine it came from |
+Then read the item cold:
+
+1. A tool whose line is false goes. A sentence its pictures already say goes.
+2. Sides that differ, or an answer that changed, told in sentences or left out → its table comes out.
+
+A flows group lists its unseen looks once, as `protocol-a-group-of-flows.md` rules.
 
 How each picture is drawn: `pictures.md`, beside this file.
 
@@ -83,18 +89,16 @@ Result: the room is held`"]:::done
 
 ## Step 4b — An explaining item
 
-One idea per item, in the order I need them. Each builds on the one before.
+One idea per item, each building on the one before.
 
 | Its part | What it holds |
 |---|---|
-| `kind` | `explaining`, always |
+| `kind` | `explaining` |
 | The title | the idea's takeaway, as one plain sentence. Never Yes or No |
 | `question` | the one thing this item answers, as I would ask it |
-| `decision` | the answer, told in short lines: one real case, walked from end to end |
-| `show` | its chart, always, walking its real case; a table once it sets two things side by side; any other picture Step 4's table asks |
-| `sources` | each file read |
+| `decision` | the answer, told in short lines, on one real case |
 
-It takes no `why`, `wrong` or `instead`: `wave` refuses them.
+It takes the belt's pictures, and `sources`, but no `why`, `wrong` or `instead`: `wave` refuses them.
 
 My Understood is its agree. It rules nothing: nothing is built, kept as a rule, or written from it.
 
@@ -143,18 +147,8 @@ No number → run `0-session` first.
 python3 .claude/tools/clarify-page.py wave NN <<'EOF'
 ## Yes. A job stops after three tries.
 question: Does a job stop retrying?
-decision: The fourth try goes to the dead-letter table.
 why: A mistake in one row stops costing tries.
-wrong: Outages outlast three tries.
-out: An alert on the dead-letter table.
-show: ```mermaid
-  flowchart TB
-    F[A try fails]:::session --> T{Third try?}
-    T -- yes --> D[(dead_letters)]:::done
-    T -- no --> F
-  ```
-  Figure: A job stops on its third failed try.
-  | Point | Today | Proposed |
+show: | Point | Today | Proposed |
   |---|---|---|
   | Tries | No limit | Three {New} |
   | A failed job | Runs again | Waits in `dead_letters` {New} |
@@ -177,7 +171,7 @@ A driver's or a session's row rides the wave's own line, addressed to my advisor
 
 ### In chat
 
-One line per item, under the wave's numbers: `**N · its title**`, bold, alone on its line. Nothing else of it is written twice.
+One line per item, under the wave's numbers: `**N · its title**`, bold, alone on its line.
 
 Never ask which to start with. I rule in prose, in my own order.
 

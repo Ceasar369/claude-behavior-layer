@@ -12,6 +12,7 @@ import time
 
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "lib"))
 import advising  # noqa: E402
+import night  # noqa: E402
 import registry  # noqa: E402
 import roads  # noqa: E402
 import successor  # noqa: E402
@@ -84,12 +85,13 @@ def main() -> None:
         fix = ENFORCE if CORRECTION.search(prompt) and not buttoned(prompt) else ""
         clock = time.strftime("My clock reads %H:%M, %A %-d %B. Every time you write is on it, never UTC.")
         nn = registry.number_of(event.get("session_id") or "")
-        night = morning(registry.entries().get(nn or "", {}).get("title", "")) if nn else ""
+        checks = morning(registry.entries().get(nn or "", {}).get("title", "")) if nn else ""
         driver = closer(nn) if nn else ""
+        sleep = night.hear(nn, prompt) if nn else ""
         quiet = handled(event.get("transcript_path") or "", prompt)
         print(json.dumps({"hookSpecificOutput": {
             "hookEventName": "UserPromptSubmit",
-            "additionalContext": " ".join(x for x in (night, LINE, held, more, fix, driver, quiet, clock) if x)}}))
+            "additionalContext": " ".join(x for x in (checks, sleep, LINE, held, more, fix, driver, quiet, clock) if x)}}))
 
 
 if __name__ == "__main__":

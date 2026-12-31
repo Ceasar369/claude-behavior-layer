@@ -28,6 +28,8 @@ ENDS = ("", ".ts", ".tsx", ".js", ".mjs", ".json")
 BESIDE = ("package.json", ".env.example", os.path.join("src", "run", "test.ts"))
 # What a test of my own tools reads: their three folders, whole. page.py loads tools by a name it never writes.
 TOOLS = (".claude/tools/", ".claude/hooks/", ".claude/lib/")
+# What a test no lane names reads once it names the project's root, as the almanac's do: every file a chart cites.
+ALL = "code/"
 # A package's two checks, as code/checks/test-limit.ts logs them.
 KINDS = ("typecheck", "lint")
 USAGE = """\
@@ -50,7 +52,9 @@ and folder one names by its own address, its package's package.json,
 project.py's LANES, which code/checks/lanes.ts holds. One reached file that
 reads a path it never names, starts a program, or imports a missing file,
 and the whole lane counts instead. A package no lane names is its own lane:
-its folder, and the root files every lane names.
+its folder, and the root files every lane names. A file in neither, as a
+layer's vendors, takes the first lane its change runs. A test of one naming the
+project's root, itself or through an import, reads the whole of code/ instead.
 
 Change is each file's own time on disk, so any tool's edit counts as a
 hand's does; a file added to or deleted from a folder it reads shows in that
@@ -87,8 +91,27 @@ def reads(path: str, held: list) -> list:
             out += [run for run in lane.get("runs", []) if run not in out]
     if not out and held and (home := package(path)):
         shared = set.intersection(*({run for run in lane.get("runs", []) if not run.startswith("code/")} for lane in held))
-        out = [home + "/", *sorted(shared)]
-    return out
+        out = [ALL if from_root(path) else home + "/", *sorted(shared)]
+    # A layer's vendors sit in no lane's folder and no package: the first lane they run counts.
+    return out or next((lane["runs"] for lane in held if any(run.endswith("/") and path.startswith(run) for run in lane.get("runs", []))), [])
+
+
+def from_root(path: str) -> bool:
+    """Whether the test file, or a file its imports reach, names the project's root, and so may read any file under it."""
+    seen, todo = {path}, [path]
+    while todo:
+        by = todo.pop()
+        try:
+            with open(os.path.join(ROOT, by), errors="ignore") as f:
+                text = f.read()
+        except OSError:
+            continue
+        if any(named(by, spec) == "./" for spec in ADDRESS.findall(text)):
+            return True
+        more = {got for spec in IMPORT.findall(text) if (got := named(by, spec)).endswith(CODE)} - seen
+        seen |= more
+        todo += more
+    return False
 
 
 def package(path: str) -> str:
@@ -180,7 +203,7 @@ def verdict(path: str, nn: str, runs: list, held: list, changed=newest) -> tuple
         return False, "no lane names it"
     tool = path.startswith(".claude/")
     files, folders, wide = ([], [], "") if tool else own(path)
-    at, name = changed(paths if wide or tool else files + folders + [p for p in paths if not p.endswith("/")])
+    at, name = changed(paths if wide or tool or ALL in paths else files + folders + [p for p in paths if not p.endswith("/")])
     if not name:
         return False, "none of what it reads is found on disk"
     if at > last["at"]:

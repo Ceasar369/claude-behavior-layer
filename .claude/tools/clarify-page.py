@@ -30,6 +30,7 @@ import registry
 import sent as pics
 import sentences
 import serve
+import shot_path
 import successor
 # The wave file's own reading and writing, lib/waves.py's. Each name stays
 # this tool's too, for the files that read a wave through it.
@@ -56,8 +57,9 @@ wave numbers each item and writes .claude/state/sessions/NN/waves/wave-N.md:
 "## " and its title, which is the answer.
 wave and fix refuse an item whose title, or any sentence, runs past ten
 words, as hooks/turn-shape.py counts them, a Why past three facts or
-naming none of my axes, a ruling item missing its why, its wrong or its
-comparison table, and a table of steps: steps in order take a chart.
+naming none of my axes, a ruling item missing its why, and a table of
+steps: steps in order take a chart. No picture is owed: clarify-items'
+belt says when each comes out.
 A ruling item may carry its phase1: what a person sees change in the first release.
 A field's first line sits after its name, every further line indented two
 spaces. No --then types /clarify-items-fold on Send.
@@ -71,8 +73,9 @@ row: line, never my side note.
 
 A fence in a field draws as itself: ```mermaid as a chart, a table as rows,
 any other as text. The first line under a chart or a table is its title,
-"Figure: …"; wave refuses a chart with none. How each is drawn:
-.claude/skills/clarify-items/pictures.md.
+"Figure: …"; wave refuses a chart with none. ```pair names two pictures of
+a walk, the old page then the new. Any of them stand together. How each is
+drawn: .claude/skills/clarify-items/pictures.md.
 
 A session that gives me its opinion puts each verdict under its item,
 with propose, which then reads the wave again and says the verdict landed.
@@ -131,6 +134,34 @@ def untitled(it: dict) -> bool:
                 return True
     return False
 
+# One line of a ```pair fence: a picture of some session's walk/, then the part it opens on, its left, top and width.
+PAIRED = re.compile(r"(\.claude/state/sessions/(\d{2})/walk/\S+\.png) at (\d+),(\d+),(\d+)")
+# A pair, whole in its field: its fence, its lines, its fence.
+PAIR = re.compile(r"^```pair[^\S\n]*\n(.*?)^```", re.M | re.S)
+
+def paired(text: str) -> list:
+    """Each picture a pair's lines name, as {path, nn, left, top, wide, shot}; a line naming none is None."""
+    out = []
+    for line in lines(text):
+        m = PAIRED.fullmatch(line)
+        out.append(m and {"path": m[1], "nn": m[2], **{k: int(v) for k, v in zip(("left", "top", "wide"), m.groups()[2:])},
+                          "shot": page.tool("walk-shots-page").shot(os.path.join(registry.ROOT, m[1]))})
+    return out
+
+def unpaired(text: str) -> str:
+    """Why a pair cannot be drawn, or ""."""
+    found = paired(text)
+    if len(found) != 2 or None in found:
+        return ("a pair not written as two lines, the old page then the new, each: "
+                ".claude/state/sessions/NN/walk/<its picture>.png at <left>,<top>,<width>")
+    for p in found:
+        if not p["shot"]:
+            return f"a pair naming no picture: {p['path']}"
+        wide, high = p["shot"]["size"]
+        if not p["wide"] or p["left"] + p["wide"] > wide or p["top"] >= high:
+            return f"a pair opening past its edge: {p['path']} is {wide} by {high}"
+    return ""
+
 def whole(it: dict) -> str:
     """An item's title as written: parse() split it at its first "·"."""
     return it["n"] if it["title"] == it["n"] else f"{it['n']} · {it['title']}"
@@ -140,7 +171,7 @@ def prose_sentences(lines):
 
 def unfit(it: dict, title: str) -> str:
     """Why an item cannot go on a wave, or "". Its words count as hooks/turn-shape.py counts a turn's."""
-    kind, show = it.get("kind"), it.get("show") or ""
+    kind = it.get("kind")
     if not it.get("question"):
         return f"'{title}' needs a question."
     next_item = it["question"].strip() == NEXT
@@ -151,25 +182,16 @@ def unfit(it: dict, title: str) -> str:
             if it.get(k):
                 return (f"'{title}' is an explaining item, and carries a {k}. It rules nothing: "
                         "a choice of mine is its own ruling item, after it.")
-    elif not next_item and (gone := [k for k in ("why", "wrong") if not (it.get(k) or "").strip()]):
-        return (f"'{title}' is a ruling item with no {' and no '.join(gone)}. A recommendation with no case "
-                f"is an opinion: write {' and '.join(gone)}, why it holds and the one fact that flips it.")
+    elif not next_item and not (it.get("why") or "").strip():
+        return f"'{title}' is a ruling item with no why. A recommendation with no reason is an opinion: write why it holds."
     if untitled(it):
         return (f"'{title}' has a picture with no title. Its title, what it shows and how to read it, "
                 "is the first line under its fence: Figure: …")
-    # I read a chart far faster than lines. Every item carries one.
-    if not next_item and "```mermaid" not in show:
-        return (f"'{title}' has no chart. Every item carries one, in its show: a `mermaid` fence opening "
-                "`flowchart TB`, its Figure line under it.")
-    tables = [(k, rows) for k in GIVEN if "|" in (it.get(k) or "")
-              for _, _, rows in pictures.tables(it[k].split("\n"))]
-    if any(pictures.steps(rows) for _, rows in tables):
+    if why := next(filter(None, map(unpaired, PAIR.findall(it.get("show") or ""))), ""):
+        return f"'{title}' has {why}."
+    if any(pictures.steps(rows) for k in GIVEN if "|" in (it.get(k) or "")
+           for _, _, rows in pictures.tables(it[k].split("\n"))):
         return f"'{title}' has a table of steps. Steps in order take a chart, a `mermaid` fence opening `flowchart TB`."
-    # Every ruling picks against something. I read that in columns, open under the chart, never in folded lines.
-    if not kind and not next_item and not any(pictures.compares(rows) for k, rows in tables if k == "show"):
-        return (f"'{title}' compares nothing. A ruling item carries a comparison table in its show, under its chart: "
-                "`| Point | Today | Proposed |`, with a Peers column once peers were read, a My co-founder column "
-                "once my co-founder answered, or Instead where nothing exists today. Then its Figure line.")
     if (count := sentences.title_words(title)) > SHORT:
         return f"'{title}' has a title of {count} words. The title is the answer: cut it to {SHORT} words or fewer."
     for k in ("question", "phase1", "decision", "why", "wrong", "out"):
@@ -919,8 +941,31 @@ def drawn(nn: str) -> str:
             keys.append('<span class="lg"><b class="dim">dim</b>Unchanged</span>')
         return drawn + f'<div class="legend tl">{"".join(keys)}</div>'
 
+    def pair(text: str) -> str:
+        # Two pages side by side, each cut to the part that changed; a press opens the whole page, clarify.js's.
+        found = paired(text)
+        # A picture gone since the wave was written leaves its path to read.
+        if unpaired(text):
+            return f'<pre class="pre">{esc(text)}</pre>'
+        said = [shot_path.label(p["path"]) for p in found]
+        ours = [s.get("kind", "Ours") == "Ours" for s in said]
+        names = ("Old", "New") if all(ours) else [
+            "Ours" if mine else s["site"].replace("-", " ").capitalize() for s, mine in zip(said, ours)]
+        out = ""
+        for p, name in zip(found, names):
+            wide, high = p["shot"]["size"]
+            # The cut is four wide by three high, and never runs past the page's foot.
+            top = max(0, min(p["top"], high - p["wide"] * 3 / 4))
+            out += (f'<button type="button" class="shot" data-at="{p["left"]},{top:.0f}"'
+                    f' aria-label="{esc(name)}, the whole page"><span class="k">{esc(name)}</span><span class="cut">'
+                    f'<img src="{serve.address("shots", p["nn"])}/pic/{p["shot"]["id"]}" width="{wide}" height="{high}"'
+                    f' alt="" loading="lazy" style="width:{wide / p["wide"] * 100:.4f}%;'
+                    f'transform:translate(-{p["left"] / wide * 100:.4f}%,-{top / high * 100:.4f}%)"></span></button>')
+        return f'<div class="pair">{out}</div>'
+
     def block(kind: str, text: str | list, title: str) -> str:
         drawn = (f'<pre class="mmd">{esc(text)}</pre>' if kind == "mermaid"
+                 else pair(text) if kind == "pair"
                  else pictures.table(text, link) if kind == "table"
                  else tree(text))
         return f'<figure class="cfig">{drawn}<figcaption>{link(title)}</figcaption></figure>' if title else drawn
@@ -1147,7 +1192,10 @@ def drawn(nn: str) -> str:
         return f'<nav class="nums" id="index">{"".join(map(item_tab, items))}{noting()}</nav>\n'
 
     content = live.part("The items", cards) if items else page.blank("No items wait") + "\n"
-    body = (live.watch(mine) + COPY_LOOK + table_look() + OWN_LOOK + content
+    # Where a pair's picture opens whole, outside the items, so a redraw never closes it.
+    opened = (f'<dialog id="page" aria-label="The whole page"><button type="button" class="close" aria-label="Close">'
+              f'{page.icon("close", 20)}</button><div class="all"><img alt=""></div></dialog>\n')
+    body = (live.watch(mine) + COPY_LOOK + table_look() + OWN_LOOK + content + opened
             + f'<script type="application/json" id="wave">{data}</script>\n' + scripts)
     rail = top + (live.part("The rail", navigation) if items else "")
     return page.render(f"{nn}-clarify", [("", body)], rail, refresh=0)
@@ -1157,6 +1205,9 @@ def files(nn: str) -> list:
     for n in registry.entries():
         own = registry.folder(n)
         out += [os.path.join(own, registry.RECORD), os.path.join(own, plans.PLAN), successor.path(n)]
+    # A pair's picture taken again draws again.
+    out += [os.path.join(registry.ROOT, p["path"]) for it in newest(nn)[3]
+            for text in PAIR.findall(it.get("show") or "") for p in paired(text) if p]
     return out
 
 # ---- the wave, exported ----------------------------------------------------------

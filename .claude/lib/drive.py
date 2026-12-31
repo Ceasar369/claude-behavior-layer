@@ -301,12 +301,13 @@ def keep(nn: str, k: str, number: str, more: dict | None = None) -> list:
 # ---- what the Plan page shows ---------------------------------------------------
 
 def line(nn: str, act: str) -> str:
-    """The line a press of a plan button types into team lead NN."""
+    """The line a press of the plan's button types into team lead NN."""
     if act == "pause":
         return PAUSE
     if act == "resume":
         return RESUME
-    return handed(nn, PLAN) if act == PLAN else ""
+    # A command typed into a working session waits for its turn's end; plain words land at its next step.
+    return "" if act != PLAN else "Drive the plan." if busy(nn) else f"{DRIVE} {PLAN}"
 
 
 def busy(nn: str) -> bool:
@@ -315,26 +316,15 @@ def busy(nn: str) -> bool:
     return (registry.claude_records().get(mine.get("session_id")) or {}).get("status") == "busy"
 
 
-def handed(nn: str, key: str) -> str:
-    """The line that hands team lead NN the plan, a stage or a mission."""
-    # A command typed into a working session waits for its turn's end; plain words land at its next step.
-    return f"Drive {'the plan' if key == PLAN else key}." if busy(nn) else f"{DRIVE} {key}"
-
-
-def controls(nn: str, d: dict) -> str:
-    """The plan's two buttons in the team bar, Drive the whole plan and play/pause; a press types its line."""
-    planned = driving(d) and PLAN in words(d)
-    act = {"running": "pause", "paused": "resume"}.get(d.get("state", ""), "")
-
-    def tip(a: str) -> str:
-        return page.esc(f'Types "{line(nn, a)}" into your team lead\'s chat')
-
-    return (f'<button class="btn ask{" taken" if planned else ""}" title="{tip(PLAN)}" '
-            f'onclick="pressType(this,\'\', true, \'\', \'{PLAN}\')">'
-            f'{page.icon("check" if planned else "drive", 11)}Drive the whole plan</button>'
-            + (f'<button class="btn ask sq" title="{tip(act)}" onclick="pressType(this,\'\', true, \'\', \'{act}\')">'
-               f'{page.icon("play" if act == "resume" else "pause", 11)}</button>' if act
-               else f'<button class="btn ask sq" title="Nothing is driven" disabled>{page.icon("pause", 11)}</button>'))
+def control(nn: str, d: dict) -> str:
+    """The plan's one drive button: Drive, Pause while the plan is driven, Resume while a drive is paused."""
+    act, word, icon = (("resume", "Resume", "play") if d.get("state") == "paused"
+                       else ("pause", "Pause", "pause") if d.get("state") == "running" and PLAN in words(d)
+                       else (PLAN, "Drive", "drive"))
+    tip = page.esc(f'Types "{line(nn, act)}" into your team lead\'s chat')
+    # An id for each act: a redraw then swaps the button whole, so its word never outlives what it types.
+    return (f'<button class="btn ask" id="drive-{act}" title="{tip}" onclick="pressType(this,\'\', true, \'\', \'{act}\')">'
+            f'{page.icon(icon, 11)}{word}</button>')
 
 
 # Each moment's skills, shown on hover.

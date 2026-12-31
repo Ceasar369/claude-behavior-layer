@@ -15,7 +15,7 @@ Steps 3 and 4 run side by side. Steps 2 to 5 run while my batch is open.
 
 1. **Open the revision, on my word "revise".** Any session hears it, and launches the plan's seat at once. Its first message takes that seat through `0-session`, with the seat and `keep`, reads no handover, runs no `session-resume`, then runs `/team-drive revise`, carrying my batch. That session is the plan's writer: it alone writes the plan's files, and its helpers edit missions in lots, under its check. It opens the revision, which copies the plan first. Its record stays in this seat, even once a driver takes the plan. Naming my batch, it lists each point the plan left for my ruling that I have not ruled. Tool: `drive.py revise`.
 2. **Each touched group is ruled again, with me.** One thinker per touched group, by [[protocol-a-group-of-flows|A Group Of Flows]]. A decision changes only through this project's almanac tool `decision`, as A Group Of Flows question 17 rules: its wave's touched flows are where the trace starts. A point the plan left for my ruling goes to whoever owns what it changes: a decision's words, its group's thinker; a mission's words alone, the plan's writer. Each is ruled before any mission is edited. My advisor readies each row and gives its opinion on each wave.
-3. **The study asks what more must enter.** It reads six sources against the plan, each asked one question. It reads only what changed in each since the last revision closed, as `drive.py revise` prints it. A plan's first revision reads all six whole. One test admits a find: the first release cannot open without it, or a planned mission is wrong without it. Each find reaches me as one item, in one wave. I rule it into the plan, to the full release, or dropped. Nothing is folded in before my ruling.
+3. **The study asks what more must enter.** It reads six sources against the plan, each asked one question. It reads only what changed in each since the last revision closed, as `drive.py revise` prints it. A plan's first revision reads all six whole. One test admits a find: the first release cannot open without it, or a planned mission is wrong without it. What the plan lacks is one subject, each find one item. I rule it into the plan, to the full release, or dropped. Nothing is folded in before my ruling.
 
    | Source | What it is asked | Who reads it |
    |---|---|---|
@@ -47,7 +47,7 @@ Steps 3 and 4 run side by side. Steps 2 to 5 run while my batch is open.
    | A trial's fact | The plan's `proofs/` folder, its runs kept | Named under Read first, and proved again by a Run line |
    | A research finding | My references, its set dated | Named under Read first |
    | My ruling | Its flow's almanac file, as its decision | Quoted word for word |
-   | A piece several missions share | Inside the plan, as an early mission | Each later mission names it as a need |
+   | A piece several missions share | Inside the plan: its area's one mission builds it. Shared by missions that only read, search or test, an early mission does | Each later mission names it as a need |
 
    Nothing of the product is built ahead of the plan.
 5. **Every mission gets a verdict, before any edit.** The whole read runs once for a plan: each mission, with its objectives. It keeps the revision's record: for each mission, the flows its work rests on, and its file neighbours, the missions writing the files it writes. A row is written from what a mission's work rests on, never from the files it cites. Each changed rule is then traced to the missions resting on its flow, and each is read against it, on the model `.claude/moments/thinking.md` rules under "Every agent names its model". Each mission ends unchanged, edited, new, dropped or moved. Each verdict quotes the line it rests on. The counts show in chat. Past half the missions moved, new or dropped, a new cut is proposed to me first: the revision stays open through it, and closes on the new plan's own proofs. A ruling arriving later reads its flow's missions alone, never the whole read again. Record: `revision.json`, in the plan's drive folder.
@@ -58,4 +58,4 @@ A revision I give up is lifted on my word alone. The plan returns to its opening
 
 ## What reaches me
 
-Each touched group's waves. Each group's list of looks, then the study's second list. The study's finds, in one wave. Each picked look's prototype. The verdicts' counts. The three proofs, quoted. Then the driver's row.
+Each touched group's waves. Each group's list of looks, then the study's second list. The study's finds. Each picked look's prototype. The verdicts' counts. The three proofs, quoted. Then the driver's row.

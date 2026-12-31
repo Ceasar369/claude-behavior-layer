@@ -182,8 +182,7 @@ pre.doc {
   color: #000;
   border-color: var(--gold);
 }
-.btn.done,
-.btn.taken {
+.btn.done {
   background: var(--green);
   color: var(--bg);
   border-color: var(--green);
@@ -1159,6 +1158,85 @@ header.top.clarify ~ main #items .item .small p.fact::before {
   text-align: center;
   color: var(--dim);
   font-size: 13px;
+}
+/* Two pages compared, the old one left and the new one right, each cut to
+     the part that changed. A press opens the whole page, over the items. */
+#items .pair {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 14px;
+  margin: 4px 0 12px;
+}
+#items .pair .shot {
+  display: block;
+  min-width: 0;
+  padding: 0;
+  border: 0;
+  background: none;
+  font: inherit;
+  text-align: left;
+  cursor: zoom-in;
+}
+#items .pair .k {
+  display: block;
+  margin: 0 0 4px;
+  color: var(--dim);
+  font-size: 13px;
+  font-weight: 700;
+}
+#items .pair .cut {
+  display: block;
+  aspect-ratio: 4 / 3;
+  overflow: hidden;
+  border: 1px solid var(--line);
+  border-radius: 5px;
+  background: var(--panel);
+}
+#items .pair .shot:hover .cut {
+  border-color: var(--dim);
+}
+#items .pair img {
+  display: block;
+  height: auto;
+  max-width: none;
+}
+dialog#page {
+  width: 100%;
+  height: 100%;
+  max-width: none;
+  max-height: none;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  background: #08090c;
+}
+dialog#page .all {
+  width: 100%;
+  height: 100%;
+  overflow: auto;
+  overscroll-behavior: contain;
+}
+dialog#page img {
+  display: block;
+  max-width: none;
+  margin: 0 auto;
+}
+dialog#page .close {
+  position: absolute;
+  top: 12px;
+  right: 20px;
+  z-index: 1;
+  width: 44px;
+  height: 44px;
+  border: 1px solid var(--line);
+  border-radius: 999px;
+  color: var(--text);
+  background: var(--panel);
+}
+@media (hover: none) and (pointer: coarse) {
+  #items .pair {
+    grid-template-columns: 1fr;
+  }
 }
 #items .chart .cf {
   border: 1px solid var(--line);

@@ -8,7 +8,7 @@ Run by: `team-drive`.
 ## The steps, in order
 
 1. **Read its state.** Skill: `team-drive`.
-2. **Check it.** What it leaves that blocks nothing waits for its stage's close. Skill: `team-check`, then `team-drive`.
+2. **Check it.** A fault older than its mission, named in its findings, launches its own mission at once. Anything else it leaves that blocks nothing waits for its stage's close. Skill: `team-check`, then `team-drive`.
 3. **Give it its next work, or its stop.** Nothing sits idle on work you hold. Work waiting on another target goes as [[the-stages|The Stages]] rules, under "Every plan runs by need". Skill: `team-drive`.
 4. **Keep its work, then stop it.** Who stops it: [[the-teams-axioms|The Teams Axioms]], axiom 3. Skill: `9-stop`.
 5. **Capped: wait for its reset.** When the capped account is your own, "Resume the drive." is typed into you at the reset. A drive I paused stays paused. Skill: `team-drive`.

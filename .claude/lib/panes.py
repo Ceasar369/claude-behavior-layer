@@ -16,6 +16,7 @@ import traceback
 
 import accounts
 import ais
+import night
 import ports
 import reader
 import registry
@@ -63,38 +64,6 @@ HAIKU_SUBAGENTS = "CLAUDE_CODE_SUBAGENT_MODEL=haiku CLAUDE_CODE_SUBAGENT_MODEL_F
 def clean() -> dict:
     """This process's environment, with no Claude session's markers in it."""
     return {k: v for k, v in os.environ.items() if not k.startswith("CLAUDE")}
-
-# A pane id, and the window holding it. The search finishes before anything
-# is created, because a split renumbers the sessions it is walking.
-FIND = '''  set target to missing value
-  set win to missing value
-  repeat with w in windows
-    repeat with t in tabs of w
-      repeat with s in sessions of t
-        if (id of s) is "{pane}" then
-          set target to s
-          set win to w
-        end if
-      end repeat
-    end repeat
-  end repeat
-  if target is missing value then return ""
-'''
-
-# Each one leaves the new session in `n`. A profile clause taking a command
-# returns missing value and opens nothing, so the command is typed instead.
-MAKE = {
-    "right": '''  tell target
-    set n to (split vertically with same profile)
-  end tell''',
-    "down": '''  tell target
-    set n to (split horizontally with same profile)
-  end tell''',
-    "tab": '''  tell win
-    set tb to (create tab with default profile)
-  end tell
-  set n to current session of tb''',
-}
 
 WINDOW = '''tell application "iTerm"
   set wn to (create window with default profile)
@@ -508,7 +477,7 @@ def on(tty: str, within: float = 0) -> str | None:
 
 # The door a line one session types into another meets, before it types:
 # tools/panes.py's say. talking.md: an open wave gets its answer on the
-# wave. thinking.md: a subject I hold with a session stays there.
+# wave.
 # 1100's buttons, a hook and a launch type past it.
 CLARIFY = "python3 .claude/tools/clarify-page.py"
 
@@ -535,8 +504,8 @@ def names(sentence: str, nn: str, title: str) -> bool:
                 or (title and title in sentence))
 
 
-def mine_in(nn: str, held: dict) -> list:
-    """My own lines in session NN's transcript tail, as (words, stamp, yes.py's meant()), oldest first."""
+def mine_in(nn: str, held: dict, until: str = "") -> list:
+    """My own lines in session NN's transcript tail, up to the stamp UNTIL, as (words, stamp, yes.py's meant()), oldest first."""
     kept = typist.into(nn)
 
     def lines(records: list) -> list:
@@ -544,38 +513,61 @@ def mine_in(nn: str, held: dict) -> list:
         out, left = [], list(kept)
         for d, meant in yes.each(records):
             text, at = transcripts.mine(d), transcripts.stamp(d)
-            if not typist.typer(left, text, at):
+            if not typist.typer(left, text, at) and not (until and at > until):
                 out.append((text, at, meant))
         return out
 
     return lines(transcripts.back(transcripts.of(held.get(nn)), lines))
 
 
-def door(nn: str, line: str, me: str) -> str:
-    """Why session ME may not type LINE into session NN, or "" when it may."""
+def door(nn: str, line: str, me: str, until: str = "") -> str:
+    """Why session ME may not type LINE into session NN, or "" when it may, by my words up to the stamp UNTIL."""
     if not me or not nn or me == nn:
         return ""
-    import successor  # noqa: PLC0415  it imports panes, through its own imports
     held = registry.entries()
-    words, _, meant = (mine_in(me, held) or [("", "", "")])[-1]
+    words, _, meant = (mine_in(me, held, until) or [("", "", "")])[-1]
     said = flat(line)
     wave, _, head, _ = waves.newest(nn)
     # A line I dictated, my words asking the send, my yes to your Ruling asking it, Send's line and a stop all pass.
+    # So does my goodnight, passed on while my night runs.
     if len(said.split()) >= 3 and said in flat(words) or SEND_WORDS.search(meant) or said.startswith(PASSING) \
-            or said == flat(waves.typed(head)):
+            or said == flat(waves.typed(head)) or night.says(line) and night.goodnight():
         return ""
     if wave and not head.get("sent") and not head.get("closed"):
         return (f"Refused: session {nn}'s wave {wave} waits on my page. Nothing was typed. "
                 f"Put each verdict under its item: `{CLARIFY} propose {nn} --item N --agree|--feedback --by {me}`. "
                 f"Put the rest as its side note: `{CLARIFY} propose {nn} --note --by {me}`, its words on stdin. "
                 f"Words changing what its items rest on answer the wave whole: add `--whole`.")
-    since = time.strftime(transcripts.STAMP, time.localtime(time.time() - typist.WITHIN * 60))
-    if not names(words, nn, (held.get(nn) or {}).get("title", "")) and any(t >= since for _, t, _ in mine_in(nn, held)) \
-            and successor.driven(nn, held) != me:
-        return (f"Refused: I typed into session {nn} within {typist.WITHIN} minutes, and a subject "
-                f"I hold there stays there. Nothing was typed. Hand me a draft instead: "
-                f"\"Send to session {nn}.\", above a copy block.")
     return ""
+
+
+# What makes the words around an ask no ask: a no, a question about it, or a time it waits for.
+NO_ASK = re.compile(r"n['’]t\b|\b(?:not|never|no|without|did|why|whether|how|who|before|until|when|once|after|if"
+                    r"|should (?:we|I|you|it))\b", re.I)
+# A sentence of mine opening something, and what stands before its tab or its window.
+OPENS = re.compile(r"\b(?:open|launch|start|boot|put|place|clone|run|move)\b", re.I)
+KIND = r"(?:an?|one|another|its|their|the)\s+(?:(?:new|own|separate|different|second|other)\s+){0,2}"
+ELSEWHERE = ("Refused: no newest words of mine ask a {0}. Nothing opened. "
+             "A session opens below its launcher: leave --where out.")
+
+
+def elsewhere(where: str) -> str:
+    """Why this caller may not open a pane as WHERE, or "": a session takes a tab or a window on my newest words alone."""
+    sid = os.environ.get("CLAUDE_CODE_SESSION_ID", "")
+    # My own shell sits in no session.
+    if where not in ("tab", "window") or not (sid or os.environ.get("CLAUDE_PID")):
+        return ""
+    held = registry.entries()
+    nn = registry.number_of(sid, held) or numbers().get(me(), "")
+    asks = re.compile(rf"\b(?:in|into|as|(?:open|give)(?: me| it)?)\s+{KIND}{where}\b", re.I)
+    for said in re.split(r"(?<=[.!?])\s+|\n+", (yes.latest((held.get(nn) or {}).get("transcript", "")) or ("", ""))[1]):
+        for hit in asks.finditer(said):
+            # "In a new tab, launch it" asks one. "What else opens as a tab", an opening named later, asks none.
+            before = said[:hit.start()]
+            if OPENS.search(said if not before.strip() else said[:hit.end()]) \
+                    and not re.search(r"\bnothing\b", before, re.I) and not NO_ASK.search(re.split(r"[,;:]", before)[-1]):
+                return ""
+    return ELSEWHERE.format(where)
 
 
 # Set on a thread while a press of mine types: pressed().
@@ -665,11 +657,12 @@ def open(where: str = "down", frm=None, cwd: str = "") -> str:
     if where == "window":
         new = run(WINDOW) or ""
     else:
+        import iterm  # noqa: PLC0415  it imports panes
         at = anchor(frm)
         if not at:
             return ""
-        new = run('tell application "iTerm"\n' + FIND.format(pane=at)
-                  + MAKE[where] + '\n  return id of n\nend tell') or ""
+        # Never by AppleScript: a split iTerm refuses hangs there, and says nothing.
+        new = (iterm.tab(iterm.window_of(at)) if where == "tab" else iterm.split(at, where))[0]
     if not new:
         return ""
     settle(new)

@@ -56,13 +56,11 @@ def launched(by: str, held: dict) -> list:
                   if n != by and follow.same(r, held.get(n), n) and ties.launcher(n, held) == by)
 
 
-def drawers(holder: str, held: dict) -> list:
-    """Each session drawing the prototype session HOLDER holds, whatever its AI."""
-    # Another AI the holder launched is drawing already, before its round names it.
-    sent = [n for n in sorted(held) if n != holder and ais.company(held[n]) != "claude" and ties.launcher(n, held) == holder]
+def signers(holder: str, held: dict) -> list:
+    """Each session the newest round of session HOLDER's prototype names as its drawer."""
     subject = prototypes.subject_of(holder)
     if not subject:
-        return sent
+        return []
     drawn, at = [], ""
     if rounds := prototypes.generations(os.path.join(prototypes.APP, subject)):
         newest = rounds[-1][1]
@@ -71,7 +69,31 @@ def drawers(holder: str, held: dict) -> list:
             at = time.strftime(transcripts.STAMP, time.localtime(os.path.getmtime(newest)))
     # A round names its drawers by number alone: one claimed since, or of another AI, only reuses the number.
     signed = lambda n: (n, ais.COMPANIES[ais.company(held[n])]) in drawn and held[n].get("claimed", "") <= at
-    return [n for n in sorted(held) if n != holder and (n in sent or signed(n))]
+    return [n for n in sorted(held) if n != holder and signed(n)]
+
+
+def drawers(holder: str, held: dict) -> list:
+    """Each session drawing the prototype session HOLDER holds, whatever its AI."""
+    # One the holder launched to draw, or of another AI, is drawing already, before its round names it.
+    sent = [n for n in held if n != holder and (ais.company(held[n]) != "claude" or ties.draws(n, held))
+            and ties.launcher(n, held) == holder]
+    return sorted({*sent, *signers(holder, held)})
+
+
+def drawing(held: dict) -> dict:
+    """The session each drawer draws for, by the drawer's number. It says no drive."""
+    out = {}
+    for n in held:
+        # A tie that does not say was made before ties said it: another AI's launch is then read as a drawer's.
+        said = ties.draws(n, held)
+        if (ais.company(held[n]) != "claude" if said is None else said) and (by := ties.launcher(n, held)) and by != n:
+            out[n] = by
+    # Its launcher wins: a drawer holds the subject too once it checks its round, and another may have drawn in it.
+    for by in sorted(held):
+        for n in signers(by, held):
+            if out.get(by) != n:
+                out.setdefault(n, by)
+    return out
 
 
 def advised(held: dict) -> list:
@@ -140,7 +162,7 @@ def roles(held: dict) -> dict:
 
 
 def bands(teams: list, held: dict) -> list:
-    """Every group as it is drawn: one holding an advisor first, then one holding a driver, then by lowest number."""
+    """Every group as it is drawn, in number order, each at the number of the session drawn at its top."""
     members, are = dict(teams), roles(held)
     place = lambda n: (0 if "advisor" in are[n] else 1 if "driver" in are[n] else 2, int(n))
     out = []
@@ -156,7 +178,7 @@ def bands(teams: list, held: dict) -> list:
             out.append(Band(alone[0], alone[1:], [], led, everyone, why))
         else:
             out.append(Band(led[0], list(members[led[0]]), [], led[1:], everyone, why))
-    return sorted(out, key=lambda b: (min(place(n)[0] for n in b.everyone), int(b.everyone[0])))
+    return sorted(out, key=lambda b: int((b.advisors or [b.head])[0]))
 
 
 def move(who: list, to: str, teams: list, held: dict) -> None:

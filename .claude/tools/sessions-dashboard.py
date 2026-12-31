@@ -711,8 +711,8 @@ lib/stall_alarm.py's, and each page tool's READERS.""")
         # One whose program died left rows booting: resume hands them to a
         # new one. My own launch page's rows are 00's, and 00 is no session.
         # A copy on a session's port picks none up. A driving team lead capped on its own
-        # account goes on at the reset, a mission's session waiting on me
-        # is handed to its team lead, every account is asked for its
+        # account goes on at the reset, a team lead hears of a ruling
+        # I made in a session I think with, every account is asked for its
         # windows, band 00's log is kept short, and the stall alarm passes.
         # A push whose watch is gone is watched again. Only 1100 does any.
         if args.port == PORT:
@@ -720,7 +720,7 @@ lib/stall_alarm.py's, and each page tool's READERS.""")
                 views.launcher.resume(nn)
             threading.Thread(target=finish.watch, daemon=True).start()
             threading.Thread(target=finish.asking, daemon=True).start()
-            threading.Thread(target=page.reddened, args=([views.plan_page.sent],),
+            threading.Thread(target=page.reddened, args=([views.plan_page.ruling],),
                              kwargs={"kept": os.path.join(serve.SERVERS, SKILL, "colours.json")},
                              daemon=True).start()
             threading.Thread(target=serve.keep_short, args=("band-00",), daemon=True).start()

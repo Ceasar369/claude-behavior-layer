@@ -2,10 +2,13 @@
 """Check the Plan page's presses and its queue."""
 
 import contextlib
+import csv
+import html
 import importlib.util
 import io
 import json
 import os
+import re
 import sys
 import unittest
 from unittest.mock import patch
@@ -14,6 +17,7 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 spec = importlib.util.spec_from_file_location("plan_page_test", os.path.join(HERE, "plan-page.py"))
 plan_page = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(plan_page)
+import drive  # noqa: E402
 import page  # noqa: E402
 import panes  # noqa: E402
 import plans  # noqa: E402
@@ -21,36 +25,25 @@ import registry  # noqa: E402
 import serve  # noqa: E402
 import trial  # noqa: E402
 
-# The made-up plan's missions, as lib/trial.py's world holds them.
-A1 = {"id": "A1", "name": "trial work", "session": "11", "title": "11-trial-work", "queued": "2026-11-01T08:59:00"}
-A2 = {"id": "A2", "name": "later work"}
-A3 = {"id": "A3", "name": "gone work", "session": "12", "title": "12-gone-work", "queued": "2026-11-01T08:58:00"}
-MOVES = ("# Wave 1 answered · read to 2026-11-01T09:00:00\n\n## Your moves\n1. Send the words below.\n\n"
-         "Send to session 05.\n> Hello, session 05.\n\n## Item 1 · agree\n> It holds.\n\n## Item 2 · feedback\n> Not yet.\n")
-# Each state a test asks for by name: the plan, and A1's answer.
-STATES = {
-    "a": ([("Stage A", [A1, A2, A3])], "# Holds\n\nIt holds.\n"),
-    "b": ([("Stage A", [A1, A2, A3])], MOVES),
-}
-
-
-def put(w, name: str) -> None:
-    """State `name`, written into the made-up folder, each file swapped whole."""
-    stages, said = STATES[name]
-    folder = os.path.join(w.work, "10")
-    mission = os.path.join(folder, "missions", "A1-trial-work.md")
-    stages = [{"name": s, "missions": [{**m, "file": mission} if m["id"] == "A1" else m for m in ms]}
-              for s, ms in stages]
-    registry.rewrite(os.path.join(folder, plans.PLAN), json.dumps({"stages": stages}, indent=1) + "\n")
-    registry.rewrite(os.path.join(folder, "answers", "A1.md"), said)
+# The made-up plan's missions, named as a plan is today: stages 1 and 2, missions in two letters.
+# AM waits on me, AN is gone and holds its lead's answer, AP is not started.
+AM = {"id": "AM", "name": "trial work", "session": "11", "title": "11-trial-work", "queued": "2026-11-01T08:59:00"}
+AN = {"id": "AN", "name": "gone work", "session": "12", "title": "12-gone-work", "queued": "2026-11-01T08:58:00"}
+AP = {"id": "AP", "name": "later work"}
+MOVES = ("# Holds\n\n## Your moves\n1. Send to session 05.\n\n> Hello, session 05.\n")
+WAVE = "# Wave 1\n\n## 1 · Yes.\nquestion: Who reads it?\nagree:\nfeedback:\n"
+# A button as drawn: its press, then its words.
+BUTTON = re.compile(r'<button class="btn[^>]*onclick="[^"]*?pressType\(this,([^"]*)\)"[^>]*>(.*?)</button>')
 
 
 def set_up(w) -> None:
-    """The made-up folder, ready for the page."""
-    w.put("10", "missions/A1-trial-work.md", "# A1 — trial work\n\n" + "".join(f"Line {i} of the mission.\n"
-                                                                              for i in range(200)))
-    w.put("10", "missions/A1-objectives.md", "# A1 · objectives\n\n- [ ] It holds.\n")
-    put(w, "a")
+    """The made-up plan in team lead 10's folder, its mission 11 idle on a wave of mine."""
+    w.session("11", "trial-work")
+    w.put("11", "waves/wave-1.md", WAVE)
+    mission = w.put("10", "missions/AM-trial-work.md", "# AM — trial work\n\nA line of the mission.\n")
+    w.put("10", "answers/AN.md", MOVES)
+    w.put("10", plans.PLAN, json.dumps({"stages": [{"name": "Stage 1", "missions": [{**AM, "file": mission}, AN]},
+                                                   {"name": "Stage 2", "missions": [AP]}]}))
 
 
 class Presses(unittest.TestCase):
@@ -71,61 +64,110 @@ class Presses(unittest.TestCase):
         got = plan_page.take("10", {k: [v] for k, v in form.items()})
         return got.outside() if isinstance(got, serve.Typing) else got
 
-    # Guards: typing into the team lead's pane, never sending a line I only asked typed;
-    # pasted words typed into the wrong session's pane.
-    def test_type_and_paste_reach_the_pane_each_names(self):
-        self.assertEqual(self.press(act="type", id="A1"), "")
-        self.assertEqual(self.typed, [("pane-10", "/team-answer A1 11-trial-work ", {"enter": False})])
-        put(self.w, "b")
-        key = plan_page.sign("Hello, session 05.")
-        self.assertEqual(self.press(act="paste", id="A1", key=key, send="yes"), "")
-        self.assertEqual(self.typed[1:], [("pane-05", "Hello, session 05.", {"enter": True})])
+    # Guards: a lead handed the asks of a session I think with; a mission waiting on my ruling that nobody launches.
+    def test_a_session_i_think_with_reaches_its_lead_only_for_a_mission_its_ruling_frees(self):
+        ruling = "Who reads it is settled."
+        file = os.path.join(self.w.work, "10", "missions", "AM-trial-work.md")
+        am = {**AM, "file": file, "protocol": plans.THINKING}
+        ba = {"id": "BA", "name": "next thinking", "protocol": plans.THINKING, "needs": [{"on": "AM", "ruling": ruling}]}
+        self.w.put("10", plans.PLAN, json.dumps({"stages": [{"name": "Stage 1", "missions": [am]},
+                                                            {"name": "Stage 2", "missions": [ba]}]}))
+        self.addCleanup(plan_page.TOLD.clear)
+        self.assertEqual(plan_page.need("10", am, self.w.held), "with you")
+        self.w.put("10", "missions/AM-objectives.md", f"- [ ] {ruling}\n")
+        plan_page.ruling("11")
+        self.assertEqual(self.typed, [])
+        self.w.put("10", "missions/AM-objectives.md", f"- [x] {ruling}\n")
+        plan_page.ruling("11")
+        plan_page.ruling("11")
+        self.assertEqual([line for _, line, _ in self.typed], ["/1-team ruled BA in session 11"])
+
+    def buttons(self) -> dict:
+        """Each typing button the page draws, by its words, as the form its press posts."""
+        out = {}
+        for args, words in BUTTON.findall(plan_page.drawn("10")):
+            k, send, key, act = (next(csv.reader([args], quotechar="'", skipinitialspace=True)) + ["", ""])[:4]
+            words = html.unescape(re.sub(r"<[^>]+>", "", words))
+            out[words] = {"act": act or "paste", "id": k, "key": key, "send": "yes" if send == "true" else ""}
+        return out
+
+    # Guards: a button answering "Not typed" at every press, on each plan named as today's are.
+    def test_each_button_left_types_its_exact_line_in_its_session(self):
+        lead = {"Drive": "/1-team drive plan", "Pause": "Pause the drive.", "Resume": "Resume the drive."}
+        for state, word in (("", "Drive"), ("running", "Pause"), ("paused", "Resume"), ("ended", "Drive")):
+            with self.subTest(state=state):
+                self.w.put("10", drive.FILE, json.dumps({"drive": "plan" if state else "", "state": state}))
+                self.typed.clear()
+                shown = self.buttons()
+                self.assertEqual({words: self.press(**form) for words, form in shown.items()}, dict.fromkeys(shown, ""))
+                self.assertEqual(dict(zip(shown, self.typed)), {
+                    word: ("pane-10", lead[word], {"enter": True}),
+                    "Ask session 10 what to answer": ("pane-10", "/team-answer AM 11-trial-work", {"enter": True}),
+                    "Type": ("pane-05", "Hello, session 05.", {"enter": False}),
+                    "Send to 05": ("pane-05", "Hello, session 05.", {"enter": True})})
+
+    # Guards: a part's drive hiding the plan's Drive; a paused one offering Drive, which leaves it paused.
+    def test_a_drive_of_one_mission_still_offers_the_whole_plans(self):
+        for state, word in (("running", "Drive"), ("paused", "Resume")):
+            self.w.put("10", drive.FILE, json.dumps({"drive": "AM", "state": state}))
+            self.assertEqual([b for b in self.buttons() if b in ("Drive", "Pause", "Resume")], [word])
+
+    # Guards: a button asking what to answer on a mission asking nothing; none on a session I think with, which asks me.
+    def test_only_a_mission_waiting_on_me_shows_its_ask(self):
+        ask = "Ask session 10 what to answer"
+        self.assertIn(ask, self.buttons())
+        self.w.session("11", "trial-work", "busy")
+        os.remove(os.path.join(self.w.work, "11", "waves", "wave-1.md"))
+        self.assertNotIn(ask, self.buttons())
+        self.w.session("11", "trial-work")
+        self.w.put("11", "waves/wave-1.md", WAVE)
+        plans.change("10", lambda p: p["stages"][0]["missions"][0].update(protocol=plans.THINKING))
+        self.assertIn(ask, self.buttons())
+        self.w.put("11", "waves/wave-1.md", WAVE.replace("agree:", "agree: yes"))
+        self.assertEqual([b for b in self.buttons() if "answer" in b], ["Send answers to mission AM"])
+
+    # Guards: a refused press leaving "Drive" on a button that pauses, as a redraw kept the old node.
+    def test_each_drive_button_is_its_own_node(self):
+        ids = {re.search(r'id="([^"]+)"', drive.control("10", {"drive": "plan", "state": s}))[1]
+               for s in ("", "running", "paused")}
+        self.assertEqual(len(ids), 3)
+
+    # Guards: a finished mission told to nobody, its lead driving nothing.
+    def test_a_finished_mission_waits_on_me_only_with_no_drive(self):
+        os.remove(os.path.join(self.w.work, "11", "waves", "wave-1.md"))
+        with patch.object(plan_page, "need", lambda nn, m, held: "check"):
+            owed = lambda: [k for k, *_ in plan_page.due("10", self.w.held, registry.claude_records(), None)]
+            self.assertIn("AM", owed())
+            self.w.put("10", drive.FILE, json.dumps({"drive": "plan", "state": "running"}))
+            self.assertEqual(owed(), [])
 
     # Guards: a press from a stale page, naming nothing the plan holds, still typing into a pane;
     # the refusal to type into a pane that cannot take it, a dialog among them.
     def test_a_press_it_cannot_take_types_nothing(self):
-        for form in ({"act": "type", "id": "Z9"}, {"act": "drive", "id": "Z9"}, {"act": "stage", "id": "Q"},
-                     {"act": "paste", "id": "A1", "key": "no-such-key"}):
-            self.assertRegex(self.press(**form), r"^Nothing to type for .*Reload the page\.$", form)
+        for form in ({"act": "ask", "id": "ZZ"}, {"act": "paste", "id": "AN", "key": "no-such-key"},
+                     {"act": "paste", "id": "../10/answers/AN", "key": plan_page.sign("Hello, session 05.")}):
+            self.assertRegex(self.press(**form), r"^Nothing was typed\. ", form)
+        for act in ("stage", "drive", "auto", "type"):
+            self.assertRegex(self.press(act=act, id="AM"), r"^This button does nothing here", act)
         self.assertEqual(self.typed, [])
         with patch.object(page, "typable", lambda nn, ok: (f"Session {nn} shows a dialog. Nothing was typed.", {}, "")):
-            self.assertEqual(self.press(act="type", id="A1"), "Session 10 shows a dialog. Nothing was typed.")
+            self.assertEqual(self.press(act="ask", id="AM"), "Session 10 shows a dialog. Nothing was typed.")
         self.assertEqual(self.typed, [])
 
-    # Guards: a half-written switch read as on, so lines get typed while Auto-send is off
-    def test_a_read_during_a_write_never_flips_auto_send_on(self):
-        """Auto-send is off; each read while a press writes it off again finds it off."""
-        # A file torn half-written reads as unread, which is on.
-        self.press(act="auto", id="off")
-        self.assertFalse(plan_page.auto_on("10"))
-        reads = []
-        dump, replace = json.dump, os.replace
 
-        def read_then(real):
-            def go(*a, **k):
-                reads.append(plan_page.auto_on("10"))
-                return real(*a, **k)
-            return go
-        with patch.object(json, "dump", read_then(dump)), patch.object(os, "replace", read_then(replace)):
-            self.press(act="auto", id="off")
-        self.assertTrue(reads, "the write was never watched")
-        self.assertEqual(reads, [False] * len(reads), "a read during the write found auto-send on")
-        self.assertFalse(plan_page.auto_on("10"))
-
-
-# A plan by need, on the made-up folder: A1 runs, A2 stopped and checked,
-# A3 stopped unchecked. Stage B's missions need them, B4 held by my word
-# too, and a pause after stage B holds C1.
-A2_DONE = {"id": "A2", "name": "done work", "session": "19", "title": "19-done-work"}
-A3_UNCHECKED = {"id": "A3", "name": "unchecked work", "session": "18", "title": "18-unchecked-work"}
+# A plan by need, on the made-up folder: AM runs, AN stopped and checked,
+# AO stopped unchecked. Stage 2's missions need them, BD held by my word
+# too, and a pause after stage 2 holds CA.
+AN_DONE = {"id": "AN", "name": "done work", "session": "19", "title": "19-done-work"}
+AO_UNCHECKED = {"id": "AO", "name": "unchecked work", "session": "18", "title": "18-unchecked-work"}
 HOLD = "Write it once the look is picked."
-NEEDS = [("Stage A", [A1, A2_DONE, A3_UNCHECKED], False),
-         ("Stage B", [{"id": "B1", "name": "ready work", "needs": [{"on": "A2", "result": "the done work"}]},
-                      {"id": "B2", "name": "waiting work", "needs": [{"on": "A1", "file": ".claude/tools/drive.py"}]},
-                      {"id": "B3", "name": "unchecked need", "needs": [{"on": "A3", "result": "the unchecked work"}]},
-                      {"id": "B4", "name": "held work", "needs": [{"on": "A2", "result": "the done work"},
-                                                                  {"on": "A2", "word": HOLD}]}], True),
-         ("Stage C", [{"id": "C1", "name": "last work", "needs": [{"on": "B1", "result": "the ready work"}]}], False)]
+NEEDS = [("Stage 1", [AM, AN_DONE, AO_UNCHECKED], False),
+         ("Stage 2", [{"id": "BA", "name": "ready work", "needs": [{"on": "AN", "result": "the done work"}]},
+                      {"id": "BB", "name": "waiting work", "needs": [{"on": "AM", "file": ".claude/tools/drive.py"}]},
+                      {"id": "BC", "name": "unchecked need", "needs": [{"on": "AO", "result": "the unchecked work"}]},
+                      {"id": "BD", "name": "held work", "needs": [{"on": "AN", "result": "the done work"},
+                                                                  {"on": "AN", "word": HOLD}]}], True),
+         ("Stage 3", [{"id": "CA", "name": "last work", "needs": [{"on": "BA", "result": "the ready work"}]}], False)]
 
 
 class Needs(unittest.TestCase):
@@ -140,10 +182,10 @@ class Needs(unittest.TestCase):
         set_up(self.w)
         folder = os.path.join(self.w.work, "10")
         stages = [{"name": s, **({"pause": True} if pause else {}),
-                   "missions": [{**m, "file": os.path.join(folder, "missions", "A1-trial-work.md")}
-                                if m["id"] == "A1" else m for m in ms]} for s, ms, pause in NEEDS]
+                   "missions": [{**m, "file": os.path.join(folder, "missions", "AM-trial-work.md")}
+                                if m["id"] == "AM" else m for m in ms]} for s, ms, pause in NEEDS]
         registry.rewrite(os.path.join(folder, plans.PLAN), json.dumps({"stages": stages}, indent=1) + "\n")
-        registry.rewrite(os.path.join(folder, "answers", "A2.md"), "# Holds\n\nIt holds.\n")
+        registry.rewrite(os.path.join(folder, "answers", "AN.md"), "# Holds\n\nIt holds.\n")
 
     def run_main(self, *words) -> tuple:
         out = io.StringIO()
@@ -157,12 +199,12 @@ class Needs(unittest.TestCase):
 
     # Guards: queue refusing to launch a mission whose need is not done
     def test_queue_refuses_a_mission_not_ready_and_queues_one_ready(self):
-        said, code = self.run_main("queue", "10", "B2")
-        self.assertEqual((said, code), ("B2 is not ready: A1 still runs. Nothing queued.\n", 1))
-        self.assertNotIn("queued", plans.mission("10", "B2"))
-        said, code = self.run_main("queue", "10", "B1")
+        said, code = self.run_main("queue", "10", "BB")
+        self.assertEqual((said, code), ("BB is not ready: AM still runs. Nothing queued.\n", 1))
+        self.assertNotIn("queued", plans.mission("10", "BB"))
+        said, code = self.run_main("queue", "10", "BA")
         self.assertEqual(code, 0)
-        self.assertIn("B1 queued at", said)
+        self.assertIn("BA queued at", said)
 
 
 if __name__ == "__main__":

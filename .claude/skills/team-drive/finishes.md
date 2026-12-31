@@ -29,6 +29,14 @@ On one topic, its close needs my yes, as Step 1 says. Otherwise let it go: `pyth
 
 ## Your own plan
 
+A finished session's stop refused over another session's file → it rests, and nobody else pauses for it.
+
+Its stage's tests pass → one save takes the whole stage's files, on this Mac alone. Name the finished sessions, then `with`, then the stage's others:
+
+1. While everyone works, call `9-stop` with `dry 12 14 with 15 16`. It runs the save's own checks, saves nothing and ends nobody. It names who must rest first, a background shell counting as work, and what would hold the save even then.
+2. What holds it even then → its session mends it. A file of a session not named → add it after `with`. Then read it dry again.
+3. Nothing else holds it, and each named session rests by itself → call `9-stop` with `12 14 with 15 16`. Sessions 12 and 14 end. Sessions 15 and 16 go on.
+
 A stage stopped → `protocol-closing-a-stage.md`. Its test minutes: `python3 .claude/tools/test-minutes.py NN <letter>`. Then keep the same words:
 
 ```
@@ -62,3 +70,7 @@ Extra work also launches from my advisor's first message, as its mission: `--mes
 ## A row of teams
 
 Its lead's push reads green → `python3 .claude/tools/drive.py next NN`. It lists red lines → run and mark each. It puts the next team's row on your page → fire it.
+
+## A wide check
+
+A wide check a lead reports due → one checking session, named `wide check SS`, launched as extra work is launched above. It checks team SS's work as one tree, writes no code, runs each changed package's `test` script, the main backend's aside, one at a time, and writes every red in one report.

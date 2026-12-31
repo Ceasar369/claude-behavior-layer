@@ -26,7 +26,7 @@ PORT = 1100 + int(NN) + serve.ports.SHIFT
 SKILL = f"clarify-page-test-{NN}"
 
 WAVE = "# Wave 3\nsent:\n\n## 1 · Port\nquestion: Which port?\n"
-# An item's chart, as every item carries one.
+# An item's chart.
 CHART = "```mermaid\nflowchart TB\n  A[Ask]:::you --> B[Answer]:::session\n```\nFigure: An ask, then its answer."
 COMPARED = "\n| Point | Today | Proposed |\n|---|---|---|\n| A pause | Holds messages | Holds nothing |\nFigure: A pause, before and after."
 
@@ -319,24 +319,25 @@ class Presses(unittest.TestCase):
                 "show": CHART + COMPARED}
         ruled = {**item, "why": "Fewer mistakes: sent messages always arrive.", "wrong": "A pause must recall a message."}
         self.assertEqual(clarify.unfit(dict(ruled), item["title"]), "")
-        # Guards: items I could barely follow, with no chart. Every item carries one.
-        self.assertIn("has no chart", clarify.unfit({k: v for k, v in ruled.items() if k != "show"}, item["title"]))
-        # Guards: 131 of 177 items told what changes in folded lines, with no table to compare it.
-        for lone in (CHART, CHART + "\n| Point | Proposed |\n|---|---|\n| A pause | Holds nothing |",
-                     CHART + "\n| Case | Holds | Count |\n|---|---|---|\n| A pause | Nothing | 0 |"):
-            self.assertIn("compares nothing", clarify.unfit({**ruled, "show": lone}, item["title"]))
+        # Guards: an item padded with a chart, a table and a flipping fact it had no use for. Each comes alone, or not at all.
+        for alone in ("", CHART, COMPARED.strip()):
+            self.assertEqual(clarify.unfit({**item, "why": ruled["why"], "show": alone}, item["title"]), "")
+        # A table of steps is still a chart's.
+        self.assertIn("has a table of steps", clarify.unfit(
+            {**ruled, "show": "| Step | Who |\n|---|---|\n| 1 | A member |"}, item["title"]))
         # Guards: an item's sentence passed at twelve words, the turn's limit being nine.
         # Held only past eleven.
         twelve = "Team member number 1 sees the latest draft refused again early today."
         self.assertIn("has a sentence of 12 words in its phase1", clarify.unfit({**ruled, "phase1": twelve}, item["title"]))
         self.assertEqual(clarify.unfit({**ruled, "phase1": twelve.replace(" today", "")}, item["title"]), "")
-        # An explaining item rules nothing, and needs none.
-        self.assertEqual(clarify.unfit({**item, "kind": "explaining"}, item["title"]), "")
-        # Guards: an item whose proposition I could not see clearly.
-        self.assertEqual(clarify.unfit(dict(item), item["title"]),
-                         "'No. A pause holds no message.' is a ruling item with no why and no wrong. A recommendation "
-                         "with no case is an opinion: write why and wrong, why it holds and the one fact that flips it.")
-        self.assertIn("with no wrong.", clarify.unfit({**ruled, "wrong": " "}, item["title"]))
+        # An explaining item rules nothing, and needs no why, nor any picture.
+        for shown in (item["show"], ""):
+            self.assertEqual(clarify.unfit({**item, "kind": "explaining", "show": shown}, item["title"]), "")
+        # Guards: a recommendation with no reason.
+        for bare in ({}, {"why": " "}):
+            self.assertEqual(clarify.unfit({**item, **bare}, item["title"]),
+                             "'No. A pause holds no message.' is a ruling item with no why. A recommendation "
+                             "with no reason is an opinion: write why it holds.")
         # An item's First release draws under its title.
         with open(self.path, "w") as f:
             f.write(WAVE.replace("question: Which port?\n",
@@ -344,6 +345,48 @@ class Presses(unittest.TestCase):
         got = clarify.drawn("05")
         self.assertIn("First release: Member 1 sees the console on 1104.", got)
         self.assertLess(got.index('<h1 class="ans">'), got.index("First release: Member 1 sees"))
+
+    # Guards: old and new pages compared on a tab away from the item that asks about them.
+    def test_two_pictures_stand_alone_or_beside_a_chart_and_a_table(self):
+        import struct
+        root = tempfile.TemporaryDirectory()
+        self.addCleanup(root.cleanup)
+        work = os.path.join(root.name, ".claude", "state", "sessions")
+        at = os.path.join(work, "05", "walk", "ours", "docs", "compare")
+        os.makedirs(at)
+        for name, high in (("before", 2400), ("after", 1200)):
+            with open(os.path.join(at, f"01-introduction-mac-en-{name}.png"), "wb") as f:
+                f.write(b"\x89PNG\r\n\x1a\n" + struct.pack(">I4sII", 13, b"IHDR", 1500, high))
+        old, new = (f".claude/state/sessions/05/walk/ours/docs/compare/01-introduction-mac-en-{n}.png" for n in ("before", "after"))
+        show = f"```pair\n{old} at 300,600,750\n{new} at 0,1100,750\n```\nFigure: The Introduction, old and new."
+        item = {"n": "1", "title": "Yes. The new page stays.", "question": "Does the new page stay?", "show": show,
+                "why": "Friendly: it says less.", "wrong": "Readers miss the old chart."}
+        with patch.object(clarify.registry, "ROOT", root.name), patch.object(clarify.registry, "WORK", work):
+            self.assertEqual(clarify.unfit(dict(item), item["title"]), "")
+            for broken, said in ((show.replace(f"{new} at 0,1100,750\n", ""), "two lines"),
+                                 (show.replace("-after", "-gone"), "no picture"),
+                                 (show.replace("0,1100,750", "0,1300,750"), "past its edge"),
+                                 (show.split("\nFigure")[0], "no title")):
+                self.assertIn(said, clarify.unfit({**item, "show": broken}, item["title"]))
+            # Guards: a comparison dropped from beside two pictures, as a rule once told sessions to.
+            full = {**item, "show": show + "\n" + CHART + COMPARED}
+            self.assertEqual(clarify.unfit(dict(full), item["title"]), "")
+            with open(self.path, "w") as f:
+                f.write(clarify.dump(3, {"sent": ""}, [full]))
+            beside = clarify.drawn("05")
+            for piece in ('<div class="pair">', '<pre class="mmd">', "<table"):
+                self.assertIn(piece, beside)
+            with open(self.path, "w") as f:
+                f.write(clarify.dump(3, {"sent": ""}, [item]))
+            got = clarify.drawn("05")
+            self.assertLessEqual({os.path.join(root.name, old), os.path.join(root.name, new)}, set(clarify.files("05")))
+        shown = got[got.index('<div class="pair">'):]
+        # Old first, then new, each at its changed part: 600 of 2400 down, and the last 562 pixels of 1200.
+        self.assertLess(shown.index(">Old<"), shown.index(">New<"))
+        self.assertIn("translate(-20.0000%,-25.0000%)", shown)
+        self.assertIn("translate(-0.0000%,-53.1250%)", shown)
+        self.assertEqual(shown.count('src="/p/shots/05/pic/'), 2)
+        self.assertIn(old, clarify.explained("05", 3, {}, [item]))
 
     # Guards: Export saved through the page, and the tab changed instead; an exported
     # wave that names no session, no wave, or runs its items together.

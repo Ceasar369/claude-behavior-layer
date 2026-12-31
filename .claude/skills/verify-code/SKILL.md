@@ -28,7 +28,7 @@ Nothing listed → say "Nothing changed", and stop.
 | What changed | Its run |
 |---|---|
 | A file under `.claude/tools`, `.claude/hooks` or `.claude/lib` | `python3 .claude/tools/tool-tests.py run`, with each file changed |
-| Any other code | Each test file changed, and each one reading what changed, through its package's `test` script |
+| Any other code | The tests the protocol's step 4 names, through its package's `test` script |
 
 Then pass your kind's gate once, as `knowledge/0010-playbook/0015-coding/the-stack/the-tools.md` names it.
 

@@ -133,6 +133,22 @@ class Stuck(unittest.TestCase):
         self.assertNotIn("read every file in", said)
 
 
+class Listed(unittest.TestCase):
+    """Seat 12 is handed over by seat 10, which drives it."""
+
+    # Guards: a successor waiting for a typed word, its checklist open at the next line.
+    def test_a_checklists_successor_goes_on_and_any_other_waits_for_its_driver(self):
+        with patch.object(handover, "progress", return_value={"step": "launching", "by": "10"}), \
+                patch.object(handover, "reads", return_value=["1.md"]), \
+                patch.object(handover.successor, "line", return_value=""):
+            with patch.object(handover, "by_checklist", return_value=True):
+                said = handover.message("12")
+            self.assertIn("run `/session-resume`, and go on by your checklist at once", said)
+            self.assertNotIn("stay idle", said)
+            with patch.object(handover, "by_checklist", return_value=False):
+                self.assertIn("Then stay idle.", handover.message("12"))
+
+
 class Account(unittest.TestCase):
     """Seat 05 is handed over. System sets opus at medium on account 4, and its order's next is 3."""
 
@@ -168,7 +184,7 @@ class Limit(unittest.TestCase):
     def setUp(self):
         root = tempfile.TemporaryDirectory()
         self.addCleanup(root.cleanup)
-        self.work, self.launched = root.name, []
+        self.work, self.launched, self.message = root.name, [], handover.message
         for p in (patch.object(registry, "WORK", root.name),
                   patch.object(registry, "folder", side_effect=lambda nn: os.path.join(root.name, nn)),
                   patch.object(handover, "carried", return_value={}),
@@ -204,7 +220,7 @@ class Limit(unittest.TestCase):
         return out.getvalue()
 
     # Guards: a seat I talk with, a team lead or an advisor closed at its fourth hand-over;
-    # a running plan's mission handed over past three, instead of closing for its lead to split.
+    # a small mission handed over past three, instead of closing for its lead to split.
     def test_only_a_running_plans_mission_is_refused_its_fourth_hand_over(self):
         # Seat 60 leads a plan: its mission A1 became seat 61, A2 seat 62.
         self.seat("60", 4, [{"id": "A1", "session": "61", "title": "61-a-lead"},
@@ -221,6 +237,27 @@ class Limit(unittest.TestCase):
         self.assertIn("Seat 61, mission A1 of session 60's plan, already handed over 3 times, its limit.", said)
         self.assertIn("It closes, and session 60 splits the work left.", said)
         self.assertEqual(len(self.launched), 4)
+
+    # Guards: one area's session closed at its fourth handover, its work cut for other sessions.
+    def test_a_mission_keeping_a_checklist_is_handed_over_as_often_as_it_needs(self):
+        self.seat("60", 0, [{"id": "AA", "session": "61", "title": "61-a-lead", "checklist": True},
+                            {"id": "AB", "session": "62", "title": "62-a-lead"}])
+        self.seat("61", 7)
+        self.assertIn("successfully launched", self.resume("61"))
+        # No mark in its plan: the skill its session ran says it.
+        self.seat("62", 4)
+        for skill in ("coder-checklist", "session-checklist"):
+            with self.subTest(skill):
+                with open(os.path.join(self.work, "62", "handovers", "2.md"), "w") as f:
+                    f.write("## Session\n\n→ ran session-report handover\n")
+                self.assertIn("its limit", self.resume("62"))
+                with open(os.path.join(self.work, "62", "handovers", "2.md"), "w") as f:
+                    f.write(f"## Session\n\n→ ran {skill} the search area\n")
+                self.assertIn("successfully launched", self.resume("62"))
+                # Its successor goes on by its list, and waits for no word of its driver's.
+                with patch.object(handover, "progress", return_value={"step": "launching", "by": "60"}), \
+                        patch.object(handover.successor, "line", return_value=""):
+                    self.assertIn("go on by your checklist at once", self.message("62"))
 
     # Guards: my advisor's resume refused by the launch tool, which sent it back to the resume.
     def test_my_advisors_resume_passes_the_launch_tools_check(self):

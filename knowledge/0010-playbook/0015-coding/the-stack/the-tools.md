@@ -126,7 +126,7 @@ pnpm's own recursion does this, and the whole test run is the one runner script 
 - `pnpm -r lint` — every package.
 - `pnpm -r --parallel dev` — every server.
 - `pnpm --filter <package> dev` — one package.
-- `pnpm -s proof --measure` — the full proof, the whole test run in it. No push waits on it. The whole test run starts only under a proof, or in a wide check's session.
+- `pnpm -s proof --measure` — the full proof, the whole test run in it. No push waits on it. The whole test run starts only under a proof. A session runs the wide check in pieces, one after another.
 
 ### One release carries every backend
 

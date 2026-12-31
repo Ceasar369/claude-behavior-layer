@@ -693,7 +693,7 @@ MANAGERS = {"pnpm", "npm", "yarn"}
 NODE = re.compile(r"node[\d.]*$")
 
 WHOLE = ("Refused: a whole test run fills every session's Mac, and only a wide check's session runs one. "
-         "Run the test files you changed, and those reading your change, by name: pnpm test <file>. "
+         "Run the tests protocol-testing.md's step 4 names, by name: pnpm test <file>. "
          "A whole run due → report a wide check due to your driver: team-drive's finishes.md. Your team's push runs the rest.")
 # Words that only start the command after them.
 PREFIXES = {"taskpolicy", "nice", "time", "caffeinate", "env"}

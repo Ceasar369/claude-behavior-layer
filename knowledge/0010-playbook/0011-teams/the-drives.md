@@ -19,7 +19,7 @@ A drive may hold one topic alone, or only watch. `1-team` plans; `team-drive` ru
 
 Several teams run under a driver, which carries a thinker's plan to each lead. A row of teams runs with no driver: each lead's green push launches the next.
 
-No large, long team runs. A team takes one targeted scope: walked, then fixed.
+No large, long team runs. A team takes one targeted scope: walked, then fixed. A night's team may: it holds several purposes, one for each stage, as [[the-stages|The Stages]] rules under "A stage that builds".
 
 ## The seat that owns the speed
 
@@ -64,7 +64,6 @@ A moment is one event a driving protocol answers: a target taken, finishing, ask
 | Button or word | What `team-drive` takes |
 |---|---|
 | launch page, the "drive itself" pill | Itself |
-| Plan page, Drive on a mission | That mission's session |
 | `/1-team drive plan` | The lead's own plan |
 | a thinker's row, "/team-drive take MM" | Several teams |
 | a team's row, "/team-drive take MM" | That team's plan |

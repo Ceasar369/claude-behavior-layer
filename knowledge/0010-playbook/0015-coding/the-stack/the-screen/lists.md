@@ -24,7 +24,8 @@ Narrower, no header row shows. A row stacks: title and total first; status
 and its people under them.
 
 A row leads with its status: a tag, a coloured dot and its words. The tag
-wears one shape: on the surface, a hairline border.
+wears one shape, filled and edged with a pale wash of its
+dot's colour. A grey dot's tag sits on the surface, in a hairline border.
 
 A status too long for its column wraps inside its tag, and the tag grows with it.
 
@@ -38,6 +39,9 @@ tag's shape, solid red, its dot and its word in white.
 
 A row that opens its record opens whole. It carries no chevron, link or
 press of its own to say so.
+
+A record never opens in a pop-up. Its row opens in place, or opens its page.
+A pop-up holds a question, a choice, or filters.
 
 A list splits into views, as tabs above it.
 
@@ -63,10 +67,13 @@ room. Below `mid`, it sits above them, full width.
 
 A list that exports puts Export last in its bar, at its right end.
 
+On a phone, a list's rows show first. Its figures share one row, their lines
+gone. Its filters fold behind one press, Filters, which counts those picked.
+Export stands under the rows.
+
 A list's figures stand under its title's line, in equal columns while there
-is room, with no box. Each is a muted word over its sum, bold, in display
-type. One short muted line under
-each sum says what it sums.
+is room. They share one box, as a table's, a short hairline between two. Each
+is a muted word over its number. One short muted line under it says what it counts.
 
 A list shows a record's files by name, one per line. A long name keeps its
 first characters, three dots, its last characters, then its extension:

@@ -7,7 +7,15 @@ argument-hint: "[the code to write] — omit for the code in hand"
 
 # 5 — Coder
 
-## Step 1 — Pick the coder
+## Step 1 — Size it
+
+Search for every file the work writes, its tests included.
+Past 40 → call `coder-checklist`, and stop here.
+40 or fewer → go on.
+
+A line of a checklist is sized already: go on.
+
+## Step 2 — Pick the coder
 
 Each folder the code touches picks one coder. A change touching two kinds runs both. `knowledge/0010-playbook/0019-targeted/the-map/the-repository.md` names each folder.
 
@@ -21,11 +29,14 @@ The code changes a page I see, 1100's included, whose look I have not settled, a
 
 No commit deletes a winner. Once all of it is live, its builder runs `prototype-remove` on it. A plan's shared winner goes with its last mission.
 
-## Step 2 — Run each coder
+## Step 3 — Run each coder
 
 Call it through Skill.
 
-## Step 3 — Verify it
+## Step 4 — Verify it
+
+A mission with a tester never calls `6-verify`, its list's step 7 included.
+A checklist's line leaves it to the list's step 7.
 
 Call `6-verify`, through Skill. A red stops the work there.
 

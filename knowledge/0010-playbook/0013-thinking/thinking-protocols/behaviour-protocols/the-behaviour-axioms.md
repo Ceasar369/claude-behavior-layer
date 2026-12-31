@@ -14,6 +14,8 @@ A skill that does two things is two skills. One file beats three.
 
 A skill never grows into a tree of ifs. A branch that grows becomes its own skill.
 
+An act I ask in words has one skill. A protocol stays when several skills share it.
+
 The bare command does my common case. A skill takes a small, closed set of words.
 
 A change is heard, never polled. A write tells 1100, and an open page redraws.

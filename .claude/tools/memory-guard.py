@@ -53,6 +53,8 @@ BURST_TREE = 150     # percent of one core, one tree, for 60 s
 HOT_TREE, HOT_SECS = 50, 120     # a program outside every session
 FULL_SECS, FULL_SHARE = 30, 0.9  # every core this full this long: the busiest tree is lowered
 CALM_SECS = 30       # seconds a slow program stays under 30% of a core before its row closes
+SERVER_SHARE, SERVER_SECS = 50, 600   # percent of one core, one server of ours, and how long before the lead hears
+SERVER_EVERY = 60    # seconds between two looks at each server: one look under SERVER_SHARE starts it again
 LOGGING_MIN = 600    # seconds iTerm2's debug logging stays on before I am told
 LOGGING_EVERY = 120  # seconds between two reads of iTerm2's menu
 
@@ -78,6 +80,7 @@ APPLE = SYSTEM + ("/bin/", "/usr/bin/", "/sbin/")
 SHELLS = {"sh", "zsh", "bash", "dash", "fish"}
 NEVER = re.compile(r"\bpostgres\b|\bDocker\b|com\.docker|vpnkit|vmnetd")   # not even frozen
 BAND = project.MATCH    # in band 00's command lines; empty when the project names none
+PORTS = {port: f"{group}'s {role.lower()}" for group, held in project.BAND for port, role in held}
 BROWSER = re.compile(r"ms-playwright|chrome-headless|headless_shell|remote-debugging-pipe", re.I)
 SIMULATOR = re.compile(r"/CoreSimulator[./]|/Simulator\.app/")   # a simulated phone's programs, and Xcode's own for them
 SCREEN = "/SimRenderingServices.simdeviceio/"    # a phone's screen server, started outside the phone's own tree
@@ -332,6 +335,16 @@ def environment(pid: int) -> tuple:
 def args(pid: int) -> str:
     """A program's command line, or "" once it is gone."""
     return " ".join(" ".join(environment(pid)[0]).split())
+
+
+def listening(pid: int, wait: float = 0.2) -> list | None:    # it holds the guard's loop
+    """The ports a program listens on, lowest first; None when the search gave no answer within WAIT seconds."""
+    try:
+        said = subprocess.run(["/usr/sbin/lsof", "-nP", "-a", "-p", str(pid), "-iTCP", "-sTCP:LISTEN", "-Fn"],
+                              capture_output=True, text=True, timeout=wait).stdout
+    except (OSError, subprocess.TimeoutExpired):
+        return None
+    return sorted({int(port) for port in re.findall(r"^n.*:(\d+)$", said, re.M)})
 
 
 def name(root: int, tr: dict, t: dict) -> str:
@@ -598,6 +611,9 @@ class Guard:
         self.lowered_at = 0.0
         self.calm = {}                         # finding id -> when its cause fell under 30% of a core
         self.logging = {"on_since": 0.0, "checked": 0.0, "state": None, "thread": None, "told": False, "fails": 0}
+        self.server_at = 0.0
+        self.server_ns = {}                    # (pid, start) -> ns, at the last look at the servers
+        self.server_since = {}                 # (pid, start) -> (when it went over SERVER_SHARE, its ns then)
         self.scan_ms = []
 
     # ----- reads -----------------------------------------------------------------
@@ -849,7 +865,7 @@ class Guard:
                     self.close(f["id"])
                 # A stop, a burst or a hot program closes once none of its
                 # programs runs, a restart of this guard between them too.
-                elif f.get("kind") in ("stop", "burst", "hot", "lowered", "spared") and not any(started(p) == s for p, s in f.get("roots") or []):
+                elif f.get("kind") in ("stop", "burst", "hot", "lowered", "spared", "server") and not any(started(p) == s for p, s in f.get("roots") or []):
                     self.cause.pop(f["id"], None)
                     self.close(f["id"])
         armed = left < ARM_ABS * GIB
@@ -1373,7 +1389,51 @@ class Guard:
                     and ((wide and c10 >= 300) or (self.mean(tid, now, 60) >= BURST_TREE and c10 >= 100)):
                 self.burst(tid, now, "burst-%s-%s" % tid, c10)
         self.settle(now)
+        self.servers(now)
         self.iterm(now)
+
+    def servers(self, now: float) -> None:
+        """One row for each server of ours over SERVER_SHARE at every look for SERVER_SECS; 1100 types it to the running team's lead."""
+        # Each program by itself: band 00's servers are one tree, which burst() passes by.
+        took = now - self.server_at
+        if took < SERVER_EVERY:
+            return
+        before = self.server_ns
+        self.server_ns = {(p, row[5]): row[7] for p, row in self.last["table"].items() if row[1] == os.getuid()}
+        self.server_at = now
+        self.server_since = {key: self.server_since.get(key, (now - took, before[key])) for key, ns in self.server_ns.items()
+                             if key in before and (ns - before[key]) / 1e7 / took > SERVER_SHARE}
+        # A first look has nothing to compare: the rows an earlier guard opened stand until the next.
+        if not before:
+            return
+        busy = {"server-%s-%s" % key: key for key in self.server_since}
+        self.dismissed -= {fid for fid in self.dismissed if fid.startswith("server-") and fid not in busy}
+        for fid in [fid for fid in self.known if fid.startswith("server-") and fid not in busy]:
+            self.close(fid)
+        for fid, key in busy.items():
+            since, ns = self.server_since[key]
+            if now - since >= SERVER_SECS and fid not in self.known and fid not in self.dismissed:
+                self.server(fid, key, now, (self.server_ns[key] - ns) / 1e7 / (now - since))
+
+    def server(self, fid: str, key: tuple, now: float, share: float) -> None:
+        tid = self.lineage.get(key)
+        m = self.classify(tid) if tid in self.last["pids"] else None
+        if not m or m["cls"] == "N" or (m["cls"] == "C" and not self.coding(tid, m)):
+            return
+        ports = listening(key[0])
+        if ports is None:
+            say(f"port search gave no answer for {m['what']}, pid {key[0]}: asked again in {SERVER_EVERY} seconds")
+        if not ports:
+            return
+        # A session's own server listens on band 00's port with the session's number for its last two digits. Band 00's
+        # own is nobody's, whichever session started it.
+        number = "" if ports[0] in PORTS else self.whose_session(m)[1]
+        known = PORTS.get(ports[0] - ports[0] % 100)
+        who = (f"session {number}'s copy of the {known}" if number else f"the {known}") if known else whose(number, m["what"] or "")[0]
+        said = f"{cap(who)}, port {ports[0]}, used {int(share)}% of a core for {SERVER_SECS // 60} minutes."
+        self.put({"id": fid, "kind": "server", "level": "slow", "at": round(now, 2), "clock": clock(now),
+                  "title": f"{cap(who)} is too busy", "line": f"{clock(now)} · {said}", "said": said, "short": who,
+                  "session": number or None, "buttons": [DISMISS], "roots": [list(key)], "incident": None, "tell": []})
 
     def settle(self, now: float) -> None:
         """Closes each slow row whose cause is gone, or stayed under 30% of a core CALM_SECS."""
@@ -1843,6 +1903,8 @@ hooks/guard.py, until `memory-guard.py clear NAME`. The guard types nothing, any
 
 The watcher, on the same scan: every core 90% full for 30 seconds, it lowers the coding tree using
 most cores, behind all other work, and tells its session. Never Chrome, the Claude app or another app.
+A server of ours over half a core for ten minutes takes a row, band 00's too. It is never stopped:
+1100 types the row to the running team's lead, by lib/stall_alarm.py.
 
 Everything shows on 1100/system, from findings.json. Never a sound, a notification or a window.
 

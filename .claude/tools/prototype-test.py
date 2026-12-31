@@ -19,6 +19,7 @@ spec.loader.exec_module(proto)
 import prototype_shown  # noqa: E402
 import prototype_start as begin  # noqa: E402
 import prototypes  # noqa: E402
+import ties  # noqa: E402
 import transcripts  # noqa: E402
 
 TOKENS = """
@@ -261,6 +262,37 @@ class Hub(Builder):
             self.assertEqual(prototypes.shelf(), ([], []))
         with patch.object(prototypes, "subject_of", lambda nn: ""):
             self.assertEqual([e["subject"] for e in prototypes.shelf()[1]], ["trial"])
+
+
+    # Bug: a drawer of another company's AI may not remove another session's file, so two sessions showed one prototype.
+    def test_a_prototype_two_sessions_took_shows_in_one_alone_and_bare_status_names_it(self):
+        held = prototypes.registry.entries()
+        for nn in held:
+            os.makedirs(prototypes.registry.folder(nn), exist_ok=True)
+
+        def shows() -> list:
+            return [nn for nn in held if prototypes.on_hub(nn) == "trial"]
+
+        def took(*numbers: str) -> None:
+            """Each takes it in turn, inside the lock: no other session's file goes."""
+            for nn in held:
+                with contextlib.suppress(OSError):
+                    os.remove(prototypes.subject_file(nn))
+            with patch.object(prototypes.os, "remove", side_effect=PermissionError):
+                for nn in numbers:
+                    prototypes.hold(nn, "trial")
+        took("05", "07")
+        self.assertEqual(shows(), ["07"], "the last to take it")
+        # Drawn by 05 for 07: it stays with the one that asked, whoever took it last.
+        with patch.dict(held["05"], ties.tie("07", held, draws=True)):
+            took("07", "05")
+            self.assertEqual(shows(), ["07"])
+            self.assertEqual(said("status").strip(), "trial · session 07")
+            # Its asker holding none, its drawer shows it.
+            took("05")
+            self.assertEqual(shows(), ["05"])
+        took()
+        self.assertEqual(said("status").strip(), "No session shows a prototype.")
 
 
 class Claim(unittest.TestCase):

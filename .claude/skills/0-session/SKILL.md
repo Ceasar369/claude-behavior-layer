@@ -26,6 +26,7 @@ Each is typed by its own name. The hook routes none.
 | `session-new` | Starts one new session, or one new team |
 | `session-clone` | Makes a forked session a clone |
 | `session-helper` | Starts one helper, then checks and stops it |
+| `session-writer` | Starts one session that writes the words I agreed |
 | `session-report` | Writes where this session's work stands |
 | `session-message` | Types one paragraph into another session's pane |
 | `session-chrome` | Clicks in my Chrome, in each profile the work needs |

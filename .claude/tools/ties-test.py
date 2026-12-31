@@ -24,10 +24,11 @@ BY = re.compile(r"""\.get\(["']by["']|\[["']by["']\]""")
 OTHER_BY = {
     "lib/drive.py": 1,           # a drive's driver, read through drive.driver()
     "lib/follow.py": 1,          # a session id
+    "lib/grouping.py": 1,        # the company that drew a variation
     "lib/handover.py": 3,        # a handover press's driver
-    "lib/panes.py": 1,           # a typed line's typist
+    "lib/night.py": 3,           # a typed line's typist
     "lib/prototype_check.py": 1,  # the company that drew a variation
-    "lib/typist.py": 2,         # a typed line's typist
+    "lib/typist.py": 3,          # a typed line's typist
     "tools/app-door.py": 6,      # a wave opinion's author, or the app chat
     "tools/clarify-page.py": 22,  # a wave opinion's author
     "tools/decisions-page.py": 1,  # a wave opinion's author

@@ -409,7 +409,23 @@
         delete choosing[n];
     }
   }
+  /* A picture of a pair, pressed: its whole page at full size, over the
+     items, scrolled to the part the item shows. */
+  function openPage(b) {
+    const d = $("page"),
+      all = d.querySelector(".all"),
+      from = b.querySelector("img"),
+      img = d.querySelector("img");
+    for (const a of ["src", "width", "height"])
+      img.setAttribute(a, from.getAttribute(a));
+    d.showModal();
+    const [left, top] = b.dataset.at.split(",").map(Number);
+    all.scrollTo(left, top);
+  }
   document.addEventListener("click", (e) => {
+    const shot = e.target.closest("#items .shot");
+    if (shot) return openPage(shot);
+    if (e.target.closest("#page .close")) return $("page").close();
     // An item's Copy: its lines in the wave file, through the shell's copied().
     const cp = e.target.closest("#items .item > .cp");
     if (cp) return copied(cp);
@@ -532,6 +548,8 @@
   addEventListener("beforeunload", flush);
 
   function target(typingText = false) {
+    // A page open whole covers every box: no letter lands under it.
+    if ($("page")?.open) return;
     const it = own(at());
     if (!it) return;
     const { box, mode } = answer(it);

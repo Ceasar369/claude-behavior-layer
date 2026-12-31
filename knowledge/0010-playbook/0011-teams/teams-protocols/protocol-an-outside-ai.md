@@ -17,7 +17,7 @@ As my second opinion, it places its own verdicts and side note on another sessio
 
 An act only a Claude session does waits as a launch row on its own page, for my press: `AGENTS.md`, under "Its launch row". I never relay it by hand.
 
-It leads no team and drives nobody. `/blurb` stays for an AI outside this Mac.
+It leads no team and drives nobody, but one Codex session I grant the lead: "When it leads". `/blurb` stays for an AI outside this Mac.
 
 It may take a team's mission, on my words "with Codex". Its plan names it, as `team-stages` Step 7 says. It asks its lead by ending its turn on the question, and marks its own objectives. Its `report.md` is its finish: the plan then reads check.
 
@@ -59,7 +59,7 @@ The session behind it runs `python3 .claude/tools/outside-ai.py wait NN` in the 
 
 A prototype I ask for: I lock in a look on its page. One fresh Claude session starts, builds it, and ends its drawer's session.
 
-A mission's prototype: I lock in a look, on the Claude session's Prototype tab. That session builds it, by `prototype-lock-in` Step 5. Then it ends Codex's session: `/9-stop NN`.
+A mission's prototype: I lock in a look, on the Prototype tab of the one session showing it, the Claude session or its drawer. `python3 .claude/tools/prototype.py status` names it. The Claude session builds it, by `prototype-lock-in` Step 5. Then it ends Codex's session: `/9-stop NN`.
 
 Code: "When it builds" says how.
 
@@ -109,6 +109,16 @@ Its stop commits what it brought. Then `build-copy.py end NN`.
 Wrong a second time, or `bring` refused → the reviewer builds it itself, in my code, by `5-coder`.
 
 Off a plan, the session holding the work launches the reviewer once Codex's `report.md` is written.
+
+## When it leads
+
+On my words alone, one Codex session leads Claude sessions. A Claude session launches it, then grants it: `python3 .claude/tools/outside-ai.py grant NN`. The grant ends with its session.
+
+It writes no code of mine. Claude sessions build, and it judges their work.
+
+Its lock stays whole. Each command it may run passes through `python3 .claude/tools/outside-ai.py lead <tool> …`: it launches, answers, waits on and closes the sessions it launched. Six run at once, at most.
+
+Its turn ends early → its pane is sent on, until `lead-done.md` sits in its folder.
 
 ## How it is checked
 

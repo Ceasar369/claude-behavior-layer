@@ -1,13 +1,13 @@
 ---
 name: team-mission
-description: Writes the one file a launched session reads first, its mission, from my rulings file. Run by the writer session a plan's session launches.
+description: Writes the one file a launched session reads first, its mission, from my rulings file. Run by the writer session a plan's session launches, or by a team lead for one thinking mission.
 allowed-tools: Read, Glob, Grep, Write, Edit
 argument-hint: "PP A1 — the plan's session, then the mission to write; PP alone writes each mission its plan can write now"
 ---
 
 # Team Mission
 
-One writer session drafts every mission of a plan. The plan's session launches it: `1-team` Step 7, or a thinker planning teams.
+One writer session drafts every mission of a plan. The plan's session launches it: `1-team` Step 7, or a thinker planning teams. A lone thinking mission, its lead writes with this skill: `1-team` Step 9.
 
 ## Step 1 — Take the mission
 
@@ -25,7 +25,7 @@ Read `.claude/state/sessions/PP/rulings.md` whole, once: my rulings, as the plan
 
 Write its `file`. These sections, in order:
 
-1. `# <id> — <name>`, then one paragraph: what you build, and who starts with you. The paragraph opens "You are mission AC.", its pair, or "You are mission 05.", its `no`, in a plan written before pairs: every turn and report names it so. One a tester needs adds: "Mission <the tester's id> tests your work."
+1. `# <id> — <name>`, then one paragraph: what you build, and who starts with you. The paragraph opens "You are mission AC.", its pair, or "You are mission 05.", its `no`, in a plan written before pairs: every turn and report names it so. One its own stage's tester needs adds: "Mission <the tester's id> tests your work."
 2. `## Read first, whole` — `CLAUDE.md`, `knowledge/MOC.md` and `knowledge/0010-playbook/0011-teams/the-mission-rules.md`, then every ruling and file this work stands on. A mission building from a locked-in prototype names its winner's file. A mission that codes ends it with: "Then run `/5-coder`, before you write any code." A mission whose entry holds a `protocol` names that file, beside `knowledge/0010-playbook/0011-teams/teams-protocols/mission-protocols/mission-protocols-MOC.md`, and retells none of it. A mission building a group of my flows names "A group's build" in `.claude/skills/team-drive/SKILL.md`, and carries each flow's rules and places.
 3. `## Your folder` — the parts you write. Nothing else is yours.
    - A mission building a ruled or locked look lists each page file it edits, `.tsx`, `.css` or `.mdx`, by its file name. A look I never settled → no page listed: it starts from a prototype.
@@ -33,7 +33,9 @@ Write its `file`. These sections, in order:
    - A mission holding known parallel work names `knowledge/0010-playbook/0011-teams/teams-protocols/protocol-swarming.md` in its reads.
    - A prototype mission's folder holds its subject, and its subject's own rules: The Screen in `knowledge/0010-playbook/0015-coding/the-stack/the-screen/`, or for 1100 the page rules atop `.claude/lib/page.py`.
    - A helper session starts only while the plan's sessions running at once, its missions and their helpers, stay within its team's seats, as `.claude/lib/launch.py` gives them.
-   - A mission the plan's `seams` names takes one seam paragraph, the same in each mission it names: the shared file and the other missions; your lines, theirs, and each new name; a piece the plan settled, whole, as its `split` writes it; your migration number, the plan's. Then its closing lines: "A file a command writes whole is written again right before you close. A red in the other mission's tests is named, never mended." With no tester, it adds: "Run that file's test files last. Tell my lead once your code is in, then stay idle: its word starts your last run, once the other's code is in too."
+   - A mission the plan's `seams` names, one that only reads, searches or tests, takes one seam paragraph, the same in each mission it names: the shared file and the other missions; your lines, theirs, and each new name; a piece the plan settled, whole, as its `split` writes it. Then its closing line: "A red in the other mission's tests is named, never mended."
+   - A mission its entry gives a `migration` names it: "Your migration number is <N>."
+   - A mission sharing a file a command writes whole adds: "Run its command again right before you close."
 4. `## Your ports` — your derived ports, from `knowledge/0010-playbook/0019-targeted/the-map/running-locally.md`.
 5. `## The work, in order` — one `###` per step. Each names its edge cases, each with its answer, and ends with its check.
    - A step that removes or ends something ends with two checks, one for the act and one for its reason, each naming where its proof was read.
@@ -41,11 +43,14 @@ Write its `file`. These sections, in order:
    - A prototype mission's work is one step: run `/4-prototype` with what it prototypes.
    - A mission folding several checks, as `team-stages` Step 6 folds them, takes one `###` step per flow it checks, each proved by its flow's walk test.
    - A mission merging two in line takes the second's steps after its own.
-6. `## Objectives` — these words, its objectives file's path filled in: "Your objectives are in `<path>`. Mark them as `the-mission-rules.md` rules, under Objectives."
+   - A mission its entry marks `checklist` builds one whole area. It takes no step: this section holds its rulings, word for word, and its area's files. Its session cuts them into lines itself.
+6. `## Objectives` — these words, its objectives file's path filled in: "Your objectives are in `<path>`. Mark them as `the-mission-rules.md` rules, under Objectives." A `checklist` mission's adds: "They are your checklist. Run `/coder-checklist`, and add your own lines under them."
 7. `## Report` — "When every objective is marked, and your tester, if you have one, says you are green, write your findings for me, if any, one line each, in `findings.md`, beside your record. Then run `python3 .claude/tools/mission-close.py <your session's number>`, in the background: it writes your report. Every line holds → call `9-stop`, with no word of mine. A red line → fix it, then run it again. A line it leaves to my lead → end your turn as it says." Steps left to my hands, or findings another mission needs read → its lead stops it, on these words alone: "When every objective is marked, say each, one line each, then end on a Wait naming my lead."
-8. `## Rules you keep` — its closing rules, by its drive. Every mission's open with: "Fast matters, as `the-mission-rules.md` rules."
+8. `## Rules you keep` — its closing rules, by its drive. Every mission's open with: "Fast matters, as `the-mission-rules.md` rules." Where they name the marks in its objectives file, a `checklist` mission's name its own lines there too.
    - A lead I handed the drive → technical choices are yours; one that changes what a person sees comes to me first. Talk to me through `/2-clarify`. Never write outside your folder, but the marks in your objectives file, and each failing run kept beside it. Never commit. Another session's change outside your folder is ignored, never repaired. When I say you are done, run `/9-stop`.
    - A drive over teams, extra work included → technical choices are yours. Session <its number>, my <driver, or team's lead>, drives you: your questions and your finish go to it, never to me. Ask your question, then stay idle: it answers in your pane. Only a prototype's picks and a ruling on how a flow behaves reach me. Never write outside your folder, but the marks in your objectives file, and each failing run kept beside it. Never commit. Another session's change outside your folder is ignored, never repaired. A mission you cannot close yourself ends on a Wait naming session <its number>. Stay idle: it checks your work, then runs `9-stop` on you. That session not launched yet, as when a thinker writes a waiting team's missions → it carries no number: "My <driver, or team's lead> drives you: the session that launched you, its seat under `launched_by` in your own `record.json`.", and its Wait names that session.
+
+**A thinking mission** is written, its objectives too, by `knowledge/0010-playbook/0011-teams/teams-protocols/mission-protocols/protocol-a-thinking-mission.md`, under "How it is written". Where Steps 3 and 3b differ, it wins.
 
 ## Step 3b — Write its objectives
 
@@ -65,13 +70,15 @@ Write `missions/<id>-objectives.md`, beside its `file`.
 
 One `- [ ]` line per end state the whole mission reaches. A mission of a drive over teams takes Run alone.
 
+A `checklist` mission takes its area's finish lines alone, never a step: its session writes the rest, and no line of either is a reason to cut the mission.
+
 Each is SMART. Check each before you hand it back, and rewrite one that fails:
 
 - Specific: one end state.
 - Measurable: one proof under it, Run or Yours.
 - Achievable: nothing outside the mission blocks it, no step contradicts it, and its command can pass on a calm Mac, with the code and the sandbox as they are.
 - Relevant: `Serves:` names the ruling it serves.
-- Time-bound: `Serves:` ends on its minutes, an estimate. At double, the lead acts.
+- Time-bound: `Serves:` ends on its minutes, an estimate. At double, the lead acts, but on a `checklist` mission: there they forecast, and cut nothing.
 
 A mission folding several checks holds every flow's lines, each flow's under its own `## <flow's name>` heading. One flow red never unmarks another's lines.
 

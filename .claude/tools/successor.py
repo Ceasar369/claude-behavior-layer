@@ -15,7 +15,8 @@ for each session, and fails on a refusal, writing nothing.
 
 A drive is refused only when another seat drives the session, or when
 I spoke to that session myself since my latest words to this seat, and
-it sits in none of this seat's chains: unasked().
+it sits in none of this seat's chains, nor did my goodnight hand it over:
+unasked().
 
 A drive replaces the seat's follow of that session, and says so. The
 seat's one wait hears it, or hooks/unwatched.py arms one as the turn ends.
@@ -33,6 +34,7 @@ one line, with "successfully" once the successor holds the seat.
 
   successor.py close 30 --by 09            09 closes 30, a session it drives
   successor.py close 30 --by 09 --keep "lessons.md: Handover: 31 resumes from it"
+  successor.py close 30 --by 09 --dry      what would refuse that close, its save aside; closes nothing
 
 close is how a driver, or a team lead, closes a session it drives or plans
 once its work is finished, with no word of mine, and asks no report. In
@@ -49,9 +51,10 @@ Whose line each is, lib/typist.py keeps.
 A refusal over a typed line alone, its report written, keeps the session's
 work, and names its route: no word of mine, `/9-stop NN` ends it.
 
-A session gone, its process ended, has no Claude to stop: close keeps
-what its folder still holds, and says so. A session stopped already
-keeps its conversation alone."""
+A session gone, its process ended, has no Claude to stop: close saves
+and keeps its work the same way, then ends its seat itself, and says so.
+A held file never stops that: the line says what stays unsaved. A session
+stopped already keeps its conversation alone."""
 
 import argparse
 import os
@@ -65,8 +68,10 @@ import finish  # noqa: E402
 import follow  # noqa: E402
 import handover  # noqa: E402
 import hear  # noqa: E402
+import iterm  # noqa: E402
 import launch  # noqa: E402
 import missions  # noqa: E402
+import night  # noqa: E402
 import page  # noqa: E402
 import panes  # noqa: E402
 import plans  # noqa: E402
@@ -116,8 +121,8 @@ def mine_again(mm: str, nn: str, held: dict) -> str:
 
 
 def unasked(mm: str, nn: str, held: dict) -> str:
-    """Why seat MM may not take NN, one line, or "" when it is in a chain or I spoke to NN before my latest words to MM."""
-    if chained(mm, nn, held) or not (mine := mine_again(mm, nn, held)):
+    """Why seat MM may not take NN, one line, or "" when it is in a chain, my goodnight hands it over, or I spoke to NN before my latest words to MM."""
+    if chained(mm, nn, held) or night.hands(mm, nn) or not (mine := mine_again(mm, nn, held)):
         return ""
     got = yes.latest((held.get(mm) or {}).get("transcript", ""))
     if got is None or got[0] < mine:
@@ -203,8 +208,10 @@ def speaks(nn: str, mm: str, f: dict) -> list:
     return why
 
 
-def close(nn: str, mm: str, more: dict | None = None) -> tuple:
-    """Seat MM closes session NN, as USAGE says, keeping MORE, {path: reason}: (its lines, exit code)."""
+def close(nn: str, mm: str, more: dict | None = None, dry: bool = False) -> tuple:
+    """Seat MM closes session NN, as USAGE says, keeping MORE, {path: reason}: (its lines, exit code).
+
+    DRY, it only says what would refuse it, its save aside."""
     held = registry.entries()
     kept_rec = successor.taken(mm).get(nn)
     rec = held.get(nn)
@@ -221,24 +228,41 @@ def close(nn: str, mm: str, more: dict | None = None) -> tuple:
         return f"Kept {len(got)} file{'s' if len(got) != 1 else ''} in " \
                f"{os.path.relpath(drive.report(mm, k), registry.ROOT)}."
 
-    if f["kind"] in ("gone", "stopped"):
+    if dry and f["kind"] == "stopped":
+        return [], 0
+    if f["kind"] == "stopped":
         said = keep()
         successor.release(mm, [nn])
-        if f["kind"] == "stopped":
-            return [f"Session {nn} stopped already: its conversation alone was left. {said}", f"Released {nn}."], 0
-        return [f"Session {nn} is gone: its process ended with no stop. {said} Its seat stays until "
-                f"`/9-stop {nn}` ends it.", f"Released {nn}."], 0
+        return [f"Session {nn} stopped already: its conversation alone was left. {said}", f"Released {nn}."], 0
+    if f["kind"] == "gone":
+        # No Claude record published reads as gone too, while the process still runs.
+        if registry.pid_of(rec):
+            return [f"Refused {nn}: it reads as gone, yet its process still runs. Nothing closed."], 1
+        if dry:
+            return [], 0
+        # Saved before its record goes: the save reads which files are its own there.
+        ship, _ = successor.saved(nn)
+        said, pane = keep(), panes.pane(rec)
+        successor.release(mm, [nn])
+        follow.release(mm, [nn])
+        registry.end(nn, rec.get("session_id") or "")
+        if pane:
+            iterm.close(pane)
+        return [f"Session {nn} was gone, its process ended with no stop: its seat successfully ended. {said}",
+                *([ship] if ship else []), f"Released {nn}."], 0
     if f["kind"] in BUSY:
         return [f"Refused {nn}: it is still {finish.word(f)}. Nothing closed. Close it again once its turn ends."], 1
     if why := speaks(nn, mm, f):
         out = [f"Refused {nn}: I still speak to session {nn}. " + "; ".join(why) + ". Nothing closed."]
         # A typed line alone holds it, its report written, by itself or mission-close.py: the refusal keeps its work,
         # and names the route.
-        if len(why) == 1 and why[0].startswith(TYPED) and any(os.path.isfile(os.path.join(at, follow.REPORT))
+        if not dry and len(why) == 1 and why[0].startswith(TYPED) and any(os.path.isfile(os.path.join(at, follow.REPORT))
                                                               for at in (registry.folder(nn), drive.report(mm, k))):
             out.append(f"{keep()} That line is a word of mine → it holds. No word of mine → `/9-stop {nn}` ends it, "
                        f"once you checked its work, and this refusal goes to the session above you and my advisor.")
         return out, 1
+    if dry:
+        return [], 0
     # Saved here first: a hold is read by the closer, never lost in a pane about to close.
     ship, held_it = successor.saved(nn)
     if held_it:
@@ -261,8 +285,8 @@ def typed_into(nn: str, line: str) -> str:
     return "" if panes.say(pane, line) else f"iTerm did not take the line for session {nn}'s pane."
 
 
-def main_close(number: str, by: str, more: list | None = None) -> None:
-    said, code = close(seat(number), seat(by), drive.named(more or []))
+def main_close(number: str, by: str, more: list | None = None, dry: bool = False) -> None:
+    said, code = close(seat(number), seat(by), drive.named(more or []), dry)
     print("\n".join(said))
     sys.exit(code)
 
@@ -290,10 +314,11 @@ def main() -> None:
     c.add_argument("number")
     c.add_argument("--by", required=True)
     c.add_argument("--keep", action="append", default=[])
+    c.add_argument("--dry", action="store_true", help="says what would refuse the close, and closes nothing")
     args = ap.parse_args()
 
     if args.verb == "close":
-        main_close(args.number, args.by, args.keep)
+        main_close(args.number, args.by, args.keep, args.dry)
 
     if args.verb == "take":
         me, them = seat(args.number), [seat(n) for n in args.drives]
@@ -322,7 +347,7 @@ def main() -> None:
         if refused := [nn for nn in them if not successor.letgo(me, nn, quote=args.mine)]:
             for nn in refused:
                 print(f"Refused {nn}: a full drive lets go only on its close, "
-                      f"or on my words asking it, quoted: --mine \"<my words, from my message>\". "
+                      f"my night's end, or my words asking it, quoted: --mine \"<my words, from my message>\". "
                       f"A point only I rule holds that item alone, never the session. Nothing released.")
             sys.exit(1)
         successor.release(me, them)

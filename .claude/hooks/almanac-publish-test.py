@@ -78,7 +78,7 @@ class AlmanacPublish(unittest.TestCase):
             os.makedirs(os.path.dirname(os.path.join(HOOK.ROOT, path)), exist_ok=True)
             open(os.path.join(HOOK.ROOT, path), "w").close()
         out = ("ok 1 - S7/124-start.ts fits the format.\n"
-               "not ok 2 - S7/125-send.ts fits the format.\n"
+               "not ok 2 - S7/125-send.ts holds its title.\n"
                "  location: '/home-folder/code/almanac/test/flows.test.ts:66:3'\n"
                "    + 'S7/125-send.ts: box V: code/web-console/sent.tsx has no line 53'\n"
                "# Subtest: S7/126-stop.ts\nok 3 - S7/126-stop.ts fits the format.\n# tests 3\n# fail 1\n")
@@ -90,9 +90,24 @@ class AlmanacPublish(unittest.TestCase):
         said = HOOK.said(ship("code/almanac/walks/2.ts"), run)
         print(said)
         self.assertEqual(said.splitlines()[1:], [
-            "red · S7/125-send.ts fits the format.",
+            "red · S7/125-send.ts holds its title.",
             "file · code/almanac/flows/S7/125-send.ts",
             "file · code/web-console/sent.tsx"])
+
+    # Guards: 22 December, 56 alarms on drawings out of date typed to builders told to leave them.
+    def test_a_drawing_out_of_date_is_counted_and_named_to_no_builder(self):
+        flow = os.path.join(HOOK.ROOT, "code/almanac/flows/S7/125-send.ts")
+        os.makedirs(os.path.dirname(flow))
+        open(flow, "w").close()
+        out = ("not ok 1 - S7/125-send.ts fits the format, and each cited file and name exists.\n"
+               "    + 'S7/125-send.ts: box V: code/web-console/sent.tsx has no name sent'\n# tests 3\n# fail 1\n")
+
+        def run(command, **how):
+            red = command[:2] == ["sh", "-c"]
+            return types.SimpleNamespace(returncode=int(red), stdout=out if red else "Published 204d631b onto almanac.\n", stderr="")
+        self.assertEqual(HOOK.said(ship("code/almanac/walks/2.ts"), run),
+                         "The almanac is published, but its tests read red: 1 of 3 tests failed. "
+                         "Published 204d631b onto almanac.")
 
     def test_a_refused_publish_says_its_refusal(self):
         out = "Refused: the branch is protected.\nELIFECYCLE Command failed.\n"

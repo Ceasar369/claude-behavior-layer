@@ -2,7 +2,7 @@
 name: 1-team
 description: Makes this session my team lead, which plans stages of sessions, writes their missions and sees each one through. "Be my team lead" means this skill.
 allowed-tools: Skill, Read
-argument-hint: "[nothing — plan the work we hold, or move the plan on · A1 or 21 — see to that mission's session · B — see to that stage's sessions · drive plan — drive my whole plan · drive A1 or B — drive the sessions I hand you · words — the work to plan]"
+argument-hint: "[nothing — plan the work we hold, or move the plan on · A1 or 21 — see to that mission's session · B — see to that stage's sessions · drive plan — drive my whole plan · drive A1 or B — drive the sessions I hand you · ruled BA — a ruling that mission waits on was made · words — the work to plan, or what I think through next]"
 ---
 
 # 1 — Team
@@ -41,9 +41,13 @@ Once this session is my team lead, my plain words route here too.
 
 "Drive", then `plan`, mission ids or a stage → Step 8. So do "Drive the plan.", "Pause the drive." and "Resume the drive.".
 
+`ruled`, then mission ids → Step 10.
+
 A mission id, a session number or a stage → Step 5.
 
 My order holding a mission, my lift of it, or a need I drop → `team-stages` Step 7.
+
+My words name what I think through next → Step 9, plan or none.
 
 My words name new work, and `stages.json` exists → `team-stages`, with my words. Then Step 7.
 
@@ -62,6 +66,7 @@ A stage takes each of its missions whose need is answer, send, waiting on you or
 - Its need is answer, send or waiting on you → `team-answer`, with the mission id. On a send or waiting on you, it weighs my drafts.
 - Its need is check → `team-check`, with the mission id. It holds → stop it as axiom 3 of `knowledge/0010-playbook/0011-teams/the-teams-axioms.md` rules, through `9-stop`. It answers that a flow leaves its fold → join that flow to the plan, through `team-stages`.
 - Its need is working → say so, and stop.
+- Its need is with you → it is mine. Say so, and stop.
 - Its need is gone → Step 7 says how.
 
 ## Step 6 — Plan
@@ -133,7 +138,7 @@ Any later fire asks nothing. Fire your launch page:
 python3 .claude/tools/schedule.py fire NN
 ```
 
-Run it with the Bash tool, `run_in_background: true`: its notice brings its lines. Each line reading "NN launched" adds that session to your wait. Any other line reaches me, as `team-drive` Step 3 says.
+Run it with the Bash tool, `run_in_background: true`: its notice brings its lines. Each line reading "NN launched" adds that session to your wait, a thinking mission's for its stop alone. Any other line reaches me, as `team-drive` Step 3 says.
 
 ## Step 8 — Drive what I hand you
 
@@ -142,6 +147,7 @@ Invoke `team-drive`, with my words.
 Each finish its wait brings, by its state:
 
 - Asking → `team-answer`, with its mission id. Send its answer as its Step 7 says.
+- A thinking mission, stopped → no check. No `answers/<id>.md` in your folder → write it: `# Holds: you ended it`, then each ruling its objectives file marks, one line each. Then Step 7.
 - Stopped by itself → Step 7 first, then `team-check`, with its mission id.
 - Done → `team-check`, with its mission id. It holds → stop it as axiom 3 of `knowledge/0010-playbook/0011-teams/the-teams-axioms.md` rules, through `9-stop`. Not done → send it the fixes.
 - Capped, an error, full, blocked or gone → `team-drive` Step 4.
@@ -149,6 +155,37 @@ Each finish its wait brings, by its state:
 A session past the threshold is handed over while you answer it: `team-drive` Step 6. Once `hand` succeeds, send the answer you wrote at once, until `say` prints its pane. Its successor's first turn ends on a Wait, which wakes nothing.
 
 Then go on in `team-drive`, at Step 6.
+
+## Step 9 — My next thinking
+
+`knowledge/0010-playbook/0011-teams/the-stages.md` rules it, under "My next thinking".
+
+1. Read what I ruled in each session of your plan my words touch: `python3 .claude/tools/clarify-page.py answers MM --since 1`, then `python3 .claude/tools/transcript.py new MM`. Read only.
+2. My words leave open what the session settles, or what it waits on → ask me that alone, through `2-clarify`, and stop. What I settle there is never unclear: it is its objective.
+3. Add its entry to your `stages.json`, every other entry kept as it is. It goes in the first stage: item 5 moves it to its own. No plan yet → `{"seams": [], "stages": [{"name": "Stage 1", "missions": [<its entry>]}]}`. `python3 .claude/tools/needs.py pair NN <each id it waits on>` prints its id. Its name takes five words at most, its first three shared with no other.
+
+   ```json
+   {"id": "BA", "name": "search", "file": ".claude/state/sessions/NN/missions/BA-search.md",
+    "protocol": "protocol-a-thinking-mission", "model": "<its row's>", "effort": "<its row's>", "files": 0,
+    "needs": [{"on": "AA", "ruling": "<the ruling, as AA's objectives file words it>"}]}
+   ```
+
+   Its row in `launch.py chart` is "Thinking with me". It can start now → no `needs`. AA holds no objectives file → name the ruling in my words.
+4. Write my words for it, and each ruling it stands on, in `.claude/state/sessions/NN/rulings.md`, under its id. One mission → write it yourself: `team-mission NN <id>`. Several → one writer, as Step 7's first item launches it, and go on once it hands them back.
+5. `python3 .claude/tools/needs.py place NN <id>`, then `python3 .claude/tools/needs.py check NN`, then `python3 .claude/tools/schedule.py plan NN`.
+6. It waits on a ruling → say which, in which session, and stop. 1100 types `/1-team ruled <id> in session MM` once I made it.
+7. Else launch it at once: `python3 .claude/tools/plan-page.py queue NN <id>`, then `python3 .claude/tools/schedule.py fire NN`, in the background.
+
+Say which session opened, and its objectives. Your move names no wait on it.
+
+## Step 10 — A ruling was made
+
+1100 typed it. For each mission it names, read that ruling: its objective's `Shown:` line, or, with no objectives file, `python3 .claude/tools/clarify-page.py answers MM`.
+
+- It is made → add it to `rulings.md`, write it into its mission file, quoted, in place of the wait, then Step 9's item 7. No objectives file → first `python3 .claude/tools/needs.py lift NN <id> <the id it waits on>`.
+- It is not → say so in one line, and stop.
+
+I tell you in chat that I ruled it → the same.
 
 ## Never
 

@@ -29,23 +29,13 @@ import transcripts  # noqa: E402
 # A session's waves are read the clarify page's own way, never a copy.
 clarify = page.tool("clarify-page")
 
-# Auto-send wears the launch page's own pills: its .pills rules alone.
-launcher = page.tool("launch-page")
-PILLS = page.rules(launcher.CSS, ".pills")
-
-# Auto-send's switch, in the team lead's folder. No file is on.
-AUTO = "auto-send.json"
-# Each (session, wave) auto-send already handed its team lead.
-SENT: set = set()
+# Each ruling a team lead was already told of, by ruling().
+TOLD: set = set()
 
 CODE = re.compile(r"`([^`]+)`")
 STAMP = "%Y-%m-%dT%H:%M:%S"  # the registry's own, for "claimed"
 ANSWERED = re.compile(r"# Wave (\d+)")
 BOOKMARK = re.compile(r"read to (\S+)")
-# A hand-off, as the drive button types it: "/1-team drive A2", or
-# "Drive A2." while the team lead works. It names a mission or a stage.
-# Older transcripts hold the family's names before, /1-assistant and /3-assistant.
-DRIVE = re.compile(r"^(?:/1-team drive|/[13]-assistant drive|Drive) ([A-Z]\d*)\b")
 
 
 def helpers(m: dict, held: dict) -> list:
@@ -116,70 +106,17 @@ def counted(tags: list) -> str:
         " and ".join(nums) if len(nums) < 3 else ", ".join(nums[:-1]) + f" and {nums[-1]}")
 
 
-def typed(nn: str, k: str) -> str:
-    """The line Type leaves in the team lead's prompt: /team-answer AB 12-log-in."""
-    # It ends on a space, so my own words follow straight on.
+def asking(nn: str, k: str) -> str:
+    """The line asking team lead NN what to answer mission K: /team-answer AB 12-log-in."""
     m = plans.mission(nn, k)
-    return f"/team-answer {k} {named({**m, **plans.found(m, registry.entries(), nn)})} " if m else ""
-
-
-def handed(nn: str, k: str) -> str:
-    """The line the drive button sends the team lead for K, a mission's id or a stage's letter."""
-    # A command waits until a working session's turn ends; plain words, "Drive A2.", land at its next step.
-    p = plans.plan(nn)
-    stages = p.get("stages", [])
-    known = {plans.stage(p, i) for i in range(len(stages))} | {
-        m["id"] for s in stages for m in s.get("missions", [])}
-    return drive.handed(nn, k) if k in known else ""
-
-
-# Each transcript's hand-offs, read once and then only as it grows: its
-# path, then how far it was read and every (key, stamp) found in it.
-DRIVES: dict = {}
-
-
-def drives(path: str) -> list:
-    """Every hand-off a team lead's transcript received, prompt or queued message, as (key, stamp)."""
-    try:
-        size = os.path.getsize(path)
-    except OSError:
-        return []
-    at, found = DRIVES.get(path, (0, []))
-    if size < at:
-        at, found = 0, []
-    with open(path, "rb") as f:
-        f.seek(at)
-        data = f.read(size - at)
-    end = data.rfind(b"\n") + 1
-    for line in data[:end].splitlines():
-        if b"rive" not in line:
-            continue
-        try:
-            d = json.loads(line)
-        except ValueError:
-            continue
-        said = transcripts.mine(d) if d.get("type") == "user" else ""
-        queued = d.get("attachment") if isinstance(d.get("attachment"), dict) else {}
-        if queued.get("type") == "queued_command" and (queued.get("origin") or {}).get("kind") == "human":
-            said = str(queued.get("prompt", ""))
-        hit = DRIVE.match(said.strip())
-        if hit:
-            found.append((hit.group(1), transcripts.stamp(queued if queued.get("timestamp") else d)))
-    DRIVES[path] = (at + end, found)
-    return found
-
-
-def taken(m: dict, letter: str, got: list, held: dict) -> bool:
-    """Whether a drive line naming this mission or its stage reached the lead after its session claimed."""
-    mine = held.get(m.get("session") or "") or {}
-    since = mine.get("claimed", "")
-    return bool(since) and any(k in (m["id"], letter) and at >= since for k, at in got)
+    return f"/team-answer {k} {named({**m, **plans.found(m, registry.entries(), nn)})}" if m else ""
 
 
 def aimed(nn: str, k: str, key: str) -> tuple:
     """A move's paste, found again by its key: the session it is for, and its words."""
     # The words come from the answer file, never the click, so a click types only what the team lead wrote.
-    if not re.fullmatch(r"[A-Z]+\d+", k):
+    # K is a mission of the plan, so a press never names another file.
+    if not plans.mission(nn, k):
         return "", ""
     found = []
     answer(read(os.path.join(registry.folder(nn), "answers", f"{k}.md")), k, found)
@@ -187,22 +124,15 @@ def aimed(nn: str, k: str, key: str) -> tuple:
 
 
 def take(nn: str, form: dict) -> str:
-    """A button on the page, clicked, or Auto-send turned: its act names which."""
+    """A button on the page, clicked: its act names which."""
     # Claude gone or a dialog waiting is checked first: a bare shell would run the line, and a
     # dialog's Return approves its first option. Nothing to type is said, so no press flashes green.
     act, k = (form.get("act") or [""])[0], (form.get("id") or [""])[0]
     to = nn
-    if act == "auto":
-        return switch(nn, k == "on")
     if act == "answers":
         return answers(nn, k)
-    if act == "type":
-        line = typed(nn, k)
-    elif act == "drive":
-        line = handed(nn, k)
-    elif act == "stage":
-        line = f"/1-team {k}" if re.fullmatch(r"[A-Z]", k) and ord(k) - 65 < len(
-            plans.plan(nn).get("stages", [])) else ""
+    if act == "ask":
+        line = asking(nn, k)
     elif act in (drive.PLAN, "pause", "resume"):
         line = drive.line(nn, act)
     elif act == "paste":
@@ -211,7 +141,7 @@ def take(nn: str, form: dict) -> str:
         return f"This button does nothing here: {act or 'no act'}. Nothing was typed."
     send = (form.get("send") or [""])[0] == "yes"
     if not line:
-        return f"Nothing to type for {k or act}: the plan or its answer changed. Reload the page."
+        return f"Nothing was typed. The plan, or the answer to {k or act}, just changed."
     why, _, pane = page.typable(to, ("idle", "shell", "busy"))
     if why:
         return why
@@ -345,100 +275,56 @@ def answers(nn: str, k: str) -> str:
     return clarify.take_all(session) if session else ""
 
 
-def acts(k: str, took: bool) -> str:
-    """A live mission's buttons, at its foot: Type, Send, Drive, one width each."""
-    drive = (f'<button class="btn ask{" taken" if took else ""}" title="'
-             + ("The team lead took this hand-off" if took else "Hand this session to the team lead")
-             + f'" onclick="pressType(this,\'{k}\', true, \'\', \'drive\')">'
-             f'{page.icon("check" if took else "drive", 12)}Drive</button>')
-    return (f'<div class="acts3"><button class="btn" onclick="pressType(this,\'{k}\', false, \'\')">Type</button>'
-            f'<button class="btn ask" onclick="pressType(this,\'{k}\', true, \'\')">'
-            f'{page.icon("send", 11)}Send</button>{drive}</div>')
+def ask_btn(nn: str, m: dict, held: dict) -> str:
+    """Mission M's one button, at its foot, while it waits on my answer; else ""."""
+    # Each item answered already shows Send answers instead.
+    if clarify.ready(m["session"]):
+        return ""
+    # One I think with waits on me as any other does, so its protocol is left out.
+    if need(nn, {**m, "protocol": ""}, held) not in ("answer", "waiting on you"):
+        return ""
+    return (f'<div class="foot"><button class="btn ask" onclick="pressType(this,\'{page.esc(m["id"])}\', true, \'\', \'ask\')">'
+            f'{page.icon("send", 11)}Ask session {nn} what to answer</button></div>')
 
 
-def stage_acts(at: str, took: bool) -> str:
-    """A stage's head, or the team bar's second row: Send this stage, then Drive the stage."""
-    return (f'<span class="group"><button class="btn ask" onclick="pressType(this,\'{at}\', true, \'\', \'stage\')">'
-            f'{page.icon("send", 11)}Send this stage</button>'
-            f'<button class="btn ask{" taken" if took else ""}" '
-            f'onclick="pressType(this,\'{at}\', true, \'\', \'drive\')">'
-            f'{page.icon("check" if took else "drive", 11)}Drive the stage</button></span>')
+def bar(nn: str, driven: dict) -> str:
+    """The team bar: See the whole plan, then the plan's drive."""
+    return ('<button type="button" class="tb-tab" aria-expanded="false" aria-label="The team\'s buttons">'
+            f'{page.icon("plan", 20)}</button>'
+            '<div class="tb-row"><h2 class="tb-label">Plan</h2>'
+            '<button class="btn" onclick="tab(\'all\')">See the whole plan</button>'
+            + drive.control(nn, driven) + '</div>')
 
 
-# ---- the team bar, and auto-send --------------------------------------------------
-
-def auto_on(nn: str) -> bool:
-    """Whether team lead NN's auto-send is on. No file, or one unread, is on."""
-    try:
-        with open(os.path.join(registry.folder(nn), AUTO)) as f:
-            return json.load(f).get("on") is not False
-    except (OSError, ValueError, AttributeError):
-        return True
-
-
-def switch(nn: str, on: bool) -> str:
-    """Auto-send turned on or off, by its pills."""
-    registry.write_whole(os.path.join(registry.folder(nn), AUTO), json.dumps({"on": on}) + "\n")
-    return ""
-
-
-def bar(nn: str, driven: dict, active: tuple) -> str:
-    """The team bar; `active` is (letter, escaped name, taken), or () between stages."""
-    on = auto_on(nn)
-    pill = lambda v, word, tone: (f'<button type="button" data-v="{v}" class="{"on" if (v == "on") == on else ""}" '
-                                  f'style="--g:var(--{tone})" onclick="autoSend(this)">{word}</button>')
-    row = ('<button type="button" class="tb-tab" aria-expanded="false" aria-label="The team\'s buttons">'
-           f'{page.icon("plan", 20)}</button>'
-           '<div class="tb-row"><h2 class="tb-label">Plan</h2>'
-           '<button class="btn" onclick="tab(\'all\')">See the whole plan</button>'
-           + drive.controls(nn, driven)
-           + '<span class="cut"></span><h2 class="tb-label">Auto-send</h2>'
-           f'<span class="pills" id="auto" title="On: a session of this team waiting on you, its clarify page '
-           f'not sent or its work reported done, is handed to your team lead. One holding a prototype you have '
-           f'not locked in never is">'
-           f'{pill("on", "On", "green")}{pill("off", "Off", "dim")}</span></div>')
-    if active:
-        at, name, took = active
-        row += f'<div class="tb-row tb-stage" data-at="{at}"><h2>{name}</h2>{stage_acts(at, took)}</div>'
-    return row
-
-
-def sent(n: str, *_) -> None:
-    """Session N's turn just ended: auto-send hands its wave or its check to its team lead, once."""
-    # A drive holding it, a dialog in the lead's pane, or a prototype not locked in holds it back.
+def ruling(n: str, *_) -> None:
+    """Session N's turn just ended: its lead hears, once, of each mission waiting on a ruling I made there."""
+    # The lead hears nothing else of a session I think with, so nobody else can launch what waits on it.
+    # A prototype not locked in holds it back: nothing there is ruled yet.
     subject = prototypes.subject_of(n)
     if subject and not prototypes.winner(subject):
         return
-    held = registry.entries()
-    owner = plans.owners(held).get(n)
+    owner = plans.owners(registry.entries()).get(n)
     if not owner:
         return
     nn, k = owner
-    if not auto_on(nn):
-        return
-    wave, _, head, _ = clarify.newest(n)
-    if wave and not head.get("sent"):
-        once, line = (n, wave), typed(nn, k).rstrip()
-    elif need(nn, {"id": k, "session": n}, held) == "check":
-        once, line = (n, finish.read(n)["at"]), f"/team-check {k}"
-    else:
-        return
-    if once in SENT:
-        return
     p = plans.plan(nn)
-    stages = p.get("stages", [])
-    letter = next((plans.stage(p, i) for i, s in enumerate(stages)
-                   if any(m.get("id") == k for m in s.get("missions", []))), "")
-    d = drive.read(nn)
-    if drive.driving(d) and {drive.PLAN, letter, k} & set(drive.words(d)):
+    waiting = [m for s in p.get("stages", []) for m in s.get("missions", []) if not m.get("session") and not m.get("queued")
+               and any("ruling" in e and e.get("on") == k for e in needs.of(m))]
+    if not waiting or drive.state(nn) == "paused":
+        return
+    mine = plans.mission(nn, k)
+    if os.path.isfile(os.path.join(registry.ROOT, missions.objectives_path(mine.get("file") or "", k))):
+        waiting = [m for m in waiting if all(needs.ruled(mine, e) for e in needs.of(m) if e.get("on") == k)]
+        once = (n, "ruled", *(m["id"] for m in waiting))
+    else:  # with no objectives file, only a wave I sent there says I ruled something
+        wave, _, head, _ = clarify.newest(n)
+        waiting = waiting if wave and head.get("sent") else []
+        once = (n, "ruled", wave)
+    if not waiting or once in TOLD:
         return
     why, _, pane = page.typable(nn, ("idle", "shell", "busy"))
-    if why:
-        return
-    # A line iTerm never typed counts for nothing: the session's next turn
-    # to red tries it again.
-    if panes.say(pane, line):
-        SENT.add(once)
+    if not why and panes.say(pane, f"/1-team ruled {' '.join(m['id'] for m in waiting)} in session {n}"):
+        TOLD.add(once)
 
 
 def asks(m: dict, mine: dict, word: str, got: str) -> dict:
@@ -496,13 +382,15 @@ def sendable(m: dict, text: str) -> bool:
 
 
 def need(nn: str, m: dict, held: dict) -> str:
-    """A launched session's need: answer, send, waiting on you, check, or its finish's own word."""
+    """A launched session's need: answer, send, waiting on you, check, or its finish's own word; one I think with has none."""
     # Gone comes first: an answer to it never sends, so even a wave waiting on me waits behind it.
     got = read(os.path.join(registry.folder(nn), "answers", f"{m['id']}.md"))
     kept = BOOKMARK.search(got.split("\n", 1)[0])
     f = finish.read(m["session"], kept.group(1) if kept else "")
     if f["kind"] == "gone":
         return "gone"
+    if plans.with_me(m):
+        return "with you"
     if "wave" in asks(m, held.get(m["session"]) or {}, "", got):
         return "answer"
     word = {"asking": "answer", "done": "check", "waits": "idle", "note": "idle"}.get(f["kind"], finish.word(f))
@@ -611,7 +499,7 @@ def quiet(m: dict, held: dict) -> int:
 
 def due(nn: str, held: dict, live: dict, open_ids) -> list:
     """Each live mission waiting on my hand, as (id, stage letter, since when); a drive's never waits."""
-    out, d, auto = [], drive.read(nn), auto_on(nn)
+    out, d = [], drive.read(nn)
     p = plans.plan(nn)
     for i, s in enumerate(p.get("stages", [])):
         letter = plans.stage(p, i)
@@ -628,12 +516,11 @@ def due(nn: str, held: dict, live: dict, open_ids) -> list:
             if any(owed(to, written, held, live, open_ids) for to, _ in found):
                 out.append((m["id"], letter, int(written)))
             elif not done and word not in ("working", "queued"):
-                # A wave waiting on me is its session's own Clarify. A
-                # question outside one auto-send never hands; a check it
-                # hands while on.
+                # A wave waiting on me is its session's own Clarify. A check waits on
+                # me too: with no drive, nothing tells the lead its mission finished.
                 needs = "gone" if word == "gone" else need(nn, m, held)
                 wave, _, head, _ = clarify.newest(m["session"])
-                if (needs == "gone" or needs == "check" and not auto
+                if (needs in ("gone", "check")
                         or needs == "answer" and not (wave and not head.get("sent"))):
                     out.append((m["id"], letter, quiet(m, held)))
     return out
@@ -709,8 +596,8 @@ def need_lines(m: dict, marks: dict, whole: bool = False, by: dict | None = None
         if "word" in e:
             out.append(hold(e, by))
             continue
-        key = next((x for x in ("file", "result") if x in e), "")
-        what = (f"{key} · {e[key]}" if whole else str(e[key])) if key else "names no file, result or word"
+        key = next((x for x in ("file", "result", "ruling") if x in e), "")
+        what = (f"{key} · {e[key]}" if whole else str(e[key])) if key else "names no file, result, word or ruling"
         sign, tip, colour = NEED_MARKS[marks.get(on, "no")]
         if by and on in by:
             its = by[on]
@@ -791,8 +678,7 @@ def drawing(nn: str, p: dict) -> dict:
     stages = p.get("stages", [])
     held, live, open_ids = registry.entries(), registry.claude_records(), panes.ids(panes.FRESH)
     folder = registry.folder(nn)
-    got = drives((held.get(nn) or {}).get("transcript", ""))
-    driven, active = drive.read(nn), ()
+    driven, active = drive.read(nn), ""
     # Each need is read through lib/needs.py: what stopped, checked by its
     # lead, and the drive's pause points passed.
     stopped, checked = needs_tool().seen(nn, p) if stages else (set(), set())
@@ -823,7 +709,7 @@ def drawing(nn: str, p: dict) -> dict:
             rail.append('<div class="gap"></div>')
         rail.append(f'<div class="tab stg" data-k="{at}" title="{name}" onclick="tab(\'{at}\')">'
                     f'<small>stage</small>{at}</div>')
-        cards, cols, fins, finls, looks, handoffs, ms = [], [], [], [], [], [], []
+        cards, cols, fins, finls, looks, ms = [], [], [], [], [], []
         for m in s.get("missions", []):
             m = {**m, **plans.found(m, held, nn)}
             ms.append(m)
@@ -856,9 +742,7 @@ def drawing(nn: str, p: dict) -> dict:
             nw, _, top, _ = clarify.newest(m["session"]) if m.get("session") and not done else (0, "", {}, [])
             waves = bool(nw) and not top.get("sent")
             opens = f' onclick="toClarify(\'{page.esc(m["session"])}\')"' if waves else go
-            took = running and taken(m, at, got, held)
-            if running and m.get("session"):
-                handoffs.append(took)
+            foot = ask_btn(nn, m, held) if running else ""
             # Its pair or number, its session small beneath while it runs, and the ids it waits on, for the rings.
             ups = " ".join(page.esc(on) for on in dict.fromkeys(str(e.get("on", "")) for e in needs.of(m)))
             who = (f'session {m["session"]}, ' if running else "") + f'{plans.tag(m)} · {m["name"]}'
@@ -874,7 +758,7 @@ def drawing(nn: str, p: dict) -> dict:
                 # Working now: the same card, its stage named, since it sits outside its stage's view.
                 now.append(f'<div class="col{grey}" style="--c:var(--{colour})">'
                            + face(m, grey, word, aides, opens, lines, at)
-                           + (f'<div class="sum">{summary}</div>' if summary else "") + acts(k, took) + '</div>')
+                           + (f'<div class="sum">{summary}</div>' if summary else "") + foot + '</div>')
             if done and not left:
                 finls.append(f'<span class="one"><span class="chip{grey}" style="--c:var(--{colour})">'
                              f'{page.esc(plans.tag(m))}</span>'
@@ -885,7 +769,7 @@ def drawing(nn: str, p: dict) -> dict:
                 cols.append(f'<div class="col{grey}" style="--c:var(--{colour})">'
                             + face(m, grey, word, aides, opens, lines) + (fin(m) if done else "")
                             + (f'<div class="sum">{summary}</div>' if summary else "")
-                            + (acts(k, took) if running else "") + '</div>')
+                            + foot + '</div>')
             mission = read(m.get("file", ""))
             goals = missions.objectives_path(m["file"], k) if m.get("file") else ""
             objectives = read(goals) if goals else ""
@@ -910,7 +794,7 @@ def drawing(nn: str, p: dict) -> dict:
                    + (f'<div class="ans">{answer(text, k, say=say)}</div>' if text
                       else '<p class="kick">No answer yet.</p>'))
                 + (f'<h2 class="sec">Still to send</h2><div class="ans">{left}</div>' if left else "")
-                + (acts(k, took) if running else "")
+                + foot
                 + (fold(f"o-{k}", f"Objectives · {its or os.path.basename(goals)}",
                         f'<pre class="doc">{page.esc(objectives)}</pre>') if objectives else "")
                 + fold(f"m-{k}", f'Mission · {its or os.path.basename(m.get("file", "")) or "none yet"}',
@@ -923,11 +807,9 @@ def drawing(nn: str, p: dict) -> dict:
                                      else "new" if all(x == "not started" for x in looks) else "on"]
         if not first and cls != "ok":
             first = at
-        # The first stage started and not done is the active one, and the
-        # team bar's second row is its. A drive holding it takes it too.
+        # The first stage started and not done is the active one: the rail rests on it.
         if cls == "on" and not active:
-            held_by = drive.driving(driven) and {drive.PLAN, at} & set(drive.words(driven))
-            active = (at, name, bool(held_by) or bool(handoffs) and all(handoffs))
+            active = at
         # Each stage none of whose missions launched holds Launch page, while
         # the team lead has a launch page to open.
         ahead = launchable and not any(x.get("session") for x in ms)
@@ -941,8 +823,7 @@ def drawing(nn: str, p: dict) -> dict:
         if pause_line(stages, i, passed):
             rows.append(("", pause_line(stages, i, passed)))
         head = (f'<div class="shead"><h1 class="q">{name}</h1>'
-                f'<span class="dim">{page.count(len(looks), "mission")}</span>'
-                + (stage_acts(at, all(handoffs)) if handoffs and active[:1] != (at,) else "") + '</div>')
+                f'<span class="dim">{page.count(len(looks), "mission")}</span></div>')
         views.append(f'<section class="item" id="t-{at}" style="--c:var(--{tone})">{head}'
                      + (folded(f"{len(fins)} finished", finls)
                         + f'<div class="fins">{"".join(fins)}</div>' if fins else "")
@@ -971,9 +852,9 @@ def drawing(nn: str, p: dict) -> dict:
 
     tag_ = plans.label(nn, owned)
     return {"stages": bool(stages), "tag": tag_, "numbers": bool(by),
-            "items": f'<div id="items" data-first="{first or "all"}" data-due="{page.esc(owed_key)}">'
+            "items": f'<div id="items" data-first="{first or "all"}" data-active="{active}" data-due="{page.esc(owed_key)}">'
                      f'{"".join(items)}</div>',
-            "head": page.head("plan", tag_, "", bar(nn, driven, active)) if stages else "",
+            "head": page.head("plan", tag_, "", bar(nn, driven)) if stages else "",
             "rail": f'<nav class="nums" id="index">{"".join(rail)}</nav>\n'}
 
 
@@ -993,7 +874,7 @@ KEPT: dict = {}
 UNREADABLE = "The plan's file, stages.json, is unreadable now."
 KEPT_ROWS = " This is the plan as last read whole."
 # Each other file of the team lead's own the page reads, by what it holds.
-OTHERS = {AUTO: "Auto-send's switch", drive.FILE: "The drive", "launch.json": "The launch rows"}
+OTHERS = {drive.FILE: "The drive", "launch.json": "The launch rows"}
 
 
 def unreadable(nn: str) -> list:
@@ -1041,7 +922,7 @@ def drawn(nn: str) -> str:
     shown = live.part("The plan", views)
     said = ([UNREADABLE + (KEPT_ROWS if p.get("stages") else "")] if unread else []) + unreadable(nn)
     note = "".join(f'<p class="note">{html.escape(line, quote=False)}</p>\n' for line in said)
-    style = PILLS + STYLE + drive.STYLE
+    style = STYLE + drive.STYLE
     scripts = page.TABS + page.COPY + f'<script src="{live.src("plan.js")}"></script>\n'
     if drew.get("numbers"):
         # A plan holding numbers adds its own rules and its script: no other plan's page carries them.
@@ -1059,9 +940,9 @@ def files(nn: str) -> list:
     held = registry.entries()
     own = registry.folder(nn)
     out = registry.watched(list(held)) + [
-        os.path.join(own, plans.PLAN), os.path.join(own, AUTO), drive.path(nn), os.path.join(own, "launch.json"),
+        os.path.join(own, plans.PLAN), drive.path(nn), os.path.join(own, "launch.json"),
         os.path.join(own, "answers")]
-    heard = {nn}
+    heard = set()
     for s in planned(nn)[0].get("stages", []):
         for m in s.get("missions", []):
             m = {**m, **plans.found(m, held, nn)}
@@ -1111,7 +992,8 @@ it never reads stopped. It names each, with both ways out: keep it, then
 
 states reads each launched session's finish as lib/finish.py reads it, since
 its answer's bookmark, and prints the need it makes: gone, answer, check,
-send, working, idle, ready, stopped, or waiting on you.""")
+send, working, idle, ready, stopped, or waiting on you. One I think with
+myself reads with you: its lead owes it nothing.""")
     ap.add_argument("verb", choices=["queue", "states"])
     ap.add_argument("words", nargs="*")
     ap.add_argument("--port", type=int, help="an older way to name the lead: 1307 names 07")

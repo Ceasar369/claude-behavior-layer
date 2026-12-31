@@ -354,7 +354,7 @@ class Watch(unittest.TestCase):
         at = "2026-12-18T20:30:39Z "
         front, docs, host = "code/web-console/frontend", "code/docs", "code/checks"
         prefixed, named, crashed = f"{front}/src/log-out.test.ts", f"{front}/src/lists.test.ts", f"{docs}/search.test.ts"
-        green, plain, helper = f"{docs}/green.test.ts", f"{host}/plain.test.ts", f"{host}/two-copies.ts"
+        green, plain, helper = f"{docs}/green.test.ts", f"{host}/plain.test.ts", f"{host}/proof/two-copies.ts"
         self.files = [prefixed, named, crashed, green, plain, helper]
 
         def not_ok(job, name, file, prefix=""):

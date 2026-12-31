@@ -558,10 +558,12 @@ WHO ={"generation": 3, "flows": ["1"],
        "changed": ["Profile"],
        "variations": [{"id": "v1", "route": "/trial/g3/v1", "direction": "Walked"}]}
 # The page inside, as the app's src/flow-walk.ts speaks: it shows its address, and each button moves it by itself.
-INSIDE = """<p id="at"></p><button>Profile</button><button>Waiting</button><script>
+INSIDE = """<p id="at"></p><button>Profile</button><button>Waiting</button><i>A link</i><b>Profile</b><script>
 const q = new URLSearchParams(location.search);
 document.getElementById('at').textContent = q.get('who') + ' / ' + q.get('step');
 for (const b of document.querySelectorAll('button')) b.onclick = () => parent.postMessage({proto: 'at', step: b.textContent}, location.origin);
+document.querySelector('i').onclick = () => parent.postMessage({proto: 'said', words: 'Quickstart is not drawn in this prototype.'}, location.origin);
+document.querySelector('b').onclick = () => parent.postMessage({proto: 'open', step: 'Profile'}, location.origin);
 </script>"""
 ASKED = r"""
 (async () => {
@@ -605,8 +607,19 @@ ASKED = r"""
   await menu('language', 'English');
   await inner().click('button:has-text("Waiting")');
   await menu('look', 'Light');
-  // An older round keeps its own steps, one naming nobody too.
   await page.click('#tabs [data-tab=review]');
+  // Each page has its row, one for both languages, and a press opens it.
+  seen.push(['rows', ...await page.evaluate(() => [...document.querySelectorAll('.pk-row[data-step]')].map((x) => x.textContent))]);
+  for (const row of ['Your team', 'Profile · Reader', 'Welcome · Team']) {
+    await page.click(`.pk-row[data-step]:has-text("${row}")`);
+    await read(row);
+  }
+  await inner().click('i');
+  await page.waitForTimeout(200);
+  seen.push(['said', await page.textContent('#refusal')]);
+  await inner().click('b');
+  await read('its link');
+  // An older round keeps its own steps, one naming nobody too.
   for (const k of ['2/v1', '1/v1']) {
     await page.click(`.pk-row[data-k="${k}"][data-n=""]`);
     await read(k);
@@ -620,6 +633,7 @@ ASKED = r"""
 class Walk(unittest.TestCase):
     # Guards a flow I ruled: a prototype's own buttons walk it, from one person's step to another's, on every round,
     # each with its own steps. A step in both languages takes the Language menu. Edit holds Parts under it.
+    # Guards: six docs pages on one round, their rows plain text, so five of them never opened.
     def test_a_prototype_is_walked_by_its_own_buttons(self):
         with tempfile.TemporaryDirectory(prefix="prototype-who-") as tmp:
             os.makedirs(os.path.join(tmp, "M1-a-team"))
@@ -642,6 +656,12 @@ class Walk(unittest.TestCase):
             ["Spanish", "Reader / Perfil"],
             ["English", "Reader / Profile"],
             ["Light", "Team / Waiting"],
+            ["rows", "Welcome · Reader", "Profile · Reader", "Welcome · Team", "Your team", "Waiting", "Profile · Team"],
+            ["Your team", "Team / Your team"],
+            ["Profile · Reader", "Reader / Profile"],
+            ["Welcome · Team", "Team / Welcome"],
+            ["said", "Quickstart is not drawn in this prototype."],
+            ["its link", "Team / Profile"],
             ["2/v1", "Team member / Dashboard"],
             ["1/v1", "Anyone / null"]])
 

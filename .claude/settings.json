@@ -416,6 +416,10 @@
           },
           {
             "type": "command",
+            "command": "python3 \"$CLAUDE_PROJECT_DIR/.claude/hooks/dropped-calls.py\""
+          },
+          {
+            "type": "command",
             "command": "python3 \"$CLAUDE_PROJECT_DIR/.claude/hooks/own-hooks.py\"",
             "timeout": 900
           }
@@ -442,6 +446,7 @@
     "clarify-where-we-stand": "name-only",
     "coder-backend": "name-only",
     "coder-behaviour": "name-only",
+    "coder-checklist": "name-only",
     "coder-screen": "name-only",
     "my-logins": "name-only",
     "night-lead": "name-only",

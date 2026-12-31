@@ -205,10 +205,11 @@ def chain(record: dict) -> list:
 def files(number: str) -> list:
     """Every work file in one session's folder, deepest last."""
     import launch  # launch imports this module, so it loads here
+    import test_panes
     # A wave is no work: the session's own talk with me, kept for its life, gone with it.
     root = folder(number)
     waves = os.path.join(root, WAVES)
-    kept = (RECORD, RESERVED, PROTOTYPE, STATUSLINE, FIRST, STATE, SAID, launch.NAMED)
+    kept = (RECORD, RESERVED, PROTOTYPE, STATUSLINE, FIRST, STATE, SAID, launch.NAMED, test_panes.FILE)
     found = []
     for base, _, names in os.walk(root):
         found += [os.path.join(base, n) for n in sorted(names)
@@ -259,10 +260,11 @@ def release(number: str) -> None:
 def work(number: str) -> list:
     """Every file in one session's folder that a person or a session made."""
     import launch
+    import test_panes
     if planned(number):  # a plan waiting for its team is no work: a claim keeps it
         return []
     root = folder(number)
-    kept = (RECORD, RESERVED, STATUSLINE, FIRST, STATE, SAID, launch.NAMED)
+    kept = (RECORD, RESERVED, STATUSLINE, FIRST, STATE, SAID, launch.NAMED, test_panes.FILE)
     return [os.path.join(base, n) for base, _, names in os.walk(root) for n in sorted(names)
             if not (base == root and n in kept)]
 

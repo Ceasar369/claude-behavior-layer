@@ -12,6 +12,7 @@ import advising
 import context
 import drive
 import follow
+import night
 import plans
 import registry
 import transcripts
@@ -50,13 +51,18 @@ ESCAPED = re.compile(r"\\([`$])")
 SHIP = os.path.join(registry.ROOT, ".claude", "hooks", "8-ship.py")
 
 
-def saved(nn: str) -> tuple:
-    """Session NN's own files saved before its end: what the save says, then whether a hold kept any of them."""
-    got = subprocess.run([sys.executable, SHIP, "own", nn], cwd=registry.ROOT, capture_output=True, text=True)
+def saved(*numbers: str, dry: bool = False, sure: bool = False) -> tuple:
+    """Sessions NUMBERS' own files saved in one commit before their end: what the save says, then whether a hold kept any.
+
+    DRY reads what the save would meet, and saves nothing: None for the hold when it crashed. SURE, a crash holds too."""
+    got = subprocess.run([sys.executable, SHIP, "own", *numbers, *(["--dry"] if dry else [])],
+                         cwd=registry.ROOT, capture_output=True, text=True)
     if got.returncode in (0, HELD):
         return got.stdout.strip(), got.returncode == HELD
-    # A crash never holds a stop: the files stay on disk, and the next push takes them.
-    return f"Its files were not saved: {last_line(got)}", False
+    if dry:
+        return last_line(got), None
+    # A crash never holds a stop but a stage's: the files stay on disk, and the next push takes them.
+    return f"Its files were not saved: {last_line(got)}", sure
 
 
 def plain(text: str) -> str:
@@ -196,7 +202,8 @@ def i_ordered(mm: str, nn: str) -> bool:
 
 def take(mm: str, numbers: list, topic: str = "", launched: str = "", pressed: bool = False) -> list:
     """Seat MM takes each session to drive, partially on `topic`; returns each refusal, as (number, its driver)."""
-    # `order` keeps whether I ordered the drive, by my words or my PRESSED button: then each ask is MM's, always.
+    # `order` keeps whether I ordered the drive, by my words, my PRESSED button or my goodnight: then each ask is MM's, always.
+    # `night` keeps the goodnight that handed it over: letgo() frees it once that night ended.
     held = registry.entries()
     if str(held.get(mm, {}).get("title", "")).endswith("-thinker"):  # a thinker drives no session
         return [(n, mm) for n in numbers]
@@ -206,12 +213,17 @@ def take(mm: str, numbers: list, topic: str = "", launched: str = "", pressed: b
     if refused:
         return refused
     topic = " ".join(topic.split())
-    order = {n: pressed or i_ordered(mm, n) for n in numbers}
+    nights = {n: night.hands(mm, n) for n in numbers}
+    order = {n: pressed or bool(nights[n]) or i_ordered(mm, n) for n in numbers}
 
     def change(d):
         for n in numbers:
             kept = d.get(n)
             if kept and follow.same(kept, held.get(n), n):
+                if nights[n] and not kept.get("night"):
+                    # Driven already, it is driven in full tonight; release() gives its day's drive back.
+                    kept.update({"day": {"topic": kept.get("topic", ""), "order": bool(kept.get("order"))},
+                                 "night": nights[n], "topic": ""})
                 # A successor arming its wait again changes nothing; a say-back taken bare turns full.
                 if topic or kept.get("topic") == SAY_BACK:
                     kept["topic"] = topic
@@ -220,7 +232,7 @@ def take(mm: str, numbers: list, topic: str = "", launched: str = "", pressed: b
             # The bookmark at the newest turn, so a session asking now is answered at once.
             d[n] = {"topic": topic, "taken": time.strftime(transcripts.STAMP), "order": order[n],
                     **follow.identity(n), "bookmark": follow.mark(n, 1),
-                    **({"for": launched} if launched else {})}
+                    **({"for": launched} if launched else {}), **({"night": nights[n]} if nights[n] else {})}
     follow.update(mm, path(mm), change)
     # A launch's own follow stays under its drive, which outranks it: release() hands it back.
     launches = follow.launches(mm)
@@ -278,7 +290,14 @@ def release(mm: str, numbers: list) -> None:
             for n in follow.launches(mm) if n in numbers and n in drove}
     if read:
         follow.update(mm, follow.path(mm), lambda d: [d[n].update({"bookmark": at}) for n, at in read.items() if n in d])
-    follow.update(mm, path(mm), lambda d: [d.pop(n, None) for n in numbers])
+    held, tonight = registry.entries(), night.goodnight().get("at")
+
+    def drop(d):
+        for n in numbers:
+            r = d.pop(n, None)
+            if r and "day" in r and r.get("night") != tonight and follow.same(r, held.get(n), n):
+                d[n] = {**{k: v for k, v in r.items() if k not in ("day", "night")}, **r["day"]}
+    follow.update(mm, path(mm), drop)
 
 
 def let_go(nn: str) -> None:
@@ -305,6 +324,8 @@ def letgo(mm: str, nn: str, quote: str = "") -> str:
         return "a partial drive"
     if not follow.same(kept, held.get(nn), nn):
         return "stopped"
+    if kept.get("night") and kept["night"] != night.goodnight().get("at"):
+        return "my night ended"
     said = (held.get(mm) or {}).get("transcript") or ""
     if not os.path.isfile(said):
         return ""
@@ -368,7 +389,7 @@ def _seat(nn: str, found: dict, owned: dict) -> str:
         return seat
     seat, k = owned.get(nn, ("", ""))
     d = drive.read(seat) if seat else {}
-    if not drive.driving(d):
+    if not drive.driving(d) or plans.with_me(plans.mission(seat, k)):
         return ""
     p = plans.plan(seat)
     stages = p.get("stages", [])

@@ -162,6 +162,26 @@ class Imports(unittest.TestCase):
         self.assertEqual(proven.reads("code/book/test/x.test.ts", held), ["code/book/", "package.json"])
         self.assertEqual(proven.reads("code/nowhere/x.test.ts", held), [])
 
+    # Guards: a flow test left proven once a product file its chart cites had moved.
+    def test_a_test_no_lane_names_reading_from_the_root_reads_all_of_code(self):
+        flows, alone = "code/book/test/flows.test.ts", "code/book/test/alone.test.ts"
+        self.write("code/book/package.json", "{}")
+        # The root is named past a file starting a program, two imports away.
+        self.write(flows, 'import { cited } from "../tools/cited.ts";\nspawnSync("git");\n')
+        self.write("code/book/tools/cited.ts", 'import { ROOT } from "./root.ts";\nreadFileSync(join(ROOT, path));\n')
+        self.write("code/book/tools/root.ts", 'export const ROOT = new URL("../../../", import.meta.url);\n')
+        self.write(alone, 'readFileSync(join(HERE, name));\n')
+        for folder, _, _ in os.walk(os.path.join(self.root, "code")):
+            os.utime(folder, (100, 100))
+        held = [{"name": "machine", "folders": ["machine/frontend"], "runs": ["code/machine/"]}]
+        said = lambda path: proven.verdict(path, "33", [run(500, ran=[path])], held)
+        self.assertEqual((said(flows)[0], said(alone)[0]), (True, True))
+        self.write("code/machine/frontend/src/neighbour.ts", "export const x = 2;\n", at=900)
+        ok, why = said(flows)
+        self.assertFalse(ok, why)
+        self.assertIn("code/machine/frontend/src/neighbour.ts changed at", why)
+        self.assertTrue(said(alone)[0])
+
     # Guards: a neighbour's edit staling a proven file, or an edit of what it reads leaving it proven.
     def test_only_an_edit_of_what_it_reads_makes_it_stale(self):
         self.write("code/machine/frontend/src/neighbour.ts", "export const x = 2;\n", at=900)

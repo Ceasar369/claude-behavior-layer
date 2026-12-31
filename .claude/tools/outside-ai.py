@@ -17,6 +17,7 @@ import shlex
 import shutil
 import subprocess
 import sys
+import threading
 import time
 
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "lib"))
@@ -26,9 +27,11 @@ import hear  # noqa: E402
 import iterm  # noqa: E402
 import mcp  # noqa: E402
 import outside_talk  # noqa: E402
+import panes  # noqa: E402
 import ports  # noqa: E402
 import prototype_asked  # noqa: E402
 import registry  # noqa: E402
+import successor  # noqa: E402
 
 ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 HOME = os.path.expanduser("~")
@@ -82,6 +85,21 @@ BEGINS, WAITS = 20, 50 * 60
 # A seat's message on its way to another session, in its own folder, named by the call that leaves it, and its
 # longest. Then what it leaves there to end itself.
 LETTER, LONGEST, LEAVE = "message-out-{}.json", 2000, "leave"
+# A lead's grant, by its seat: its session's id, in a folder no lock opens, so no AI grants itself one.
+GRANTS = os.path.join(ROOT, ".claude", "state", "outside-lead")
+# There too, the name of the one session granted ahead, for a launch page's row I press with no session beside me.
+NEXT = "next"
+# What watch() runs for a lead, outside its lock: each tool, and its verbs. Nothing else of this Mac's.
+LEADS = {"launch.py": ("session",), "successor.py": ("take", "release", "close", "hand", "due"),
+         "clarify-page.py": ("rule", "send", "answers"), "panes.py": ("say",), "transcript.py": ("wait", "new")}
+# What a lead's launch never takes: another company's AI, words said to be mine, and a conversation of mine.
+SHUT = ("--ai", "--mine", "--clone", "--agreed", "--chrome", "--number")
+# Sessions a lead drives at once: this Mac's memory holds no more beside their tests.
+MOST = 6
+# What says a lead's work is over, in its folder, then the seconds its idle seat has before each line sending it on.
+OVER, NUDGES = "lead-done.md", (120, 300, 900, 1800)
+GO_ON = ("Night watch: your turn ended, and your folder holds no " + OVER + ". Read your night report, "
+         "then go on with its next step. Nobody answers until morning.")
 # What hands work to macOS, to run later and outside.
 HANDERS = ("/bin/launchctl", "/usr/bin/crontab", "/usr/bin/at")
 # A mission's objectives file, as its record names it.
@@ -281,17 +299,28 @@ def watch(pid: int, word: str, words: str) -> None:
     letters = lambda: sorted(glob.glob(os.path.join(home, LETTER.format("*"))))
     leaves = lambda: os.path.exists(os.path.join(home, LEAVE))
     standing = lambda: [p for p in [*signs.files(), home] if os.path.exists(p)]
+    since, nudged = time.time(), 0
+    os.environ["CLAUDE_PID"] = str(pid)  # what lib/panes.py's me() finds its pane by, for each command run for it
     while ports.alive(pid):
         status, was = "busy" if signs.busy() else "idle", standing()
         if status != run["status"]:
             publish(run, status)
+            # A turn that worked a while is no stuck one: its seat is sent on soon again.
+            nudged = 0 if status == "idle" and time.time() - since > NUDGES[1] else nudged
+            since = time.time()
+        ahead = 3600.0
+        if status == "idle" and leads(seat, run["sessionId"]) and not os.path.exists(os.path.join(home, OVER)):
+            ahead = since + NUDGES[min(nudged, len(NUDGES) - 1)] - time.time()
+            if ahead <= 0:
+                panes.say(pane, GO_ON, by=seat, to=seat)
+                since, nudged, ahead = time.time(), nudged + 1, 60.0
         for letter in letters():
             carry(letter, seat, run["sessionId"])
         if leaves():
             leave(pid, seat, run["sessionId"], pane)
             break
         hear.until(lambda: not ports.alive(pid) or signs.busy() != (status == "busy") or standing() != was
-                   or bool(letters()) or leaves(), files=was, pids=[pid], seconds=3600)
+                   or bool(letters()) or leaves(), files=was, pids=[pid], seconds=min(ahead, 60.0 if leads(seat, run["sessionId"]) else 3600.0))
     iterm.name(pane, "", free=True)
     for path in [p for name in (pid, run["sessionId"]) for p in glob.glob(os.path.join(ais.RUNS, f"{name}.*"))]:
         os.remove(path)
@@ -313,6 +342,11 @@ def carry(letter: str, seat: str, sid: str) -> None:
     try:
         with open(letter, encoding="utf-8") as f:
             d = json.load(f)
+        if "run" in d:
+            os.remove(letter)
+            # A launch or a wait lasts minutes: the seat's status goes on beside it.
+            threading.Thread(target=run_for, args=(letter, d, seat, sid), daemon=True).start()
+            return
         to, line = str(d["to"]), " ".join("".join(c if c.isprintable() else " " for c in str(d["line"])).split())
     except (OSError, ValueError, KeyError, TypeError):
         to, line = "", ""
@@ -325,6 +359,105 @@ def carry(letter: str, seat: str, sid: str) -> None:
         said = r.stderr.strip() or (f"Typed into session {to}'s pane." if r.returncode == 0 else "It was not typed.")
     os.remove(letter)
     registry.write_whole(letter + ".answer", said + "\n")
+
+
+def leads(seat: str, sid: str) -> bool:
+    """Whether SEAT's session holds my grant to lead."""
+    try:
+        with open(os.path.join(GRANTS, seat), encoding="utf-8") as f:
+            return f.read().strip() == sid
+    except OSError:
+        return False
+
+
+def shut_to(words: list, seat: str) -> str:
+    """Why lead SEAT may not run WORDS, a tool then its arguments, or ""."""
+    tool, verb = (*words, "", "")[:2]
+    if verb not in LEADS.get(tool, ()):
+        return "Refused: a lead runs " + "; ".join(f"{t} {'|'.join(v)}" for t, v in LEADS.items()) + "."
+    # argparse takes a flag cut short, so any beginning of a shut one is shut too.
+    flags = [w.split("=")[0] for w in words if w.startswith("--")]
+    driven = set(successor.taken(seat))
+    if tool == "launch.py":
+        if bad := [f for f in flags if any(s.startswith(f) for s in SHUT)]:
+            return f"Refused: a lead's launch takes no {bad[0]}."
+        if "--work" not in words or ["--for", "help"] not in [words[i:i + 2] for i in range(len(words))]:
+            return 'Refused: a lead launches with --work "<its chart row>" --for help.'
+        if "--account" not in words:
+            return "Refused: a lead's launch names its --account, the one my words gave."
+        if len(live := driven & set(registry.entries())) >= MOST:
+            return f"Refused: {len(live)} sessions run, and {MOST} is the most. Close one first."
+    elif tool == "successor.py":
+        if verb in ("close", "hand"):
+            if [w for f, w in zip(words, words[1:]) if f == "--by"] != [seat] or any(f != "--by" and "--by".startswith(f) for f in flags):
+                return f"Refused: {verb} takes --by {seat}, once."
+        elif words[2:3] != [seat]:
+            return f"Refused: {verb} opens on your own number, {seat}."
+    elif tool == "clarify-page.py" and verb != "answers" and (words[2:3] or [""])[0] not in driven:
+        return "Refused: you rule and send only a wave of a session you drive."
+    elif tool == "panes.py" and not {w for f, w in zip(words, words[1:]) if f == "--to"} <= driven:
+        return "Refused: you type only to a session you drive."
+    return ""
+
+
+def run_for(letter: str, d: dict, seat: str, sid: str) -> None:
+    """Run one command a lead left, outside its lock, and leave it what it printed."""
+    try:
+        words = [str(w) for w in d["run"]]
+        why = shut_to(words, seat) if leads(seat, sid) else "Refused: I granted you no lead."
+        if not why:
+            r = subprocess.run([sys.executable, os.path.join(ROOT, ".claude", "tools", words[0]), *words[1:]], cwd=ROOT,
+                               input=str(d.get("stdin") or ""), capture_output=True, text=True, timeout=WAITS + 300,
+                               env={**os.environ, "CLAUDE_CODE_SESSION_ID": sid})
+            why = "\n".join(x for x in (r.stdout.strip(), r.stderr.strip(), f"exit {r.returncode}") if x)
+    except Exception as e:  # said to the lead, never lost with its thread
+        why = f"It did not run: {type(e).__name__}: {e}"
+    registry.write_whole(letter + ".answer", why + "\n")
+
+
+def lead(words: list) -> None:
+    """A lead's command, from inside its lock: left for watch(), which runs it outside. Its words' stdin rides along."""
+    seat = os.environ.get(SEAT, "")
+    if not seat:
+        sys.exit("Only an AI holding a number leads.")
+    letter = os.path.join(registry.folder(seat), LETTER.format(os.getpid()))
+    answer = letter + ".answer"
+    # Only a verb reading words waits on stdin: Codex leaves it open, and a launch would hang on it.
+    said = sys.stdin.read() if "--feedback" in words or "--note" in words else ""
+    registry.write_whole(letter, json.dumps({"run": words, "stdin": said}))
+    if not hear.until(lambda: os.path.exists(answer), files=[registry.folder(seat)], seconds=WAITS + 360):
+        sys.exit("No answer came. Look before you run it again.")
+    with open(answer, encoding="utf-8") as f:
+        said = f.read().strip()
+    os.remove(answer)
+    print(said)
+    sys.exit(0 if said.endswith("exit 0") else 1)
+
+
+def granted_ahead(record: dict) -> None:
+    """The lead I granted ahead, given to the Codex session RECORD as it opens, once, when its name is the one told."""
+    ahead = os.path.join(GRANTS, NEXT)
+    try:
+        with open(ahead, encoding="utf-8") as f:
+            name = f.read().strip()
+    except OSError:
+        return
+    if name and ais.company(record) == "codex" and record.get("title") == f"{record['number']}-{name}":
+        os.remove(ahead)
+        registry.write_whole(os.path.join(GRANTS, record["number"]), record["session_id"] + "\n")
+
+
+def grant(seat: str) -> None:
+    """Grant seat SEAT the lead, for as long as its session holds it. A lock refuses this write."""
+    if not seat.isdigit():
+        registry.write_whole(os.path.join(GRANTS, NEXT), registry.kebab(seat) + "\n")
+        return print(f"The next Codex session named {registry.kebab(seat)} leads, from its start.")
+    seat = f"{int(seat):02d}"
+    record = registry.entries().get(seat) or {}
+    if ais.company(record) != "codex":
+        sys.exit(f"Session {seat} is no Codex session.")
+    registry.write_whole(os.path.join(GRANTS, seat), record["session_id"] + "\n")
+    print(f"Session {seat} leads now.")
 
 
 def say(to: str, line: str) -> None:
@@ -350,6 +483,7 @@ def take_seat(seat: str, word: str, words: str) -> dict:
         sys.exit(f"Refused: session {seat} has no record. lib/launch.py writes it.")
     pid = os.getpid()
     registry.write({**record, "pid": pid})
+    granted_ahead(record)
     publish({"pid": pid, "sessionId": record["session_id"], "cwd": os.getcwd(), "startedAt": int(time.time() * 1000),
              "procStart": ports.started([pid], fresh=True)[pid], "name": record.get("title") or seat}, "idle")
     # Its faults stand in RUNS/faults.log: nothing else would tell why a status froze.
@@ -415,6 +549,9 @@ USAGE = """\
   outside-ai.py wait 07 [08 ...]         ends as the first of these seats ends its turn, and says what it left
   outside-ai.py say 02 "one paragraph"    run by a seated AI: its message, typed into session 02's pane, signed
   outside-ai.py leave                    run by a seated AI, on my /9-stop: its seat, folder and pane end
+  outside-ai.py grant 07                 run outside any lock, on my word alone: Codex session 07 leads Claude ones
+  outside-ai.py grant "night lead"       the same, ahead: the next Codex session of that name leads from its start
+  outside-ai.py lead launch.py session … run by a lead: one command of LEADS, run outside its lock, its print handed back
   outside-ai.py names                    each AI here: its word, its name, and whether this Mac has it
   outside-ai.py watch PID WORD WORDS     a seat's own status, kept until it ends: open starts it
 
@@ -433,6 +570,7 @@ like 1100, still answer it.
 A seat's AI publishes lib/ais.py's RUNS/<pid>.json, which lib/registry.py reads beside Claude Code's.
 watch(), outside the lock, keeps its status from what the AI writes as a turn starts and ends, holds
 the pane's name to the session's own, and types the one message the AI leaves for another session.
+For a lead I granted, it also runs LEADS, and sends an idle one on until its folder holds OVER.
 """
 
 
@@ -453,12 +591,18 @@ def main() -> None:
     w.add_argument("words")
     sub.add_parser("wait").add_argument("seats", nargs="+", type=lambda n: f"{int(n):02d}")
     sub.add_parser("leave")
+    sub.add_parser("grant").add_argument("seat")
+    sub.add_parser("lead").add_argument("words", nargs=argparse.REMAINDER)
     y = sub.add_parser("say")
     y.add_argument("to")
     y.add_argument("line")
     args = ap.parse_args()
     if args.verb == "say":
         return say(args.to, args.line)
+    if args.verb == "grant":
+        return grant(args.seat)
+    if args.verb == "lead":
+        return lead(args.words)
     if args.verb == "leave":
         if not (seat := os.environ.get(SEAT, "")):
             sys.exit("Only an AI holding a number leaves one.")

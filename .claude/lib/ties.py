@@ -5,7 +5,8 @@
 # holds the seat, and follows the session to a number it moved to. A fresh claim of the seat holds no tie.
 # Only this module reads or writes KEY; tools/ties-test.py refuses any other file naming it.
 
-# A tie also keeps "with_me": whether that launch opened a session to work with me.
+# A tie also keeps "with_me": whether that launch opened a session to work with me, and "draws": whether to draw a
+# prototype for its launcher.
 
 import os
 import re
@@ -29,10 +30,11 @@ def for_me(message: str, work: str = "", purpose: str = "") -> bool:
     return purpose == "me" or not purpose and (work in WITH_ME or bool(MESSAGE.search(message.strip())))
 
 
-def tie(seat: str, held: dict, with_me: bool = False) -> dict:
+def tie(seat: str, held: dict, with_me: bool = False, draws: bool | None = None) -> dict:
     """The record fields tying a launch to the session holding SEAT now; {} when none holds it."""
     sid = (held.get(seat) or {}).get("session_id", "")
-    return {KEY: {"seat": seat, "session": sid, "with_me": with_me}} if seat and sid else {}
+    said = {} if draws is None else {"draws": draws}
+    return {KEY: {"seat": seat, "session": sid, "with_me": with_me, **said}} if seat and sid else {}
 
 
 def with_me(nn: str, held: dict) -> bool:
@@ -49,6 +51,11 @@ def with_me(nn: str, held: dict) -> bool:
         if said and not launch.TAKES_SEAT.match(said):
             return for_me(said)
     return False
+
+
+def draws(nn: str, held: dict) -> bool | None:
+    """Whether session NN was launched to draw a prototype; None when its tie does not say."""
+    return ((held.get(nn) or {}).get(KEY) or {}).get("draws")
 
 
 def kept(rec: dict | None) -> dict:

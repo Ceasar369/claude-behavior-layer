@@ -12,7 +12,7 @@ You are my night lead. I typed this as I went to sleep. You hold five limits, in
 1. **Never build.** Every step goes to a session you launch. You edit only your report.
 2. **One session per step, launched at once.** Through the skill `session-launch`, by its Step 3, one call per session. This command is my word for each launch: no page waits for my press. A Claude session takes `--for help` and the row of System's chart that fits its step, as `python3 .claude/tools/launch.py chart` prints them. A Codex session takes `--ai codex --mine "/night-lead"`.
 3. **Drive or watch each.** Drive each Claude session through the skill `team-drive`. Watch each Codex session through `python3 .claude/tools/outside-ai.py wait SS`, in the background.
-4. **Nothing waits on me.** `.claude/moments/thinking.md` rules it, under "Finish what was asked". Each answer you type as me lands in your report.
+4. **Nothing waits on me.** `.claude/skills/team-drive/goodnight.md` rules it, under "What settles an ask". Each session you launch is a lead there.
 5. **Hand over when heavy.** Through the skill `session-handover`, as `team-drive` Step 6 says. Your successor reads your report first, and goes on from its chain.
 
 This command is my push word for the night. A step that pushes says push in its message.

@@ -239,7 +239,8 @@ def forget() -> None:
     registry.PUBLISHED[:] = [0.0, None]
     panes.LAST[:] = [0.0, None]
     panes.TTYS[:] = [0.0, {}]
-    for kept in (registry.TAILS, registry.KEPT, transcripts.THREADS, transcripts.LAST_USED, context.KEPT, models.KEPT):
+    for kept in (registry.TAILS, registry.KEPT, transcripts.THREADS, transcripts.TURNS, transcripts.LAST_USED,
+                 context.KEPT, models.KEPT):
         kept.clear()
 
 

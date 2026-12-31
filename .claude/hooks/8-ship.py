@@ -17,6 +17,7 @@ import time
 
 sys.path.insert(0, os.path.join(
     os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "lib"))
+import gaps  # noqa: E402
 import hook  # noqa: E402
 import project  # noqa: E402
 from commands import HELD, last_line  # noqa: E402
@@ -56,12 +57,21 @@ NO_DEPLOY = "No deploy is recorded here"
 HELD_RED = "Lint is red on other sessions' files alone: this saves, and nothing goes to GitHub until it is green:"
 # What opens each list of files a save left out, in its answer.
 FLAGGED = "The secret scan flagged these, left out:"
+SECRET_RED = "The secret scan is red."
 STRAYS = ("New at the project's root, left out. A wanted one goes in by name: "
           "git add <its name>, then ship.")
 OTHERS = "Left out, each for its own session's stop:"
 # The way a left-out session's files get saved, by whether it works.
 IDLE = "Session {nn} sits idle: its stop saves its files. A push needs them now → /8-ship {nn}."
 WORKING = "Session {nn} works: its files wait for its own stop."
+# What a save says of the files its code imports and it lacks: one it took, then why one holds it.
+ALONG = "Taken too, as the saved code needs them:"
+NEEDS = "{code} needs {file}, which {why}"
+STALE = "{file} is gone, so the save needs the new {code}, which {why}"
+SHARED = "They wrote {file}, which {why}"
+WRITES = "session {nn} still writes. {way}"
+NOWHERE = "no file here holds. Write it, or take its import out."
+SCANNED = "the secret scan keeps out."
 # One save at a time holds it, from its staging to its commit; one commit's publishes hold the other.
 SAVE_LOCK = os.path.join(".claude", "state", "8-ship", "save.lock")
 PUBLISH_LOCK = os.path.join(".claude", "state", "8-ship", "publish.lock")
@@ -193,9 +203,9 @@ def scan_staged() -> tuple:
     return failed, flagged
 
 
-def changed() -> list:
+def changed(*options: str) -> list:
     """Every changed path with git status's two letters; a move is the path gone and the path new."""
-    said = git("status", "--porcelain", "--no-renames", "--untracked-files=all", "-z").stdout
+    said = git(*options, "status", "--porcelain", "--no-renames", "--untracked-files=all", "-z").stdout
     return [(x[:2], x[3:]) for x in said.split("\0") if x]
 
 
@@ -899,6 +909,25 @@ def turn(lock: str = SAVE_LOCK):
         yield
 
 
+@contextlib.contextmanager
+def apart():
+    """Git's index and each new object kept in a folder of their own, gone at the end: a dry reading leaves nothing."""
+    index, objects = (os.path.join(hook.ROOT, git("rev-parse", "--git-path", name).stdout.strip())
+                      for name in ("index", "objects"))
+    with tempfile.TemporaryDirectory() as aside:
+        own_index, own_objects = os.path.join(aside, "index"), os.path.join(aside, "objects")
+        os.makedirs(own_objects)
+        # Its date is kept: git reads a file as unchanged by it.
+        shutil.copy2(index, own_index)
+        os.environ.update(GIT_INDEX_FILE=own_index, GIT_OBJECT_DIRECTORY=own_objects,
+                          GIT_ALTERNATE_OBJECT_DIRECTORIES=objects)
+        try:
+            yield
+        finally:
+            for name in ("GIT_INDEX_FILE", "GIT_OBJECT_DIRECTORY", "GIT_ALTERNATE_OBJECT_DIRECTORIES"):
+                os.environ.pop(name, None)
+
+
 def stage(found: list, skip: set) -> list:
     """Stages each of `found` outside `skip`, and unstages each inside it; returns what is staged."""
     if back := [path for state, path in found if path in skip and state[0] not in " ?"]:
@@ -966,12 +995,91 @@ def taken_away(run, session_id: str) -> tuple:
     return held, passed, ""
 
 
-def save(taken: list, session_id: str, base: str = "HEAD") -> tuple:
-    """Scans, checks and commits `taken`, staged: (what went, what was flagged, notes, lint's, what held it)."""
+def needed(pair: tuple, states: dict) -> str:
+    """The unsaved file closing the gap PAIR, (code, file it imports), or "" when none does."""
+    code, file = pair
+    if file in states and os.path.isfile(os.path.join(hook.ROOT, file)):
+        return file
+    # A file gone from disk is no more imported by its reader's own unsaved lines.
+    if states.get(code, "  ")[1] == " ":
+        return ""
+    try:
+        with open(os.path.join(hook.ROOT, code), "rb") as f:
+            still = {os.path.normpath(os.path.join(os.path.dirname(code), name)) for name in gaps.imports(f.read())}
+    except OSError:
+        still = set()
+    return "" if file in still else code
+
+
+def writing(files: set, session_id: str, done: set = frozenset()) -> dict:
+    """The other running session, none of DONE, holding unsaved lines in each of `files`."""
+    # others() names a session whose lines are long saved: it leaves a file out, and never holds a save.
+    import registry
+    import transcripts
+    held, live = registry.entries(), registry.claude_records()
+    me = registry.number_of(session_id, held)
+    return {file: nn for nn in sorted(held, reverse=True)
+            if files and nn != me and nn not in done and registry.pid_of(held[nn], live)
+            for file in transcripts.unsaved(files, nn, held[nn])}
+
+
+def whole(taken: list, session_id: str, flagged: dict, done: set = frozenset()) -> tuple:
+    """TAKEN, staged, grown by each file its code imports and nobody still writes; those files; why it is not whole."""
+    along = []
+    if not any(gaps.FILE.search(path) for _, path in taken):
+        return taken, along, ""
+    had = gaps.tree(hook.ROOT, "HEAD") if git("rev-parse", "-q", "--verify", "HEAD").returncode == 0 else {}
+    while True:
+        states = {path: state for state, path in changed()}
+        # git add -N lists a file and holds none of it.
+        holds = {path: one for path, one in gaps.staged(hook.ROOT).items() if states.get(path) != " A"}
+        said = gaps.read(hook.ROOT, had, holds)
+        before, now = gaps.missing(had, said), gaps.missing(holds, said)
+        # A gap older than this save never holds it, its reader moved or not.
+        moved = {to for code, to in before if code not in holds}
+        now = {pair for pair in now - before if pair[1] not in moved}
+        if now:
+            # A file git never takes, as a build's own output, is no gap. Nor is one saved under a linked folder.
+            out = subprocess.run(["git", "-C", hook.ROOT, "check-ignore", "--stdin", "-z"], capture_output=True,
+                                 input="\0".join(sorted({to for _, to in now})), text=True).stdout.split("\0")
+            now = {pair for pair in now if pair[1] not in out
+                   and (pair[1] in states or not os.path.isfile(os.path.join(hook.ROOT, pair[1])))}
+        if not now:
+            return taken, along, ""
+        wants = {pair: needed(pair, states) for pair in now}
+        whose = writing({file for file in wants.values() if file and file not in flagged}, session_id, done)
+        held = {}  # each file this save lacks and cannot take: its one line
+        for (code, file), need in sorted(wants.items()):
+            why = (NOWHERE if not need else SCANNED if need in flagged
+                   else WRITES.format(nn=whose[need], way=way(whose[need])) if need in whose else "")
+            if why:
+                held.setdefault(need or file, (STALE if need == code else NEEDS).format(code=code, file=file, why=why))
+        more = sorted(set(wants.values()))
+        if not held and (added := git_on(more, "add", "-A")).returncode:
+            held = {"": f"git could not take {', '.join(more)}: {last_line(added)}"}
+        if held:
+            return taken, along, "\n".join(held[file] for file in sorted(held))
+        taken, along = taken + [(states[file], file) for file in more], along + more
+
+
+def save(taken: list, session_id: str, base: str = "HEAD", done: set | None = None, dry: bool = False) -> tuple:
+    """Scans, completes, checks and commits `taken`, staged: (what went, what was flagged, notes, lint's, what held it).
+
+    DONE, the idle sessions a stop of several names, hold no file back, and one flagged file then holds the whole save.
+    DRY, it stops short of the commit alone."""
     failed, flagged = scan_staged() if taken else ("", {})
     if flagged:
         git_on(sorted(flagged), "reset", "-q")
         taken = [(state, path) for state, path in taken if path not in flagged]
+    taken, along, lacks = (taken, [], "") if failed else whole(taken, session_id, flagged, done or set())
+    if along and not lacks:
+        # What it took is scanned too: a secret there holds the save.
+        failed, more = scan_staged()
+        if more:
+            flagged = flagged | more
+            git_on(sorted(more), "reset", "-q")
+            taken = [(state, path) for state, path in taken if path not in more]
+            lacks = whole(taken, session_id, flagged, done or set())[2]
     # A push starts every quick check at once, and tells each red together.
     quick = {}
     if base != "HEAD" and not failed and changes_code(base, staged=True):
@@ -987,47 +1095,115 @@ def save(taken: list, session_id: str, base: str = "HEAD") -> tuple:
     away, let_go, said = taken_away(quick["away"], session_id) if quick else ("", "", "")
     if let_go:
         passed = "\n".join([passed, *let_go.splitlines()[1:]]) if passed else let_go
-    noted = "\n".join(x for x in (noted, no_audit, said) if x)
-    held = failed or "\n".join(x for x in (leaned, linted, packages, away) if x)
-    if taken and not held:
+    took = "\n".join([ALONG, *(f"- {file}" for file in along)]) if along and not lacks else ""
+    noted = "\n".join(x for x in (took, noted, no_audit, said) if x)
+    secret = SECRET_RED if flagged and done is not None else ""
+    held = failed or "\n".join(x for x in (secret, lacks, leaned, linted, packages, away) if x)
+    if taken and not held and not dry:
         fd, path = tempfile.mkstemp(suffix=".gitmsg")
         with os.fdopen(fd, "w") as f:
             f.write(message(taken))
         r = git("commit", "-F", path)
         os.remove(path)
         held = f"Commit refused: {last_line(r)}" if r.returncode else ""
+    elif taken and not held and git("diff", "--cached", "--quiet").returncode == 0:
+        held = "Commit refused: nothing to commit"
     # Only what the ship staged goes back: a session's own staging stays.
     if held and (fresh := [path for state, path in taken if state[0] in " ?"]):
         git_on(fresh, "reset", "-q")
     return taken, flagged, noted, passed, held
 
 
-def own(nn: str) -> tuple:
-    """Saves what session NN wrote, and nothing else, for its stop: what it says, then whether a hold kept any of it."""
+def at_work(files: set, but: set = frozenset()) -> str:
+    """Why a stop of several is refused, each of its FILES a working session, none of BUT, still writes, or ""."""
+    # An idle neighbour's lines ride along, as in one session's stop.
+    import registry
+    whose = writing(files, "", {nn for nn in registry.entries() if idle(nn)} | but) if files else {}
+    return "\n".join(["Nothing was saved.", *(
+        SHARED.format(file=file, why=WRITES.format(nn=whose[file], way=way(whose[file])))
+        for file in sorted(whose))]) if whose else ""
+
+
+def moved_since(path: str, at: float) -> bool:
+    """Whether the file at PATH changed after AT."""
+    try:
+        return os.path.getmtime(os.path.join(hook.ROOT, path)) > at
+    except OSError:
+        return False
+
+
+def unrested(wrote: dict, recs: dict, more: bool) -> str:
+    """What a dry reading says of each session it names still at work, each with the files it WROTE, or ""; MORE holds it too."""
+    import registry
+    live = registry.claude_records()
+    busy = {nn: len(files) for nn, files in wrote.items() if files and registry.pid_of(recs[nn], live) and not idle(nn)}
+    if not busy:
+        return ""
+    # A shell left running may still write: the save waits for it as for a turn.
+    shell = {nn for nn in busy if live[recs[nn]["session_id"]].get("status") == "shell"}
+    return "\n".join([*((f"Session {nn}'s turn ended, but its background shell still runs, and it wrote {n} of these files: "
+                         "the save waits for that shell." if nn in shell else
+                         f"Session {nn} still writes {n} of these files: it rests before the save.") for nn, n in busy.items()),
+                      "Once they rest, this still holds it:" if more else "Nothing else holds it."])
+
+
+def own(*numbers: str, dry: bool = False) -> tuple:
+    """Saves what sessions NUMBERS wrote, and what whole() adds, for their stop: what it says, then whether a hold kept any of it.
+
+    DRY, it runs the same checks as if each named session rested, saves nothing, and says all it met."""
     import registry
     import transcripts
-    rec = registry.entries().get(nn) or {}
-    session_id, here = rec.get("session_id") or "", git("rev-parse", "--abbrev-ref", "HEAD")
-    if not session_id or here.returncode:
+    held_now = registry.entries()
+    recs = {nn: held_now[nn] for nn in numbers if (held_now.get(nn) or {}).get("session_id")}
+    here = git("rev-parse", "--abbrev-ref", "HEAD")
+    if not recs or here.returncode:
         return "", False
+    # Several sessions save as no one session: every red then holds, whoever wrote its file.
+    several = len(numbers) > 1
+    session_id = "" if several else recs[numbers[0]]["session_id"]
     if here.stdout.strip() != BRANCH:
         return f"On branch {here.stdout.strip()}, not {BRANCH}. Nothing was committed.", False
-    with turn():
+    if several:
+        # Read before the lock: many transcripts take a minute, and no working session's save waits on them.
+        # Unlocked, it never takes git's own lock: a save going on needs it.
+        began, before = time.time(), {path: state for state, path in changed("--no-optional-locks")}
+        wrote = {nn: transcripts.unsaved(set(before), nn, rec) for nn, rec in recs.items()}
+        if not dry and (said := at_work(set().union(*wrote.values()))):
+            return said, True
+    with turn(), apart() if dry else contextlib.nullcontext():
         found = changed()
-        mine = transcripts.unsaved({path for _, path in found}, nn, rec) if found else set()
+        paths = {path for _, path in found}
+        if several:
+            # What moved while it read or waited is read again.
+            fresh = {path for state, path in found if before.get(path) != state or moved_since(path, began)}
+            wrote = {nn: wrote[nn] & paths | (transcripts.unsaved(fresh, nn, rec) if fresh else set())
+                     for nn, rec in recs.items()}
+            mine = set().union(*wrote.values())
+            if not dry and (said := at_work(mine & fresh)):
+                return said, True
+        else:
+            mine = transcripts.unsaved(paths, numbers[0], recs[numbers[0]]) if found else set()
         stray = strays(found) & mine
-        taken = stage(found, {path for _, path in found} - mine | stray)
-        taken, flagged, noted, passed, held = save(taken, session_id)
+        done = {nn for nn in recs if dry or idle(nn)} if several else None
+        taken = stage(found, paths - mine | stray)
+        taken, flagged, noted, passed, held = save(taken, session_id, done=done, dry=dry)
         # A file another session added by name waits staged, as it left it.
         if added := [path for state, path in found if state[0] == "A" and path not in mine]:
             git_on(added, "add", "-A")
-    out = [left(flagged, stray, {}), noted]
+    out = [left(flagged, stray if held else stray - {path for _, path in taken}, {}), noted]
+    if dry and several:
+        others_hold = at_work(mine, set(recs)).partition("\n")[2]
+        held = "\n".join(x for x in (others_hold, held) if x)
+        if rests := unrested(wrote, recs, bool(held)):
+            return "\n".join(x for x in ("Nothing was saved.", rests, held, *out) if x), True
     if held:
         return "\n".join(x for x in ("Nothing was saved.", held, *out) if x), True
-    if taken:
+    if taken and dry:
+        out = [f"{count(len(taken), 'path')} would be committed to {BRANCH}.", passed, *out]
+    elif taken:
         publish_alone()
         out = [f"{count(len(taken), 'path')} successfully committed to {BRANCH}.",
-               landed(taken, session_id, ""), passed, *out]
+               *(landed(taken, rec["session_id"], "") for rec in recs.values()), passed, *out]
     return "\n".join(x for x in out if x), bool(flagged)
 
 
@@ -1069,7 +1245,9 @@ def main() -> None:
         if pushing:
             kept("starts", session_id)
         taken, flagged, noted, passed, held = save(taken, session_id, "@{u}" if pushing else "HEAD")
-    out = "\n".join(x for x in (left(flagged, stray, whose), noted) if x)
+    went = set() if held else {path for _, path in taken}
+    out = "\n".join(x for x in (left(flagged, stray - went, {path: nn for path, nn in whose.items() if path not in went}),
+                                noted) if x)
     if held:
         if pushing:
             kept("refused", session_id, began, reason(held))
@@ -1138,12 +1316,14 @@ if __name__ == "__main__":
     ap.add_argument("verb", nargs="?", choices=["deployed", "recount", "own", "publish"],
                     help="deployed <commit> <folder>: prints the deploy's one line. recount: recounts each road. "
                          "publish <commit>: runs the commit's publishes, for a save that never waits. "
-                         f"own NN: saves what session NN wrote, for its stop; exits {HELD} when a hold kept any of it.")
+                         "own NN …: saves what the named sessions wrote, in one commit, for their stop; "
+                         f"exits {HELD} when a hold kept any of it.")
     ap.add_argument("commit", nargs="?")
-    ap.add_argument("folder", nargs="?")
+    ap.add_argument("folder", nargs="*")
+    ap.add_argument("--dry", action="store_true", help="after own NN …: runs its checks alone, and saves nothing.")
     args = ap.parse_args()
     if args.verb == "deployed" and args.folder:
-        print(deployed(git("rev-parse", args.commit).stdout.strip() or args.commit, args.folder))
+        print(deployed(git("rev-parse", args.commit).stdout.strip() or args.commit, args.folder[0]))
         count_roads()
     elif args.verb == "recount":
         import roads
@@ -1152,7 +1332,7 @@ if __name__ == "__main__":
         tell(publish(args.commit), args.commit)
         count_roads()
     elif args.verb == "own" and args.commit:
-        told, stays = own(args.commit)
+        told, stays = own(args.commit, *args.folder, dry=args.dry)
         print(told)
         sys.exit(HELD if stays else 0)
     else:

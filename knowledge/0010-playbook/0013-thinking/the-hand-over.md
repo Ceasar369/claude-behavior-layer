@@ -6,23 +6,40 @@ Where a thinking's agreed work goes: once I end it, or part by part.
 
 ## How it goes out
 
-Workload decides how a ruled build goes out.
+Whether its pieces touch decides how a ruled build goes out.
 
 Work stays with its session: `.claude/moments/thinking.md`, "My advisor is mine to involve".
 
-Work for one session goes out as one. Its thinker launches it, through `session-launch`, with one clear mission. One session: no stage of its plan holds two missions.
+Work for one session goes out as one. Its thinker launches it, through `session-launch`, with one clear mission.
 
 That session drives itself, and reports to me. It stands alone on 1100. Its thinker follows it only on my word.
 
-A job one session ends within an hour, its agents and helpers included, stays that session's. It never goes to a team. A session with its helpers is no team.
+Pieces that change one file, or need each other's result,
+are one session's, whatever their size.
+It builds them by `coder-checklist`.
 
-Past an hour, several sessions at once are one team, led by its own lead, on a ten, through `1-team`. Its thinker asks me first: a team, or the work folded into one session.
+Areas that do neither go out at once,
+one session each, each with its own checklist.
+
+Small separate things to read, search or check
+are one session's helpers.
+
+A team comes on my word alone, through `1-team`.
+
+A team holds several purposes, one after another, or one wide
+reading, search or test. A night's work is one team.
+One purpose alone takes no team.
+
+Before the work goes out, its thinker says which fits,
+one session, one for each area, or a team, and why, in one line.
+
+A session with its helpers is no team.
 
 A lone driver is a session launched only to drive. It comes only for several teams, on my yes.
 
 ## A big subject goes out part by part
 
-A subject a team will build is thought in parts. Its first wave lists the parts seen so far, and asks me once for the team. The list may grow: nobody fixes the number first.
+A big subject is thought in parts. Its first wave lists the parts seen so far, says which fits, as "How it goes out" rules, and asks me once. The list may grow: nobody fixes the number first.
 
 A part is ruled once three things hold:
 
@@ -31,6 +48,8 @@ A part is ruled once three things hold:
 - No open question of the subject changes it.
 
 Part 1 holds them → your turn says "Part 1 can leave", and it goes out that turn. My agree on the part is my yes.
+
+One session builds it → launch that session, through `session-launch`. A part ruled later is typed to it, through `session-message`, and joins its checklist. The rest below is a team's.
 
 It launches the team, through `session-new`. Its rulings are every ruled part's waves and items. It names each part still to rule. The team plans every ruled part at once, as [[the-stages|The Stages]] rules under "A subject in parts".
 

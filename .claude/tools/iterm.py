@@ -11,6 +11,9 @@ import sys
 SIDES = {"right": (True, False), "left": (True, True),
          "down": (False, False), "up": (False, True)}
 
+# The lines a pane too short to split asks for first, so each half shows a few.
+ROOM = 12
+
 
 def node(n) -> dict:
     """One split or one pane."""
@@ -29,7 +32,7 @@ side of any pane. It needs the iterm2 package, so the venv lib/iterm.py
 keeps runs it. The system python never does.
 
   iterm.py tree                                  every window, tab and split
-  iterm.py split  --pane ID --side right         a new pane beside that one
+  iterm.py split  --pane ID --side right         a new pane beside that one, room made first
   iterm.py layout --spec JSON                    arrange existing panes
   iterm.py tab    --window ID                    a new tab in that window
   iterm.py window                                a new window
@@ -239,8 +242,20 @@ def main() -> None:
             if at is None:
                 return
             vertical, first = SIDES[args.side]
-            new = await at.async_split_pane(vertical=vertical, before=first,
-                                            profile_customizations=web)
+            try:
+                new = await at.async_split_pane(vertical=vertical, before=first,
+                                                profile_customizations=web)
+            except iterm2.session.SplitPaneException:
+                if vertical:
+                    raise
+                # Too short to split: the pane grows, its neighbours giving way, then is split once more.
+                at.preferred_size = iterm2.util.Size(at.grid_size.width, ROOM)
+                try:
+                    await at.tab.async_update_layout()
+                except iterm2.rpc.RPCException:
+                    pass  # no room to give: the split below says so
+                new = await at.async_split_pane(vertical=vertical, before=first,
+                                                profile_customizations=web)
             win, _ = app.get_window_and_tab_for_session(at)
         elif args.verb == "tab":
             win = app.get_window_by_id(args.window)

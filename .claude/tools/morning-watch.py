@@ -1,13 +1,15 @@
 #!/usr/bin/env python3
-"""morning-watch.py — each morning at 07:00, says in five lines what broke overnight, from what the disk already holds."""
+"""morning-watch.py — each morning at 07:00, says in five lines what broke overnight, and which count of yesterday jumped."""
 
 import datetime
 import json
 import os
 import re
+import statistics
 import sys
 
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "lib"))
+import advising  # noqa: E402
 import clock_watch  # noqa: E402
 import healthchecks  # noqa: E402
 import launch  # noqa: E402
@@ -29,11 +31,20 @@ VERDICT = re.compile(r"^(\S+ \S+) · (\S+) · session (\S+) · .*GitHub's checks
 STOPPED = re.compile(r"^(\S+ \S+) finding (?:stop|fence)-\S+: \d\d:\d\d · (.+)$")
 # Sessions frozen mid-turn, or a run overdue, as the stall alarm logs each ring. A silent one, its driver moves.
 STALL = re.compile(r"^(\S+) (?:hang|late) of (\d\d(?:, \d\d)*)")
+# My behaviour lead's seat, and the days a count is compared to.
+LEAD, DAYS = "02", 7
+# A count jumps at twice its usual, the middle one of its last DAYS, and FEWEST above it: 1 then 3 is no jump.
+FEWEST = 5
 
 USAGE = """\
 It reads: GitHub's checks and night run, the last deploy, band 00's failed servers, Healthchecks.io's last
 answer, the almanac's and behaviour's publishing, sessions whose Claude went away without `/9-stop`, programs
 the memory guard stopped, and the stall alarm's rings. What was mended before 07:00 is left out.
+
+It also counts how my sessions behaved the day before, as morning-count.py does, and keeps each day's numbers in
+.claude/state/clock-watch/counts.json. A number jumps when it is at least twice its usual, the middle one of its last
+seven days, and at least five above it. A jump is typed to session 02 when that is my behaviour lead. Otherwise it
+shows with the rest. No jump says nothing.
 
 Past five, the fifth line counts the rest. It asks no network. Its finding shows on 1100/system, beside the
 memory guard's, until I dismiss it or the next morning. State: .claude/state/clock-watch/morning.json."""
@@ -126,16 +137,56 @@ def stalls(start: str, end: str) -> list:
     return [f"Work stalled {page.count(len(seen), 'time')}, last at {seen[-1][1][11:16]}, session {seen[-1][2]}."] if seen else []
 
 
+def jumps(day: str, kept: dict) -> list:
+    """Each of DAY's numbers that jumped, beside its usual."""
+    out = []
+    for name, (n, _) in kept[day]["numbers"].items():
+        before = [kept[d]["numbers"][name][0] for d in sorted(kept) if d < day and name in kept[d]["numbers"]][-DAYS:]
+        usual = statistics.median(before) if before else n
+        if n >= max(2 * usual, usual + FEWEST):
+            out.append(f"{n} {name}, usually {usual:g}")
+    return out
+
+
+def counted(start: str, end: str) -> list:
+    """Yesterday's numbers, kept; those that jumped, unless my behaviour lead was told."""
+    day, path = start[:10], os.path.join(clock_watch.STATE, "counts.json")
+    keep = lambda: registry.write_whole(path, json.dumps(kept, indent=1) + "\n")
+    try:
+        kept = {}
+        if os.path.exists(path):
+            with open(path) as f:
+                kept = json.load(f)
+        # The first morning, or after some with the Mac off, the days before are counted too: a usual needs its week.
+        for back in range(DAYS, -1, -1):
+            one = (datetime.date.fromisoformat(day) - datetime.timedelta(days=back)).isoformat()
+            if one not in kept:
+                kept[one] = {"numbers": page.tool("morning-count").count(one), "told": False}
+                keep()
+    except Exception as e:  # what broke overnight still shows
+        return [f"The morning count failed: {type(e).__name__}: {e}"]
+    jumped = jumps(day, kept)
+    if not jumped or kept[day]["told"]:
+        return []
+    line = (f"Morning count of {day}: {'; '.join(jumped)}. Read that day's sessions for why, then bring me the fix to rule.")
+    if advising.lead(str(registry.entries().get(LEAD, {}).get("title", ""))) and stall_alarm.tell("morning count", LEAD, line):
+        kept[day]["told"] = True
+        keep()
+        return []
+    return [f"On {day}: {'; '.join(jumped)}."]
+
+
 def seek() -> dict | None:
-    """What broke last night, as one finding, or None."""
-    broke = [line for read in (checks, deploys, servers, pings, published, gone, stopped, stalls) for line in read(*night())]
+    """What broke last night or jumped yesterday, as one finding, or None."""
+    broke = [line for read in (counted, checks, deploys, servers, pings, published, gone, stopped, stalls)
+             for line in read(*night())]
     if not broke:
         return None
     lines = broke if len(broke) <= 5 else [*broke[:4], f"And {len(broke) - 4} more, in `.claude/state/clock-watch/morning.json`."]
-    said = f"{page.count(len(broke), 'thing')} broke overnight"
+    said = f"{page.count(len(broke), 'thing')} broke or jumped"
     return clock_watch.finding(
         "morning", "warn", said, f"{said}.", broke, lines,
-        "`.claude/state/clock-watch/morning.json` lists under `things` what broke overnight. Find the cause of each, and "
+        "`.claude/state/clock-watch/morning.json` lists under `things` what broke overnight, or jumped yesterday. Find the cause of each, and "
         "fix none before my yes. Done when: each cause is named, its proof shown, with the fix you propose · 20 minutes.")
 
 

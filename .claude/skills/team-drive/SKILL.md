@@ -24,8 +24,6 @@ Words for a session you drive are never my act: you type them, through `panes.py
 | "drive NN on <topic>" | One session, on one topic |
 | "drive NN, watching" | One session, watched |
 
-A lead drives its own missions with this skill too.
-
 Nothing names a target → ask me for it, and take nothing.
 
 ## Who drives whom
@@ -59,19 +57,36 @@ python3 .claude/tools/successor.py take NN SS --topic "<the topic>"
 python3 .claude/tools/drive.py take NN <plan, letters or ids>
 ```
 
-Its last line, `Next:`, is your next step. Follow it, and each `Next:` line `drive.py` prints after. At every take, a successor's too, your turn shows each thing still waiting on me, whole.
+Its last line, `Next:`, is your next step. Follow it, and each `Next:` line `drive.py` prints after.
 
 **A team a drive launched, a thinker's row, and several teams.** `taking.md`, beside this file: their takes, a row of teams with no driver, and the reading a driver does first, `protocol-i-walk-my-app.md` among it.
 
 ## Step 2 — Wait
 
-End your turn. Its move is a Wait naming the sessions, unless something still waits on me. `.claude/hooks/unwatched.py` then arms your one wait by itself. It covers every session you drive, watch or launched, each on the bookmark its record keeps. Never arm it yourself.
+End your turn. Its move is a Wait naming the sessions, unless something still waits on me. `.claude/hooks/unwatched.py` then arms your one wait by itself. It covers every session you drive, watch or launched. Never arm it yourself.
 
-The wait starts your turn the moment it ends. Its first lines name each session that woke it, its state, and its move, word for word. Each block's head says what you do with it, and ends on its `State:`.
+Its end starts your turn. Its first lines name each session that woke it, its state, and its move, word for word. Each block's head says what you do with it, and ends on its `State:`.
 
 "Nothing can wake this wait." → do what each named session waits on, or close it.
 
-Your own wave waits on my page → act on each wake all the same. I must act, something broke, or a work went live → say it. Anything else → handle it, and answer one line alone, with no title and no move: "Still waiting on session 11."
+Your own wave waits on my page → act on each wake all the same. I must act, something broke, or a work went live → say it. Anything else → handle it: a silent wake.
+
+**What waits on me.** I alone must act → every turn holds one table, until I act:
+
+| Open | What you see | What you do |
+|---|---|---|
+| Session 23, its Prototype tab | The Themes page, second round | Press Send to lock it. I recommend it |
+
+- One row for each act, the most urgent first. An act that is yours is never a row.
+- Open names one session, then its Prototype tab, its wave or its chat. `python3 .claude/tools/prototype.py status` names the one session showing each prototype.
+- What you do names the exact press or words, and your recommendation.
+- Read each row's session before you repeat it. I acted → its row goes. One I talk with asks me → its row joins, and I alone answer it.
+
+| Your turn | It ends on |
+|---|---|
+| A silent wake, a row standing | One line of news, then the table. No title, no move |
+| A silent wake, no row | "Still waiting on session 11." alone |
+| Any other, a row standing | The table, then Your move, an Action naming its first row |
 
 My ask to clarify, mid-wait, runs `2-clarify`, with my words.
 
@@ -85,7 +100,7 @@ Answer only from my rulings: this conversation, your mission, the agreed items, 
 python3 .claude/tools/panes.py say --to SS --line "<one paragraph, in my voice>"
 ```
 
-Every line any skill types into a pane goes through `panes.py say`. It prints the pane it typed into: the line is typed. A note opening "Typed" names a busy reader: the line waits in line. Never type it again. No pane printed → nothing was typed. Its sentence opening "Refused" stands, and names its route. Any other → say it again, three tries in all. A `say` the permission check refuses leaves that step unproven: say so in the turn.
+Every line any skill types into a pane goes through `panes.py say`. It prints the pane it typed into: the line is typed. A note opening "Typed" names a busy reader: the line waits in line. Never type it again. A note opening "Held" names my own unsent words there: the line goes by itself once they are gone. Neither, and no pane printed → nothing was typed. Its sentence opening "Refused" stands, and names its route. Any other → say it again, three tries in all. A `say` the permission check refuses leaves that step unproven: say so in the turn.
 
 Every wave of a session whose asks are yours is yours to send. Mark every item, then send the whole wave at once, with no yes of mine:
 
@@ -103,13 +118,9 @@ An item nothing settles goes up with your verdict, `team-answer` Step 4's, place
 
 **What reaches me.** Once I rule it in chat, type the words from my ruling at once, with no second yes.
 
-A word I type into a driver's own pane: `asks.md`.
-
 ## Step 4 — A target finishes
 
-`protocol-a-target-finishes.md` rules this moment. Act by its `State:`, as `finishes.md` reads each one: its states, its close, your own plan's stage, several teams, and a row of teams.
-
-A wide check a lead reports due → one checking session, named `wide check SS`, launched as `finishes.md` launches extra work. It checks team SS's work as one tree, writes no code, runs each changed package's `test` script, the main backend's aside, one at a time, and writes every red in one report.
+`protocol-a-target-finishes.md` rules this moment. Act by its `State:`, as `finishes.md` reads each one: its states, its close, your own plan's stage, several teams, a row of teams, and a wide check.
 
 ## Step 5 — The stall alarm rings
 
@@ -138,7 +149,7 @@ One line each, yours last:
 - `Driven by KK` → nothing.
 - `Drive on` → end your turn.
 
-`hand` ends with "successfully" → send what you wrote at once, until `say` prints its pane. Without it, send it what you wrote. The failure reaches me.
+`hand` ends with "successfully" → send what you wrote at once, until `say` prints its pane. A successor building by a checklist goes on by itself: send it only an answer it asked for. Without it, send it what you wrote. The failure reaches me.
 
 ## Step 7 — Pause and resume
 
@@ -197,9 +208,7 @@ The missions you drive carry each flow's decisions, from its almanac file.
 
 Every group's build does five things: it builds what I ruled, with its tests; it checks every place of every flow; its push's real tests pass on this Mac; GitHub's checks on its push pass; my staging runs its commit. What can run side by side does.
 
-Its close, a flow with no question, and its runs: `group-build.md`, beside this file.
-
-**The checking.** Each flow gets one checking pass, changed or not, from the moment the group's thinker starts, with no ruling of mine. One session checks up to three flows that wait alike, as `team-stages` Step 6 folds them. It reads every place its almanac page draws, its code's comments and folders too. Each place ends right, fixed, or holding nothing. Its screens are walked at the four widths, in each language it carries. A stale line is fixed or listed. A behaviour question joins the thinker's next wave. The build then changes only what I ruled.
+Its checking, its close, a flow with no question, and its runs: `group-build.md`, beside this file.
 
 ## Never
 

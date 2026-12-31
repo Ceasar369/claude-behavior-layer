@@ -16,6 +16,8 @@ import hashlib
 import json
 import os
 import re
+import sys
+import tempfile
 import time
 
 import registry
@@ -29,10 +31,24 @@ DAYS = 30
 LAUNCH = "launch"
 TOOL = "tool"
 
+# The lists every running session reads.
+LISTS = os.path.join(registry.ROOT, ".claude", "state", "typed")
+
+
+def testing() -> bool:
+    """Whether this program is a test: a -test.py file, or unittest's own command."""
+    main = getattr(sys.modules.get("__main__"), "__file__", None) or ""
+    return main.endswith("-test.py") or os.path.basename(os.path.dirname(main)) == "unittest"
+
 
 def path(nn: str) -> str:
     """The lines kept for session NN."""
-    return os.path.join(registry.ROOT, ".claude", "state", "typed", f"{nn}.jsonl")
+    # Beside the records sweep() looks up: a made-up sessions folder never answers for the real lists.
+    work = registry.WORK
+    folder = os.path.join(os.path.dirname(work) if os.path.basename(work) == "sessions" else work, "typed")
+    if folder == LISTS and testing():
+        folder = os.path.join(tempfile.gettempdir(), f"typed-{os.getpid()}")
+    return os.path.join(folder, f"{nn}.jsonl")
 
 
 def record(nn: str) -> dict:
@@ -179,10 +195,7 @@ PICK = re.compile(r"g\d+/v\d+\b")
 def spoke(nn: str, since: str) -> str:
     """When I last typed a sentence into session NN after the stamp SINCE, or sent my pick of a look there, or ""."""
     path = transcripts.of(registry.entries().get(nn))
-    # A wait asks this at each write: the whole conversation is read only once its end holds a line of mine.
-    if not path or not os.path.isfile(path) or not any(
-            transcripts.stamp(d) > since and transcripts.mine(d) for d in transcripts.back(
-                path, lambda recs: any(transcripts.moment(d) and transcripts.stamp(d) <= since for d in recs))):
+    if not path or not os.path.isfile(path):
         return ""
     kept, last = into(nn), ""
     for who, _, lines, end in transcripts.turns(path, nn):

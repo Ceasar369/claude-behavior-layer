@@ -38,7 +38,8 @@ def main() -> None:
     elif successor.driving(nn, held):
         words = past + "hand yourself over, as `team-drive` Step 6 says. Never mid-turn."
     else:
-        words = past + "end your turn, and say why. Your seat then hands itself over, once I pause: ask me nothing for it."
+        words = past + "end your turn, and say why. Your seat then hands itself over, once I pause: ask me nothing for it. " \
+            "Building by a checklist, run `session-handover` yourself instead, once your line is green."
     words += " Inside a group's close, keep your seat, and say your percent once."
     print(json.dumps({"hookSpecificOutput": {
         "hookEventName": event.get("hook_event_name") or "PostToolUse",

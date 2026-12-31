@@ -32,7 +32,8 @@ import reader  # noqa: E402
 import registry  # noqa: E402
 import sent  # noqa: E402
 import serve  # noqa: E402
-from flow_paths import walk  # noqa: E402
+import stylesheet  # noqa: E402
+from flow_paths import pages, walk  # noqa: E402
 from prototypes import APP, BASE, LOCK_IN, MY_LOOK, PORT, ROUTES, SUBJECT, TAKEN, generations, looks, shelf, stamped, subject_file  # noqa: E402
 
 SIZES = prototypes.SIZES
@@ -106,7 +107,8 @@ CONSOLE = os.path.join(registry.ROOT, "code", "web-console", "frontend", "src", 
 
 def values() -> dict:
     try:
-        text, styles = Path(TOKENS).read_text(), Path(CONSOLE).read_text()
+        text = Path(TOKENS).read_text()
+        styles = "\n".join(Path(p).read_text() for p in stylesheet.files(CONSOLE))
     except OSError:
         return {}
     light = text[text.find(":root {"):text.find("@media screen")]
@@ -354,7 +356,16 @@ def card_row(k: str, n: str, words: str, pick: str = "") -> str:
         + ' aria-pressed="false">Pick</button>')
     return f'<div class="pk-row" data-k="{k}" data-n="{n}"><span class="pk-w">{words}</span>{press}</div>'
 
-def variation_card(n, v: dict) -> str:
+def page_rows(k: str, held: list) -> str:
+    """A row for each page of a round holding several, as flow_paths.pages lists them: a press opens it."""
+    if len(held) < 2:
+        return ""
+    screens = [screen for _, screen in held]
+    rows = "".join(f'<div class="pk-row" data-k="{k}" data-who="{page.esc(who)}" data-step="{page.esc(screen)}"><span class="pk-w">'
+                   f'{page.esc(screen if screens.count(screen) == 1 else f"{screen} · {who}")}</span></div>' for who, screen in held)
+    return f'<div class="pk-group"><span class="pp-lab">·</span><div class="pk-looks">{rows}</div></div>'
+
+def variation_card(n, v: dict, held: list) -> str:
     k = f"{page.esc(n)}/{page.esc(v['id'])}"
     grouped, shown = looks(v)
     # Looks that compete are picked one by one, so the whole variation takes a Pick only without them.
@@ -372,7 +383,7 @@ def variation_card(n, v: dict) -> str:
     gone = "" if v.get("real", True) and v.get("route") else '<span class="pk-chip">file gone</span>'
     head = card_row(k, "", f'<b>{page.esc(v["id"])}</b>{came}{gone}', whole)
     return (f'<div class="pk-card" data-k="{k}">{head}'
-            f'<p>{page.esc(v.get("direction", ""))}</p>{rows}</div>')
+            f'<p>{page.esc(v.get("direction", ""))}</p>{rows}{page_rows(k, held)}</div>')
 
 # The library's pictures, and Chrome's own profile for drawing them.
 SHOTS = os.path.join(registry.ROOT, ".claude", "state", "prototype-page")
@@ -725,7 +736,8 @@ def drawn_page(d: dict, studio: str = "") -> str:
     for g in reversed(d["generations"]):
         n = page.esc(g["generation"])
         warning = '<span class="dim">This generation\'s file is unreadable.</span>' if g.get("unreadable") else ""
-        cards = "".join(variation_card(g["generation"], v) for v in g["variations"])
+        held = pages(g)
+        cards = "".join(variation_card(g["generation"], v, held) for v in g["variations"])
         pane.append(f'<div class="pk-gen"><div class="pk-gh"><b>G{n}</b>{warning}</div>{cards}</div>')
         for v in g["variations"]:
             found[f"{g['generation']}/{v['id']}"] = {
@@ -789,7 +801,7 @@ def files(query: str) -> list:
     subject, nn = asked(query)
     if subject:
         home = os.path.join(APP, subject)
-        out = ([APP, home, TOKENS, CONSOLE, SHOTS, stills()] + [os.path.join(home, f) for f in registry.listing(home)]
+        out = ([APP, home, TOKENS, *stylesheet.files(CONSOLE), SHOTS, stills()] + [os.path.join(home, f) for f in registry.listing(home)]
                + sources(subject) + registry.watched([nn]))
         # Each session's record and plan name the tag.
         for n in registry.entries():
@@ -802,7 +814,7 @@ def files(query: str) -> list:
             out += [os.path.join(home, f) for f in registry.listing(home)]
     out.extend(route_file(e) for e in shelf()[0])
     out.extend(os.path.join(registry.folder(n), registry.RECORD) for n in registry.entries())
-    return list(dict.fromkeys(out + [TOKENS, CONSOLE]))
+    return list(dict.fromkeys([*out, TOKENS, *stylesheet.files(CONSOLE)]))
 
 def taken(form: dict):
     act = first(form, "act", "send")

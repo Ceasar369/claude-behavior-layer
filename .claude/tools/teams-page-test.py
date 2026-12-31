@@ -43,6 +43,16 @@ class OwnPlan(unittest.TestCase):
         self.assertEqual(a1["state"], "running")
         self.assertEqual([line for _, line, _ in a1["lines"]], ["It holds."])
 
+    # Guards: a session building alone, its checklist drawn on no page.
+    def test_a_lone_sessions_checklist_shows_under_its_name(self):
+        held = {"05": {"topic": "", "taken": "2026-11-01T09:06:00", "title": self.w.held["05"]["title"],
+                       "bookmark": "", "session": self.w.held["05"]["session_id"]}}
+        self.w.put("10", successor.FILE, json.dumps(held) + "\n")
+        self.w.put("05", "objectives.md", "# Search · objectives\n\n- [x] A draft waits.\n  Run: `true` → nothing\n- [ ] It ends.\n")
+        lone = next(t for t in teams_page.world("10")["teams"] if t["seat"] == "05")
+        self.assertEqual(lone["finish"], (1, 2))
+        self.assertIn(os.path.join(self.w.work, "05", "objectives.md"), teams_page.files("10"))
+
     # Guards: one plan on two pages, "03 and 30 both show the Driver tab"
     def test_a_lead_driving_only_its_own_missions_wears_no_driver_tab(self):
         self.assertIsNone(teams_page.tab("10"))

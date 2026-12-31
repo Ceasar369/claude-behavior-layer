@@ -59,6 +59,15 @@ class Ask(unittest.TestCase):
             registry.release(row["n"])
         return self.fails
 
+    # Guards: a session I asked for a prototype opened its drawer in a tab of its own.
+    def test_a_drawer_a_session_starts_opens_below_it_and_my_press_keeps_its_tab(self):
+        with patch.object(ask.panes, "anchor", lambda by: f"P{by}"):
+            ask.opened(WORDS, by="05")
+            ask.builder("themes", "g1/v1", "05")
+        self.assertEqual(self.rows[0]["at"], {"anchor": "p:P05", "side": "down"})
+        self.assertNotIn("tab", self.rows[0])
+        self.assertEqual(ask.seat("themes")["tab"], "N1")
+
     def test_my_words_open_one_codex_drawer_and_my_lock_in_one_fresh_claude(self):
         [(_, _, said)] = ask.opened(WORDS)
         [row] = self.rows

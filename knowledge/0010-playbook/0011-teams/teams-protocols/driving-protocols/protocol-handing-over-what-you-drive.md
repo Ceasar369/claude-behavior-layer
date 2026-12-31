@@ -10,7 +10,7 @@ Run by: `team-drive`.
 1. **Read each session you drive after each moment.** Its context against its handover threshold, the same % its Handover page reads. Skill: `team-drive`.
 2. **Past the threshold, decide its finish first, as if no handover came.** Its work holds → save it, and close it in a full drive. No handover. Skill: `team-drive`.
 3. **Otherwise, hand it over and answer at once.** The handover runs in the background. Its account, model and effort: `.claude/lib/handover.py` decides them. Skill: `team-drive`.
-4. **It writes its report first. Its successor reads that report and the last conversation alone, then ends its turn.** Skill: `team-drive`.
+4. **It writes its report first. Its successor reads that report and the last conversation alone, then ends its turn.** One building by a checklist goes on by itself, from its next open line. Skill: `team-drive`.
 5. **Past that threshold, a working session wraps up.** A hook tells it so, after each tool call. `.claude/moments/thinking.md` lists every stop, under "Finish what was asked". Its finish comes to you. Skill: none, the hook.
 6. **A full window is a finish too.** Skill: `team-drive`.
 7. **A failed handover leaves it in its seat.** Skill: `team-drive`.

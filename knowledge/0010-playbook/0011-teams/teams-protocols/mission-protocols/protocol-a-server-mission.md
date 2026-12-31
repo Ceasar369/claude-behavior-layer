@@ -2,14 +2,13 @@
 
 Up: [[mission-protocols-MOC|Mission Protocols]]
 
-When a mission builds one piece of a server, with its tests. An email's code is one.
+When a mission builds server code, with its tests. An email's code is one.
 Run by: `team-stages`, `team-mission`.
 
 ## What you read
 
 - The rulings it serves.
 - The exact lines it changes.
-- The pieces its neighbours build, as the plan wrote them. One not built yet, a stand-in plays.
 
 ## What you prove
 
@@ -17,7 +16,7 @@ Run by: `team-stages`, `team-mission`.
 - The old way is gone: a search finds none.
 - The outside company really took it, when there is one: its sandbox reads it back.
 
-Your tester runs every other test, the types and the style: [[the-mission-rules|The Mission Rules]], under "Your tester".
+You run the tests [[protocol-testing|Testing]]'s step 4 names. Your tester runs the rest, the types and the style.
 
 ## What you never touch
 

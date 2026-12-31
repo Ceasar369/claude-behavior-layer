@@ -158,13 +158,15 @@ def model() -> dict:
     held, live, open_ids = registry.entries(), registry.claude_records(), panes.ids(panes.FRESH)
     owned = plans.owners(held)
     drivers, topics, roles = successor.driven_all(held), successor.topics(held), grouping.roles(held)
+    drawing = grouping.drawing(held)
     sessions, pages, own = {}, {}, {}
     for nn, mine in sorted(held.items()):
         name = mine.get("title", nn)
         try:
             name, _, colour, look, moved = page.shown(nn, mine, live.get(mine.get("session_id")), open_ids)
             sessions[nn] = {"name": name, "colour": colour, "dashed": bool(look), "tag": plans.label(nn, owned), "co": ais.company(mine),
-                            "by": drivers.get(nn, ""), "topic": topics.get(nn, ""), "moved": moved, "roles": roles.get(nn, [])}
+                            "by": drivers.get(nn, ""), "topic": topics.get(nn, ""), "moved": moved, "roles": roles.get(nn, []),
+                            "draws": drawing.get(nn, "")}
             own[nn] = []
 
             def add(kind: str, label: str, since: int, path: str, waits: bool = True) -> None:
@@ -206,7 +208,8 @@ def model() -> dict:
             failed(f"session {nn}")
             for k in [k for k, p in pages.items() if p["nn"] == nn]:
                 del pages[k]
-            sessions[nn] = {"name": name, "colour": "grey", "dashed": True, "tag": nn, "by": "", "topic": "", "co": ais.company(mine)}
+            sessions[nn] = {"name": name, "colour": "grey", "dashed": True, "tag": nn, "by": "", "topic": "", "co": ais.company(mine),
+                            "roles": [], "draws": ""}
             own[nn] = []
         pages[f"transcript:{nn}"] = {"kind": "transcript", "nn": nn, "label": name, "waits": False,
                                      "since": 0, "path": serve.address("transcript", nn)}
@@ -315,8 +318,7 @@ def files() -> list:
         own = registry.folder(nn)
         out += [mine.get("transcript", ""), views.handover.handover.path(nn),
                 os.path.join(own, views.handover.handover.HANDOVERS), grouping.path(nn),
-                os.path.join(own, advising.LIST),
-                os.path.join(own, plan_page.AUTO)]
+                os.path.join(own, advising.LIST)]
         if os.path.isdir(os.path.join(own, "walk")):
             out += views.shots.files(nn)
         if subject := views.prototypes.subject_of(nn):
@@ -348,6 +350,8 @@ ALMANAC = "/almanac/"
 WALKS = "/proto/walks"
 # Its copy for a hunt: code/prototypes/src/walks-hunt/.
 WALKS_HUNT = "/proto/walks-hunt"
+# The owner's own walks, drawn like the hunt: code/prototypes/src/walks-mine/.
+WALKS_MINE = "/proto/walks-mine"
 
 # My phone draws the home on the whole glass, under the notch and the home
 # bar. Opened from its home screen, the home runs alone, with no Safari
@@ -397,7 +401,7 @@ def around(drawn: str, seen: str, shown: str) -> str:
              .replace("%SHOWN%", shown)
              .replace("%PROTOTYPES%", views.prototypes.BASE)
              .replace("%ALMANAC%", ALMANAC).replace("%WALKS%", WALKS)
-             .replace("%WALKS_HUNT%", WALKS_HUNT)
+             .replace("%WALKS_HUNT%", WALKS_HUNT).replace("%WALKS_MINE%", WALKS_MINE)
              .replace("%ZOOMS%", json.dumps(page.ZOOMS))
              .replace("%WORDS%", json.dumps({**{k: w for k, (w, _) in page.TAB_KINDS.items()}, "plan": "Team"}))
              .replace("%ORDER%", json.dumps(list(page.TAB_KINDS)))
@@ -478,7 +482,8 @@ HOME = r"""<style>
   /* A hub: its number, in its session's colour, on the left, a member's
      mission under it. What it wears stacks in a black column on its right,
      inside the square: the white dot while a page waits on me, the wheel
-     and its driver's number while another session drives it, then each role it holds.
+     and its driver's number while another session drives it, then each role it holds,
+     then the Prototypes icon and the number of the session it draws for.
      The square never grows, and its colour never changes. Gone is outlined. */
   .rb.num, .rb.num:hover { color:var(--bg); background:var(--c); border:0; line-height:1; }
   .rb.num:hover { filter:brightness(1.12); }
@@ -495,6 +500,12 @@ HOME = r"""<style>
   .rb.num .wt::before { content:""; width:7px; height:7px; border-radius:50%; background:#fff; }
   .rb.num .dv { margin-bottom:-1px; }
   .rb.num .dd { font-size:8px; font-weight:800; letter-spacing:-.6px; }
+  /* A drawer wearing more than three marks: each number beside its icon, so all fit the square. */
+  .rb.num.many .nm { right:16px; }
+  .rb.num.many .bs { width:16px; flex-flow:row wrap; align-content:center; gap:2px 0; }
+  .rb.num.many .bs i { width:100%; }
+  .rb.num.many .bs .dv, .rb.num.many .bs .dd { width:50%; margin:0; }
+  .rb.num.many .bs svg { width:7px; height:7px; }
   /* A team: one grey band, edge to edge, behind its Team icon, its head's
      number and each member's. */
   .team { flex:none; width:100%; display:flex; flex-direction:column; align-items:center; gap:6px; padding:4px 0;
@@ -651,6 +662,9 @@ HOME = r"""<style>
     .rb.num .bs svg { width:12px; height:12px; }
     .rb.num .wt::before { width:10px; height:10px; }
     .rb.num .dd { font-size:11px; }
+    .rb.num.many .nm { right:22px; }
+    .rb.num.many .bs { width:22px; gap:3px 0; }
+    .rb.num.many .bs svg { width:10px; height:10px; }
     .rb.tm .wt { width:12px; height:12px; }
     body:has(> aside.rail) > main { padding-right:var(--ir); }
     /* The strip's panel runs under the notch too. */
@@ -694,8 +708,8 @@ const ago = t => { const d = Math.max(0, Math.floor(Date.now() / 1000 - t));
 // The rail's pages, each in main. Launch opens my own launch page,
 // Prototypes the library, at the prototypes' own prefix, and Almanac the
 // almanac, at its own.
-const TOOLS = ['skills', 'system', 'agenda', 'launch', 'prototypes', 'files', 'library', 'almanac', 'walks', 'walks-hunt', 'groups'], LAUNCH = '/p/launch/00';
-const PROTOTYPES = '%PROTOTYPES%', ALMANAC = '%ALMANAC%', WALKS = '%WALKS%', WALKS_HUNT = '%WALKS_HUNT%';
+const TOOLS = ['skills', 'system', 'agenda', 'launch', 'prototypes', 'files', 'library', 'almanac', 'walks', 'walks-hunt', 'walks-mine', 'groups'], LAUNCH = '/p/launch/00';
+const PROTOTYPES = '%PROTOTYPES%', ALMANAC = '%ALMANAC%', WALKS = '%WALKS%', WALKS_HUNT = '%WALKS_HUNT%', WALKS_MINE = '%WALKS_MINE%';
 let view = {kind: 'skills'}, back = {kind: 'skills'};
 // lastOf is each session's own last tab on show, so its number brings it
 // back: never another session's, though a team's sessions share one hub.
@@ -823,12 +837,14 @@ const told = k => `\n${WORD[M.pages[k].kind]} · ${M.pages[k].label}, waiting ${
 // What a square wears stacks in its black column, the white dot first,
 // driven or not, while a page of its own waits on me, and its bubble names
 // each one; then the wheel and its driver's number while another session
-// drives it; then each role's icon: the advisor's Advise, the driver's Plan.
+// drives it; then each role's icon: the advisor's Advise, the driver's Plan;
+// then the Prototypes icon and the number of the session it draws for.
 // The outline sits on the session on
 // show, or on the Team icon while the team tab shows alone. An advisor's
 // group holding teams draws them in its own band, after its sessions: each
 // team's icon, lead and members.
 const ROLE = {advisor: 'advisor', driver: 'plan'};
+const worn = (icon, nn) => `<i class="dv">${ICONS[icon]}</i><i class="dd">${esc(nn)}</i>`;
 function number(id) {
   const teams = M.hubs[id].teams || [];
   if (!teams.length) return squares(id, true);
@@ -838,12 +854,14 @@ function squares(id, banded) {
   const hub = M.hubs[id], members = hub.members || [], here = hereOf(id), team = teamOn(id);
   const one = (nn, member) => {
     const s = M.sessions[nn], keys = hub.tabs.filter(k => M.pages[k].waits && M.pages[k].nn === nn);
-    const what = (s.by ? `\nDriven by ${s.by}${onTopic(s)}` : '') + keys.map(told).join('');
+    const what = (s.by ? `\nDriven by ${s.by}${onTopic(s)}` : '') + (s.draws ? `\nDraws for ${s.draws}` : '') + keys.map(told).join('');
     const mission = member && s.tag.startsWith(nn + '-') ? s.tag.slice(nn.length + 1) : '';
     const mark = (keys.length ? '<i class="wt"></i>' : '')
-      + (s.by ? `<i class="dv">${ICONS.wheel}</i><i class="dd">${esc(s.by)}</i>` : '')
-      + s.roles.map(r => `<i class="rl">${ICONS[ROLE[r]]}</i>`).join('');
-    return `<button class="b0 rb num${s.colour === 'grey' ? ' gone' : ''}${mark ? ' has' : ''}${here === nn && !team ? ' on' : ''}" style="--c:var(--${s.colour})" onclick="nav.session('${nn}')" aria-label="${COMPANIES[s.co]} ${esc(s.tag)}${esc(s.name)}${esc(what)}" data-nn="${esc(nn)}" data-what="${esc(what)}"><span class="nm"><span>${esc(nn)}</span>${mission ? `<span class="m">${esc(mission)}</span>` : ''}</span>${mark ? `<span class="bs">${mark}</span>` : ''}</button>`;
+      + (s.by ? worn('wheel', s.by) : '')
+      + s.roles.map(r => `<i class="rl">${ICONS[ROLE[r]]}</i>`).join('')
+      + (s.draws ? worn('prototype', s.draws) : '');
+    const many = s.draws && (keys.length ? 1 : 0) + (s.by ? 2 : 0) + s.roles.length + 2 > 3;
+    return `<button class="b0 rb num${s.colour === 'grey' ? ' gone' : ''}${mark ? ' has' : ''}${many ? ' many' : ''}${here === nn && !team ? ' on' : ''}" style="--c:var(--${s.colour})" onclick="nav.session('${nn}')" aria-label="${COMPANIES[s.co]} ${esc(s.tag)}${esc(s.name)}${esc(what)}" data-nn="${esc(nn)}" data-what="${esc(what)}"><span class="nm"><span>${esc(nn)}</span>${mission ? `<span class="m">${esc(mission)}</span>` : ''}</span>${mark ? `<span class="bs">${mark}</span>` : ''}</button>`;
   };
   if (!hub.overview && !members.length) return one(id, false);
   const ov = hub.overview && M.pages[hub.overview], what = ov && ov.waits ? told(hub.overview) : '';
@@ -906,7 +924,7 @@ function information() {
   return `<button id="info" data-tool="information" class="b0 rb go${cardOpen ? ' on' : ''}" data-hint="Information" aria-label="Information" aria-expanded="${cardOpen}" aria-controls="card" onclick="nav.information(event)">${ICONS.skills}</button>`
     + `<nav id="card" class="nb tool-card" aria-label="Tools"${cardOpen ? '' : ' hidden'}>`
     + one('skills', 'behaviour', 'Behaviour', 'Behaviour · Skills') + one('almanac', 'almanac', 'Almanac') + one('walks', 'walks', 'Walks')
-    + one('walks-hunt', 'walks', 'Walks hunt')
+    + one('walks-hunt', 'walks', 'Walks hunt') + one('walks-mine', 'walks', 'My walks')
     + one('prototypes', 'prototype', 'Prototypes') + one('agenda', 'agenda', 'Agenda') + one('launch', 'launch', 'Launch')
     + one('groups', 'groups', 'Groups') + one('library', 'library', 'Library') + one('files', 'files', 'Files')
     + one('system', 'system', 'System') + '</nav>';
@@ -1055,7 +1073,7 @@ function drawMain() {
     delete region.dataset.sides;
     const want = view.kind === 'launch' ? LAUNCH : view.kind === 'prototypes' ? PROTOTYPES
       : view.kind === 'almanac' ? ALMANAC : view.kind === 'walks' ? WALKS
-      : view.kind === 'walks-hunt' ? WALKS_HUNT : '/' + view.kind;
+      : view.kind === 'walks-hunt' ? WALKS_HUNT : view.kind === 'walks-mine' ? WALKS_MINE : '/' + view.kind;
     let f = frames['tool:' + view.kind];
     if (!f) {
       f = frames['tool:' + view.kind] = document.createElement('iframe');

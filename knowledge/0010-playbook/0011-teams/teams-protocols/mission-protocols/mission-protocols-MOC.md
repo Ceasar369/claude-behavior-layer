@@ -14,8 +14,9 @@ A plan names one for each mission. Its session reads that one, and no other. [[t
 - [[protocol-a-final-check|A Final Check]] — a stage's tester: its pieces together, and at the team's end, each ruling.
 - [[protocol-a-docs-mission|A Docs Mission]] — docs pages: what a reader of our docs reads.
 - [[protocol-an-almanac-redraw|An Almanac Redraw]] — the almanac: each flow the team changed.
+- [[protocol-a-thinking-mission|A Thinking Mission]] — thinking with me: what I settle in that session, with it alone.
 
-A mission mixing server code and screens is cut in two. These take none: a walk of the almanac, which `verify-walk` rules, a prototype, which `4-prototype` rules, and a chore done once on a server.
+A mission mixing server code and screens names the protocol most of its lines follow, and reads the other for each line of that kind. What each never touches then holds line by line. These take none: a walk of the almanac, which `verify-walk` rules, a prototype, which `4-prototype` rules, and a chore done once on a server.
 
 ## Their lessons
 

@@ -21,8 +21,43 @@ LOG = os.path.join(os.environ.get("TEST_LIMIT_DIR", "/var/tmp/project-test-limit
 # A run still waiting logs it each minute: one silent longer is gone.
 SILENT = 90
 HELD = "TEST_LIMIT_HELD"
+# With more runs than this waiting, no new builder starts. A waiting launch counts them again every EACH seconds.
+FULL, EACH = 4, 5
+# The log's end, in bytes: far past what SILENT seconds write.
+END = 1 << 18
 # One program's threads share its turn.
 SHARED, INSIDE = threading.Lock(), []
+
+
+def queued() -> int:
+    """How many runs wait in the line now, by the log's end: each whose last word, SILENT seconds old at most, is a wait."""
+    # A run behind its own session's other run is not in the line yet: it is not counted.
+    try:
+        with open(LOG, "rb") as f:
+            f.seek(max(0, os.path.getsize(LOG) - END))
+            lines = f.read().decode("utf-8", "replace").splitlines()
+    except OSError:
+        return 0
+    since, waiting = time.strftime("%Y-%m-%d %H:%M:%S", time.localtime(time.time() - SILENT)), set()
+    for stamp, event, who, *_ in (parts for line in lines if len(parts := line.split(" · ")) > 2):
+        if stamp < since:
+            continue
+        if event.startswith(("waits for ", "waits on ")):
+            waiting.add(who)
+        elif event.startswith(("starts", "takes its turn")):
+            waiting.discard(who)
+    return len(waiting)
+
+
+def room(asked=lambda: False) -> None:
+    """Returns once FULL runs or fewer wait, or once ASKED says my words want it now; a wait is said once."""
+    said = False
+    while (n := queued()) > FULL and not asked():
+        if not said:
+            print(f"The launch waits: {n} test runs wait in this Mac's line. It goes by itself once {FULL} or fewer do. "
+                  "Leave this command running.", file=sys.stderr, flush=True)
+            said = True
+        time.sleep(EACH)
 
 
 def waits(what: str) -> list:

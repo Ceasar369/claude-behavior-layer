@@ -65,7 +65,7 @@ The session helping me sorts each find, in one line of its turn.
 |---|---|
 | Earned, small and clear: its fault shows, its fix leaves no choice | That session writes its first message, and readies one session on its launch page. My press launches it. It drives itself. That session tells my thinker, for its list. |
 | It holds choices: what a screen shows, how a thing behaves | My thinker first, in one explanation document. A screen is prototyped next, by another session. I lock a look in. Then the session that prototyped it builds it. |
-| Massive: past an hour of one session's work, its agents and helpers included | That session readies a clone of my thinker, on my launch page. My press launches it. The clone thinks it with me, and plans its sessions and missions. A team builds it, with its own lead, never one session. My walks hold until it is green on my server. |
+| Massive: past an hour of one session's work, its agents and helpers included | That session readies a clone of my thinker, on my launch page. My press launches it. The clone thinks it with me. Whether its pieces touch says who builds it, one session or several, as [[the-hand-over|The Hand-Over]] rules under "How it goes out". My walks hold until it is green on my server. |
 | Its size is unsure | My thinker first. |
 
 A fix changing no decision touches its code, its test and the almanac boxes it changed. A fix changing a decision also changes it, as [[protocol-a-group-of-flows|A Group Of Flows]] rules in question 17. No fix opens my agenda.

@@ -29,7 +29,7 @@ ALARM = "Stall alarm: "
 # The opening the alarm typed before its name: transcripts already written hold it.
 OLD = "My timer: "
 CASES = {"silent": "Session silent", "hang": "Frozen mid-turn", "late": "Run overdue", "slow": "Test run too slow",
-         "unfinished": "No objective finished", "hour": "An hour in"}
+         "unfinished": "No objective finished", "hour": "An hour in", "server": "Server too busy"}
 
 HERE = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 STATE = os.path.join(HERE, "state", "stall-alarm")
@@ -234,7 +234,7 @@ def drawn() -> dict:
         out[nn] = {"ups": chain, "partial": nn in topics, "gone": not claude, "closed": closed, "move": move,
                    "mine": bool(kept and asks and follow.mine_to_answer(chain[0], nn, kept)),
                    "shown": bool(chain and asks and brought(chain[0], nn, transcripts.stamp(at))),
-                   "busy": claude.get("status") == "busy",
+                   "busy": claude.get("status") == "busy", "dialog": claude.get("status") == "waiting",
                    "behind": wake.working(pid), "started": nn in started or bool(closed) and (
                        wake.testing(claude) or not pushing.isdisjoint({nn, pid})),
                    "grew": os.path.getmtime(path) if os.path.isfile(path) else 0.0,
@@ -395,11 +395,16 @@ def coming(seen: dict, now: float, rung: dict) -> list:
     found += [(("late", nn, what, int(since)), [nn], [nn], tab.late_at(since, usual))
               for nn, what, since, usual in tab.late_runs(now + STILL)]
     import unfinished
-    left = lambda e: min(e["next"] - e["worked"], e.get("hour", unfinished.HOUR) - e.get("total", 0))
-    found += [(("unfinished", nn), [nn], seen[nn]["ups"][:1], now + max(left(e), 0))
-              for nn, e in unfinished.read().items()
-              if (seen.get(nn) or {}).get("ups") and unfinished.works(seen[nn]) and left(e) <= STILL
-              and not drives.held(seen[nn]["ups"][-1])]
+    clocks = unfinished.read()
+    for nn, team in (timed(seen) if clocks else {}).items():
+        e, never = clocks.get(nn) or {}, float("inf")
+        if not e.get("at") or drives.held(seen[nn]["ups"][-1]):
+            continue
+        whole = never if e["still"] else e["hour"] - e["total"]
+        stuck = e["next"] - e["worked"] if team and unfinished.works(seen[nn]) else never
+        if min(whole, stuck) <= STILL:
+            to = hour_seats(seen[nn]["ups"], e) if whole <= stuck else seen[nn]["ups"][:1]
+            found.append((("unfinished", nn), [nn], to, now + max(min(whole, stuck), 0)))
     out = []
     for key, about, to, at in found:
         if key in rung or not any(to) or off(*about):
@@ -503,6 +508,39 @@ def slow_once(rung: dict, now: float = 0) -> list:
     return rang
 
 
+def lead_for(nn: str) -> str:
+    """The running team's lead a busy server is told to: session NN's own, else the one whose drive began last, or ""."""
+    import drive
+    import plans
+    import registry
+    leads = [n for n in registry.entries() if drive.state(n) == "running" and not drive.held(n)]
+    own = plans.team(nn) if nn else ""
+    return own if own in leads else max(leads, key=lambda n: drive.read(n)["taken"], default="")
+
+
+def server_once(rung: dict, now: float = 0) -> list:
+    """One pass: each server tools/memory-guard.py found too busy told once, to the running team's lead; returns what rang."""
+    import page
+    found = page.tool("system-page").findings()
+    if found is None:
+        return []
+    rows = {("server", f["id"]): f for f in found if f.get("kind") == "server"}
+    for key in [k for k in rung if k not in rows]:
+        del rung[key]
+    rang = []
+    for key, f in rows.items():
+        lead = "" if key in rung else lead_for(f.get("session") or "")
+        # With no team running, its row on 1100's System page is all that says it.
+        if not lead or off(lead):
+            continue
+        what = f"server {f['short']} since {f['clock']}"
+        if tell(what, lead, say("server", f"{f['said']} Nothing was stopped.")):
+            rung[key] = {"told": now or time.time(), "seats": [lead]}
+            log(f"{what}: told {lead}")
+            rang.append((f["id"], lead))
+    return rang
+
+
 def late_once(rung: set, now: float = 0) -> list:
     """One pass: each run overdue told once to its own session; returns what rang."""
     import page
@@ -531,37 +569,85 @@ def unfinished_line(nn: str, entry: dict) -> str:
                              "its seat over, stuck. It is gone: name the new one.")
 
 
-def hour_line(nn: str, entry: dict) -> str:
-    """The alarm's words for a lead: its mission's minutes, and how full its session is."""
-    import context
+def hour_seats(ups: list, entry: dict) -> list:
+    """Whom a mission's hour ring tells: its lead, then from the second ring on the seat driving that lead too."""
+    import unfinished
+    return ups[:2] if entry["hour"] > unfinished.HOUR else ups[:1]
+
+
+# What the hour ring asks. Its line carries each act, so a lead already running needs no page.
+ACTS = ("Name what holds it, then do the act beside it now. It waits for a test turn: cut the run to the files changed. "
+        "It waits on another session: move that session first. It reads its mends again: one last reading, then it ends. "
+        "It simply builds: it goes on, and its work is never shared out. In every case, get one finish time from it, for "
+        "everything.")
+ENDS = ("pick one end now. It goes on with a new finish time, or it ends on what is proven and the rest becomes a later "
+        "mission.")
+OLDER = ("A fault older than the mission never holds its finish, unless it makes the new work itself fail: the session "
+         "writes it down and ends, and its lead launches that fault's own mission at once.")
+
+
+def hour_line(nn: str, entry: dict, ups: list) -> str:
+    """The alarm's words on a mission's whole time: its minutes, seats used and work left, then what the seats above do."""
+    import unfinished
+    seats, left = entry["seats"], entry["of"] - entry["marked"]
+    on = f" on mission {entry['mission']}" if entry["mission"] else ""
+    work = f"has {left} of {entry['of']} objectives left" if entry["of"] else "lists no objectives"
+    if entry["hour"] == unfinished.HOUR:
+        then = ACTS
+    elif len(ups) > 1:
+        then = f"Session {ups[1]}, which drives session {ups[0]}: {ENDS}"
+    else:
+        then = f"Nobody drives you: {ENDS} Tell me which in one line."
+    return say("hour", f"Session {nn} has taken {int(entry['total'] // 60)} minutes{on}, its waits on me aside. It used "
+                       f"{seats} seat{'s' if seats > 1 else ''}, and {work}. {then} {OLDER}")
+
+
+def timed(seen: dict) -> dict:
+    """Each session whose time is told: True for a team's mission, rung for no new mark too, False for any but a lead my advisor drives."""
+    import advising
+    import launch
     import registry
-    pct = context.percent(registry.entries().get(nn) or {}, registry.claude_records())
-    return say("hour", f"Session {nn} worked {int(entry['total'] // 60)} minutes on mission {entry['mission']}, and is "
-                       f"{'of unread fullness' if pct is None else f'{pct}% full'}. Split its work, or hand it to a "
-                       "fresh session.")
+    held, out = registry.entries(), {}
+    for nn, s in seen.items():
+        if not s.get("ups") or s.get("partial"):
+            continue
+        up = s["ups"][0]
+        if launch.teams([up]):
+            out[nn] = True
+        elif not launch.teams([nn]) and advising.first(up, held) and not advising.lead(str(held[up].get("title", ""))):
+            out[nn] = False
+    return out
 
 
 def unfinished_once(now: float = 0) -> list:
-    """One pass: each team's mission an hour in, or working with no new mark, rings its lead; returns what rang."""
+    """One pass: each mission an hour in, or a team's working with no new mark, rings the seats above; returns what rang."""
     import drive
-    import launch
     import unfinished
     now = now or time.time()
     seen = picture()
-    team = {nn: s for nn, s in seen.items() if s.get("ups") and launch.teams([s["ups"][0]])}
-    before = unfinished.read()
-    kept, rang = unfinished.count(team, before, now), []
-    for nn, entry in kept.items():
-        up, owner = team[nn]["ups"][0], team[nn]["ups"][-1]
-        hour = entry["total"] >= entry["hour"]
-        if not hour and entry["worked"] < entry["next"] or drive.held(owner) or quiet(seen, now, nn):
+    clocks, before = timed(seen), unfinished.read()
+    kept, rang = unfinished.count(seen, clocks, before, now), []
+    for nn, team in clocks.items():
+        entry, ups = kept.get(nn) or {}, seen[nn]["ups"]
+        if not entry.get("at"):
             continue
-        what = (f"hour of {nn}, {int(entry['total'] // 60)} minutes" if hour
-                else f"unfinished of {nn}, {int(entry['worked'] // 60)} minutes")
-        if tell(what, up, hour_line(nn, entry) if hour else unfinished_line(nn, entry)):
-            kept[nn] = unfinished.an_hour_in(entry) if hour else unfinished.rang(entry)
-            log(f"{what}: told {up}")
-            rang.append((nn, up, kept[nn]["rings"]))
+        hour, stuck = entry["total"] >= entry["hour"], team and entry["worked"] >= entry["next"]
+        # A seat whose pane took no line at the last ring is told as soon as it takes one.
+        seats = hour_seats(ups, entry) if hour else [up for up in entry["owed"] if up in ups]
+        if not (seats or stuck) or drive.held(ups[-1]) or quiet(seen, now, nn):
+            continue
+        what = f"hour of {nn}, {int(entry['total'] // 60)} minutes"
+        typed = [up for up in seats if tell(what, up, hour_line(nn, entry, ups))]
+        if typed:
+            kept[nn] = {**(unfinished.hour_rang(entry) if hour else entry), "owed": [up for up in seats if up not in typed]}
+        elif stuck and not hour:
+            what = f"unfinished of {nn}, {int(entry['worked'] // 60)} minutes"
+            typed = [up for up in ups[:1] if tell(what, up, unfinished_line(nn, entry))]
+            if typed:
+                kept[nn] = unfinished.rang(entry)
+        if typed:
+            log(f"{what}: told {', '.join(typed)}")
+            rang.append((nn, typed, kept[nn]["rings"]))
     if kept != before:
         unfinished.write(kept)
     return rang
@@ -592,17 +678,18 @@ def watch(every: int = 60) -> None:
 
     def of(kind: str) -> dict:
         return {key: kept for key, kept in before.items() if key[0] == kind}
-    silences, frozen, slows = of("silent"), of("hang"), of("slow")
+    silences, frozen, slows, busy = of("silent"), of("hang"), of("slow"), of("server")
     # Nothing clears a late run's key while 1100 runs, so a start drops those a day old.
     late = {key for key in of("late") if time.time() - key[3] < 86400}
     while True:
         for a_pass in (lambda: silent_once(silences), lambda: hang_once(frozen), lambda: late_once(late),
-                       lambda: slow_once(slows), unfinished_once, lambda: page.tool("handover-page").unpressed()):
+                       lambda: slow_once(slows), lambda: server_once(busy), unfinished_once,
+                       lambda: page.tool("handover-page").unpressed()):
             try:
                 a_pass()
             except Exception:
                 traceback.print_exc()
-        told = {**silences, **frozen, **slows, **dict.fromkeys(late, {})}
+        told = {**silences, **frozen, **slows, **busy, **dict.fromkeys(late, {})}
         try:
             keep_told(told)
         except Exception:

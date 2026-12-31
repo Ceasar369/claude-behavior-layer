@@ -40,7 +40,7 @@ SIZES = [
 
 # Folders of the app itself, which a subject's name can never take, and
 # my-look, the route showing each console's look, walks, my Walks page, and walks-hunt, its copy.
-TAKEN = {"src", "node_modules", "public", "my-look", "walks", "walks-hunt"}
+TAKEN = {"src", "node_modules", "public", "my-look", "walks", "walks-hunt", "walks-mine"}
 # Where My look shows each console's look, and our public page's, under BASE.
 MY_LOOK = ("web-console", "admin-console", "public-page")
 
@@ -76,18 +76,37 @@ def subject_file(nn: str) -> str:
     return os.path.join(registry.folder(nn), registry.PROTOTYPE)
 
 
-def subject_of(nn: str) -> str:
-    """The subject session NN holds, or nothing."""
+def taken(nn: str) -> str:
+    """The subject session NN's own file names, held by it alone or not, or nothing."""
     try:
         return (registry.kept(subject_file(nn), registry.words) or "").strip()
     except OSError:
         return ""
 
 
+def subject_of(nn: str) -> str:
+    """The subject session NN holds, no other session holding it, or nothing."""
+    subject = taken(nn)
+    return subject if subject and holder(subject) == nn else ""
+
+
 def holders(subject: str) -> list:
-    """Every session holding this subject, lowest number first."""
+    """Every session whose file names this subject, lowest number first."""
     return [nn for nn in sorted(registry.listing(registry.WORK))
-            if re.fullmatch(r"\d{2}", nn) and subject_of(nn) == subject]
+            if re.fullmatch(r"\d{2}", nn) and taken(nn) == subject]
+
+
+def holder(subject: str) -> str:
+    """The one session showing this subject: the one that asked for its drawing, else the last to take it, or nothing."""
+    # Another company's AI may not remove another session's file, so two can name one subject: hold().
+    found, held = holders(subject), registry.entries()
+    # A folder left behind by a session that ended shows nothing.
+    found = [nn for nn in found if nn in held] or found
+    if len(found) < 2:
+        return "".join(found)
+    import ties  # ties' own imports reach far: named only once two sessions meet
+    asked = {ties.launcher(nn, held) for nn in found}
+    return next((nn for nn in found if nn in asked), None) or next((nn for nn in found if nn == stamped(subject)[0]), found[0])
 
 
 def stamped(subject: str) -> tuple:
@@ -120,9 +139,9 @@ def hold(nn: str, subject: str) -> None:
             try:
                 os.remove(subject_file(other))
             except OSError:
-                pass
+                pass  # its lock refuses an outside AI: holder() then says which of the two shows it
     stamp(nn, subject)
-    if subject_of(nn) != subject:
+    if taken(nn) != subject:
         with open(subject_file(nn), "w") as f:
             f.write(subject + "\n")
 
@@ -130,7 +149,7 @@ def hold(nn: str, subject: str) -> None:
 def release(nn: str) -> str:
     """Session NN lets go of its subject, which stays whole; returns it, or nothing."""
     subject = subject_of(nn)
-    if subject:
+    if taken(nn):
         try:
             os.remove(subject_file(nn))
         except OSError:
@@ -391,7 +410,7 @@ def remove(subject: str) -> str:
     for d in gone:
         shutil.rmtree(d)
     for nn in registry.listing(registry.WORK):
-        if re.fullmatch(r"\d{2}", nn) and subject_of(nn) == subject:
+        if re.fullmatch(r"\d{2}", nn) and taken(nn) == subject:
             try:
                 os.remove(subject_file(nn))
             except OSError:

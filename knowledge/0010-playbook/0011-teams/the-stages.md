@@ -18,21 +18,45 @@ A plan's missions and their helpers run at once only on its team's seats, as `.c
 
 [[protocol-sizing-a-stage|Sizing A Stage]] applies the test, mission by mission. [[protocol-a-teams-stages|A Team's Stages]] says what each stage holds, and its tester. A plan whose missions name no protocol was written before it, and ends without one.
 
-## A plan is cut by unlock
+## A stage that builds
 
-A mission is one piece that unlocks others, never a whole feature. What unlocks the most is cut smallest, and goes first, in stage 1.
+A stage has one purpose. The next opens once what it needs is green.
+A stage that builds takes one session for each area.
+Pieces that touch are one area. Same files, same purpose: same stage.
+Each session keeps one checklist, and hands its seat over
+until every line is green.
+One fresh reader then reads the stage, in two passes.
 
-A plan is judged by its longest chain: the missions that run one after another, counted in minutes, each by its effort. A cut that shortens it wins.
+A stage that only reads, searches or tests goes as wide
+as its seats allow, one small piece for each session.
 
-Work spreads over as many sessions as its files allow, never forced: no session carries too much. A stage short of nine names the file or result holding it, as `needs.py chain` prints. That splits → cut again.
+An area's mission carries `"checklist": true` in the plan. It is never cut, whatever its size, and takes no seam. It is handed over as often as it needs. Work found in its area joins its list. So does a later part of the subject touching it, once I rule it.
+
+## My next thinking
+
+I tell my lead what I think through next. Its session is a thinking mission, on [[protocol-a-thinking-mission|A Thinking Mission]].
+
+The lead reads what I ruled in its other sessions, then writes the mission from my words alone. Something is unclear → it asks me that, first. Nothing is → it launches that session at once, with no start question and no drive.
+
+It can start now → it needs nothing, and joins the running stage. It waits on a ruling I make in another session → a `ruling` need, and the next stage. It launches once I make that ruling, that session still running.
+
+I think with that session myself. Its lead never answers it, follows it, drives it or times it. It hears its stop, or what I ask it to read.
+
+One mission → the lead writes it. Several at once → a writer does.
+
+## A plan is judged by its longest chain
+
+The chain is the missions that run one after another, counted in minutes, each by its effort. What shortens it wins. An area being built is never cut to shorten it.
+
+A stage that only reads, searches or tests, short of nine, names the file or result holding it, as `needs.py chain` prints. That splits → cut again.
 
 ## Every plan runs by need
 
 Every plan runs by need, and nothing else. Its stages keep the order the plan was written in.
 
-A need is a result only running code gives, one function both rewrite, or my word. A piece several missions share is no need: the plan settles it, as `team-stages` Step 5 rules. Each mission past stage 1 names the mission it waits on, and that need beside it.
+A need is a result only running code gives, one function both rewrite, or my word. A thinking mission's may be a ruling of mine: "My next thinking", above. A piece that missions reading, searching or testing share is no need: the plan settles it, as `team-stages` Step 5 rules. Each mission past stage 1 names the mission it waits on, and that need beside it.
 
-Two missions writing their own lines of one file wait on nothing. Their seam says whose lines are whose, each new name and each migration number: `team-stages` Step 5.
+Two missions that only read, search or test, each writing its own lines of one file, wait on nothing. Their seam says whose lines are whose, and each new name: `team-stages` Step 5.
 
 A mission needing nothing sits in stage 1. Any other sits one stage past the latest mission it names, but a tester, which sits beside it.
 
@@ -40,7 +64,7 @@ A first plan gives each stage nine missions at most, A to I, its tester among th
 
 Missions take two letters. The first names its stage, in order from A. The second runs A to I as planned, then J to Z as added. A pair is never handed out twice. A mission moved keeps its pair. Stages are numbers, 1, 2, 3, shown on the plan page alone. A plan written before letters named missions keeps its ids until it ends.
 
-Work found while a mission runs joins that mission only when it is its own fix, or close to it. Different work becomes its own mission, waiting on any file the first one holds.
+Work found outside any area being built joins the mission that found it only when it is its own fix, or close to it. Different work becomes its own mission, waiting on any file the first one holds.
 
 Checks that wait alike fold, and small missions in line merge: [[protocol-sizing-a-stage|Sizing A Stage]] step 6.
 
@@ -105,8 +129,6 @@ A team never ends on a walk with me. A walk with me joins a plan only when I ask
 Teams may depend on each other. Any shape works.
 
 A team launches only once what it needs exists. A started team never idles midway, waiting on another.
-
-A team that would wait midway is cut in two teams.
 
 A team done early simply closes.
 

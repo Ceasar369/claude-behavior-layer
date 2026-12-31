@@ -1,5 +1,5 @@
 /* The team bar: one row across the whole head, the plan's label and
-     buttons, then the active stage's, left first. Every button is small,
+     its two buttons, left first. Every button is small,
      the Launch page button's size, its colour where it goes. */
 header.top.fam.plan {
   display: block;
@@ -23,23 +23,6 @@ header.top.fam.plan .acts {
 .tb-row h2 {
   margin: 0 2px 0 0;
 }
-.tb-row > h2:not(:first-child) {
-  margin-left: 2px;
-}
-.tb-row .cut,
-.tb-stage::before {
-  width: 1px;
-  height: 16px;
-  background: var(--line);
-  margin: 0 6px;
-}
-.tb-stage::before {
-  content: "";
-}
-/* The active stage's own view names it in its heading: the bar's name goes. */
-.tb-stage.here h2 {
-  display: none;
-}
 /* The tab opening the bar as a panel: my phone's alone, below. */
 header.top.fam.plan .tb-tab {
   display: none;
@@ -49,10 +32,6 @@ header.top.fam .btn {
   padding: 0 8px;
   font-size: 11px;
   gap: 5px;
-}
-header.top.fam .btn.sq {
-  width: 22px;
-  padding: 0;
 }
 #items h3.sub .mk {
   display: inline-block;
@@ -128,7 +107,7 @@ header.top.fam .btn.sq {
 #items .col .nm:hover {
   text-decoration: underline;
 }
-/* A stage's head: its name and count, then Drive the stage on the right. */
+/* A stage's head: its name and count. */
 #items .shead {
   display: flex;
   align-items: center;
@@ -138,9 +117,6 @@ header.top.fam .btn.sq {
 }
 #items .shead h1.q {
   margin: 0;
-}
-#items .shead .group {
-  margin-left: auto;
 }
 /* Finished work, folded into one lighter line above what is still live. */
 #items .finl {
@@ -263,6 +239,15 @@ header.top.fam .btn.sq {
 #items .col .paste .txt {
   font-size: 13px;
 }
+/* A move's buttons take a second line in a narrow card, never past its edge. */
+#items .paste.to .group {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+}
+#items .paste.to .group > .btn {
+  min-width: 110px;
+}
 #items .vs {
   display: flex;
   flex-wrap: wrap;
@@ -276,23 +261,22 @@ header.top.fam .btn.sq {
 #items .vs .chip.g {
   cursor: default;
 }
-/* Type, Send and Drive: one width each, in that order, never wider than they need. */
-#items .acts3 {
-  display: grid;
-  grid-template-columns: repeat(3, minmax(0, 96px));
-  gap: 6px;
+/* A mission waiting on me: its one button, at the foot. */
+#items .foot {
   margin-top: 10px;
   padding-top: 10px;
   border-top: 1px solid var(--line);
 }
-#items .acts3 .btn {
-  min-width: 0;
-  padding: 0 6px;
-}
-#items .item > .acts3 {
-  max-width: 360px;
+#items .item > .foot {
   border-top: 0;
   padding-top: 0;
+}
+/* Wider than a narrow card, its words take a second line. */
+#items .foot .btn {
+  max-width: 100%;
+  height: auto;
+  min-height: 27px;
+  white-space: normal;
 }
 #items .hp {
   display: flex;
@@ -466,6 +450,22 @@ header.top.fam .btn.sq {
   #items .btn {
     height: 44px;
   }
+  #items .foot .btn {
+    min-height: 44px;
+  }
+  /* A move's buttons, as every hand-off's here: two to a line, Send its own. */
+  #items .paste.to .group {
+    display: grid;
+    grid-auto-flow: row;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    width: 100%;
+  }
+  #items .paste.to .group > .btn {
+    min-width: 0;
+  }
+  #items .paste.to .group > :last-child {
+    grid-column: 1 / -1;
+  }
   #items .card {
     min-height: 44px;
   }
@@ -565,61 +565,31 @@ header.top.fam .btn.sq {
     border-color: #fff;
     box-shadow: none;
   }
-  /* The plan's: See the whole plan beside the tab, the drive's two, then
-       Auto-send with its name. The stage's two under its name, raised. */
+  /* See the whole plan beside the tab, then the drive's button, whole width. */
   .tb-row {
     display: grid;
-    grid-template-columns: 44px minmax(0, 1fr) auto;
+    grid-template-columns: 44px minmax(0, 1fr);
     gap: 6px;
     padding: 6px 8px 8px;
   }
   .tb-row > .btn {
-    grid-column: 2 / -1;
+    grid-column: 2;
   }
   .tb-row > .btn.ask {
-    grid-column: 1 / 3;
-  }
-  header.top.fam .tb-row > .btn.ask.sq {
-    grid-column: 3;
-    width: auto;
+    grid-column: 1 / -1;
   }
   .tb-row .tb-label {
-    grid-column: 1 / 3;
-  }
-  .tb-row .tb-label:first-child,
-  .tb-row .cut {
     display: none;
   }
-  .tb-stage {
-    display: block;
-    padding: 8px;
-    background: var(--raised);
-    border-top: 1px solid var(--line);
-  }
-  .tb-stage::before {
-    content: none;
-  }
-  .tb-stage h2,
-  .tb-stage.here h2 {
-    display: block;
-    margin: 0 0 6px;
-  }
-  .tb-stage .group {
-    display: grid;
-    width: 100%;
-  }
-  header.top.fam .btn,
-  header.top.fam .pills button {
+  header.top.fam .btn {
     height: 44px;
     min-width: 44px;
     padding: 0 8px;
-  }
-  header.top.fam .btn {
     white-space: normal;
     font-size: 12px;
     line-height: 1.2;
   }
-  header.top.fam .btn:not(.sq) .i {
+  header.top.fam .btn .i {
     display: none;
   }
 }

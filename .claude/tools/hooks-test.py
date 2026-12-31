@@ -519,6 +519,17 @@ class Realistic(unittest.TestCase):
                                        "yet: python3 .claude/tools/fix.py copy 77. Then fix.py check 77. Nothing refuses it → "
                                        "fix.py land 77. One changing what I see, or my standards, waits for my "
                                        "ruling first.")
+        # A layer update left open on a clash: that file alone is settled where it stands.
+        aside = tempfile.mkdtemp()
+        self.addCleanup(shutil.rmtree, aside)
+        with patch.dict(os.environ, {"GIT_DIR": os.path.join(aside, "g"), "GIT_WORK_TREE": TREE}):
+            git = lambda *args, given="": subprocess.run(["git", *args], input=given, check=True, capture_output=True,
+                                                         text=True, cwd=TREE).stdout.strip()
+            git("init", "-q")
+            blob = git("hash-object", "-w", "--stdin", given="x")
+            git("update-index", "--index-info", given="".join(f"100644 {blob} {n}\tCLAUDE.md\n" for n in (2, 3)))
+            self.assertFalse(refuses(self.edit(os.path.join(TREE, "CLAUDE.md"))))
+            self.assertTrue(refuses(self.edit(".claude/hooks/guard.py")))
         # A session holding no number is named none.
         r = self.edit(os.path.join(TREE, "CLAUDE.md"), session="sid-unknown")
         self.assertTrue(refuses(r))

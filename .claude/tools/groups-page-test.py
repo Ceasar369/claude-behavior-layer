@@ -35,9 +35,9 @@ class Groups(unittest.TestCase):
         for nn, name in (("01", "advisor"), ("07", "built"), ("08", "other")):
             self.w.session(nn, name)
 
-    def launched(self, nn, by):
+    def launched(self, nn, by, draws=None):
         """One session as another's launch leaves it: tied to its launcher, and on its advisor's list."""
-        self.w.held[nn].update(ties.tie(by, self.w.held))
+        self.w.held[nn].update(ties.tie(by, self.w.held, draws=draws))
         self.w.put(nn, registry.RECORD, json.dumps(self.w.held[nn], indent=2) + "\n")
         trial.forget()
         advising.adopt(by, nn)
@@ -107,7 +107,7 @@ class Groups(unittest.TestCase):
                     successor.release(by, ["08"])
                     self.assertEqual(self.rail()["08"], [])
 
-    # Guards: a driving advisor drawn under the lowest number it drives, wearing one badge.
+    # Guards: a driving advisor drawn under the lowest number it drives, wearing one badge, or its group out of number order.
     def test_an_advisor_then_each_driver_stands_above_the_rest(self):
         for nn, name in (("02", "low"), ("98", "far"), ("99", "sessions-advisor")):
             self.w.session(nn, name)
@@ -116,7 +116,7 @@ class Groups(unittest.TestCase):
             successor.take(by, [nn])
         self.rail()
         got = groups.station.model()
-        self.assertEqual(got["rail"][:2], ["01", "99"])
+        self.assertEqual(got["rail"], ["01", "07", "08", "10", "99"])
         self.assertEqual(got["hubs"]["99"]["members"], ["98", "02", "05"])
         self.assertEqual([got["sessions"][n]["roles"] for n in ("99", "98", "02")], [["advisor", "driver"], ["driver"], []])
 
@@ -139,14 +139,26 @@ class Groups(unittest.TestCase):
 
         def together(nn):
             return next(sorted([h, *ns]) for h, ns in self.rail().items() if nn in (h, *ns))
+
+        def drawing():
+            trial.forget()
+            return {n: s["draws"] for n, s in groups.station.model()["sessions"].items() if s["draws"]}
         with patch.object(prototypes, "APP", app):
             # Another AI the holder launched draws before any round names it; one launched elsewhere does not.
             for nn in ("02", "03", "04"):
                 self.launched(nn, "05" if nn != "04" else "08")
             self.assertEqual((together("05"), together("04")), (["02", "03", "05"], ["04", "08"]))
+            self.assertEqual(drawing(), {"02": "05", "03": "05", "04": "08"})
+            # A Claude drawer joins at its launch; another AI launched for other work wears no drawer's mark.
+            for nn, draws in (("07", True), ("03", False)):
+                self.launched(nn, "05", draws)
+            self.assertEqual((together("07"), drawing()), (["02", "03", "05", "07"], {"02": "05", "04": "08", "07": "05"}))
+            self.launched("03", "05")
+            self.launched("07", "08")
             # A drawer launched elsewhere, a Claude one too, joins once the round names it.
             drew(("Codex", "04"), ("Claude", "07"))
             self.assertEqual(together("05"), ["02", "03", "04", "05", "07", "08"])
+            self.assertEqual(drawing(), {"02": "05", "03": "05", "04": "08", "07": "05"})
             # A number claimed again after the round is no drawer's.
             self.w.held["07"]["claimed"] = "2099-01-01T09:00:00"
             self.launched("07", "08")

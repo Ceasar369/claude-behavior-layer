@@ -76,7 +76,7 @@ Add any other flag only for what I named.
 - `--model` — any model id Claude Code knows, as `claude-opus-5-5`.
 - `--effort` — `low`, `medium`, `high`, `xhigh` or `max`.
 - `--from` — a session number.
-- `--where` — `right`, `left`, `down`, `up`, `tab` or `window`.
+- `--where` — `right`, `left` or `up`. `tab` or `window` on my newest words alone.
 - `--for test` or `--for help` — a pane you open to test a change, or to help with your work. Always set it then. You drive it from launch. A helper stops itself, its finish proven; `/9-stop NN` ends any other once its work ends. Your stop lists it while it runs. A mission a lead fires never takes it.
 
 A site is a port on this machine, or any address.
@@ -138,7 +138,7 @@ One paragraph, no line break.
 
 It names a session's number only once that session runs.
 
-A work session's carries the say-back line `session-new` Step 5 gives. A team's, a mission's, a clone's and a test pane's carry none.
+A work session's carries the say-back line `session-new` Step 5 gives, a helper's and a builder's too: it asks clear work for `session-checklist`. A session I think with never gets that skill. A team's, a mission's, a clone's and a test pane's carry none.
 
 It ends on its finish: "Done when: <end state and its proof> · <N> minutes.", N your estimate. Several → a semicolon between, each with its minutes. A session I think with → "Done when: I agree your wave." A clone, an advisor and a test pane carry none. A row on my page carries one too.
 

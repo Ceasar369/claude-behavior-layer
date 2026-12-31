@@ -10,6 +10,7 @@ import page
 import prototype_shown
 import prototypes
 import registry
+import stylesheet
 
 # A page 1100 draws wears 1100's own look; any other, my product's: its tokens, and what its sites style with them.
 PAGES = os.path.join(registry.ROOT, ".claude", "pages", "styles")
@@ -115,8 +116,9 @@ def brought(files: list) -> list:
 
 def my_look(ours: bool) -> dict:
     """What a drawing may wear: my colours' names, each mix and shade I wrote, my type sizes and my faces."""
-    paths = glob.glob(os.path.join(PAGES, "*.css")) if ours else [TOKENS, *glob.glob(SITES)]
-    css = plain("\n".join(text_of(p) for p in sorted(paths)))
+    paths = sorted(glob.glob(os.path.join(PAGES, "*.css"))) if ours else [
+        TOKENS, *(p for site in sorted(glob.glob(SITES)) for p in stylesheet.files(site))]
+    css = plain("\n".join(text_of(p) for p in paths))
     sizes = re.findall(r"font(?:-size)?:[^;}]*?(\d*\.?\d+px)", css) if ours else re.findall(r"--type-[\w-]+:\s*(\d*\.?\d+px)", css)
     return {"names": {n for n, _ in DEFINES.findall(css)},
             "colours": {n for n, value in DEFINES.findall(css) if COLOURS.search(value)},

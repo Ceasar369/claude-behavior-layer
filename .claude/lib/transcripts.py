@@ -2,6 +2,8 @@
 
 import base64
 import datetime
+import fnmatch
+import functools
 import glob
 import io
 import json
@@ -18,6 +20,7 @@ import traceback
 
 import fix
 import registry
+import shell
 import warm
 from typed import NOTICES
 
@@ -179,6 +182,11 @@ QUIET = "Still waiting on session 11."
 STILL = re.compile(r"Still waiting on [^\n.!?:]+\.|·")
 
 
+# The head of the table a driving session's turn ends on while something waits on me, one act of mine a row: `team-drive`
+# Step 2 says when.
+TABLE = "| Open | What you see | What you do |"
+
+
 def quiet(said: str) -> bool:
     """Whether a turn's words are a silent wake's line alone, or none."""
     return not said.strip() or bool(STILL.fullmatch(said.strip()))
@@ -213,12 +221,21 @@ def began(path: str):
     return None
 
 
+def first_act(lines: list) -> str:
+    """The first act a turn's table of what waits on me asks, as an Action, or ""."""
+    # A silent wake holds that table and no move: read as a note, its session would look at work while I am awaited.
+    lines = [" ".join(line.split()) for line in lines]
+    rows = lines[lines.index(TABLE) + 2:][:1] if TABLE in lines else []
+    cells = [c.strip() for c in rows[0].strip("|").split("|")] if rows and rows[0].startswith("|") else []
+    return f"Action: {cells[0]}: {cells[2]}".replace("**", "") if len(cells) > 2 else ""
+
+
 def move(text: str) -> str:
-    """A turn's move: the first words under its last Your move label, bold dropped, or ""."""
+    """A turn's move: the first words under its last Your move label, bold dropped, else its table's first act, or ""."""
     lines = text.split("\n")
     at = next((i for i in range(len(lines) - 1, -1, -1) if MOVE.match(lines[i])), None)
     if at is None:
-        return ""
+        return first_act(lines)
     said = MOVE.match(lines[at]).group(1).strip() or next((s.strip() for s in lines[at + 1:] if s.strip()), "")
     return said.replace("**", "").strip()
 
@@ -460,56 +477,103 @@ def closed(path: str, since: str) -> list:
 
 def closings(path: str, since: str) -> list:
     """Each turn closed after `since`, oldest first, as (when its last words were written, those words whole)."""
-    recs = tail(path)
-    if recs and since and min((stamp(d) for d in recs if moment(d)), default="") > since:
-        recs = list(records(path))
-    out, said, at = [], "", {}
-    for d in recs:
-        if d.get("isSidechain"):
-            continue
+    if not os.path.isfile(path):
+        return []
+    # With no bookmark, only what the tail still holds is news: a turn long past never wakes a wait.
+    first = "" if since else min((stamp(d) for d in tail(path) if moment(d)), default="")
+    with READING:
+        return [(at, said) for at, said in read_on(path).closed if at > since and at >= first]
+
+
+class Turns:
+    """A transcript's turns so far, each session turn's speaker left "", and each closed one's last words, taken one record at a time."""
+
+    def __init__(self):
+        self.out, self.waits, self.warmth = [], None, Warmth()
+        self.closed, self.last = [], None
+
+    def take(self, d: dict) -> None:
+        if self.warmth.drops(d):
+            return
+        if not d.get("isSidechain"):
+            self.close(d)
+        out = self.out
+        if self.waits and (got := settles(d, self.waits[1])):
+            if got == "back":
+                out[:] = [t for t in out if t is not self.waits[0]]
+            self.waits = None
+        if held(d):
+            while out and not out[-1][0] and out[-1][2] and not out[-1][2][-1].startswith("→ "):
+                out[-1][2].pop()
+            return
+        kind = d.get("type")
+        if kind in ("user", "attachment"):
+            if said := mine(d):
+                sender = REPORT.match(said)
+                who = f"Session {sender.group(1)} · report" if sender else "User"
+                out.append([who, clock(d), [said], stamp(d)])
+                self.waits = (out[-1], d.get("parentUuid")) if kind == "user" and d.get("uuid") else self.waits
+        elif kind == "assistant":
+            message = d.get("message") or {}
+            lines = ([t] if (t := words(message)) else []) + acts(message)
+            if not lines:
+                return
+            if not out or out[-1][0]:
+                out.append(["", clock(d), [], ""])
+            out[-1][2] += lines
+            out[-1][3] = stamp(d)
+
+    def close(self, d: dict) -> None:
+        """The last words of the turn in hand, kept once its turn_duration record closes it."""
         if d.get("type") == "assistant":
             if text := words(d.get("message") or {}):
-                said, at = text, d
+                self.last = (stamp(d), text)
         elif d.get("type") == "user" and mine(d):
-            said, at = "", {}
-        elif d.get("type") == "system" and d.get("subtype") == "turn_duration" and said:
-            if stamp(at) > since:
-                out.append((stamp(at), said))
-            said, at = "", {}
-    return out
+            self.last = None
+        elif d.get("type") == "system" and d.get("subtype") == "turn_duration" and self.last:
+            self.closed.append(self.last)
+            self.last = None
+
+
+# Each transcript's turns, by path: its file's inode, how far it was read, the bytes just before that, and its Turns.
+# A transcript only grows, so a grown one is read from there on. One swapped or written over is read whole again.
+TURNS: dict = {}
+
+
+def read_on(path: str) -> Turns:
+    """A transcript's Turns, read on from where it stopped; its caller holds READING."""
+    used(path)
+    with open(path, "rb") as f:
+        st = os.fstat(f.fileno())
+        # Taken out while it is read on: one that raises midway is read whole the next time.
+        inode, at, before, got = TURNS.pop(path, None) or (None, 0, b"", None)
+        f.seek(max(0, at - len(before)))
+        if inode != st.st_ino or at > st.st_size or f.read(len(before)) != before:
+            at, before, got = 0, b"", Turns()
+        f.seek(at)
+        for line in f:
+            try:
+                d = None if line.startswith(UNREAD) else json.loads(line.decode("utf-8", "ignore"))
+            except ValueError:
+                if not line.endswith(b"\n"):
+                    break  # half written: read again whole
+                d = None
+            if isinstance(d, dict):
+                got.take(d)
+            at, before = at + len(line), (before + line)[-registry.BEFORE:]
+    TURNS[path] = (st.st_ino, at, before, got)
+    return got
 
 
 def turns(path: str, number: str) -> list:
     """Every turn, in order, as (speaker, time, lines, end), a prompt I took back dropped."""
     # `end` is the last record's stamp, so a turn still being written when bookmarked is read again.
-    out, waits = [], None
-    for d in unwarmed(records(path)):
-        if waits and (got := settles(d, waits[1])):
-            out = [t for t in out if t is not waits[0]] if got == "back" else out
-            waits = None
-        if held(d):
-            while out and out[-1][0] == f"Session {number}" and out[-1][2] and not out[-1][2][-1].startswith("→ "):
-                out[-1][2].pop()
-            continue
-        kind = d.get("type")
-        if kind in ("user", "attachment"):
-            said = mine(d)
-            if said:
-                sender = REPORT.match(said)
-                who = f"Session {sender.group(1)} · report" if sender else "User"
-                out.append([who, clock(d), [said], stamp(d)])
-                waits = (out[-1], d.get("parentUuid")) if kind == "user" and d.get("uuid") else waits
-        elif kind == "assistant":
-            message = d.get("message") or {}
-            lines = ([t] if (t := words(message)) else []) + acts(message)
-            if not lines:
-                continue
-            if not out or out[-1][0] != f"Session {number}":
-                out.append([f"Session {number}", clock(d), [], ""])
-            out[-1][2] += lines
-            out[-1][3] = stamp(d)
-    if waits and idle(path):
-        out = [t for t in out if t is not waits[0]]
+    with READING:
+        got = read_on(path)
+        out = [[who or f"Session {number}", began_at, list(lines), end] for who, began_at, lines, end in got.out]
+        waits = next((i for i, t in enumerate(got.out) if got.waits and t is got.waits[0]), None)
+    if waits is not None and idle(path):
+        del out[waits]
     return out
 
 
@@ -541,10 +605,29 @@ def copy(number: str, out: str) -> list:
 # last set it: its value, its loop's list, or what each call of its
 # function passes it. A name may drop its leading folders, down to its own
 # folder and file, since sessions often work from inside one.
-SEGMENT = re.compile(r"&&|\|\||;|\||\n")
+SEGMENT = re.compile(r"&&|\|\||;|\||\n|['\"](?=\s*(?:sed -i|tee|mv|cp|rm|git mv|git rm)\s)")
 EDITS = re.compile(r"^\s*(?:sed -i|tee|mv|cp|rm|git mv|git rm)\b")
 # The edits that delete: one naming a folder deletes every file under it.
 DELETES = re.compile(r"^\s*(?:rm|git rm)\s")
+# A redirect's file, where no reading splits the text, and a file a script opens by its own path.
+REDIRECTED = re.compile(r"(?<![-=])>>?\s*['\"]?([\w./-]+)")
+LITERAL = re.compile(r"\bopen\(\s*['\"]([^'\"\n]+)['\"]\s*,\s*['\"][wa]")
+# A redirect a script holds as one string: Perl's open(F, ">file").
+QUOTED = re.compile(r"['\"]\+?>>?\s*([^\s'\"]+)['\"]")
+# The programs running a script in another language, and what a script calls a shell by.
+LANGUAGES = re.compile(r"(?:python[\d.]*|node|deno|bun|ruby|perl|osascript)$")
+SHELLED = re.compile(r"system|popen|subprocess|exec(?!_module)|spawn|\$`|\.sh\b", re.I)
+# The programs whose -c and -e carry words to find or print, never to run.
+READS = ("grep", "egrep", "fgrep", "rg", "sed", "jq", "echo", "printf", "git", "gh")
+# A write no reading here follows: beside one, a file the command also copies away still counts as written.
+OTHER_WRITES = re.compile(r"\b(?:writeFile|appendFile|createWriteStream|write_bytes|shutil\.|os\.(?:rename|replace|remove|unlink))|"
+                          r"--write\b|--fix\b|(?:^|[\n;&|]\s*)(?:patch|rsync|install|perl\s+-\w*i|git\s+apply)\b")
+# A file nothing runs: a heredoc filling it is text.
+DOCUMENTS = re.compile(r"\.(?:mdx?|txt|jsonl?|csv|html|css|ya?ml|log)$")
+# A path only the run knows, or free text: a file it names anywhere counts as aimed at.
+UNSURE = re.compile(r"[\s$*?{\[%\\`~]")
+SCRATCH = ("/tmp/", "/private/tmp/", "/var/folders/", "/private/var/folders/")
+PARTS = re.compile(r"\\[nt]|[\s'\"`;|&<>(),=]+")
 SCRIPTED = re.compile(r"\bopen\(\s*([A-Za-z_][\w.]*)\s*,\s*['\"][wa]|([\w.]*(?:\([^()]*\))?)\.write_text\(")
 # Where a script sets a variable: assigned, looped over, or a parameter of
 # a function it defines.
@@ -555,11 +638,11 @@ TEXT = (tokenize.STRING, getattr(tokenize, "FSTRING_MIDDLE", tokenize.STRING))
 
 
 def statement(text: str) -> list:
-    """The tokens of the Python statement `text` opens with, across lines a bracket or string keeps open."""
+    """The tokens of the Python statement `text` opens with, to its `;` or line's end, across open brackets."""
     out = []
     try:
         for tok in tokenize.generate_tokens(io.StringIO(text).readline):
-            if tok.type == tokenize.NEWLINE:
+            if tok.type == tokenize.NEWLINE or tok.string == ";":
                 return out
             out.append(tok)
     except (tokenize.TokenError, SyntaxError):
@@ -598,12 +681,18 @@ def holds(cmd: str, var: str, at: int, steps: int = 3) -> list:
         params = [p.split("=")[0].split(":")[0].strip(" *") for p in got.group("params").split(",")]
         if var not in params:
             return []
-        calls = re.finditer(rf"(?m)^[ \t]*({re.escape(got.group('fn'))}\()", cmd)
+        calls = re.finditer(rf"(?<!def )(?<![\w.])({re.escape(got.group('fn'))}\()", cmd)
         found = [(c.start(1), argument(statement(cmd[c.start(1):]), params.index(var))) for c in calls]
     else:
         toks = statement(cmd[got.start("value") if got.group("value") else got.start("loop"):])
         cut = next((i for i, t in enumerate(toks) if t.string == ("=" if got.group("value") else "in")), len(toks))
-        found = [(got.start(), toks[cut + 1:])]
+        depth, end = 0, len(toks)
+        for i, t in enumerate(toks if got.group("loop") else []):
+            depth += (t.string in ("(", "[", "{")) - (t.string in (")", "]", "}"))
+            if t.string == ":" and not depth:
+                end = i  # a loop's own body is no part of what it runs over
+                break
+        found = [(got.start(), toks[cut + 1:end])]
     out = []
     for where, toks in found:
         out += [t.string for t in toks if t.type in TEXT]
@@ -612,57 +701,220 @@ def holds(cmd: str, var: str, at: int, steps: int = 3) -> list:
     return out
 
 
-def aimed(cmd: str) -> list:
-    """What each scripted write in a command aims at, as the strings naming it."""
-    out = []
-    for m in SCRIPTED.finditer(cmd):
+def aimed(text: str) -> list:
+    """What each write of a script aims at: each string naming it."""
+    out = [m.group(1) for m in LITERAL.finditer(text)]
+    for m in SCRIPTED.finditer(text):
         toks = statement(m.group(1) or m.group(2))
-        out.append("\n".join([t.string for t in toks if t.type in TEXT]
-                             + [s for name in reads(toks) for s in holds(cmd, name, m.start())]))
-    return out
+        out += [t.string for t in toks if t.type in TEXT]
+        out += [s for name in reads(toks) for s in holds(text, name, m.start())]
+    return [re.sub(r"""(?s)^\w*("{3}|'{3}|["'])(.*)\1$""", r"\2", s) for s in out]
 
 
-def in_project(cmd: str) -> str:
-    """`cmd` with each part blanked that runs after a `cd` out of the project, until one back in."""
-    parts, at, was = re.split(f"({SEGMENT.pattern})", cmd), ROOT, ROOT
-    for i in range(0, len(parts), 2):
-        went = re.match(r"\s*cd\s+['\"]?([^'\"\s]+)", parts[i])
-        if went:
+def rough(text: str) -> tuple:
+    """What a text no reading splits aims at, and deletes: each redirect's file, each part opening on an edit, whole."""
+    # Where the string holding it ends, the edit ends.
+    edits = [re.split(r"['\"]\s*[,)]", s)[0] for s in SEGMENT.split(text) if EDITS.match(s)]
+    return ([*REDIRECTED.findall(text), *edits, *aimed(text)],
+            [w.strip("'\"()") for s in edits if DELETES.match(s) for w in s.split()])
+
+
+def scripted(text: str, handed: list) -> tuple:
+    """What a script aims at, and deletes: a shell's edits where it calls one, and the words it is handed where it writes."""
+    aims, gone = rough(text) if SHELLED.search(text) else ([*aimed(text), *QUOTED.findall(text)], [])
+    return aims + (handed if "argv" in text and re.search(r"write|, *['\"][wa]", text) else []), gone
+
+
+def edited(words: list) -> tuple:
+    """The words naming what one simple command edits, and those it deletes."""
+    name, args = os.path.basename(words[0]), words[1:]
+    if name == "git" and args[:1] in (["mv"], ["rm"]):
+        name, args = args[0], args[1:]
+    plain = [w for w in args if not w.startswith("-")]
+    if name == "rm":
+        return plain, plain
+    if name == "sed" and any(re.match(r"-[nErsu]*i", w) for w in args):
+        # Its expression is text: the word after each -e, else the first word that is no flag.
+        after = {i + 1 for i, w in enumerate(args) if re.match(r"-\w*[ef]$|--(?:expression|file)$", w)}
+        given = after or any(re.match(r"-[ef]|--(?:expression|file)=", w) for w in args)
+        files = [w for i, w in enumerate(args) if w and not w.startswith("-") and i not in after]
+        return files if given else files[1:], []
+    if name in ("cp", "mv") and plain:
+        at = next((i for i, w in enumerate(args[:-1]) if w in ("-t", "--target-directory")), None)
+        into = plain[-1] if at is None else args[at + 1]
+        # A copy only reads what it takes. Into a folder known only as it runs, each may land on the file it names.
+        lands = ["*/" + "/".join(w.split("/")[-2:]) if w.startswith(SCRATCH) else w for w in plain] \
+            if UNSURE.search(into) or os.path.normpath(into).endswith(".") else []
+        # A folder copied whole fills files it never names: each under its target counts, once the command names it.
+        whole = [f"{into}/**"] if name == "cp" and any(re.match(r"-\w*[rRa]", w) for w in args) else []
+        took = plain if name == "mv" else []
+        return [into, *whole, *lands, *took, *(os.path.join(into, os.path.basename(w)) for w in plain)], []
+    return plain if name == "tee" else [], []
+
+
+def simple(text: str) -> tuple:
+    """The simple commands a shell text runs, in order, each with the operator after it, and the texts inside them."""
+    tokens, inner = shell.scan(text)
+    whole = shell.Reader().text
+    out, to, now = [], "", {}
+    for kind, value in [*tokens, ("op", "")]:
+        if kind == "redir":
+            to = value
+        elif kind == "in":
+            now.setdefault("in", []).append(value)
+        elif kind == "w":
+            now.setdefault("all", []).append(value)
+            now.setdefault("typed" if to == "<<<" else "into" if ">" in to else "from" if to else "words", []).append(
+                whole(value, inner))
+            to = ""
+        else:
+            words, sets = shell.core(now.get("words", []))
+            out.append({"all": [], "into": [], "typed": [], "in": [], **now, "words": words, "sets": sets, "then": value,
+                        "moves": now.get("words", [])[:1] == ["cd"],
+                        "name": os.path.basename(words[0]) if words else ""})
+            to, now = "", {}
+    return out, inner
+
+
+def runner(one: dict) -> tuple:
+    """The shell or language a command runs, or "", and whether it runs the text it is fed: no program's file named."""
+    # Past what only launches it: uv run python, gtimeout 60 bash.
+    names = [os.path.basename(w) for w in one["words"]]
+    at = next((i for i, n in enumerate(names) if n in (*shell.SHELLS, "source", ".") or LANGUAGES.match(n)), None)
+    if at is None:
+        return "", False
+    first = next((w for w in one["words"][at + 1:] if w in ("-", "/dev/stdin")
+                  or (not w.startswith("-") and re.search(r"/|\.\w+$", w))), "-")
+    return names[at], first in ("-", "/dev/stdin")
+
+
+def fed(told: list, k: int) -> tuple:
+    """Who may run the text command K is fed, down its pipe: (a shell, a script's language)."""
+    for one in told[k:]:
+        name, reads_it = runner(one)
+        kept = [w for w in [*one["into"], *(one["words"][1:] if one["name"] == "tee" else [])]
+                if not re.match(r"-|\d$|/dev/", w)]
+        if reads_it:
+            return not LANGUAGES.match(name), bool(LANGUAGES.match(name))
+        # Kept in a file that is no document, it may run later.
+        if any(not DOCUMENTS.search(w) for w in kept):
+            return not all(re.search(r"\.(?:py|[cm]?[jt]sx?)$", w) for w in kept), True
+        # A program this reader never met may run what it is fed. One named by its file reads data.
+        if not name and one["name"] not in (*READS, "cat", "tee") and not re.search(r"\.\w+$", one["name"]) and one is told[k]:
+            return True, True
+        if one["then"] not in ("|", "|&"):
+            break
+    return False, False
+
+
+def astray(text: str, kind: str, body: str, feeds: list | None) -> bool:
+    """Whether a text inside `text` never closed, or closed past its end: it took later commands along."""
+    if kind == "sub":
+        fills = re.search(r"<<-?\s*['\"]?(\w+)", body)
+        return bool(body and text.endswith(body)) or bool(fills and not body.rstrip().endswith(fills[1]))
+    return not kind or bool(body.strip() and text.rstrip().endswith(body.rstrip()))
+
+
+def shell_aims(text: str, depth: int = 0, known: dict | None = None) -> tuple:
+    """What a shell text's writes aim at, and what it deletes, past each `cd` out of the project."""
+    told, inner = simple(text) if depth < 7 and "\x00" not in text else ([], [("", "", None)])
+    if any(astray(text, *one) for one in inner):
+        return rough(text)
+    aims, gone, at, was, folds, known = [], [], ROOT, ROOT, [], dict(known or {})
+
+    def full(word: str) -> str:
+        # Only what opens a path is a folder set above: a route's own file may be named $id.
+        return re.sub(r"^\$\{?(\w+)\}?(?=/|$)", lambda m: known.get(m[1]) or m[0], word)
+
+    for k, one in enumerate(told):
+        name, found = one["name"], []
+        words = [at if w in (".", "./") and at != ROOT else full(w) for w in one["words"]]
+        if at == ROOT or at.startswith(ROOT + os.sep):
+            for kind, body, feeds in (inner[n] for n in one["in"]):
+                if kind == "sub":
+                    found.append(shell_aims(body, depth + 1, known))
+                    continue
+                by = next((j for j in range(k, -1, -1) if told[j]["all"][:len(feeds)] == feeds), k)
+                a_shell, a_script = fed(told, by)
+                found += [shell_aims(body, depth + 1, known)] * a_shell
+                found += [scripted(body, [full(w) for w in told[by]["words"][1:]])] * a_script
+            typed = [*one["typed"], *(words[1:] if name in ("echo", "printf") else [])]
+            a_shell, a_script = fed(told, k) if typed else (False, False)
+            # The text an option hands over to run: bash -c, python3 -c, node -e.
+            given = [(w, words[i + 2:]) for i, (flag, w) in enumerate(zip(words, words[1:]))
+                     if re.match(r"-\w*[ce]$|--eval$", flag)]
+            if name in ("eval", "trap"):
+                given = [(" ".join(words[1:]), [])]
+            for body in typed:
+                found += [shell_aims(body, depth + 1, known)] * a_shell + [scripted(body, [])] * a_script
+            if name.endswith("awk"):
+                found.append(rough(" ".join(words[1:])))
+            elif name not in READS:
+                by = runner(one)[0]
+                found += [scripted(w, handed) for w, handed in given if not by or LANGUAGES.match(by)]
+                found += [shell_aims(w.replace("\\n", "\n"), depth + 1, known) for w, _ in given if not LANGUAGES.match(by)]
+            aim, dropped = edited(words) if words else ([], [])
+            aim += [full(w) for w in one["into"]]
+            # From a folder it moved to, a bare name is told whole.
+            found.append((aim + [os.path.join(at, w) for w in aim if at != ROOT and "/" not in os.path.normpath(w)], dropped))
+        for some, dropped in found:
+            aims += some
+            gone += dropped
+        # A folder mktemp makes sits outside the project, as shell.py reads it.
+        for var, value in one["sets"].items():
+            made = re.match(r"\$\(\s*mktemp\b", value)
+            known[var] = "/tmp/mktemp" if made else "" if "$(" in value or "`" in value else full(value)
+        if one["moves"]:
             # A folder a variable names is read as the project's: no write is missed.
-            to = ROOT if "$" in went.group(1) else was if went.group(1) == "-" else os.path.expanduser(went.group(1))
-            at, was = os.path.normpath(os.path.join(at, to)), at
-        elif at != ROOT and not at.startswith(ROOT + os.sep):
-            parts[i] = ""
-    return "".join(parts)
+            to = next((w for w in words[1:] if w != "--"), "~")
+            at, was = os.path.normpath(os.path.join(
+                at, ROOT if "$" in to else was if to == "-" else os.path.expanduser(to))), at
+        if one["then"] == "(":
+            folds.append(at)
+        elif one["then"] == ")" and folds:
+            at = folds.pop()
+    return aims, gone
+
+
+def path_of(word: str) -> str:
+    """A word's path from the project's root, or its end where only the folder it runs in completes it."""
+    path = os.path.expanduser(word)
+    return project_path(path) if path.startswith((ROOT, fix.home(ROOT, ""))) else os.path.normpath(path)
+
+
+def may_be(word: str, file: str, names: list) -> bool:
+    """Whether a word a write aims at may be `file`, which the command names by `names`."""
+    # Free text is read path by path.
+    if len(some := [w for w in PARTS.split(word) if w]) > 1:
+        return any(may_be(w.rstrip(".:"), file, names) for w in some)
+    if word.startswith(SCRATCH):
+        return False
+    if word.endswith("/**"):
+        return f"{file}/".startswith(f"{path_of(word[:-3])}/")
+    end = re.sub(r"^(?:\.\./)+|^/+", "", path_of(word))
+    if UNSURE.search(os.path.expanduser(word)):
+        # A part only the run knows may be anything; the parts around it still tell.
+        shape = re.sub(r"\$\{?\w+\}?|\{[^{}]*\}|%s", "*", end)
+        told = UNSURE.search(re.sub(r"[*?]", "", shape)) or fnmatch.fnmatch(f"//{file}", f"*/{shape}")
+        return bool(told) and any(name in word for name in names)
+    # One bare name says no folder, so it is the root's own file alone.
+    return end == file or ("/" in end and file.endswith("/" + end)) or (word.startswith("..") and end.endswith("/" + file))
 
 
 def shell_writes(cmd: str, files: set) -> set:
-    """The files among `files` one shell command writes, moves or deletes."""
-    # Free text, so searched only for the files asked about. After a `cd` out, none of the project's.
-    cmd = in_project(cmd)
-    hit, aims = set(), aimed(cmd)
-    edits = [s for s in SEGMENT.split(cmd) if EDITS.match(s)]
-    deletes = [s for s in edits if DELETES.match(s)]
-    gone = {}  # each folder asked about, and whether a delete names it whole
+    """The files among `files` one shell command writes, moves or deletes, never one it only names or reads."""
+    named = {}
     for f in files:
         parts = f.split("/")
-        for name in {f} | {"/".join(parts[i:]) for i in range(1, len(parts) - 1)}:
-            if name not in cmd:
-                continue
-            quoted = re.escape(name)
-            if (re.search(rf">>?\s*['\"]?[\w./-]*{quoted}\b", cmd)
-                    or re.search(rf"open\(\s*['\"][\w./-]*{quoted}['\"]\s*,\s*['\"][wa]", cmd)
-                    or any(name in a for a in aims)
-                    or any(name in s for s in edits)):
-                hit.add(f)
-        for folder in ("/".join(parts[:i]) for i in range(1, len(parts)) if deletes):
-            if folder not in gone:
-                # The folder as a word of its own: a search's --exclude-dir=code deletes nothing.
-                whole = re.compile(rf"(?:^|\s)['\"]?(?:\./|{re.escape(ROOT)}/)?{re.escape(folder)}/?['\"]?(?=\s|$)")
-                gone[folder] = any(whole.search(s) for s in deletes)
-            if gone[folder]:
-                hit.add(f)
-    return hit
+        if names := [n for n in (f, *("/".join(parts[i:]) for i in range(1, len(parts) - 1))) if n in cmd]:
+            named[f] = names
+    if not named and not re.search(r"\brm\b", cmd):
+        return set()
+    aims, gone = shell_aims(cmd)
+    if OTHER_WRITES.search(cmd):
+        aims += [w for one in simple(cmd)[0] if one["name"] == "cp" for w in one["words"][1:]]
+    folders = tuple(f"{path_of(w)}/" for w in gone if w)
+    return {f for f in files if f.startswith(folders) or (f in named and any(may_be(w, f, named[f]) for w in aims))}
 
 
 def project_path(target: str) -> str:
@@ -680,19 +932,23 @@ def noted(record: str) -> list:
         return []
 
 
-def unnamed(path: str, since: datetime.datetime, files: set) -> set:
-    """The files among `files` one transcript's landings and tools wrote after `since`, no command naming them."""
-    session, hit = os.path.basename(path).removesuffix(".jsonl"), set()
+EVER = datetime.datetime.min.replace(tzinfo=datetime.timezone.utc)
+
+
+def unnamed(path: str, since: datetime.datetime, files: set) -> dict:
+    """Each of `files` one transcript's landings and tools wrote after `since`, no command naming it, by its latest time."""
+    session, hit = os.path.basename(path).removesuffix(".jsonl"), {}
     for one in [*(x for x in noted(LANDED) if x.get("transcript") == path),
                 *({**x, "files": [x.get("file")]} for x in noted(WROTE) if x.get("session") == session)]:
         at = moment({"timestamp": one.get("at", "")})
         if at and at >= since:
-            hit |= files & set(one.get("files") or [])
+            for file in files & set(one.get("files") or []):
+                hit[file] = max(at, hit.get(file, at))
     return hit
 
 
-def touched(path: str, since: datetime.datetime, files: set) -> set:
-    """The files among `files` one transcript wrote after `since`, by tool, shell or fix.py landing."""
+def latest(path: str, since: datetime.datetime, files: set) -> dict:
+    """Each of `files` one transcript wrote after `since`, by tool, shell or fix.py landing, by its latest time."""
     hit = unnamed(path, since, files)
     for d in records(path):
         at = moment(d)
@@ -701,38 +957,70 @@ def touched(path: str, since: datetime.datetime, files: set) -> set:
         for b in (d.get("message") or {}).get("content") or []:
             if not isinstance(b, dict) or b.get("type") != "tool_use":
                 continue
-            target = written(b)
+            target, some = written(b), set()
             if target and project_path(target) in files:
-                hit.add(project_path(target))
+                some = {project_path(target)}
             elif b.get("name") == "Bash":
-                hit |= shell_writes((b.get("input") or {}).get("command", ""), files)
+                some = shell_writes((b.get("input") or {}).get("command", ""), files)
+            for file in some:
+                hit[file] = max(at, hit.get(file, at))
     return hit
+
+
+def touched(path: str, since: datetime.datetime, files: set) -> set:
+    """The files among `files` one transcript wrote after `since`, by tool, shell or fix.py landing."""
+    return set(latest(path, since, files))
+
+
+def threads(nn: str, path: str) -> list:
+    """Seat NN's transcripts: `path`, those handed to it, and each one's subagents."""
+    return [one for said in [path, *handed(nn)]
+            for one in [said, *glob.glob(f"{said[:-len('.jsonl')]}/subagents/*.jsonl")]]
+
+
+@functools.lru_cache(maxsize=1)
+def committed(root: str, head: str) -> dict:
+    """Each file's last commit date up to `head`, asked of git once a run: a call for each file took seconds."""
+    said = subprocess.run(["git", "log", "-c", "-z", "--no-renames", "--name-only", "--format=%x01%cI", head or "HEAD"],
+                          cwd=root, capture_output=True, text=True, errors="surrogateescape").stdout
+    dates, at = {}, ""
+    for part in said.split("\0"):
+        part = part.lstrip("\n")
+        if part.startswith("\x01"):
+            at, _, part = part[1:].partition("\n")
+        if part:
+            dates.setdefault(part, at)
+    return dates
 
 
 def unsaved(files: set, nn: str, rec: dict) -> set:
     """Those of `files` session NN wrote since each one's last commit: a file's older lines wait on nobody."""
-    since = {}
-    for file in writers(files, nn, {nn: rec}):
-        at = subprocess.run(["git", "log", "-1", "--format=%cI", "--", file], cwd=ROOT, capture_output=True, text=True)
-        since.setdefault(at.stdout.strip(), set()).add(file)
-    return {file for at, some in since.items()
-            for file in writers(some, nn, {nn: rec}, datetime.datetime.fromisoformat(at) if at else None)}
+    path, last, kept = rec.get("transcript") or "", {}, set()
+    # Each transcript is read once: it can hold hours of work.
+    for one in threads(nn, path) if os.path.isfile(path) else []:
+        for file, at in latest(one, EVER, files).items():
+            last[file] = max(at, last.get(file, at))
+    head = subprocess.run(["git", "rev-parse", "HEAD"], cwd=ROOT, capture_output=True, text=True).stdout.strip()
+    saved = committed(ROOT, head) if last else {}
+    for file, at in last.items():
+        if file not in saved or at >= datetime.datetime.fromisoformat(saved[file]):
+            kept.add(file)
+    return kept
 
 
 def writers(files: set, first: str, held: dict | None = None, start: datetime.datetime | None = None) -> dict:
     """The session on record that wrote each of `files` after `start`, subagents included, `first`'s claim winning."""
     held = registry.entries() if held is None else held
-    start = start or datetime.datetime.min.replace(tzinfo=datetime.timezone.utc)
+    start = start or EVER
     whose = {}
     for nn in [first, *sorted(n for n in held if n != first)]:
         path = (held.get(nn) or {}).get("transcript") or ""
         if not os.path.isfile(path):
             continue
         # A seat handed over keeps what its earlier sessions wrote.
-        for said in [path, *handed(nn)]:
-            for one in [said, *glob.glob(f"{said[:-len('.jsonl')]}/subagents/*.jsonl")]:
-                for file in touched(one, start, files):
-                    whose.setdefault(file, nn)
+        for one in threads(nn, path):
+            for file in touched(one, start, files):
+                whose.setdefault(file, nn)
     return whose
 
 
@@ -1181,7 +1469,7 @@ class Thread:
 
 
 # Each transcript read so far, by path: how far into it, and what it held;
-# and when each was last used. A big transcript's thread takes a few
+# and when each was last used, by thread() or read_on(). A big transcript's thread takes a few
 # megabytes, so one not used in ten minutes is forgotten, its tail with
 # it: a stopped session's, or a page long closed.
 THREADS: dict = {}
@@ -1196,16 +1484,19 @@ READING = threading.Lock()
 UNREAD = b'{"type":"api-request'
 
 
+def used(path: str) -> None:
+    """A transcript is read now, and each one not read in ten minutes is forgotten."""
+    now = time.time()
+    for old in [p for p, at in LAST_USED.items() if now - at > FORGOTTEN and p != path]:
+        for kept in (LAST_USED, THREADS, TURNS, registry.TAILS, UNWARMED):
+            kept.pop(old, None)
+    LAST_USED[path] = now
+
+
 def thread(path: str) -> Thread:
     """A transcript's whole thread, read again only from where it stopped, forgotten after ten idle minutes."""
     with READING:
-        now = time.time()
-        for old in [p for p, at in LAST_USED.items() if now - at > FORGOTTEN and p != path]:
-            LAST_USED.pop(old, None)
-            THREADS.pop(old, None)
-            registry.TAILS.pop(old, None)
-            UNWARMED.pop(old, None)
-        LAST_USED[path] = now
+        used(path)
         try:
             size = os.path.getsize(path)
         except OSError:

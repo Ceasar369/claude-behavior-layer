@@ -63,6 +63,22 @@
     hear();
   }
 
+  // A link in a drawing, by its src/links.ts: it opens a step in each look, or leads to a page not drawn.
+  addEventListener("message", (e) => {
+    if (
+      e.origin !== location.origin ||
+      !pages.some((f) => f.contentWindow === e.source)
+    )
+      return;
+    if (e.data?.proto === "said") alert(e.data.words);
+    if (e.data?.proto !== "open") return;
+    for (const f of pages) {
+      const to = new URL(f.src || f.dataset.src, location.href);
+      to.searchParams.set("step", e.data.step);
+      f.src = to;
+    }
+  });
+
   let drag = null,
     dragged = false;
   function place(x, y) {

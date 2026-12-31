@@ -36,7 +36,8 @@ class Words(unittest.TestCase):
                          "Stall alarm: Run overdue. Your run \"Deploy, try 2\" is late: it started at 13:13, and no "
                          "usual time is kept for it. Read its log now, and tell me what holds it.")
         self.assertEqual(set(stall_alarm.CASES.values()), {
-            "Session silent", "Frozen mid-turn", "Run overdue", "Test run too slow", "No objective finished", "An hour in"})
+            "Session silent", "Frozen mid-turn", "Run overdue", "Test run too slow", "No objective finished", "An hour in",
+            "Server too busy"})
 
     # Guards: a turn the alarm's own line opened counted as work, so each stall looked new.
     def test_a_turn_the_alarm_opened_is_no_work(self):
@@ -397,31 +398,58 @@ class Unfinished(Bell):
     """Seat 22 works mission HJ, under its lead 20; its objectives file is made up."""
 
     OPEN = "- [{}] The look holds.\n  Run: `true` → nothing\n"
+    ID = "00000000-0000-0000-0000-{:012d}"
+    CLOSED = {"closed": at("14:00:00"), "busy": False}
 
     def setUp(self):
-        import follow
         import launch
         import missions
+        import registry
         super().setUp()
-        self.session, self.text = "a", self.OPEN.format(" ") * 2
-        for what, name, fake in ((follow, "identity", lambda nn: {"title": nn, "session": self.session}),
+        self.session, self.mission, self.text = self.ID.format(1), "HJ", self.OPEN.format(" ") * 2
+        self.advisor = "01-advisor"
+        for what, name, fake in ((registry, "entries", lambda: {
+                                     "22": {"title": "22-hj-look", "session_id": self.session},
+                                     "20": {"title": "20-team"}, "06": {"title": self.advisor}}),
                                  (launch, "teams", lambda ups: ups == ["20"]),
-                                 (missions, "found", lambda nn: ("HJ", "HJ-objectives.md") if nn == "22" else ("", "")),
+                                 (missions, "found", lambda nn: (self.mission, f"{self.mission}-objectives.md")
+                                  if nn == "22" and self.mission else ("", "")),
                                  (missions, "objectives_text", lambda path: self.text)):
             p = patch.object(what, name, fake)
             p.start()
             self.addCleanup(p.stop)
         self.now = at("13:57:00")
 
-    def work(self, minutes: int, **changed) -> list:
+    def work(self, minutes: int, absent: bool = False, **changed) -> list:
         """What the passes of MINUTES typed, one a minute, seat 22 mid-turn unless CHANGED says otherwise."""
         self.typed.clear()
         sessions = waiting(**{"22": {"closed": 0.0, "busy": True, "move": "", **changed}})
+        if absent:
+            del sessions["22"]
         with patch.object(stall_alarm, "picture", lambda: sessions):
             for _ in range(minutes):
                 self.now += 60
                 stall_alarm.unfinished_once(self.now)
         return list(self.typed)
+
+    def hand(self) -> None:
+        """Seat 22 handed to a fresh session, its last conversation saved as a handover saves it."""
+        import handover
+        folder = os.path.join(self.root, "22", handover.HANDOVERS)
+        os.makedirs(folder, exist_ok=True)
+        n = len(os.listdir(folder)) + 1
+        with open(os.path.join(folder, f"{n}.md"), "w") as f:
+            f.write(f"# Seat 22\nTranscript: /made/up/{self.session}.jsonl\n")
+        self.session = self.ID.format(n + 1)
+
+    def marking(self, minutes: int, **changed) -> list:
+        """work(), a mark every ten minutes, so the 15-minute ring never comes: each line typed, with its minute."""
+        rang = []
+        for minute in range(1, minutes + 1):
+            if minute % 10 == 0:
+                self.text = self.OPEN.format("x") + self.text
+            rang += [(minute, *told) for told in self.work(1, **changed)]
+        return rang
 
     # Guards: a session fixing its walk script over and over for 99 minutes, each guard reading it as healthy.
     def test_a_mission_marking_nothing_rings_its_lead_each_15_working_minutes(self):
@@ -439,37 +467,155 @@ class Unfinished(Bell):
         self.assertEqual(self.work(15), [])
         self.assertNotIn("in a row", self.work(1)[0][1])
         # So does a fresh session on the seat.
-        self.session = "b"
-        self.assertEqual(self.work(15), [])
+        self.hand()
+        self.assertFalse([line for _, line in self.work(15) if "No objective" in line])
 
     # Guards: a mission too big for one session, marking an objective now and then, so nothing ever rang.
-    def test_a_mission_an_hour_in_rings_its_lead_with_its_minutes_and_its_fullness(self):
-        import context
-        rang = []
-        with patch.object(context, "percent", lambda rec, running: 38):
-            for minute in range(1, 122):
-                # A mark every ten minutes: the 15-minute ring never comes.
-                if minute % 10 == 0:
-                    self.text = self.OPEN.format("x") * (minute // 10) + self.OPEN.format(" ")
-                rang += [(minute, *told) for told in self.work(1)]
-        self.assertEqual([m for m, *_ in rang], [61, 121])
-        self.assertEqual(rang[0][1:], ("20", "Stall alarm: An hour in. Session 22 worked 60 minutes on mission HJ, and "
-                                             "is 38% full. Split its work, or hand it to a fresh session."))
-        # A fresh session on the seat begins its hour again.
-        self.session = "b"
-        self.assertFalse([line for _, line in self.work(14) if "An hour in" in line])
+    def test_an_hour_in_rings_its_lead_then_each_30_minutes_the_seat_driving_it_too(self):
+        rang = self.marking(121)
+        self.assertEqual([(m, seat) for m, seat, _ in rang],
+                         [(61, "20"), (91, "20"), (91, "06"), (121, "20"), (121, "06")])
+        self.assertTrue(rang[0][2].startswith(
+            "Stall alarm: An hour in. Session 22 has taken 60 minutes on mission HJ, its waits on me aside. "
+            "It used 1 seat, and has 2 of 8 objectives left."), rang[0][2])
+        self.assertIn("taken 90 minutes", rang[1][2])
+        self.assertIn("Session 06, which drives session 20: pick one end now.", rang[1][2])
+
+    # Bug: each fresh session on a seat began its hour again, so a mission ran three seats and its lead never heard.
+    def test_the_hour_runs_through_each_handover_and_the_15_minutes_begin_again(self):
+        self.work(14)
+        self.hand()
+        self.assertEqual(self.work(14), [], "a fresh session's 15 minutes begin again")
+        # Between two sessions, nothing runs in the seat.
+        self.work(5, gone=True, **self.CLOSED)
+        self.hand()
+        rang = self.marking(40)
+        self.assertEqual([(m, seat) for m, seat, _ in rang], [(28, "20")])
+        self.assertIn("It used 3 seats", rang[0][2])
+
+    # Bug: a mission waiting on other sessions stood still, so its lead never heard of it.
+    def test_the_hour_runs_while_another_session_is_awaited(self):
+        for wait in ({"move": "Wait: session 14 lands its fix."}, {"move": "Wait: mission AC tests my stage."},
+                     {"move": "Ruling: my lead names the file.", "mine": False}):
+            with self.subTest(wait):
+                self.mission += "x"
+                self.assertEqual(self.work(60, **self.CLOSED, **wait), [])
+                (seat, line), = self.work(1, **self.CLOSED, **wait)
+                self.assertEqual(seat, "20")
+                self.assertIn("An hour in. Session 22 has taken 60 minutes", line)
+        # Each line marked and its tester awaited, it has not ended.
+        self.mission, self.text = "HK", self.OPEN.format("x")
+        self.assertIn("0 of 1 objectives left", self.work(61, **self.CLOSED, move="Wait: mission AC tests my stage.")[0][1])
+
+    # Bug: with only lines of mine left, a wait on another session stopped the clock too.
+    def test_only_my_lines_left_the_hour_runs_while_another_session_is_awaited(self):
+        self.text = "- [ ] Locked.\n  Yours: my lock-in\n"
+        self.assertEqual([seat for seat, _ in self.work(61, **self.CLOSED, move="Wait: session 14 lands its fix.")], ["20"])
+
+    # Bug: a seat whose pane took no line at the second ring heard nothing for 30 minutes more.
+    def test_a_seat_the_second_ring_missed_is_told_once_its_pane_takes_a_line(self):
+        import page
+        self.marking(90)
+        with patch.object(page, "typable", lambda nn, ok: ("A dialog waits." if nn == "06" else "", {}, nn)):
+            self.assertEqual([seat for _, seat, _ in self.marking(3)], ["20"])
+        self.assertEqual([seat for _, seat, _ in self.marking(20)], ["06"])
+
+    # Bug: a drive I resumed after a pause rang as stuck twice in a row, on work done before the pause.
+    def test_a_paused_drive_begins_its_15_minutes_again(self):
+        self.work(29)
+        self.work(60, absent=True)
+        self.assertEqual(self.work(15), [])
+
+    def test_the_seats_used_are_the_missions_own(self):
+        self.work(2)
+        self.hand()
+        self.work(2)
+        self.mission = "HK"
+        self.assertIn("It used 1 seat,", self.marking(61)[-1][2])
+
+    def test_time_waiting_on_me_never_counts(self):
+        self.marking(50)
+        for still in ({"move": "Ruling: retitle it.", "mine": True}, {"move": "Ruling: retitle it.", "shown": True},
+                      {"dialog": True, "closed": 0.0}):
+            with self.subTest(still):
+                self.assertEqual(self.work(60, **{**self.CLOSED, **still}), [])
+        # Its drive paused by me, it leaves the picture whole.
+        self.assertEqual(self.work(60, absent=True), [])
+        # Only my lock-in left.
+        marked, self.text = self.text, "- [x] Walked.\n  Run: `true` → nothing\n- [ ] Locked.\n  Yours: my lock-in\n"
+        self.assertEqual(self.work(60, **self.CLOSED), [])
+        self.assertEqual(self.work(60, **self.CLOSED, move="Wait: your lock-in."), [])
+        self.text = marked
+        self.assertEqual([seat for _, seat, line in self.marking(12) if "An hour in" in line], ["20"])
+
+    def test_another_mission_or_a_later_session_on_the_number_starts_from_zero(self):
+        self.marking(50)
+        self.mission = "HK"
+        self.assertFalse([line for _, _, line in self.marking(50) if "An hour in" in line])
+        # Another session on number 22, no handover between them.
+        self.session = self.ID.format(9)
+        self.assertFalse([line for _, _, line in self.marking(50) if "An hour in" in line])
+
+    # Guards: a session my advisor drives, on no team, working for hours unheard.
+    def test_a_session_my_advisor_drives_is_timed_with_or_without_a_mission(self):
+        def drive(minutes):
+            self.typed.clear()
+            with patch.object(stall_alarm, "picture", lambda: {
+                    "06": {"ups": [], "closed": 0.0, "busy": True},
+                    "22": {"ups": ["06"], "closed": 0.0, "busy": True, "move": ""}}):
+                for _ in range(minutes):
+                    self.now += 60
+                    stall_alarm.unfinished_once(self.now)
+            return list(self.typed)
+        self.mission, self.text = "", ""
+        self.assertEqual(drive(60), [])
+        (seat, line), = drive(1)
+        self.assertEqual(seat, "06")
+        self.assertIn("Session 22 has taken 60 minutes, its waits on me aside. It used 1 seat, and lists no objectives.", line)
+        self.assertEqual(drive(29), [])
+        (seat, line), = drive(1)
+        self.assertEqual(seat, "06")
+        self.assertIn("Nobody drives you: pick one end now.", line)
+        # A session any other seat drives is not timed.
+        self.advisor, self.session = "06-screens", self.ID.format(8)
+        self.assertEqual(drive(120), [])
+
+    # Guards: my advisor, driving a team lead for my night, rung about that lead every 30 minutes.
+    def test_a_team_lead_my_advisor_drives_is_never_timed_and_its_missions_are(self):
+        import registry
+        held = {**registry.entries(), "07": {"title": "07-look", "session_id": self.ID.format(7)},
+                "20": {"title": "20-team", "session_id": self.ID.format(20)}}
+        up = {"closed": 0.0, "busy": True, "move": ""}
+        sessions = {"06": {**up, "ups": []}, "20": {**up, "ups": ["06"]}, "22": {**up, "ups": ["20", "06"]},
+                    "07": {**up, "ups": ["06"]}}
+        with patch.object(registry, "entries", lambda: held), patch.object(stall_alarm, "picture", lambda: sessions):
+            for _ in range(91):
+                self.now += 60
+                stall_alarm.unfinished_once(self.now)
+        hours = [(line.split(" has taken")[0][-2:], seat) for seat, line in self.typed if "An hour in" in line]
+        self.assertEqual(sorted(hours), [("07", "06"), ("07", "06"), ("22", "06"), ("22", "20"), ("22", "20")])
+
+    def test_the_info_panel_says_each_hour_ring_coming(self):
+        def coming():
+            sessions = waiting(**{"22": {**self.CLOSED, "behind": True, "move": "Wait: session 14 lands its fix."}})
+            return stall_alarm.coming(sessions, self.now, {})
+        self.work(59, **self.CLOSED, move="Wait: session 14 lands its fix.")
+        self.assertEqual(coming(), [{"at": self.now + 120, "about": ["22"], "to": ["20"]}])
+        self.work(31, **self.CLOSED, move="Wait: session 14 lands its fix.")
+        self.assertEqual(coming(), [{"at": self.now + 60, "about": ["22"], "to": ["20", "06"]}])
 
     # Guards: a mission waiting on me, on another session or on my lock-in read as stuck.
-    def test_waiting_never_counts_and_its_own_run_does(self):
+    def test_waiting_never_counts_as_stuck_and_its_own_run_does(self):
+        stuck = lambda typed: [line for _, line in typed if "No objective finished" in line]
         self.work(10)
-        closed = {"closed": at("14:00:00"), "busy": False, "behind": True}
+        closed = {**self.CLOSED, "behind": True}
         for still in ({"move": "Ruling: retitle it.", **closed}, {"move": "Wait: session 14 lands its fix.", **closed},
                       {"busy": False}, {"failed": True}):
             with self.subTest(still):
-                self.assertEqual(self.work(60, **still), [])
-        self.assertEqual(len(self.work(6, move="Wait: my walk ends near 14:20.", **closed)), 1)
+                self.assertEqual(stuck(self.work(60, **still)), [])
+        self.assertEqual(len(stuck(self.work(6, move="Wait: my walk ends near 14:20.", **closed))), 1)
         self.text = "- [x] Walked.\n  Run: `true` → nothing\n- [ ] Locked.\n  Yours: my lock-in\n"
-        self.assertEqual(self.work(60), [])
+        self.assertEqual(stuck(self.work(60)), [])
 
 
 class NoBuzz(unittest.TestCase):
@@ -483,6 +629,100 @@ class NoBuzz(unittest.TestCase):
                 text = f.read()
             for word in ("import push", "nav.bell", "/sw.js", "%PUSH%"):
                 self.assertNotIn(word, text, f"{rel}: {word}")
+
+
+
+class BusyServer(Bell):
+    """The guard on a made-up Mac, and the alarm on its findings: the shared servers' starter, 91, its watcher, and a server."""
+
+    def setUp(self):
+        super().setUp()
+        import importlib.util
+        import page
+        import registry
+        spec = importlib.util.spec_from_file_location("memory_guard", os.path.join(HERE, "memory-guard.py"))
+        self.mg = mg = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(mg)
+        self.listening = getattr(mg, "listening", None)
+        self.guard = mg.Guard(2.0, False, mg.Store(os.path.join(self.root, "guard")))
+        self.now, self.used, self.rung = 1_800_000_000.0, 0, {}
+        row = lambda up, name, cpu: (up, os.getuid(), name, 2**20, "/opt/node", 1, 0, cpu)
+        page_ = type("Page", (), {"findings": lambda _: self.guard.st.findings()})()
+        for what, name, fake in (
+                (mg, "table", lambda: {1: row(0, "launchd", 0), 91: row(1, "python", 0), 92: row(91, "node", 0),
+                                       93: row(92, "node", self.used)}),
+                (mg, "environment", lambda pid: (["python", ".claude/tools/band-start.py"], {"CLAUDE_CODE_SESSION_ID": "s13"}) if pid == 91
+                 else (["node"], {})),
+                (mg, "sessions_now", lambda t=None: {7: {"number": "13", "id": "s13", "idle": 0}}),
+                (mg, "cpu_ticks", lambda: (0, 0, 0, 0)), (mg, "started", lambda pid: 1 if pid in (91, 92, 93) else 0),
+                (mg, "say", lambda line: None), (mg, "listening", lambda pid: [3900] if pid == 93 else []),
+                (mg, "PORTS", {3900: "Web app's backend"}),
+                (registry, "entries", lambda: {"01": {}, "10": {}, "13": {}}), (page, "tool", lambda name: page_)):
+            p = patch.object(what, name, fake, create=True)
+            p.start()
+            self.addCleanup(p.stop)
+
+    def lead(self, state: str) -> None:
+        self.put("10", "drive.json", {"drive": "plan", "state": state})
+
+    def runs_at(self, percent: int, minutes: int) -> list:
+        """The server at PERCENT of a core for MINUTES, the guard looking every 5 seconds, the alarm every minute; what it typed."""
+        self.typed.clear()
+        for i in range(minutes * 12):
+            self.now, self.used = self.now + 5, self.used + percent * 5 * 10**7
+            self.guard.scan(self.now)
+            self.guard.watcher(self.now)
+            if i % 12 == 11:
+                stall_alarm.server_once(self.rung, self.now)
+        return list(self.typed)
+
+    # Guards: one server at 142% of a core for hours, every rule of the guard passing band 00 by.
+    def test_a_server_over_half_a_core_for_ten_minutes_tells_the_lead_once_and_a_burst_nobody(self):
+        self.lead("running")
+        self.assertEqual(self.runs_at(400, 3) + self.runs_at(5, 9), [], "a burst, its mean over half a core all the same")
+        self.assertEqual(self.runs_at(142, 9), [])
+        self.assertEqual(self.runs_at(142, 30), [("10", "Stall alarm: Server too busy. The Web app's backend, port "
+                                                        "3900, used 142% of a core for 10 minutes. Nothing was stopped.")])
+        # The guard starts again while the server is still busy: it is the same news.
+        self.guard = self.mg.Guard(2.0, False, self.guard.st)
+        self.guard.known = {f["id"]: f for f in self.guard.st.findings()}
+        self.assertEqual(self.runs_at(142, 15), [])
+        self.assertEqual(self.runs_at(5, 2), [])
+        self.assertEqual(self.guard.st.findings(), [], "calm again, its row closes")
+
+    def test_with_no_team_running_its_line_stands_among_the_guards_findings(self):
+        self.lead("ended")
+        self.assertEqual(self.runs_at(142, 12), [])
+        self.assertIn("port 3900, used 142% of a core for 10 minutes", self.guard.st.findings()[0]["line"])
+
+    def test_a_server_is_known_by_the_port_it_listens_on(self):
+        import socket
+        with socket.create_server(("127.0.0.1", 0)) as s:
+            self.assertIn(s.getsockname()[1], self.listening(os.getpid(), 20))
+
+    # Guards: a busy Mac's slow port search read as a server with no port, and nothing said.
+    def test_a_slow_port_search_is_said_and_asked_again_never_read_as_no_port(self):
+        import socket
+        import subprocess
+        real, asked, said = subprocess.run, [], []
+
+        def slow(cmd, timeout, **rest):
+            """A search taking 3 seconds."""
+            asked.append(timeout)
+            if timeout < 3:
+                raise subprocess.TimeoutExpired(cmd, timeout)
+            return real(cmd, timeout=timeout, **rest)
+        self.lead("running")
+        with patch.object(subprocess, "run", slow), socket.create_server(("127.0.0.1", 0)) as s:
+            self.assertIn(s.getsockname()[1], self.listening(os.getpid(), 20))
+            asked.clear()
+            with patch.object(self.mg, "listening", self.listening), patch.object(self.mg, "say", said.append):
+                self.assertEqual(self.runs_at(142, 13), [])
+        self.assertGreater(len(asked), 1, "asked again")
+        self.assertLessEqual(max(asked), 0.2, "the guard is held no longer")
+        self.assertEqual([line for line in said if "port search gave no answer" in line and "pid 93" in line], said)
+        self.assertEqual(len(said), len(asked))
+        self.assertEqual(len(self.runs_at(142, 2)), 1, "the search answers: the lead hears")
 
 
 if __name__ == "__main__":

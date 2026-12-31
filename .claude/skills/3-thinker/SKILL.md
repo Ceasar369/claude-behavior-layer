@@ -38,7 +38,7 @@ None fits → say in one line that this is a new kind of thinking. Borrow what f
 
 In chat.
 
-A team will build it → its first wave lists its parts, and each part leaves as soon as it can, while we think the rest: `knowledge/0010-playbook/0013-thinking/the-hand-over.md`, under "A big subject goes out part by part".
+A big subject → its first wave lists its parts, and says which fits: one session, one for each area, or a team. Each part leaves as soon as it can, while we think the rest. `knowledge/0010-playbook/0013-thinking/the-hand-over.md` rules both, under "How it goes out" and "A big subject goes out part by part".
 
 ## Step 4 — The end is mine
 

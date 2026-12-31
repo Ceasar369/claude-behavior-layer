@@ -29,10 +29,12 @@ REPORT_LINE = "/session-report handover"
 REPORTING = 300
 # The finishes of a session that can write none.
 MUTE = ("full", "capped", "error")
-# The handovers a running plan's mission takes; its fourth is refused. Any other seat has no cap.
+# The handovers a plan's small mission takes, one that only reads, searches or tests; its fourth is refused. No other seat has a cap.
 LIMIT = 3
 # What a stuck session writes in its folder before its seat goes: what blocks, what it tried, what failed, how things run.
 STUCK = "stuck.md"
+# The skills a session working by a checklist runs, as each saved conversation lists them.
+LISTED = re.compile(r"^→ ran (?:coder|session)-checklist\b", re.M)
 RESUME = "resume.json"
 ACCOUNTS = sorted(set(registry.ACCOUNTS.values()))
 # A model or an effort that takes System's, whatever the seat was named.
@@ -103,10 +105,22 @@ def reads(nn: str) -> list:
     return [REPORT, *([n for n in kept if written(nn, n) > at][1:] or kept[-1:])]
 
 
+def by_checklist(nn: str) -> bool:
+    """Whether seat NN works by a checklist: its plan marks its mission so, or a session of it ran the skill."""
+    if (owned := plans.owners(registry.entries()).get(nn)) and plans.mission(*owned).get("checklist") is True:
+        return True
+    for name in copies(nn):
+        with open(os.path.join(registry.folder(nn), HANDOVERS, name), encoding="utf-8", errors="replace") as f:
+            if LISTED.search(f.read()):
+                return True
+    return False
+
+
 def capped(nn: str) -> tuple:
     """The plan whose mission seat NN works, as (its lead, the mission's id), or () for a seat with no cap."""
-    # A mission handed over past LIMIT is too big: it closes, and its lead splits the work left.
-    return plans.owners(registry.entries()).get(nn, ())
+    # A small mission handed over past LIMIT is too big: it closes, and its lead splits the work left. One that
+    # builds by a checklist outlives its sessions, and is never split.
+    return () if by_checklist(nn) else plans.owners(registry.entries()).get(nn, ())
 
 
 def saved(nn: str) -> dict:
@@ -152,7 +166,10 @@ def message(nn: str) -> str:
     press = progress(nn)
     by = press.get("by", "") if press.get("step") == "launching" else ""
     drives = successor.line(nn)
-    if by:
+    if by and by_checklist(nn) and not press.get("stuck"):
+        # Its list holds its next line, so it waits for no word of its driver's.
+        go = f"Then run `/session-resume`, and go on by your checklist at once. Session {by} drives you."
+    elif by:
         go = (f"Then run `{drives}`. " if drives else "") + (
             f"Then stay idle. Session {by} drives you: its next words are what you do next.")
     else:

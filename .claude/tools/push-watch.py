@@ -107,8 +107,8 @@ PASSED = "GitHub's checks successfully passed."
 # What follows a red job typed as it ends: the push still waits for the whole run.
 HEARD = ("Start its fix now. Push once, with every fix, once the run has ended. "
          "A failed step skips its job's later steps: run that job's test files on this Mac "
-         "before you push. For a backend slice, run only the test files you changed, "
-         "and those reading the code you changed.")
+         "before you push. For a backend slice, run only the tests "
+         "protocol-testing.md's step 4 names.")
 # The line after PASSED, for a push changing code, while the staging is not open.
 DEPLOY = ("The first launch is not open, so GitHub's green deploys: "
           "deploy it now, by the skill deploy.")

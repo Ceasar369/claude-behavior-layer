@@ -2,15 +2,19 @@
 """Reason: a bug that really happened. Check a stop commits its session's files and only those, and a bare one waits on a red, never on band 00's older code."""
 
 import contextlib
+import fcntl
 import importlib.util
 import io
 import json
 import os
 import re
+import secrets
 import shutil
+import string
 import subprocess
 import sys
 import tempfile
+import threading
 import time
 import unittest
 from unittest.mock import patch
@@ -21,6 +25,11 @@ PROJECT = re.sub(r"-fix-\d\d$", "", os.path.dirname(os.path.dirname(HERE)))
 SPEC = importlib.util.spec_from_file_location("stop_hook", os.path.join(os.path.dirname(HERE), "hooks", "9-stop.py"))
 STOP = importlib.util.module_from_spec(SPEC)
 SPEC.loader.exec_module(STOP)
+
+
+def ship_works(nn: str) -> str:
+    """What a save says of session NN at work."""
+    return f"Session {nn} works: its files wait for its own stop."
 
 
 class Behind(unittest.TestCase):
@@ -207,6 +216,7 @@ class Saves(unittest.TestCase):
         self.put(".claude/project.json", '{"branch": "work"}\n')
         self.put(".gitignore", ".claude/state/\n__pycache__/\n")
         self.put("src/kept.py", "x = 0\n")
+        self.put("code/kept.ts", "export const kept = 1;\n")
         self.git("init", "-q", "-b", "work")
         self.git("config", "user.name", "Member 1")
         self.git("config", "user.email", "stop-test@example.invalid")
@@ -287,7 +297,8 @@ class Saves(unittest.TestCase):
     # Guards: a closed mission's decision files left on disk, its commands naming a flow and never the file.
     @unittest.skipUnless(os.path.isfile(os.path.join(PROJECT, "code/almanac/tools/decision.ts")), "this project holds no almanac")
     def test_a_stop_commits_what_its_session_wrote_through_the_decision_tool(self):
-        for rel in ("code/almanac/tools", "code/almanac/src/flow.ts", "code/checks/names-check.ts", "code/checks/wrote.ts", "code/checks/names"):
+        for rel in ("code/almanac/tools", "code/almanac/src", "code/almanac/policy", "code/almanac/open",
+                    "code/checks/names-check.ts", "code/checks/wrote.ts", "code/checks/names"):
             real, to = os.path.join(PROJECT, rel), os.path.join(self.root, rel)
             os.makedirs(os.path.dirname(to), exist_ok=True)
             (shutil.copytree if os.path.isdir(real) else shutil.copy)(real, to)
@@ -340,10 +351,11 @@ class Saves(unittest.TestCase):
 
     # Guards: a session ended with a red file of its own, nobody left to fix it.
     def test_a_red_file_holds_the_stop_until_fixed_but_never_nows_or_a_gone_sessions(self):
-        self.wrote("07", "src/long.py", '"""Line one.\n\nLine two."""\n')
+        skill = ".claude/skills/x/SKILL.md"
+        self.wrote("07", skill, "word " * 2001)
         first = self.git("rev-parse", "HEAD")
         said = self.stop()
-        self.assertIn("src/long.py, line 1: the opening runs 3 lines", said)
+        self.assertIn(f"{skill} holds 2001 words, past its ceiling of 2000", said)
         self.assertIn("Then /9-stop again.", said)
         self.assertEqual((self.stops, self.git("rev-parse", "HEAD")), ([], first))
         self.assertEqual(self.stop("now"), "")
@@ -361,9 +373,215 @@ class Saves(unittest.TestCase):
                 self.assertIn("Nothing was saved.", STOP.others(["07"], "09"))
             self.assertEqual(ended, ["07"])
             # Fixed, `/9-stop 07` commits it, then ends it.
-            self.wrote("07", "src/long.py", '"""Line one."""\n')
+            self.wrote("07", skill, "word\n")
             self.assertIn("1 path successfully committed to work.", STOP.others(["07"], "09"))
-        self.assertEqual((ended, self.saved()), (["07", "07"], ["src/long.py"]))
+        self.assertEqual((ended, self.saved()), (["07", "07"], [skill]))
+
+    def together(self, *words: str, busy: tuple = (), driven: tuple = ()) -> tuple:
+        """Session 09 types /9-stop WORDS, each seat running, BUSY at work, DRIVEN its own: (what it says, who ended)."""
+        home, live = os.path.join(self.root, "..", "home"), {}
+        for nn in self.held:
+            at = os.path.join(home, ".claude", "sessions", f"{nn}.json")
+            os.makedirs(os.path.dirname(at), exist_ok=True)
+            live[f"sid-{nn}"] = {"sessionId": f"sid-{nn}", "pid": os.getpid(), "status": "busy" if nn in busy else "idle"}
+            with open(at, "w") as f:
+                json.dump(live[f"sid-{nn}"], f)
+        ended, closed = [], os.path.join(self.root, "..", "closed")
+        close = os.path.join(self.root, "..", "close.py")
+        with open(close, "w") as f:
+            f.write(f"import sys\nif '--dry' in sys.argv: sys.exit(0)\nopen({closed!r}, 'a').write(sys.argv[2] + '\\n')\nprint('Session', sys.argv[2], 'stopped.')\n")
+        open(closed, "w").close()
+        with patch.dict(os.environ, {"HOME": home}), patch.object(STOP, "CLOSE", close), \
+                patch.object(STOP.registry, "entries", lambda: self.held), patch.object(STOP.plans, "owners", lambda h: {}), \
+                patch.object(STOP.successor, "driven", lambda nn, h: "09" if nn in driven else ""), \
+                patch.object(STOP.panes, "pane", lambda r: ""), patch.object(STOP.follow, "release"), \
+                patch.object(STOP.drive, "keep", lambda *a: []), patch.object(STOP.ports, "end"), \
+                patch.object(STOP.ports, "gone"), patch.object(STOP.registry, "pid_of", lambda rec: 4242), \
+                patch.object(STOP.registry, "claude_records", lambda: live), \
+                patch.object(STOP.registry, "number_of", lambda *a: "09"), \
+                patch.object(STOP.registry, "end", lambda nn, sid: ended.append(nn)):
+            said = self.stop(*words)
+        with open(closed) as f:
+            return said, sorted(ended + f.read().split())
+
+    def stands(self) -> tuple:
+        """All a save would move: the last commit, what is staged, what is changed, and git's own objects."""
+        return (self.git("rev-parse", "HEAD"), self.git("diff", "--cached", "--name-only"),
+                self.git("status", "--porcelain"), self.git("count-objects"))
+
+    def alike(self, *words: str, busy: tuple = ()) -> tuple:
+        """/9-stop WORDS read dry, then for real, each refusing or going alike: (what each says, who ended)."""
+        before = self.stands()
+        dry, ended = self.together("dry", *words, busy=busy)
+        self.assertIn("Dry reading: nothing was saved, nobody ended.", dry)
+        self.assertEqual((ended, self.stands()), ([], before), dry)
+        said, ended = self.together(*words, busy=busy)
+        self.assertEqual("would be refused now" in dry, said.startswith("Refused"), f"{dry}\n---\n{said}")
+        self.assertEqual("would go now" in dry, "successfully committed" in said, f"{dry}\n---\n{said}")
+        return dry, said, ended
+
+    def stage(self) -> None:
+        """Sessions 07 and 08, finished, and 16, resting: each one's code imports the next one's."""
+        self.held["16"] = self.seat("16")
+        self.wrote("07", "code/a.ts", 'import { b } from "./b.ts";\n')
+        self.wrote("08", "code/b.ts", 'import { c } from "./c.ts";\n')
+        self.wrote("16", "code/c.ts", 'import { a } from "./a.ts";\n')
+        self.wrote("16", "code/own.ts", "export const own = 1;\n")
+
+    def circle(self) -> None:
+        """Sessions 07 and 08 each write a file the other's code imports."""
+        self.wrote("07", "code/a.ts", 'import { b } from "./b.ts";\n')
+        self.wrote("08", "code/b.ts", 'import { c } from "./c.ts";\n')
+        self.wrote("07", "code/c.ts", "export const c = 1;\n")
+
+    # Guards: two finished sessions, each refused for the other's file, that never closed.
+    def test_idle_sessions_whose_files_need_each_other_are_saved_in_one_commit_then_ended(self):
+        remote = os.path.join(self.root, "..", "remote.git")
+        self.git("init", "-q", "--bare", remote)
+        self.git("remote", "add", "origin", remote)
+        self.git("push", "-q", "-u", "origin", "work")
+        self.circle()
+        for nn in ("07", "08"):
+            said, ended = self.together(nn)
+            self.assertIn(f"Refused {nn}: its files are not all saved", said)
+            self.assertEqual(ended, [])
+        said, ended = self.together("07", "08", driven=("07",))
+        self.assertIn("3 paths successfully committed to work.", said)
+        self.assertEqual(ended, ["07", "08"])
+        self.assertEqual(self.saved(), ["code/a.ts", "code/b.ts", "code/c.ts"])
+        self.assertEqual(self.git("rev-list", "--count", "origin/work..HEAD").strip(), "1")
+        self.assertEqual(self.git("ls-remote", "origin", "refs/heads/work").split()[0],
+                         self.git("rev-parse", "HEAD~1").strip())
+
+    # Guards: a working session's half-done file taken by a stop of others; a stop of several that ends some of them.
+    def test_a_working_sessions_file_or_one_red_refuses_the_whole_stop(self):
+        first = self.git("rev-parse", "HEAD")
+        self.held["16"] = self.seat("16")
+
+        def refused(*names: str, busy: tuple = ("16",)) -> None:
+            said, ended = self.together("07", "08", busy=busy, driven=("07",))
+            self.assertIn("Refused 07, 08", said)
+            for name in names:
+                self.assertIn(name, said)
+            self.assertEqual((ended, self.git("rev-parse", "HEAD"), self.git("diff", "--cached", "--name-only")),
+                             ([], first, ""), said)
+        # A file one of them needs, then one of their own that session 16 writes too.
+        self.circle()
+        self.wrote("08", "code/b.ts", 'import { c } from "./c.ts";\nimport { d } from "./d.ts";\n')
+        self.wrote("16", "code/d.ts", "export const d = 1;\n")
+        refused("code/d.ts, which session 16 still writes", ship_works("16"))
+        self.wrote("08", "code/b.ts", 'import { c } from "./c.ts";\n')
+        self.wrote("16", "code/c.ts", "export const c = 2;\n")
+        refused("code/c.ts, which session 16 still writes", ship_works("16"))
+        # One of the named sessions works.
+        refused("code/b.ts, which session 08 still writes", busy=("08",))
+        # One red, in one session's file.
+        self.held["16"] = self.seat("16")
+        skill = ".claude/skills/x/SKILL.md"
+        self.wrote("08", skill, "word " * 2001)
+        refused(f"{skill} holds 2001 words, past its ceiling of 2000")
+        self.wrote("08", skill, "word\n")
+        token = "ghp_" + "".join(secrets.choice(string.ascii_letters + string.digits) for _ in range(36))
+        self.wrote("08", "code/key.ts", f'export const key = "{token}";\n')
+        refused("code/key.ts, line 1")
+        self.wrote("08", "code/key.ts", "export const key = 1;\n")
+        # Session 08 takes a new turn and writes while the stop waits behind another save.
+        with open(os.path.join(self.root, ".claude", "state", "8-ship", "save.lock"), "a") as f:
+            fcntl.flock(f, fcntl.LOCK_EX)
+
+            def wakes() -> None:
+                time.sleep(4)
+                self.wrote("08", "code/late.ts", "export const late = 1;\n")
+                with open(os.path.join(self.root, "..", "home", ".claude", "sessions", "08.json"), "w") as r:
+                    json.dump({"sessionId": "sid-08", "pid": os.getpid(), "status": "busy"}, r)
+                fcntl.flock(f, fcntl.LOCK_UN)
+            late = threading.Thread(target=wakes)
+            late.start()
+            refused("code/late.ts, which session 08 still writes")
+            late.join()
+        # Mended, the same stop goes.
+        self.wrote("08", "code/key.ts", "export const key = 1;\n")
+        self.assertEqual(self.together("07", "08", busy=("16",))[1], ["07", "08"])
+
+    # Guards: a whole team paused for a save, then refused: the finished sessions' code needed the resting ones'.
+    def test_one_save_takes_a_stages_files_and_ends_the_finished_sessions_alone(self):
+        remote = os.path.join(self.root, "..", "remote.git")
+        self.git("init", "-q", "--bare", remote)
+        self.git("remote", "add", "origin", remote)
+        self.git("push", "-q", "-u", "origin", "work")
+        self.stage()
+        self.assertIn("code/b.ts needs code/c.ts, which session 16 still writes", self.alike("07", "08")[1])
+        dry, said, ended = self.alike("07", "08", "with", "16")
+        self.assertIn("4 paths would be committed", dry)
+        self.assertIn("4 paths successfully committed to work.", said)
+        self.assertIn("Session 16 goes on", said)
+        self.assertEqual(ended, ["07", "08"])
+        self.assertTrue(os.path.isfile(os.path.join(self.root, ".claude/state/sessions/16/record.json")))
+        self.assertEqual(self.saved(), ["code/a.ts", "code/b.ts", "code/c.ts", "code/own.ts"])
+        self.assertEqual(self.git("rev-list", "--count", "origin/work..HEAD").strip(), "1")
+        self.assertEqual(self.git("ls-remote", "origin", "refs/heads/work").split()[0],
+                         self.git("rev-parse", "HEAD~1").strip())
+
+    # Guards: a resting session ended by a slip, a half-done file saved, a red saved with a stage.
+    def test_a_file_at_work_or_one_red_refuses_a_stages_save_whole(self):
+        self.stage()
+        self.held["17"] = self.seat("17")
+        first = self.stands()
+
+        def refused(name: str, *words: str, busy: tuple = ("17",)) -> str:
+            dry, said, ended = self.alike(*(words or ("07", "08", "with", "16")), busy=busy)
+            self.assertIn(name, said)
+            self.assertEqual((ended, self.stands()[:2]), ([], first[:2]), said)
+            return dry
+        # The resting session works again: the reading says it is all that holds the save.
+        dry = refused("code/c.ts, which session 16 still writes", busy=("16", "17"))
+        self.assertIn("Session 16 still writes 2 of these files", dry)
+        self.assertIn("Nothing else holds it", dry)
+        # A session at work, named nowhere, writes one of these files too.
+        self.wrote("17", "code/own.ts", "export const own = 2;\n")
+        theirs = "code/own.ts, which session 17 still writes"
+        self.assertIn(theirs, refused(theirs))
+        dry = self.together("dry", "07", "08", "with", "16", busy=("16", "17"))[0]
+        self.assertIn("Session 16 still writes 2 of these files", dry)
+        self.assertIn(f"Once they rest, this still holds it:\nThey wrote {theirs}", dry)
+        self.held["17"] = self.seat("17")
+        # A needed file: at work's, then nowhere at all, read dry while every session works.
+        for text, why in (("export const d = 1;\n", "session 17 still writes"), ("", "no file here holds")):
+            self.wrote("16", "code/c.ts", 'import { d } from "./d.ts";\n')
+            if text:
+                self.wrote("17", "code/d.ts", text)
+            else:
+                os.remove(os.path.join(self.root, "code/d.ts"))
+            hold = f"code/c.ts needs code/d.ts, which {why}"
+            self.assertIn(hold, refused(hold))
+            self.assertIn(hold, self.together("dry", "07", "08", "with", "16", busy=("07", "08", "16", "17"))[0])
+        self.wrote("16", "code/c.ts", "export const c = 1;\n")
+        # One red, in the resting session's own file, by each check that reads it.
+        skill = ".claude/skills/x/SKILL.md"
+        self.wrote("16", skill, "word " * 2001)
+        red = f"{skill} holds 2001 words, past its ceiling of 2000"
+        self.assertIn(red, refused(red))
+        self.wrote("16", skill, "word\n")
+        token = "ghp_" + "".join(secrets.choice(string.ascii_letters + string.digits) for _ in range(36))
+        self.wrote("16", "code/key.ts", f'export const key = "{token}";\n')
+        self.assertIn("code/key.ts, line 1", refused("code/key.ts, line 1"))
+        self.wrote("16", "code/key.ts", "export const key = 1;\n")
+        # A finished session's turn runs again, with nothing unsaved: it is not ended mid-turn.
+        self.held["17"] = self.seat("17")
+        self.assertIn("Session 17 still works", refused("session 17 still works", "17", "with", "07", "08", "16"))
+        # A save that crashes ends nobody.
+        with patch.object(STOP.successor, "SHIP", os.path.join(self.root, "gone.py")):
+            self.assertIn("Its checks crashed", self.together("dry", "07", "08", "with", "16")[0])
+            said, ended = self.together("07", "08", "with", "16")
+            self.assertTrue(said.startswith("Refused 07, 08, 16"), said)
+            self.assertEqual(ended, [])
+        # Words that name no clear side touch nothing.
+        for words in (("07", "with"), ("with", "16"), ("07", "08", "with", "08"), ("07", "with", "16", "with", "08"),
+                      ("07", "with", "41"), ("07", "with", "09"), ("07", "with", "16", "keep", "all"), ("dry",)):
+            said, ended = self.together(*words)
+            self.assertIn("othing stopped", said, words)
+            self.assertEqual((ended, self.stands()[:2]), ([], first[:2]), words)
+        self.assertEqual(self.alike("07", "08", "with", "16", busy=("17",))[2], ["07", "08"])
 
     # Guards: two saves at once on git's one index, one answering "Commit refused: no changes added to commit".
     def test_two_stops_at_once_each_commit_their_own(self):

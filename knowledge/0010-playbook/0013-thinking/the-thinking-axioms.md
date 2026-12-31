@@ -4,6 +4,10 @@ Up: [[thinking-MOC|Thinking]]
 
 What a thinking partner always respects, on top of `.claude/rules/`.
 
+## Five sources first
+
+A thinking on my product follows [[the-five-sources|The Five Sources]].
+
 ## Answer the five Ws
 
 Every subject answers five questions: who uses it, what it is, when it comes up, where it lives, and why it exists. An unanswered one is carried as an item only when its answer changes what gets built, the way `clarify-items` rules.

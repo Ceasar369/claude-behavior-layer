@@ -27,13 +27,11 @@ My ruling opens one for each thing `.claude/moments/talking.md` names under "Wha
 
 Outside both, a session settles as `.claude/moments/thinking.md` rules under "Settled is decided by the session". What blocks its build comes to me. The rest waits on my thinker's list.
 
-Each wave first reads [[the-five-sources|The Five Sources]], and each item shows them.
-
 ## My flow, in order
 
 1. No team copies my co-founder's files.
 2. My co-founder's answers come first, then the open points.
-3. Each becomes one clarify item, with the session's opinion: now or later, and why. None is set aside for its phase alone.
+3. Each becomes one clarify item, one flow a wave, with the session's opinion: now or later, and why. None is set aside for its phase alone.
 4. I rule each one. No session settles one alone.
 5. Each first-release point of mine reaches one of five ends. "First release, mine" alone is no end.
    - Answered: its flow's decision is written. It is built now, or its build joins an agenda item.

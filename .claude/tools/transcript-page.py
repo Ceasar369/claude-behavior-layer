@@ -29,6 +29,7 @@ import page  # noqa: E402
 import panes  # noqa: E402
 import pictures  # noqa: E402
 import plans  # noqa: E402
+import prompt_box  # noqa: E402
 import registry  # noqa: E402
 import sent  # noqa: E402
 import serve  # noqa: E402
@@ -36,6 +37,7 @@ import stall_alarm  # noqa: E402
 import transcripts  # noqa: E402
 import wake  # noqa: E402
 import warm  # noqa: E402
+from prompt_box import RULE, text_of  # noqa: E402
 from sentences import SEND_TO  # noqa: E402
 
 esc = page.esc
@@ -910,8 +912,6 @@ def answer(nn: str, rest: str, query: str):
 
 # A dialog's choice, as "❯ 1. Yes", the arrow on the one picked.
 CHOICE = re.compile(r"^\s*(?:❯\s*)?([1-9])\.\s+(.*?)(?:\s+·)?\s*$")
-# A rule across the pane: above its prompt, beneath it, and above a dialog.
-RULE = re.compile(r"^\s*─{8,}")
 # The dashes around a command a permission dialog quotes.
 DASHED = re.compile(r"^\s*╌{8,}$")
 # The grey Claude Code draws a choice's note in, beneath its label.
@@ -935,25 +935,6 @@ def screen(nn: str) -> list:
     """Session NN's pane, as iTerm draws it: each line as runs of one look."""
     pane = pane_of(nn)
     return iterm.screen(pane) if pane else []
-
-
-def text_of(runs: list) -> str:
-    return "".join(r[0] for r in runs).rstrip()
-
-
-def hint(lines: list) -> str:
-    """The reply Claude Code suggests: faint text alone on its prompt, between the rules above and beneath it."""
-    # Words typed there, in the pane, mean none.
-    texts = [text_of(runs) for runs in lines]
-    at = next((i for i in range(len(texts) - 1, 0, -1)
-               if texts[i].lstrip().startswith("❯") and RULE.match(texts[i - 1])), -1)
-    faint, typed = [], ""
-    for i in range(at, len(lines)) if at > 0 else ():
-        if i > at and RULE.match(texts[i]):
-            break
-        faint.append("".join(t for t, _, dim in lines[i] if dim))
-        typed += "".join(t for t, _, dim in lines[i] if not dim)
-    return "" if typed.replace("❯", "").strip() else " ".join(" ".join(faint).split())
 
 
 def ask(lines: list) -> tuple:
@@ -1006,7 +987,7 @@ def offer(nn: str):
 
 def offered(now: str, lines: list) -> str:
     words, choices, _ = ask(lines) if now == "waiting" else ([], [], "")
-    tip = hint(lines) if now == "idle" and not choices else ""
+    tip = prompt_box.hint(lines) if now == "idle" and not choices else ""
     shown = [c for c in choices if c[1] != FREE]
     # Scroll long previews separately so the choices stay visible.
     above = PANEL if now == "waiting" else ""

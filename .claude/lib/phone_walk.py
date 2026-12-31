@@ -52,10 +52,13 @@ const ACTS = {
   text: () => flat(document.body.innerText),
   button: (words, row) => reached(button(words, row)),
   field: words => reached(field(words)),
+  picked: (words, row) => button(words, row)?.getAttribute('aria-checked'),
   // How the page stands, nothing moved: what shows of it, the field in hand, and its main button.
   stands: (words, row) => { const b = words ? button(words, row) : [...document.querySelectorAll('[type=submit], .button-primary')].filter(shown).pop(), f = document.activeElement, d = document.scrollingElement;
     return {seen: Math.round(vv.height), top: Math.round(vv.offsetTop), past: Math.round(scrollY - Math.max(0, d.scrollHeight - innerHeight)), field: f && f.matches(FIELDS) ? box(f) : null, button: b ? box(b) : null, name: b ? flat(b.innerText) : ''}; },
   fill: async (words, said) => { put(field(words), said); await wait(300); return field(words).value; },
+  // A date raises a wheel, never a keyboard: it is set alone, and any other field is left to `fill`.
+  date: async (words, said) => { const e = best([...document.querySelectorAll(FIELDS + ', [type=date]')].filter(shown), words); if (e?.type !== 'date') return null; put(e, said); await wait(300); return e.value; },
   pick: (words, choice) => { const e = best([...document.querySelectorAll('select')].filter(shown), words), o = e && [...e.options].find(o => low(o.text) === low(choice)); if (o) put(e, o.value); return o ? o.text : null; },
 };
 (async () => { for (;;) try {
@@ -141,6 +144,11 @@ class Passing(http.server.BaseHTTPRequestHandler):
     do_GET = do_POST = do_PUT = do_PATCH = do_DELETE = passed
 
 
+def flat(words: str) -> str:
+    """A step's words as the page gives its own: WORDS' flat, in Python."""
+    return " ".join(re.sub("[‘’]", "'", words).split())
+
+
 def slug(words: str) -> str:
     return re.sub(r"[^a-z0-9]+", "-", words.lower()).strip("-")[:40].strip("-") or "field"
 
@@ -176,10 +184,19 @@ class Hand:
     def typed_in(self, words: str, said: str) -> None:
         """SAID put in a field under its keyboard, as typing it would leave it."""
         # Keys sent from this Mac attach its keyboard, which puts the phone's own away, and some are lost as the two swap.
-        held = self.page.ask("fill", words, said)
+        self.holds(words, self.page.ask("fill", words, said), said)
+        self.typed.append(words)
+
+    def dated(self, words: str, said: str) -> bool:
+        """SAID, as 2026-03-21, put in a date field; False when WORDS name another field."""
+        held = self.page.ask("date", words, said)
+        if held is not None:
+            self.holds(words, held, said)
+        return held is not None
+
+    def holds(self, words: str, held: str, said: str) -> None:
         if held != said:
             raise Fault(f"\"{words}\" holds \"{held}\", where \"{said}\" was typed")
-        self.typed.append(words)
 
     def up(self) -> bool:
         # A Mac keyboard attached leaves a bar 100 tall; the phone's own takes three times that.
@@ -285,17 +302,21 @@ def walked(walk: dict, fields: dict) -> dict:
                 hand.n, hand.name = k, slug(at.path)
             elif verb == "press":
                 was = page.ask("text")
-                hand.touch(hand.still("button", a, b))
-                hand.until(lambda: page.ask("text") != was, f"\"{a}\" changes nothing")
+                box = hand.still("button", a, b)
+                # A choice picked changes no word of its page.
+                off = page.ask("picked", a, b) == "false"
+                hand.touch(box)
+                hand.until(lambda: page.ask("text") != was or (off and page.ask("picked", a, b) == "true"), f"\"{a}\" changes nothing")
                 hand.n, hand.name = k, slug(a)
             elif verb == "type":
-                hand.raised(a)
-                hand.typed_in(a, b)
+                if not hand.dated(a, b):
+                    hand.raised(a)
+                    hand.typed_in(a, b)
             elif verb == "pick" and not page.ask("pick", a, b):
                 raise Fault(f"no choice \"{b}\" in \"{a}\"")
             elif verb == "see":
-                hand.until(lambda: " ".join(a.split()) in page.ask("text"), lambda: f"never shows \"{a}\". It shows: {page.ask('text')[:300]}")
-            elif verb == "miss" and " ".join(a.split()) in page.ask("text"):
+                hand.until(lambda: flat(a) in page.ask("text"), lambda: f"never shows \"{a}\". It shows: {page.ask('text')[:300]}")
+            elif verb == "miss" and flat(a) in page.ask("text"):
                 raise Fault(f"shows \"{a}\"")
         else:
             leave()

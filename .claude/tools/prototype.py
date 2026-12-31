@@ -22,7 +22,7 @@ from flow_charts import happens  # noqa: E402
 from flow_paths import walk  # noqa: E402
 from prototype_shown import before_shown  # noqa: E402
 from prototypes import (APP, BUILDER, CHECKS, LOCKED, NO_APP, NOTES, PORT, ROUTES, STAMP, SUBJECT, TAKEN, builder,  # noqa: E402
-                        generations, hold, looks, mark, release, remove, stamp, stamped, subject_of, winner)
+                        generations, hold, looks, mark, on_hub, release, remove, stamp, stamped, subject_of, winner)
 
 PICK = re.compile(r"g(\d+)/(v\d+)")
 VARIATION = re.compile(r"v\d+\.tsx")
@@ -403,7 +403,8 @@ def main() -> None:
     s = sub.add_parser("hold", help="seat NN holds SUBJECT, and no other session does")
     s.add_argument("nn")
     s.add_argument("subject")
-    sub.add_parser("status", help="whether 1400 is up, NN's subject, and its winner while locked").add_argument("nn")
+    sub.add_parser("status", help="whether 1400 is up, NN's subject, and its winner while locked; bare, each prototype I can "
+                                  "look at, and the one session showing it").add_argument("nn", nargs="?")
     k = sub.add_parser("lock-in", help="keeps PICK, as g2/v3, and deletes every other variation")
     k.add_argument("subject")
     k.add_argument("pick")
@@ -497,7 +498,7 @@ def main() -> None:
         subject = named(args.subject)
         if not prototype_asked.asked(subject):
             sys.exit(f"{subject} was not started from my own words: the session holding it builds it.")
-        row, why = prototype_ask.builder(subject, args.pick)
+        row, why = prototype_ask.builder(subject, args.pick, prototype_ask.panes.me() if os.environ.get("CLAUDE_CODE_SESSION_ID") else "")
         if why := why or prototype_ask.built(subject, row):
             sys.exit(why)
         print(f"Session {row['n']}, a fresh Claude, builds {subject} {args.pick}.")
@@ -539,6 +540,9 @@ def main() -> None:
         stamp(args.nn, subject)
         release(args.nn)
         print(f"{subject} saved, as session {args.nn}'s.")
+    elif args.verb == "status" and not args.nn:
+        print("\n".join(f"{subject} · session {nn}" for nn in sorted(registry.entries()) if (subject := on_hub(nn)))
+              or "No session shows a prototype.")
     elif args.verb == "status":
         # A locked subject says so, and what follows: 1100 frames no tab for it.
         subject = subject_of(args.nn)

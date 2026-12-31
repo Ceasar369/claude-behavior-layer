@@ -35,6 +35,7 @@ import page  # noqa: E402
 import panes  # noqa: E402
 import ports  # noqa: E402
 import project  # noqa: E402
+import prompt_box  # noqa: E402
 import registry  # noqa: E402
 import serve  # noqa: E402
 import show  # noqa: E402
@@ -194,7 +195,7 @@ def paned(nn: str, tp) -> list:
     if choices:
         out += ["", "A dialog waits: " + " ".join(words)] + [
             f"Choice {c[0]}: {c[1]}" + (f", {c[2]}" if c[2] else "") + "." for c in choices]
-    elif hint := tp.hint(lines):
+    elif hint := prompt_box.hint(lines):
         out += ["", f"Claude Code suggests: {hint}"]
     if mode := tp.mode(lines):
         out.append(f"Its mode: {mode}.")
@@ -1481,7 +1482,7 @@ READS = {
     "launch": "read_launch", "prototype": None,
     "explanation": "read_explanation", "shots": None, "teams": None, "tests": None,
     "skills": "read_skills", "system": "read_system", "agenda": "read_agenda", "prototypes": None,
-    "files": "read_session_files", "library": "read_library", "groups": None, "walks": None, "walks-hunt": None,
+    "files": "read_session_files", "library": "read_library", "groups": None, "walks": None, "walks-hunt": None, "walks-mine": None,
 }
 # Presses the door skips: each only keeps something on this Mac or the phone.
 DISPLAY_ONLY = {

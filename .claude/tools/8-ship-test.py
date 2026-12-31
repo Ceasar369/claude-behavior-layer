@@ -726,6 +726,208 @@ class Ship(unittest.TestCase):
         self.assertIn("- code/app/a.ts, session 21's", said)
 
 
+class Whole(unittest.TestCase):
+    """A throwaway project holding this layer's own hooks, lib/ and pages/, saved as session 06's stop saves it."""
+
+    # Loaded in the project itself, so each path it reads is the project's. No publish follows.
+    OWN = ("import importlib.util, sys; s = importlib.util.spec_from_file_location('ship', '.claude/hooks/8-ship.py'); "
+           "m = importlib.util.module_from_spec(s); s.loader.exec_module(m); m.publish_alone = lambda: None; "
+           "m.STYLE = ['true']; said, held = m.own('06'); print(said); sys.exit(held)")
+
+    def setUp(self):
+        self.top = os.path.realpath(tempfile.mkdtemp())
+        self.addCleanup(shutil.rmtree, self.top)
+        self.root = os.path.join(self.top, "project")
+        for part in ("hooks", "lib", "pages"):
+            shutil.copytree(os.path.join(CLAUDE, part), os.path.join(self.root, ".claude", part),
+                            ignore=shutil.ignore_patterns("__pycache__"))
+        self.write(".claude/project.json", json.dumps({"name": "Throwaway", "branch": ship.BRANCH}))
+        self.write(".gitignore", ".claude/state/\n__pycache__/\ndist/\n")
+        self.write("code/kept.ts", "export const kept = 1;\n")
+        self.write("code/reader.ts", 'import { kept } from "./kept.ts";\n')
+        self.write("code/old.ts", 'import { gone } from "./gone.ts";\n')
+        run(self.root, "init", "-q", "-b", ship.BRANCH)
+        run(self.root, "config", "user.name", "Committer 1")
+        run(self.root, "config", "user.email", "ship-test@example.invalid")
+        run(self.root, "add", "-A")
+        run(self.root, "commit", "-q", "-m", "First")
+        self.first = run(self.root, "rev-parse", "HEAD").strip()
+        for nn in ("06", "08"):
+            self.write(f".claude/state/sessions/{nn}/record.json", json.dumps(
+                {"number": nn, "session_id": f"s{nn}", "pid": os.getpid(), "transcript": f"{self.top}/s{nn}.jsonl"}))
+        self.runs("06", "08")
+
+    def write(self, name: str, text: str) -> None:
+        path = os.path.join(self.root, name)
+        os.makedirs(os.path.dirname(path), exist_ok=True)
+        with open(path, "w") as f:
+            f.write(text)
+
+    def runs(self, *seats: str) -> None:
+        """Claude Code's own records in the made-up home: SEATS run, any other ended."""
+        home = os.path.join(self.top, ".claude", "sessions")
+        shutil.rmtree(home, ignore_errors=True)
+        os.makedirs(home)
+        for nn in seats:
+            with open(os.path.join(home, f"{nn}.json"), "w") as f:
+                json.dump({"sessionId": f"s{nn}", "pid": os.getpid(), "status": "busy"}, f)
+
+    def wrote(self, nn: str, *files: str, ago: int = -60) -> None:
+        """Session NN's transcript says it wrote FILES, AGO seconds back, and nothing else."""
+        at = time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime(time.time() - ago))
+        with open(f"{self.top}/s{nn}.jsonl", "w") as f:
+            for file in files:
+                f.write(json.dumps({"type": "assistant", "timestamp": at, "message": {"content": [
+                    {"type": "tool_use", "name": "Write", "input": {"file_path": f"{self.root}/{file}"}}]}}) + "\n")
+
+    def save(self) -> tuple:
+        """What session 06's save says, whether it held, and the files it committed."""
+        r = subprocess.run([sys.executable, "-c", self.OWN], cwd=self.root, capture_output=True, text=True,
+                           env={**os.environ, "HOME": self.top}, timeout=20)
+        self.assertEqual(r.stderr[-600:], "")
+        went = run(self.root, "diff", "--no-renames", "--name-only", self.first, "HEAD").split()
+        if os.environ.get("SHOW"):
+            print(f"\n$ session 06 saves\n{r.stdout.strip()}\nsaved: {went or 'nothing'}")
+        return r.stdout.strip(), bool(r.returncode), went
+
+    def again(self) -> None:
+        self.doCleanups()
+        self.setUp()
+
+    # Guards: a save whose code imports a file left behind, 37 of 352 in three days, so going back to it gives
+    # code that cannot start; another session's half-done file taken by a save.
+    def test_a_save_takes_each_file_its_code_needs_or_stops_naming_it_and_its_session(self):
+        # A script moved both files in: no session's transcript names them.
+        self.write("code/mine.ts", 'import {\n  b,\n} from "./b.ts";\n')
+        self.write("code/b.ts", 'export const b = () => import("./c.ts");\n')
+        self.write("code/c.ts", "export const c = 1;\n")
+        self.write("code/apart.ts", "export const apart = 1;\n")
+        self.wrote("06", "code/mine.ts")
+        said, held, went = self.save()
+        self.assertEqual((held, went), (False, ["code/b.ts", "code/c.ts", "code/mine.ts"]), said)
+        self.assertIn(f"{ship.ALONG}\n- code/b.ts\n- code/c.ts", said)
+
+        # Session 08 still writes the file: nothing goes, nothing stays staged. Ended, its file goes.
+        self.again()
+        self.write("code/mine.ts", 'import { b } from "./b.ts";\n')
+        self.write("code/b.ts", "export const b = 1;\n")
+        self.wrote("06", "code/mine.ts")
+        self.wrote("08", "code/b.ts")
+        said, held, went = self.save()
+        self.assertEqual((held, went), (True, []), said)
+        self.assertEqual(said, "Nothing was saved.\ncode/mine.ts needs code/b.ts, which session 08 still writes. "
+                               + ship.WORKING.format(nn="08"))
+        self.assertEqual(run(self.root, "diff", "--cached", "--name-only"), "")
+        self.runs("06")
+        self.assertEqual(self.save()[1:], (False, ["code/b.ts", "code/mine.ts"]))
+
+        # A whole save goes through, an import in a comment or in a test's words needing nothing.
+        self.again()
+        self.write("code/mine.ts", 'import { kept } from "./kept.ts";\n// import("./no.ts")\n'
+                                   'const words = `\nimport { no } from "./no.ts";\n`;\nimport "./dist/built.js";\n')
+        self.write("code/dist/built.js", "")
+        self.wrote("06", "code/mine.ts")
+        said, held, went = self.save()
+        self.assertEqual((held, went), (False, ["code/mine.ts"]), said)
+        self.assertNotIn(ship.ALONG, said)
+
+    # Guards: a session held for a gap standing before its save; a deleted file still imported by saved code;
+    # a secret taken along unscanned.
+    def test_a_save_is_held_by_its_own_gap_alone(self):
+        self.write("code/old.ts", 'import { gone } from "./gone.ts";\nexport const more = 1;\n')
+        self.wrote("06", "code/old.ts")
+        self.assertEqual(self.save()[1:], (False, ["code/old.ts"]))
+        # Moved, its old gap moves with it.
+        os.rename(os.path.join(self.root, "code/old.ts"), os.path.join(self.root, "code/moved.ts"))
+        self.wrote("06", "code/old.ts", "code/moved.ts")
+        self.assertEqual(self.save()[1:], (False, ["code/moved.ts", "code/old.ts"]))
+
+        # Session 06 deletes a file that session 08's saved code reads, 08's own change unsaved.
+        self.again()
+        os.remove(os.path.join(self.root, "code/kept.ts"))
+        self.write("code/reader.ts", "export const reader = 1;\n")
+        self.wrote("06", "code/kept.ts")
+        self.wrote("08", "code/reader.ts")
+        said, held, went = self.save()
+        self.assertEqual((held, went), (True, []), said)
+        self.assertIn("code/kept.ts is gone, so the save needs the new code/reader.ts, which session 08 still writes.", said)
+        self.runs("06")
+        self.assertEqual(self.save()[1:], (False, ["code/kept.ts", "code/reader.ts"]))
+
+        self.again()
+        self.write("code/mine.ts", 'import { b } from "./b.ts";\n')
+        self.wrote("06", "code/mine.ts")
+        said, held, went = self.save()
+        self.assertEqual((held, went), (True, []), said)
+        self.assertIn(f"code/mine.ts needs code/b.ts, which {ship.NOWHERE}", said)
+
+        self.write("code/b.ts", f'export const b = "{Ship.token(self)}";\n')
+        said, held, went = self.save()
+        self.assertEqual((held, went), (True, []), said)
+        self.assertIn(f"code/mine.ts needs code/b.ts, which {ship.SCANNED}", said)
+
+        # A file kept out for its own secret takes nothing along.
+        self.again()
+        self.write("code/mine.ts", f'import {{ b }} from "./b.ts";\nexport const c = "{Ship.token(self)}";\n')
+        self.write("code/b.ts", "export const b = 1;\n")
+        self.wrote("06", "code/mine.ts")
+        said, held, went = self.save()
+        self.assertEqual((went, ship.ALONG in said), ([], False), said)
+
+
+    # Guards: a save held by a session whose lines are long saved, by code a file only quotes, by a name git holds
+    # under another shape; one that never ends, or crashes, on a file git cannot take or read.
+    def test_a_save_never_stops_on_what_is_no_gap(self):
+        # Session 08 wrote the reader long ago, saved since; a script mended it once 06 moved what it reads.
+        os.rename(os.path.join(self.root, "code/kept.ts"), os.path.join(self.root, "code/moved.ts"))
+        self.write("code/reader.ts", 'import { kept } from "./moved.ts";\n')
+        self.wrote("06", "code/kept.ts", "code/moved.ts")
+        self.wrote("08", "code/reader.ts", ago=86400)
+        self.assertEqual(self.save()[1:], (False, ["code/kept.ts", "code/moved.ts", "code/reader.ts"]))
+
+        # An old gap's own file, on disk and half done, stays where it was.
+        self.again()
+        self.write("code/old.ts", 'import { gone } from "./gone.ts";\nexport const more = 1;\n')
+        self.write("code/gone.ts", 'import { half } from "./half.ts";\n')
+        self.wrote("06", "code/old.ts")
+        self.assertEqual(self.save()[1:], (False, ["code/old.ts"]))
+
+        self.again()
+        self.write("code/twin.ts", "export const twin = 1;\n")
+        self.write("code/real/x.ts", "export const x = 1;\n")
+        os.symlink("real", os.path.join(self.root, "code/link"))
+        self.write("code/dist/built.js", "")
+        odd = ('export const one = `import { no } from "./no.ts";`;\nconst tick = /`/g;\n'
+               'const two = `\nimport { no } from "./no.ts";\n`;\nimport "./twin.js";\n'
+               'import "./link/x.ts";\nimport "./dist/built.js";\nimport "../../out.ts";\n')
+        self.write("code/mine.ts", odd)
+        with open(os.path.join(self.root, "code/odd.ts"), "wb") as f:
+            f.write(b'import "./\xe9.ts";\n')
+        nested = os.path.join(self.root, "code/lib.js")
+        run(self.top, "init", "-q", nested)
+        run(nested, "-c", "user.name=E", "-c", "user.email=e@example.invalid", "commit", "-q", "--allow-empty", "-m", "x")
+        run(self.root, "add", "-A")
+        run(self.root, "commit", "-q", "-m", "Odd files")
+        self.write("code/next.ts", odd)
+        self.wrote("06", "code/next.ts")
+        said, held, went = self.save()
+        self.assertEqual((held, "code/next.ts" in went), (False, True), said)
+
+        # A file listed by git add -N holds nothing yet; one git cannot read holds the save, once.
+        self.again()
+        self.write("code/mine.ts", 'import { b } from "./b.ts";\n')
+        self.write("code/b.ts", "export const b = 1;\n")
+        self.wrote("06", "code/mine.ts")
+        os.chmod(os.path.join(self.root, "code/b.ts"), 0)
+        said, held, went = self.save()
+        self.assertEqual((held, went), (True, []), said)
+        self.assertIn("git could not take code/b.ts", said)
+        self.assertEqual(run(self.root, "diff", "--cached", "--name-only"), "")
+        os.chmod(os.path.join(self.root, "code/b.ts"), 0o644)
+        run(self.root, "add", "-N", "code/b.ts")
+        self.assertEqual(self.save()[1:], (False, ["code/b.ts", "code/mine.ts"]))
+
+
 class Building(unittest.TestCase):
     """Whose push waits for a building team."""
 
@@ -789,6 +991,90 @@ class Writers(unittest.TestCase):
             f.write(f"# 07-a-seat\n\nTranscript: {before}\nTurns: 1, from 20:00 to 20:00.\n")
         held = {"07": {"transcript": now}}
         self.assertEqual(transcripts.writers({"src/half.py", "src/other.py"}, "", held), {"src/half.py": "07"})
+
+    # Guards: a stop of several refused for a page its lead only named, inside a mission it wrote by a script.
+    def test_a_session_holds_what_it_wrote_never_what_it_named_or_read(self):
+        page, es, own = "src/pages/events/events.md", "src/pages/es/events/events.md", "src/missions/one.md"
+        files = {page, es, own}
+        script = "python3 - <<'E'\n{}\nE\npython3 tools/panes.py say --to 19 --line \"It writes {} whole.\""
+        top = tempfile.mkdtemp()
+        self.addCleanup(shutil.rmtree, top)
+        self.addCleanup(setattr, transcripts, "noted", transcripts.noted)
+        path = os.path.join(top, "made-up.jsonl")
+
+        def held(*blocks: dict, landed: tuple = ()) -> set:
+            with open(path, "w") as f:
+                for name, said in blocks:
+                    f.write(json.dumps({"timestamp": "2026-12-04T20:00:00Z", "message": {"content": [
+                        {"type": "tool_use", "name": name, "input": said}]}}) + "\n")
+            transcripts.noted = lambda record: [{"transcript": path, "at": "2026-12-04T20:00:00Z", "files": landed}] \
+                if landed and record == transcripts.LANDED else []
+            return transcripts.unsaved(files, "07", {"transcript": path})
+
+        named = 'the docs\' `pages/events/events.md` whole'
+        for cmd, hit in (
+                # Named in a text written elsewhere.
+                (script.format('B="src/"\np=B+"missions/one.md"; s=open(p).read(); a="### Hold\\n"\n'
+                               f's=s.replace(a,"It writes {named}, and more.\\n"+a)\nopen(p,"w").write(s)\n'
+                               'p=B+"missions/two.md"; s=open(p).read(); a="## Looks"\n'
+                               's=s.replace(a,"| A line |"+a); open(p,"w").write(s)', page), {own}),
+                (script.format('t="""\n-> pages/events/events.md\n> pages/events/events.md\nrm pages/events/events.md\n"""\n'
+                               'open("src/missions/one.md","w").write(t)', page), {own}),
+                (f"cat > src/missions/one.md <<'E'\n> {page}\nrm {page}\nopen('{page}', 'w')\nE", {own}),
+                (f"git commit -q -F - <<'E'\nMend it\n\nrm {page}\n> {page}\nE", set()),
+                (f"python3 tools/clarify-page.py rule 07 --item 1 --feedback <<'E'\n> {page}\nE", set()),
+                (f"echo 'then; rm {page}' >> src/missions/one.md", {own}),
+                (f"sed -i '' 's#pages/events/events.md#pages/events.md#' {own}", {own}),
+                # In a command that only reads.
+                (f"cat {page}; grep -n '> {page}' -r src; diff {page} {es}", set()),
+                (f"cp {page} /tmp/events/ && cp {page} /tmp/kept/{page} && cp {page} {page}.bak", set()),
+                (f"tee /tmp/seen.md < {page}", set()),
+                (f"python3 -c \"s=open('{page}').read(); print('->{page}', s)\"", set()),
+                # Each true hold.
+                (f"echo a > {page}", {page}),
+                (f"echo a >> \"{transcripts.ROOT}/{page}\" 2>/dev/null", {page}),
+                (f"cat <<'E' > {page}\n# Events\nE", {page}),
+                (f"make | tee -a {page}", {page}),
+                (f"sed -i '' -e 's/a/b/' -e 's/c/d/' {page} {es}", {page, es}),
+                (f"mv {page} /tmp/gone.md", {page}),
+                (f"mv /tmp/new/events/events.md src/pages/es/events/", {es}),
+                (f"git mv {page} src/pages/kept.md", {page}),
+                (f"cp /tmp/new.md {page}", {page}),
+                ("cp /tmp/new/events/events.md src/pages/events", {page}),
+                (f"rm -f {page}", {page}),
+                ("rm -rf src/pages", {page, es}),
+                (f"bash -c 'echo a > {page}'", {page}),
+                (f"bash <<'E'\nrm {page}\nE", {page}),
+                (f"cat > /tmp/run.sh <<'E'\nrm {page}\nE\nbash /tmp/run.sh", {page}),
+                (f"cat <<'E' | bash\nrm {page}\nE", {page}),
+                (f"git commit -m \"$(cat <<'E'\nIt doesn't stop\nE\n)\" && rm {page}", {page}),
+                (f"python3 -c \"open('{page}','w').write('')\"", {page}),
+                (f"python3 - <<'E'\nfrom pathlib import Path\np=Path('src')/'pages/events/events.md'; p.write_text('a')\nE", {page}),
+                (f"python3 - <<'E'\ndef put(p, t):\n    open(p, 'w').write(t)\nput('{page}', 'a'); put('{own}', 'b')\nE", {page, own}),
+                (f"cat > /tmp/x.py <<'E'\nfor p in ['{page}', '{es}']:\n    open(p, 'w').write('')\nE\npython3 /tmp/x.py", {page, es}),
+                (f"python3 - <<'E'\nimport os\nos.system('rm {page}; echo a > {es}')\nE", {page, es}),
+                (f"for f in events; do python3 - {page} <<'E'\nimport sys\nopen(sys.argv[1], 'w').write('a')\nE\ndone", {page}),
+                (f"P=src/pages; cp /tmp/new.md $P/events/events.md; ls {page}", {page}),
+                (f"cp {page} /tmp/kept.md; npx biome format --write {page}", {page}),
+                (f"cp -R /tmp/new/. src/missions/; cat {own}", {own}),
+                ("cd src/pages/events && cp /tmp/new/events/events.md .", {page}),
+                (f"if [ -d /tmp/x ]; then cd /tmp/x && ls; fi\nrm {page}", {page}),
+                (f"uv run python - <<'E'\nopen('{page}', 'w').write('')\nE", {page}),
+                (f"python3 -W ignore - <<'E'\nopen('{page}', 'w').write('')\nE", {page}),
+                (f"bash -euo pipefail <<'E'\nrm {page}\nE", {page}),
+                (f"cat > /tmp/x.md <<\\EOF\nhi\nEOF\nrm {page}", {page}),
+                (f"git commit -m \"$(cat <<'E'\nIt doesn't\nE\n)\" && sed -i '' 's/(a)/b)/' {page}", {page}),
+                (f"echo 'echo a > {page}' > /tmp/run.sh; bash /tmp/run.sh", {page}),
+                (f"perl -e 'open(F, \">{page}\")'", {page}),
+                (f"rm \"$PWD/{page}\"", {page}),
+                # Target and text not told apart: held.
+                (f"cp {page} $WHERE", {page}),
+                (f"python3 - <<'E'\nfor p, t in [('{own}', 'see {page}')]:\n    open(p, 'w').write(t)\nE", {page, own})):
+            with self.subTest(cmd=cmd):
+                self.assertEqual(held(("Bash", {"command": cmd})), hit)
+        for tool, said in (("Write", {"content": f"see {page}"}), ("Edit", {"old_string": "a", "new_string": page})):
+            self.assertEqual(held((tool, {"file_path": f"{transcripts.ROOT}/{own}", **said})), {own})
+        self.assertEqual(held(landed=(page,)), {page})
 
 
 if __name__ == "__main__":

@@ -7,6 +7,7 @@ import io
 import json
 import os
 import shutil
+import subprocess
 import sys
 import tempfile
 import time
@@ -29,6 +30,18 @@ STOP = loaded("stop_hook", "hooks", "9-stop.py")
 UNWATCHED = loaded("unwatched_hook", "hooks", "unwatched.py")
 WAIT = loaded("transcript_tool", "tools", "transcript.py")
 import launch  # noqa: E402
+# page.tool itself, before a test stands in for it.
+LOADS = TOOL.page.tool
+
+
+def check(kind: str, at: int, how: str = "passed") -> dict:
+    """One kept run of package m's type or style check, begun AT."""
+    return {"group": "checks", "name": f"{kind}, code/m/backend", "kind": how, "at": at}
+
+
+def ran(test: str, at: int, how: str = "passed") -> dict:
+    """One kept run of the file TEST, begun AT."""
+    return {"group": "files", "name": test, "ran": [test], "kind": how, "at": at}
 
 
 class Judged(unittest.TestCase):
@@ -170,7 +183,8 @@ class Close(unittest.TestCase):
         self.driving = {"state": "running"}
         proven = type("Proven", (), {"kept_runs": staticmethod(list), "runs_of": staticmethod(lambda nn: []),
                                      "lanes": staticmethod(list), "verdict": staticmethod(lambda *a: (False, "")),
-                                     "check_verdict": staticmethod(lambda *a: (False, ""))})
+                                     "check_verdict": staticmethod(lambda *a: (False, "")),
+                                     "package": staticmethod(lambda f: "")})
         stack = contextlib.ExitStack()
         self.addCleanup(stack.close)
         for target, name, value in (
@@ -238,6 +252,79 @@ class Close(unittest.TestCase):
         self.assertEqual(self.said(("x", "echo clean", "`clean`"))[1], 0)
         self.assertFalse(os.path.exists(self.report))
         self.assertEqual(self.kept, [("10", "AA", "11")])
+
+
+    def coded(self, files: dict, runs: list, plan: dict | None = None, last: dict | None = None) -> tuple:
+        """What closing prints, and its exit, after a session that wrote FILES, each at its time, judged on RUNS by the real proven.py.
+
+        LAST holds the time of its own last write, where another session changed that file after."""
+        mine = {f: at or 75 for f, at in files.items() if "theirs" not in f} | (last or {})
+        proven, load = LOADS("proven"), LOADS
+        for f, at in {"code/m/backend/package.json": 1, **files}.items():
+            path = os.path.join(self.root, f)
+            os.makedirs(os.path.dirname(path), exist_ok=True)
+            if at:
+                with open(path, "w") as out:
+                    out.write('{"scripts": {"typecheck": "tsc", "lint": "biome"}}' if f.endswith("package.json") else
+                              'import "./theirs.ts";' if f.endswith(".test.ts") and any("theirs" in x for x in files) else "")
+                os.utime(path, (at, at))
+        subprocess.run(["git", "init", "-q", self.root], check=True)
+        lane = {"name": "m", "folders": ["m/backend"], "runs": ["code/m/backend/", "code/m/vendors/"]}
+        with patch.multiple(proven, ROOT=self.root, kept_runs=lambda: runs, runs_of=lambda nn: [], lanes=lambda: [lane]), \
+                patch.object(TOOL.page, "tool", lambda name: proven if name == "proven" else load(name)), \
+                patch.object(TOOL, "wrote", lambda nn: {f: at for f, at in files.items() if "theirs" not in f}), \
+                patch.object(TOOL.transcripts, "writers", lambda fs, nn, held, start: {f for f in fs if mine[f] > start.timestamp()}), \
+                patch.object(TOOL.plans, "plan", lambda nn: plan or {}):
+            return self.said(("x", "echo clean", "`clean`"))
+
+    # Guards: 16 of 76 sessions with no tester ended a day with their types or style never green.
+    def test_code_closes_only_once_its_types_its_style_and_its_changed_tests_are_green(self):
+        test, code = "code/m/backend/src/a.test.ts", "code/m/backend/src/a.ts"
+        wrote = {code: 50, test: 60}
+        types, style = check("Type check", 70), check("Lint", 70)
+        for name, files, runs, owed in (
+                ("nothing ran", wrote, [], ["typecheck, code/m/backend · no run", "lint, code/m/backend · no run", f"{test} · no"]),
+                ("the test is red", wrote, [types, style, ran(test, 70, "failed")], [f"{test} · its newest run"]),
+                ("edited after its run", wrote, [types, style, ran(test, 55)], [f"{test} · {test} changed"]),
+                ("its code edited after the types", wrote, [check("Type check", 40), style, ran(test, 70)], ["typecheck, code/m/backend · "]),
+                ("red after green, nobody's change", wrote, [types, style, ran(test, 70), ran(test, 80, "failed")], [f"{test} · its newest"]),
+                ("its vendors, no package of theirs", {"code/m/vendors/partner.ts": 50, "code/m/backend/tsconfig.json": 1}, [style],
+                 ["typecheck, code/m/backend · no run"]),
+                ("all green", wrote, [types, style, ran(test, 70)], [])):
+            with self.subTest(name):
+                said, exit_ = self.coded(files, runs)
+                named = [x.removeprefix("not green · ") for x in said.splitlines() if x.startswith("not green · ")]
+                self.assertEqual((len(named), exit_), (len(owed), 1 if owed else 0), said)
+                for got, words in zip(named, owed):
+                    self.assertTrue(got.startswith(words), got)
+
+    def test_another_sessions_later_change_holds_no_close(self):
+        test, theirs = "code/m/backend/src/a.test.ts", "code/m/backend/src/theirs.ts"
+        runs = [check("Type check", 70), check("Lint", 70), ran(test, 70), check("Type check", 90, "failed"), ran(test, 90, "failed")]
+        said, code = self.coded({test: 60, theirs: 80}, runs)
+        self.assertEqual(code, 0, said)
+        # A file both wrote: its time on disk is the other's.
+        for last, closes in ({test: 60}, 0), ({test: 80}, 1):
+            said, code = self.coded({test: 80}, runs, last=last)
+            self.assertEqual(code, closes, said)
+
+    # Guards: 26 test files of our vendors' adapters, in no lane's folder, could never read green.
+    def test_a_vendors_own_test_closes_once_green(self):
+        test = "code/m/vendors/partner.test.ts"
+        files = {test: 60, "code/m/backend/tsconfig.json": 1}
+        for how, closes in (("failed", 1), ("passed", 0)):
+            said, code = self.coded(files, [check("Type check", 70), check("Lint", 70), ran(test, 70, how)])
+            self.assertEqual(code, closes, said)
+
+    def test_a_file_deleted_after_the_types_were_green_reopens_them(self):
+        said, code = self.coded({"code/m/backend/src/a.ts": 0, "code/m/backend/src/theirs.ts": 5}, [check("Type check", 70), check("Lint", 70)])
+        self.assertEqual((code, said.count("not green · ")), (1, 2), said)
+
+    def test_a_tester_or_no_code_leaves_the_close_free(self):
+        plan = {"stages": [{"missions": [{"id": "AA"}, {"id": "AB", "protocol": TOOL.needs.TESTER, "needs": [{"on": "AA"}]}]}]}
+        for files, held in (({"code/m/backend/src/a.test.ts": 60}, plan), ({"knowledge/a.md": 60, ".claude/tools/a.py": 60}, None)):
+            said, code = self.coded(files, [], held)
+            self.assertEqual((code, "not green" in said), (0, False), said)
 
 
 class Helper(unittest.TestCase):

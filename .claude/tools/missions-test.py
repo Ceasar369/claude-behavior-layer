@@ -52,5 +52,16 @@ class Launched(unittest.TestCase):
                          os.path.join(registry.WORK, "10/extra/missions/E6-close.md"))
 
 
+    # Guards: a successor whose mission was lost at the handover, so its checklist was looked for in another file.
+    def test_a_successor_works_what_its_first_session_was_launched_on(self):
+        ask = "Read your mission, .claude/state/sessions/10/extra/missions/E6-close.md, whole. Done when: it holds."
+        first = os.path.join(self.dir, "first.jsonl")
+        with open(first, "w") as f:
+            f.write(said(ask))
+        with mock.patch.object(missions.transcripts, "handed", return_value=[first]):
+            self.assertEqual(missions.launched("05", self.held), os.path.join(registry.WORK, "10/extra/missions/E6-close.md"))
+            self.assertEqual(missions.first_ask("05", self.held), ask)
+
+
 if __name__ == "__main__":
     unittest.main()

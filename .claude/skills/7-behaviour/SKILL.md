@@ -83,7 +83,7 @@ None survives → say "Nothing found".
 
 Otherwise, group the surviving findings into bundles, by the files they touch.
 
-Run `clarify-items`, one item per bundle, five at most per round. The rest wait, in order.
+Run `clarify-items`, one item per bundle. What this run found is their one subject.
 
 Each bundle takes three parts, in plain words, each under its bold label.
 

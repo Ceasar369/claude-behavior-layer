@@ -265,6 +265,15 @@ class APlanHoldingNumbers(World):
         self.assertEqual(engine().letters(with_numbers(p), {"A1"})["B2"], "A")
         self.assertEqual(engine().letter(26), "AA")
 
+    # Guards: a check that crashed on a mission with a need, sat in a wrong stage, too early or too late.
+    def test_a_mission_with_a_need_in_a_wrong_stage_is_told_its_place(self):
+        need = {"on": "A1", "result": "r"}
+        self.stand(plan([mission("A1"), mission("A2", need)], [mission("B1", need)], [mission("C1", need)]))
+        code, said = run("check", NN)
+        self.assertEqual(code, 1)
+        self.assertIn("A2 sits in stage A and needs A1, of stage A. It belongs in stage B.", said)
+        self.assertIn("C1 sits in stage C, and its needs end in stage A. It belongs in stage B.", said)
+
     # Guards: item 125: a new plan's missions named by two letters, never
     # handed out twice, and its stages by number; a plan written before
     # pairs keeping its ids, A1, and its letters until it ends.
@@ -403,6 +412,20 @@ class APlanHoldingNumbers(World):
         nine = [mission(f"A{c}", files=2) for c in "ABCDEFGHI"]
         self.assertEqual(engine().faults(plan(nine, [mission("BA", on, files=4)]), NN), [])
 
+    # Guards: one session's whole area, 142 files, refused until cut; two areas refused as a stage short of nine.
+    def test_a_checklist_mission_passes_its_files_and_a_stage_of_areas_its_width(self):
+        area = mission("AA", files=142, checklist=True)
+        p = plan([area, mission("AB", files=12, checklist=True)],
+                 [mission("BA", {"on": "AA", "result": "its code, to document"}, files=9)])
+        self.assertEqual(engine().faults(p, NN), [])
+        self.assertEqual(engine().uneven(p["stages"][0]["missions"]), (0, 0, [], ""))
+        # A builder without the mark is refused: every tool would read it as a small mission.
+        self.assertEqual(engine().faults(plan([mission("AA", files=12, protocol="protocol-a-server-mission")]), NN),
+                         ["AA builds, and its plan lacks the mark. One session builds each whole area: `checklist`, true."])
+        # Beside it, a mission that only tests still takes 40 at most.
+        p["stages"][0]["missions"].append(mission("AC", files=41))
+        self.assertTrue(engine().faults(p, NN)[0].startswith("AC writes 41 files, past 40."))
+
     # Guards: a plan waiting on shared files, no
     # function both rewrote; a result naming a path alone hid the same wait.
     def test_a_file_need_names_a_function_its_file_holds(self):
@@ -410,7 +433,7 @@ class APlanHoldingNumbers(World):
         p = plan([mission("A1")], [mission("B1", need)], seams=[])
         self.assertEqual(engine().faults(p, NN), [
             "B1's need on A1 names never_held_here, and .claude/lib/needs.py never holds it. "
-            "Way through: a seam mission, as team-stages lays out, or no need."])
+            "Way through: one mission when both build, a seam when neither does, or no need."])
         need["both"] = "the function `faults`"
         self.assertEqual(engine().faults(p, NN), [])
         missions_of(p)["B1"]["needs"] = [{"on": "A1", "result": "`code/api/src/search.ts`"}]
@@ -504,7 +527,7 @@ class ATester(World):
         p = plan([ran(mission("AA", files=4, protocol=self.SERVER), RUNS),
                   ran(mission("AB", files=30, protocol=self.SCREENS), {**RUNS, "session": "12", "title": "12-other-work"}),
                   mission("AC", on("AA"), on("AB"), files=0, protocol=self.TESTER)],
-                 [mission("BA", {"on": "AC", "result": "stage 1, green"}, files=5, protocol=self.SERVER)])
+                 [mission("BA", {"on": "AC", "result": "stage 1, green"}, files=5, protocol=self.SERVER, checklist=True)])
         for k, m in missions_of(p).items():
             m["file"] = os.path.join(self.w.work, NN, "missions", f"{k}-work.md")
             self.w.put(NN, f"missions/{k}-work.md", f"# {k}\n")
@@ -555,6 +578,35 @@ class ATester(World):
         self.assertTrue(got[0].startswith("AA names protocol-a-phone-check, and no mission protocol wears that name."), got)
         self.assertIn(self.SCREENS, got[0])
         self.assertEqual(got[1], "AB tests a stage, and names no mission it tests.")
+
+    # Guards: my next thinking launched before the ruling it stands on, or held until that session stops.
+    def test_a_mission_waiting_on_my_ruling_is_ready_once_i_made_it_the_session_still_running(self):
+        ruling = "Who sees the draft is settled."
+        thinks = {"protocol": plans.THINKING, "files": 0}
+        p = plan([ran(mission("AA", **thinks), RUNS)], [mission("BA", {"on": "AA", "ruling": ruling}, **thinks)])
+        self.stand(p)
+        for k in ("AA", "BA"):
+            self.w.put(NN, f"missions/{k}-work.md", f"# {k}\n")
+            missions_of(p)[k]["file"] = os.path.join(self.w.work, NN, "missions", f"{k}-work.md")
+        self.stand(p)
+        marks = lambda seen, kept: self.w.put(NN, "missions/AA-objectives.md",
+                                              f"- [{kept}] How long we keep it is settled.\n- [{seen}] {ruling}\n  Yours: my agree\n")
+        marks(" ", "x")
+        self.assertEqual(run("check", NN), (0, f"Session {NN}'s plan names every need.\n"))
+        self.assertEqual(engine().letters(p), {"AA": "1", "BA": "2"})
+        self.assertEqual(engine().waits(p, "BA", set(), set(), []), ["AA has not settled: Who sees the draft is settled"])
+        self.assertEqual(engine().waits(p, "BA", {"AA"}, {"AA"}, []), ["AA has not settled: Who sees the draft is settled"])
+        marks("x", " ")
+        self.assertEqual(engine().ready(p, set(), set(), []), ["BA"])
+        # A ruling its objectives never hold could never lift.
+        missions_of(p)["BA"]["needs"][0]["ruling"] = "Who sees it is settled."
+        self.assertIn("BA waits on a ruling AA's objectives never hold", engine().faults(p, NN)[0])
+        # A session with no objectives file: my word lifts it.
+        os.remove(os.path.join(self.w.work, NN, "missions", "AA-objectives.md"))
+        self.stand(p)
+        self.assertEqual(engine().faults(p, NN), [])
+        self.assertEqual(run("lift", NN, "BA", "AA")[0], 0)
+        self.assertNotIn("needs", missions_of(self.disk())["BA"])
 
 
 if __name__ == "__main__":

@@ -21,7 +21,7 @@ ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)
 FOLDER = os.path.join(ROOT, ".claude", "state", "show")
 ORDER = os.path.join(FOLDER, "order.json")
 # The rail's tools, as home's TOOLS names them.
-TOOLS = ("skills", "system", "agenda", "launch", "prototypes", "files", "library", "almanac", "walks", "walks-hunt", "groups")
+TOOLS = ("skills", "system", "agenda", "launch", "prototypes", "files", "library", "almanac", "walks", "walks-hunt", "walks-mine", "groups")
 # A session's tab kinds, and its team tab.
 KINDS = (*page.TAB_KINDS, "plan")
 TARGET = re.compile(r"(\d{2})(?::([a-z]+))?")

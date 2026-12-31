@@ -27,6 +27,8 @@ RED = "The almanac is published, but its tests read red:"
 # A failed test's line in the runner's output, and a path its failure names.
 NOT_OK = re.compile(r"^not ok \d+ - (.+)$")
 PATH = re.compile(r"[\w@.-]+(?:/[\w@.-]+)+\.\w+")
+# A drawing's own check, code/almanac/test/flows.test.ts's: red, its drawing is out of date, and the redraw mends it.
+DRAWING = " fits the format"
 # Where a path a failure names is read from: the project's root, then the almanac's flows.
 FROM = ("", FOLDER + "flows/")
 
@@ -74,7 +76,9 @@ def said(event: dict, run=subprocess.run) -> str:
     if not any(path.startswith(FOLDER) for path in event.get("paths", [])):
         return ""
     failed, reds = tests(run)
-    named = "".join(f"\nred · {name}" + "".join(f"\nfile · {path}" for path in files) for name, files in reds)
+    # hooks/8-ship.py types each red named here to its files' writer. A drawing's is counted alone.
+    named = "".join(f"\nred · {name}" + "".join(f"\nfile · {path}" for path in files)
+                    for name, files in reds if DRAWING not in name)
     r = run(PUBLISH, cwd=ROOT, capture_output=True, text=True)
     lines = [x.strip() for x in f"{r.stdout or ''}\n{r.stderr or ''}".splitlines() if x.strip()]
     if r.returncode != 0:

@@ -9,6 +9,8 @@ Run by: `session-helper`, `session-new`, `team-mission`.
 
 Every ruling the work needs is made. Work still holding a choice is never swarmed.
 
+Nor is building whose pieces touch: two that write one file, or need each other's result, are one session's, as [[the-hand-over|The Hand-Over]] rules.
+
 ## Why sessions, not subagents
 
 Subagents share their session's number, so its ports. Their browser tests run one at a time.
@@ -17,7 +19,7 @@ Each session takes its own ports, as [[the-coding-axioms|The Coding Axioms]] rul
 
 ## The steps, in order
 
-1. **Split the work into pieces.** No two pieces write one file. Two that must, run one after the other.
+1. **Split the work into pieces.** No two pieces write one file.
 2. **Brief each piece.** One target, the files it writes, and its finish: `.claude/moments/writing.md`, "Writing for another reader". The brief lists each subagent's exact edits.
 3. **Launch through the skill that already launches.** A helper through `session-helper`, of its swarmed kind. A mission through its plan's launch page, on the model that kind names.
 4. **Each session spreads its piece over subagents.** Each subagent takes one exact list.

@@ -13,9 +13,13 @@ spec = importlib.util.spec_from_file_location("launch_tool_test", os.path.join(H
 tool = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(tool)
 import launch  # noqa: E402  lib/launch.py, which the tool put in reach
+import heavy  # noqa: E402
 import needs  # noqa: E402
 import prototypes  # noqa: E402
 import registry  # noqa: E402
+
+# No launch here waits on this Mac's real test line.
+heavy.queued = lambda: 0
 
 
 class Refusals(unittest.TestCase):
@@ -80,6 +84,38 @@ class Refusals(unittest.TestCase):
                     self.assertEqual(launches(words), tool.ADVISOR_REFUSED, words)
                     self.assertEqual(launches(words, "help"), tool.ADVISOR_REFUSED, words)
 
+    # Guards: a line another session typed read as my asking, and a builder starting on a full test line.
+    def test_a_line_another_session_typed_is_never_my_words_asking_a_launch(self):
+        import typist
+        with tempfile.TemporaryDirectory() as top:
+            work, said = os.path.join(top, "sessions"), os.path.join(top, "05.jsonl")
+            os.makedirs(os.path.join(work, "05"))
+            with open(os.path.join(work, "05", "record.json"), "w") as f:
+                json.dump({"claimed": ""}, f)
+            with mock.patch.object(registry, "WORK", work), \
+                    mock.patch.object(registry, "entries", lambda: {"05": {"transcript": said}}):
+                typist.note("05", "Launch two builders for the themes page.", "07")
+                for words, want in (("Launch two builders for the themes page.", False), ("Launch a builder.", True),
+                                    ("Which rows are clear?", False), ("/session-new fix the themes page", True),
+                                    ("Launch a writer.", True), ("Have a new session fix it.", True),
+                                    ("launch the two missions", True), ("Don't start a session.", False)):
+                    with open(said, "a") as f:
+                        f.write(json.dumps({"type": "user", "timestamp": "2099-12-01T10:00:00.000Z",
+                                            "message": {"content": words}}) + "\n")
+                    self.assertEqual(tool.wanted("05"), want, words)
+
+    # Guards: a team lead, a session I think with, a successor or a test pane held as a builder is.
+    def test_only_a_new_builder_waits_on_the_test_line(self):
+        for row, want in (({"message": "Read your mission, then work it."}, True),
+                          ({"message": "Fix it.", "work": "Code: edits spelled out"}, True),
+                          ({"message": "Build the docs.", "for": "help"}, True),
+                          ({"message": "Fix it.", "for": "me"}, False), ({"message": "Try it.", "for": "test"}, False),
+                          ({"message": "Look.", "work": "A lookup"}, False), ({"message": "/team-drive take 05"}, False),
+                          ({"message": "/1-team"}, False), ({"message": "/team-drive itself Fix it."}, True), ({"message": "Go on.", "clone": "05"}, False),
+                          ({"message": "First, run the skill `0-session` with exactly `05 keep`."}, False),
+                          ({"kind": "browser", "site": 7204, "message": "x"}, False)):
+            self.assertEqual(launch.builds(row), want, row)
+
     # Guards: a session driving itself with nobody following it, its finish never told.
     def test_a_session_driving_itself_is_followed_by_the_advisor_that_launched_it(self):
         taken = []
@@ -93,16 +129,16 @@ class Refusals(unittest.TestCase):
     # Guards: a clear fix row waiting on my press until morning, my advisor's
     # launch refused; a night launch with no goodnight, or saying push when my goodnight never did.
     def test_my_advisor_launches_a_clear_row_at_night_only_after_my_goodnight(self):
-        with tempfile.TemporaryDirectory() as top:
-            said = os.path.join(top, "01.jsonl")
-
-            def mine(words: str) -> None:
-                with open(said, "a") as f:
-                    f.write(json.dumps({"type": "user", "message": {"content": words}}) + "\n")
+        with tempfile.TemporaryDirectory() as top, \
+                mock.patch.object(registry, "WORK", os.path.join(top, "sessions")):
+            registry.write_whole(os.path.join(registry.folder("07"), registry.RECORD),
+                                 json.dumps({"number": "07", "claimed": "2026-01-01T00:00:00"}))
+            # Said to any session: my advisor hears it all the same.
+            mine = lambda words: tool.night.hear("07", words)
 
             def night(message: str = "Fix the export. Done when: a save prints no refusal.") -> str:
                 return tool.refusal("01-advisor", "session", "night", "01", message)
-            with mock.patch.object(registry, "entries", lambda: {"01": {"transcript": said}}):
+            with mock.patch.object(registry, "entries", dict), mock.patch.object(registry, "claude_records", dict):
                 mine("Which rows are clear?")
                 self.assertEqual(night(), tool.NIGHT_REFUSED)
                 mine("I don't go to sleep yet.")
@@ -250,6 +286,118 @@ class PlannedSeat(unittest.TestCase):
             self.assertFalse([n for n in launch.free(by="40", name="40 mission writer") if n[0] == "4"])
             self.assertEqual(launch.free(by="40", name="search totals")[0], "42")
             self.assertEqual(launch.free(by="40", name="40 try one")[0], "42")
+
+
+class TwoSeats(unittest.TestCase):
+    """No session runs: 01, my advisor's seat, and 02, my behaviour lead's, are both free."""
+
+    def test_no_unnamed_launch_takes_my_two_seats(self):
+        import contextlib
+        import io
+        import sys
+        import page
+        import prototype_ask
+        lp = page.tool("launch-page")
+        with tempfile.TemporaryDirectory() as top, contextlib.ExitStack() as stack:
+            for target, name, value in ((registry, "WORK", top), (registry, "entries", lambda: {}),
+                                        (registry, "claude_records", lambda *a, **k: {}),
+                                        (launch.panes, "me", lambda: "P"), (launch.panes, "numbers", lambda: {}),
+                                        (launch.ais, "build_copy", lambda n: os.path.join(top, f"build-{n}")),
+                                        (launch, "problems", lambda rows: []), (launch, "place", lambda *a: "PANE"),
+                                        (launch, "start", lambda *a: None), (launch, "arrive", lambda *a: True),
+                                        (tool, "off_chart", lambda *a: ""), (prototype_ask.iterm, "tree", lambda: [])):
+                stack.enter_context(mock.patch.object(target, name, value))
+
+            def launched(*flags: str) -> str:
+                out = io.StringIO()
+                with mock.patch.object(sys, "argv", ["launch.py", "session", "--name", "themes", *flags]), \
+                        contextlib.redirect_stdout(out):
+                    tool.main()
+                registry.release(out.getvalue().split()[-1])
+                return out.getvalue().split()[-1]
+            rows = [{"uid": 1, "name": "themes"}, {"uid": 2, "name": "docs"}]
+            launch.fill(rows, lp.free("50", rows), ("N1", "N1"), [], "50")
+            drawer = prototype_ask.seat("themes")["n"]
+            registry.release(drawer)
+            got = {"launch.py": launched(), "a launch page": rows[0]["n"], "a drawer": drawer}
+            print("no number named:", got)
+            self.assertEqual(got, {"launch.py": "03", "a launch page": "03", "a drawer": "03"})
+            self.assertEqual(rows[1]["n"], "04")
+            # A driver's launches count up from its own number, then round: never onto either seat.
+            with mock.patch.object(launch, "driver", lambda n: True):
+                self.assertFalse({"01", "02"} & set(launch.free(by="50")))
+            # A number my own words name still wins.
+            self.assertEqual(launched("--number", "2"), "02")
+
+
+class DrawerSeat(unittest.TestCase):
+    """Session 10 leads a team: 11 works its mission AL, and AM, "partner page", waits. 11's launches go through the tools."""
+
+    def setUp(self):
+        import page
+        import prototype_ask
+        self.ask, self.page = prototype_ask, page.tool("launch-page")
+        top = tempfile.TemporaryDirectory()
+        self.addCleanup(top.cleanup)
+        self.top = top.name
+        held = {n: {"number": n, "session_id": f"s{n}", "title": f"{n}-seat"} for n in ("10", "11")}
+        for target, name, value in ((registry, "WORK", self.top), (registry, "entries", lambda: held),
+                                    (registry, "claude_records", lambda *a, **k: {"s10": {"pid": 10}, "s11": {"pid": 11}}),
+                                    (launch.panes, "me", lambda: "P"), (launch.panes, "numbers", lambda: {"P": "11"}),
+                                    (launch.ais, "build_copy", lambda n: os.path.join(self.top, f"build-{n}")),
+                                    (launch, "problems", lambda rows: []), (launch, "place", lambda *a: "PANE"),
+                                    (launch, "start", lambda *a: None), (launch, "arrive", lambda *a: True),
+                                    (tool, "off_chart", lambda *a: ""), (prototype_ask.iterm, "tree", lambda: [])):
+            p = mock.patch.object(target, name, value)
+            p.start()
+            self.addCleanup(p.stop)
+        os.makedirs(registry.folder("10"))
+        with open(os.path.join(registry.folder("10"), "stages.json"), "w") as f:
+            json.dump({"stages": [{"missions": [{"id": "AL", "name": "web console"},
+                                                {"id": "AM", "name": "partner page"}]}]}, f)
+
+    def launched(self, name: str, *flags: str) -> str:
+        """The number launch.py gives, still held once it returns, as a launch beside the next one is."""
+        import contextlib
+        import io
+        import sys
+        out = io.StringIO()
+        with mock.patch.object(sys, "argv", ["launch.py", "session", "--name", name, *flags]), \
+                contextlib.redirect_stdout(out):
+            tool.main()
+        return out.getvalue().split()[1]
+
+    RECIPE = "Draw g1. Read `knowledge/0010-playbook/0014-prototyping/prototyping-protocols/protocol-the-prototyping-recipe.md`, whole."
+
+    # Guards: two sessions a team's mission opened to draw for it taking 13 and 15, four of that team's nine numbers drawing.
+    def test_a_drawer_sits_outside_every_team_whatever_opens_it(self):
+        on_page = [{"uid": 1, "name": "themes", "message": self.RECIPE}]
+        got = {"its work, on Codex": self.launched("console screens", "--work", "A prototype round"),
+               "its message, named as a mission": self.launched("partner page", "--ai", "codex", "--message", self.RECIPE),
+               "Claude": self.launched("themes look", "--work", "A prototype session")}
+        launch.fill(on_page, self.page.free("11", on_page), ("N1", "N1"), [], "11")
+        got["a launch page"] = on_page[0]["n"]
+        got["prototype.py ask"] = self.ask.seat("themes", "")["n"]
+        print("a drawer session 11 opens:", got)
+        self.assertEqual(list(got.values()), ["03", "04", "05", "06", "06"])
+        # 06 is held by the last. A closed session's copy of my code stands under 07: a drawer makes its own.
+        os.makedirs(os.path.join(self.top, "build-07"))
+        rest = [self.launched("themes", "--work", "A prototype round") for _ in range(3)]
+        print("then, 07's old copy standing:", rest)
+        self.assertEqual(rest, ["08", "09", "20"])
+
+    def test_a_mission_its_helper_its_writer_and_a_number_i_name_keep_what_they_take(self):
+        mission = "Read your mission, .claude/state/sessions/10/missions/AM-partner.md, whole. It names " + self.RECIPE
+        got = {"a mission": self.launched("partner page", "--work", "A prototype session", "--message", mission),
+               "its helper": self.launched("AL helper look", "--for", "help", "--message", self.RECIPE),
+               "its writer": self.launched("10 mission writer", "--message", "/team-mission 10"),
+               "a number I name": self.launched("themes", "--work", "A prototype round", "--number", "17")}
+        print("kept:", got)
+        self.assertEqual(got, {"a mission": "12", "its helper": "13", "its writer": "03", "a number I name": "17"})
+
+    # Guards: a drawer refused on a held number told to take one of its team's.
+    def test_a_drawer_refused_a_held_number_is_proposed_one_outside_its_team(self):
+        self.assertIn("launching it as 03", tool.held_seat("11", "11", {"work": "A prototype round"}))
 
 
 class WinnerHeld(unittest.TestCase):

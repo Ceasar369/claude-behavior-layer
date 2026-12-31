@@ -99,7 +99,7 @@ Every control sits in the top row, none overlapping. First, top left: All protot
 
 One panel, on the left, always holds its two tabs: Review and Edit. It opens on Review; pinning a part opens it on Edit. Review holds the variations, then my messages under them: each scrolls alone, its scrollbar shown only while it runs past its edge. The divider between them moves from a quarter to three quarters of the tab's height. Edit holds the edit panel, then the pointed parts, the same way. The frames keep the stage's whole height. A card's round press picks.
 
-The page in the frame moves by its own buttons alone. Each generation keeps its own steps. A person's steps may cross several flows.
+The page in the frame moves by its own buttons, and by its links to a page the round holds. A link to any other says it is not drawn. A round of several pages holds a row for each on its card: a press opens it. Each generation keeps its own steps. A person's steps may cross several flows.
 
 Each message says To whom, as the rail's own squares, From which drawings, and my words. No drawing named → each session improves its own. A plus adds another running session, or opens my launch page. The session that drew the round in view is lit alone. Each drawing wears its session's number and its company's icon.
 

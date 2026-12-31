@@ -73,6 +73,11 @@ class Seats(unittest.TestCase):
             with open(os.path.join(registry.folder(n), registry.RECORD), "w") as f:
                 json.dump(rec, f)
 
+    def wave(self, nn, k):
+        os.makedirs(os.path.join(registry.folder(nn), registry.WAVES), exist_ok=True)
+        with open(os.path.join(registry.folder(nn), registry.WAVES, f"wave-{k}.md"), "w") as f:
+            f.write("sent:\n\n## 1 · An item\n")
+
     def claim(self, nn, sid):
         """Another session claims NN: its record, written as a claim writes it."""
         self.held[nn] = {**self.held[nn], "session_id": sid}
@@ -124,11 +129,6 @@ class WaitTest(Seats):
                 patch.dict(os.environ, {"CLAUDE_CODE_SESSION_ID": SID["01"]}), redirect_stdout(out):
             wait_tool.seat_main("01", SID["01"], 0)
         return out.getvalue()
-
-    def wave(self, nn, k):
-        os.makedirs(os.path.join(registry.folder(nn), registry.WAVES), exist_ok=True)
-        with open(os.path.join(registry.folder(nn), registry.WAVES, f"wave-{k}.md"), "w") as f:
-            f.write("sent:\n\n## 1 · An item\n")
 
     # Guards: Wave 13, item 41, S15: a waves follow stayed silent on a Ruling asked in chat, with no wave.
     def test_a_waves_follow_wakes_on_a_move_asking_me_and_only_on_one(self):
@@ -552,10 +552,10 @@ class DrivenFinishTest(Seats):
         tied()
         with patch.object(drive, "state", return_value="running"):
             self.assertTrue(self.finished(ask).startswith(woke))
-            # I talk with it myself → its ask is mine, even there.
-            tied()
-            with patch.object(typist, "talking", return_value=True):
-                self.assertTrue(self.finished(ask).startswith(quiet))
+        # I talk with it myself → its ask is mine, and its driver still hears it.
+        tied()
+        with patch.object(drive, "state", return_value="running"), patch.object(typist, "talking", return_value=True):
+            self.assertTrue(self.finished(ask).startswith(woke))
         # A work session, and a team's lead, launched with no word of mine in it → their driver, unless I talk there.
         tied(with_me=False)
         self.assertTrue(self.finished(ask).startswith(woke))
@@ -570,6 +570,27 @@ class DrivenFinishTest(Seats):
         with patch.object(successor, "due", return_value=(61, 60, True)):
             self.assertTrue(self.finished(ask).startswith(woke))
             self.assertTrue(self.finished(ask).startswith(quiet))
+
+    # Bug: I typed in a team's session, its next ask never woke its lead, and the lead's list of what waits on me left it out.
+    def test_a_teams_session_i_just_typed_in_wakes_its_lead_on_its_ask_and_a_lone_one_stays_mine(self):
+        import plans
+        ask, mine = "Ruling: lock the member's page.", "its row joins your table"
+        in_team = patch.object(plans, "team", lambda nn: "01" if nn in ("01", "11") else "")
+        # My sentence typed there 40 seconds ago, read from its transcript as the wait reads it.
+        for team, heard in ((in_team, "Woke on 11."), (patch.object(plans, "team", return_value=""), "Woke at its limit")):
+            for move in (ask, "Wait: you lock the member's page first."):
+                with self.subTest(heard, move=move):
+                    fresh(self)
+                    with team, patch.object(registry, "ROOT", self.work.name), patch.object(transcripts, "turns", READ_TURNS):
+                        said = self.finished(move, asked=40)
+                        self.assertTrue(typist.talking("11", "01"))
+                        self.assertTrue(said.startswith(heard), said)
+                        # I alone answer it, heard by its lead or not.
+                        self.assertTrue(follow.mine_to_answer("01", "11", successor.taken("01")["11"]))
+                        self.assertEqual(mine in said, heard == "Woke on 11.", said)
+                        self.wave("11", 1)
+                        self.assertEqual(bool(wait_tool.left_open("01", "11", successor.taken("01")["11"])),
+                                         heard == "Woke on 11.")
 
     # Bug: a lead I had told its launcher to drive asked me, its ask read as mine, and its driver slept.
     def test_a_drive_i_ordered_wakes_its_driver_on_each_ask_always(self):

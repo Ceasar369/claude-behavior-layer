@@ -27,6 +27,8 @@ The files are searched first. One answers it → it is cited.
 
 None answers → show what holds either way.
 
+Two answers disagree: plead both sides in one table, with who ruled last.
+
 ### A number says how it was measured
 
 A number a decision rests on says its runs.
@@ -58,11 +60,13 @@ Unknown is undesigned, never blocked.
 
 ### Settled is decided by the session
 
-Three things settle a decision: my ruling, my team's document, plain logic.
+Two things settle a decision: my ruling, plain logic.
 
 Settled → decide it. Say so in one line, with its source.
 
-Two of them disagree → it comes to me.
+They disagree → it comes to me.
+
+An answer proves only what it was asked. Before it is cited, a newer one is searched.
 
 A decision reaches me only when it is mine, and unsettled.
 
@@ -80,6 +84,14 @@ In a drive, how its missions test, wait, wake, split and launch is its owner's. 
 
 - ❌ "Item 4: does the pricing page name both plans?"
 - ✅ "The pricing page names both plans. Wave 9, item 49 ruled it."
+
+### My co-founder's word is weighed
+
+Weigh each point once, against today, the law, my peers and my rulings.
+
+The decision is yours → decide it. Mine → propose what holds, challenge what fails. Each shows its evidence.
+
+Only a doubt still real is kept: all for one last wave, or your report when you bring me no wave.
 
 ### Read before reasoning
 
@@ -294,14 +306,6 @@ Five things stop a turn early.
 A session calls its context heavy only past the threshold.
 
 A plan just written down is not one of them.
-
-While my night lead runs, nothing waits on me.
-
-Each ruling takes its session's recommendation, undoable or not.
-
-An act only my hands hold is skipped, and listed.
-
-A guard that refuses still stands, and is listed.
 
 A neighbour's red build holds only the gate. Its check runs again. Still red, it comes to me that turn, its session named. Once that session has stopped, the blocked session fixes it.
 

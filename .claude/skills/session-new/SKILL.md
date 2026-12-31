@@ -23,6 +23,8 @@ A launched session gets my words, says back what I asked in a few lines, then st
 
 Default: one session, one message, no brief.
 
+Works of mine that touch are one session's, as `knowledge/0010-playbook/0013-thinking/the-hand-over.md` rules, unless I ask for one each.
+
 ## Step 1 — Take my words
 
 An argument → it is my words.
@@ -71,7 +73,7 @@ My words hand over this session's work too, its findings, its files, or my rulin
 
 One paragraph, as me. `.claude/moments/writing.md` rules its voice, under "Writing for another reader".
 
-A session's holds my words, whole, and what you understood from me, with the context I gave. Its facts are my words. Nothing is read for them. It ends on its finish, as `session-launch` writes one under "Every message", taken from my words. Then: "Say back what you understood in a few lines, then start without waiting for me."
+A session's holds my words, whole, and what you understood from me, with the context I gave. Its facts are my words. Nothing is read for them. It ends on its finish, as `session-launch` writes one under "Every message", taken from my words. Then: "Before any tool, say back in chat what you understood in a few lines, then your criteria: what done well means for this work, five lines at most. Then run the skill `session-checklist`, and start without waiting for me." Only an ask that one lookup or one edit ends goes without the skill, and says "Say back what you understood in a few lines, then start without waiting for me." A report, a review, a test or a document always takes it.
 
 A team's is Step 3's parts.
 
@@ -122,7 +124,7 @@ A wait the brief asks names a file or a step another session makes.
 A session:
 
 ```
-python3 .claude/tools/panes.py say --to NN --line "Read .claude/state/sessions/NN/brief/ whole, 00-read-me.md first. Say back what you understood in a few lines, then start without waiting for me. Done when: <its finish, as Step 5 ends a message>"
+python3 .claude/tools/panes.py say --to NN --line "Read .claude/state/sessions/NN/brief/ whole, 00-read-me.md first. <the say-back line, as Step 5 gives it> Done when: <its finish, as Step 5 ends a message>"
 ```
 
 A team: Step 3's parts, opening with "Read .claude/state/sessions/SS/brief/ whole, 00-read-me.md first."

@@ -13,6 +13,7 @@ import tempfile
 import time
 import urllib.error
 import urllib.request
+from html import escape
 
 sys.path.insert(0, os.path.join(
     os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "lib"))
@@ -113,12 +114,17 @@ def pages(subject: str, addresses: list) -> None:
                 got = ""
             if "<style" not in got:
                 fail(f"1100 drew nothing at {address}.")
-            keep(subject, address.removeprefix("/p/"), "today", got)
+            keep(subject, address.removeprefix("/p/"), "today", placed(got, address))
 
 
 def get(url: str) -> str:
     with urllib.request.urlopen(url, timeout=30) as r:
         return r.read().decode()
+
+
+def placed(html: str, address: str) -> str:
+    """HTML naming its own address, by which frozen-page.tsx finds the page a link of another leads to."""
+    return html.replace("<html", f'<html data-address="{escape(address)}"', 1)
 
 
 def files(port: int, subject: str, css: str) -> str:
@@ -143,7 +149,7 @@ def frozen(port: int, page: str, subject: str) -> str:
         said = re.search(r'\\"message\\":\\"(.*?)\\"', html)
         raise ValueError(said.group(1)[:300] if said else "the page came back empty")
     css = files(port, subject, get(f"http://127.0.0.1:{port}{STYLES}"))
-    return re.sub(r"<link[^>]*stylesheet[^>]*>", lambda _: f"<style>{css}</style>", html, count=1)
+    return placed(re.sub(r"<link[^>]*stylesheet[^>]*>", lambda _: f"<style>{css}</style>", html, count=1), f"/docs/{page}")
 
 
 def waited(port: int, page: str, subject: str, alive=lambda: True) -> str:

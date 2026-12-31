@@ -2,22 +2,29 @@
 """Check a fire takes each mission it launches into its lead's drive, on a made-up sessions folder."""
 # Never a real seat, pane or account: every boot line is caught, never typed.
 
+import contextlib
 import importlib.util
+import io
 import json
 import os
 import sys
 import tempfile
+import time
 import unittest
 from unittest.mock import patch
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, os.path.join(os.path.dirname(HERE), "lib"))
 import accounts  # noqa: E402
+import drive  # noqa: E402
+import heavy  # noqa: E402
 import launch  # noqa: E402
+import needs  # noqa: E402
 import panes  # noqa: E402
 import plans  # noqa: E402
 import registry  # noqa: E402
 import successor  # noqa: E402
+import ties  # noqa: E402
 
 
 def tool(name: str, as_: str):
@@ -63,6 +70,7 @@ class FireTakesTest(unittest.TestCase):
         for p in (patch.object(registry, "ROOT", self.root.name), patch.object(registry, "WORK", work),
                   patch.object(registry, "entries", lambda: dict(self.held)),
                   patch.object(registry, "claude_records", lambda fresh=False: {}),
+                  patch.object(heavy, "LOG", self.line(0)),
                   patch.object(launch.iterm, "tree", lambda: TREE), patch.object(launch.iterm, "name"),
                   patch.object(launch.iterm, "close"),
                   patch.object(page.panes, "pane", lambda *a: ""),
@@ -81,6 +89,17 @@ class FireTakesTest(unittest.TestCase):
         with open(os.path.join(self.team, "stages.json"), "w") as f:
             json.dump({"stages": [{"name": "Stage A", "missions": missions}], "finish": []}, f)
         schedule.plan(LEAD)
+
+    def line(self, n: int) -> str:
+        """The test line's log, N made-up runs waiting in it, one more started, and one gone silent."""
+        path, now = os.path.join(self.root.name, "log"), time.time()
+        at = lambda ago: time.strftime("%Y-%m-%d %H:%M:%S", time.localtime(now - ago))
+        with open(path, "w") as f:
+            f.write(f"{at(600)} · waits for the run ahead of it · session 40, in code/gone\n"
+                    f"{at(30)} · waits for the run ahead of it · session 41, in code/a\n"
+                    f"{at(20)} · starts · session 41, in code/a · memory free 60%\n")
+            f.writelines(f"{at(10)} · waits for the {i + 1} runs ahead of it · session {i + 51}, in code/a\n" for i in range(n))
+        return path
 
     def fire(self) -> list:
         lines, _ = schedule.fire(LEAD, page)
@@ -116,6 +135,85 @@ class FireTakesTest(unittest.TestCase):
         booted = self.sessions()
         self.assertNotIn("A1", booted, lines)
         self.assertEqual(sorted(successor.taken(LEAD)), [booted["A2"]], lines)
+
+    # Guards: my lead driving, answering or timing a session I think with myself.
+    def test_a_fire_launches_a_thinking_mission_and_leaves_it_to_me(self):
+        folder = os.path.join(self.root.name, needs.PROTOCOLS)
+        os.makedirs(folder)
+        open(os.path.join(folder, f"{plans.THINKING}.md"), "w").close()
+        plans.change(LEAD, lambda p: p["stages"][0]["missions"][0].update(protocol=plans.THINKING))
+        os.remove(os.path.join(self.team, launch.FILE))
+        schedule.plan(LEAD)
+        row = next(r for r in page.load(LEAD) if r["mission"] == "A1")
+        self.assertTrue(ties.for_me(row["message"]), row)
+        self.assertFalse(launch.builds(row), row)
+        with patch.object(drive, "read", lambda nn: {"drive": "plan", "state": "running", "passed": [], "closed": []}
+                          if nn == LEAD else {}):
+            lines = self.fire()
+            booted = self.sessions()
+            self.assertEqual(sorted(lines), ["A1 launched", "A2 launched"])
+            self.assertEqual(sorted(successor.taken(LEAD)), [booted["A2"]])
+            self.assertEqual(successor.driven_all(self.held), {booted["A2"]: LEAD})
+
+    # Guards: 22 December, sessions waiting 47 hours in all on a test line new builders kept filling.
+    def test_a_fire_waits_while_five_runs_wait_then_goes_at_four_and_my_words_go_at_once(self):
+        self.line(5)
+        seen = []
+
+        def shortens(seconds):
+            seen.append(sorted(self.sessions()))
+            if len(seen) == 3:
+                self.line(4)
+        said = io.StringIO()
+        with patch.object(heavy.time, "sleep", shortens), contextlib.redirect_stderr(said):
+            self.fire()
+        self.assertEqual(seen, [[], [], []])
+        self.assertEqual(sorted(self.sessions()), ["A1", "A2"])
+        self.assertEqual(said.getvalue().splitlines(), [
+            "The launch waits: 5 test runs wait in this Mac's line. It goes by itself once 4 or fewer do. "
+            "Leave this command running."])
+
+        self.doCleanups()
+        self.setUp()
+        self.line(5)
+        talk = os.path.join(self.root.name, "70.jsonl")
+        with open(talk, "w") as f:
+            f.write(json.dumps({"type": "user", "timestamp": "2026-12-01T10:00:00.000Z",
+                                "message": {"content": "Launch two builders for the themes page."}}) + "\n")
+        self.held[LEAD]["transcript"] = talk
+        with patch.dict(os.environ, {"CLAUDE_CODE_SESSION_ID": "sid-70"}), \
+                patch.object(heavy.time, "sleep", side_effect=AssertionError("it waited")):
+            self.fire()
+        self.assertEqual(sorted(self.sessions()), ["A1", "A2"])
+
+    # Guards: my press during a fire's wait refused, failed by the fire's end, or left outside the lead's drive.
+    def test_my_press_during_a_wait_launches_and_a_fire_cut_short_leaves_it_alone(self):
+        self.line(5)
+
+        def presses(seconds):
+            rows = page.load(LEAD)
+            said = page.take_for(LEAD, [""], launch.run)({"act": ["launch"], "rows": [json.dumps(rows)],
+                                                         "seen": [json.dumps([r["uid"] for r in rows])]})
+            self.assertEqual(said, "")
+            self.line(4)
+        with patch.object(schedule.time, "sleep", presses), contextlib.redirect_stderr(io.StringIO()):
+            lines, every = schedule.fire(LEAD, page)
+        self.assertEqual((lines, every), (["A1 launched by your press", "A2 launched by your press"], True))
+        self.assertEqual(sorted(successor.taken(LEAD)), sorted(self.sessions().values()))
+
+        for scheduled, booting in ((True, False), (False, False), (True, True)):
+            self.doCleanups()
+            self.setUp()
+            fd = launch.claim(LEAD) if booting else -1
+            if booting:
+                rows = page.load(LEAD)
+                page.save(LEAD, [{**r, "status": "booting"} for r in rows])
+            with patch.dict(schedule.WAITS, {LEAD: scheduled}):
+                schedule.cut_short(page, LEAD)
+            self.assertEqual(schedule.NEEDS == page.whole(LEAD).get(page.AFTER), scheduled and not booting)
+            self.assertEqual({r.get("status") for r in page.load(LEAD)}, {"booting"} if booting else {None})
+            if booting:
+                os.close(fd)
 
 
 if __name__ == "__main__":

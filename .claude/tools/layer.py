@@ -89,12 +89,25 @@ def settle(before: set) -> list:
     return settled
 
 
+def join(was: str) -> None:
+    """An old copy's history tied to the public one, rewritten since it took it; WAS is the layer as last fetched."""
+    # With no commit in common, git would clash on every file both hold and one changed.
+    if out("merge-base", "HEAD", REF):
+        return
+    # A fetch before this one moved REF already: its log still says where it stood.
+    for sha in [was, *out("log", "-g", "--format=%H", REF).split()]:
+        if sha and (old := out("merge-base", "HEAD", sha)):
+            git("replace", "-f", "--graft", REF, old)
+            return
+
+
 def update() -> str:
     if os.path.exists(os.path.join(ROOT, ".claude", "tools", "export.py")):
         raise Refused("Refused: this project builds the layer. It sends through export.py, and takes no update.")
     if git("status", "--porcelain").stdout.strip():
         raise Refused("Refused: this project holds uncommitted changes. Commit them first, with /8-ship. Nothing was merged.")
     remote()
+    was = out("rev-parse", "-q", "--verify", REF)
     r = git("fetch", REMOTE, "main")
     if r.returncode:
         raise Refused(f"Refused: the public layer could not be fetched. {r.stderr.strip()[-300:]} Nothing was merged.")
@@ -102,6 +115,7 @@ def update() -> str:
     if git("merge-base", "--is-ancestor", REF, "HEAD").returncode == 0:
         return f"Up to date: this project already holds the layer's {sha}.\n" + check()
     before = {p for p in git("ls-tree", "-r", "-z", "--name-only", "HEAD").stdout.split("\0") if p}
+    join(was)
     shared = bool(out("merge-base", "HEAD", REF))
     git("merge", "--no-commit", "--no-ff", *([] if shared else ["--allow-unrelated-histories"]), REF)
     if not out("rev-parse", "-q", "--verify", "MERGE_HEAD"):
@@ -120,9 +134,12 @@ def update() -> str:
 
 def commit(sha: str) -> str:
     """The open merge, committed as the update's own commit."""
+    tip = out("rev-parse", "-q", "--verify", "MERGE_HEAD")
     r = git("commit", "-q", "-F", "-", data=f"Update the layer to {sha}\n\n{project.TRAILER}\n")
     if r.returncode:
         raise Refused(f"Refused: the merge did not commit. {(r.stderr or r.stdout).strip()[-300:]}")
+    # The merge itself holds both histories now: join()'s tie served it alone.
+    git("replace", "-d", tip)
     return f"Updated: this project now holds the layer's {sha}."
 
 
@@ -240,7 +257,8 @@ A project is started from the layer's public repository, and keeps its
 history. So an update is a merge of that repository's main branch, read
 through the remote `layer`, which only fetches: its push address is
 `no-push`, and the one push the public repository takes is the export's,
-from the project that builds it.
+from the project that builds it. A copy older than a rewrite of that
+repository's history is tied to it first, so only what changed is merged.
 
   layer.py update        merge the public layer into this project's branch
   layer.py finish        an update's settled merge, committed, then checked

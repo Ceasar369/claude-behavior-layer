@@ -10,7 +10,7 @@ A team lead plans, writes missions, launches, checks and answers.
 
 ## 3. I rule, it writes
 
-I rule the plan and ship. I answer each session I run myself; one I hand the lead, [[the-stages|The Stages]] rules.
+I rule the plan and ship. I answer each session I run myself, a thinking mission's always; one I hand the lead, [[the-stages|The Stages]] rules.
 
 | Case | Who stops it |
 |---|---|
@@ -51,7 +51,7 @@ A mission's letters are never its session's number. Its session's number attache
 
 ## 8. One writer drafts every mission
 
-The plan's session writes my rulings into one file. One writer session drafts every mission whole from it, stage by stage, outside the team's nine seats. Each names its one protocol, and never retells it: [[mission-protocols-MOC|Mission Protocols]]. A later part's missions wait for their part's turn: [[the-stages|The Stages]], under "A subject in parts". A stage launches once it is written and checked, while the writer writes the next.
+The plan's session writes my rulings into one file. One writer session drafts every mission whole from it, stage by stage, outside the team's nine seats. A lone thinking mission, its lead writes: [[the-stages|The Stages]], under "My next thinking". Each names its one protocol, and never retells it: [[mission-protocols-MOC|Mission Protocols]]. A later part's missions wait for their part's turn: [[the-stages|The Stages]], under "A subject in parts". A stage launches once it is written and checked, while the writer writes the next.
 
 [[protocol-a-mission-goes-out|A Mission Goes Out]] step 4 checks each mission before it launches. A finished session's lessons reach a later mission through its revision.
 

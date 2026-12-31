@@ -516,6 +516,10 @@ def live_tests(procs, seated, lines, done):
             child = todo.pop()
             yield child
             todo.extend(kids[child])
+    # When a run's turn came: its first program's start, none while its own place stands in the line. The log names a
+    # session, never which of its runs, so it never tells this.
+    def began(pid, under):
+        return None if pid in queued else min((utc(procs[k][1]) for k in under), default=None)
     def runs(pid, script):
         cmd = procs[pid][3]
         return first(cmd).lower().startswith("node") and any(w.endswith(script) for w in cmd.split()[1:4])
@@ -553,8 +557,7 @@ def live_tests(procs, seated, lines, done):
             args = rest[2:] if rest[:1] in (["browser"], ["whole"]) else rest[1:]
             if not (label := named(args, folder, deploy)):
                 continue
-            if any(first(procs[k][3]).startswith("node") for k in below(pid)):
-                since = next((a for a, w, _ in reversed(said) if w.startswith("starts") and a >= at - 1), at)
+            if since := began(pid, [k for k in below(pid) if first(procs[k][3]).startswith("node")]):
                 out.append(test(label[1], "running", label[0], owner, at, claude=claude, since=since))
             else:
                 why = waited(said[-1][1], name) if said else "waits to start"
@@ -587,12 +590,12 @@ def live_tests(procs, seated, lines, done):
                 group = "tools" if kind == "outside" else "files" if files else "programs"
                 title = (os.path.relpath(files[0], ROOT) if kind == "outside" and os.path.isabs(files[0])
                          else ", ".join(files) or " ".join(words)) + {"node": AROUND, "outside": OUTSIDE}.get(kind, "")
-            # A check or kept run in the line starts nothing until its turn.
-            newest = next((w for _, w, n, _ in reversed(lines) if n == name), "") if kind in ("kept", "check") else ""
-            if newest.startswith("waits") and not kids[pid]:
+            since = began(pid, kids[pid]) if kind in ("kept", "check") else at
+            if not since:
+                newest = next((w for _, w, n, _ in reversed(lines) if n == name), "")
                 out.append(test(title, "waiting", group, owner, at, asked=at, claude=claude, why=waited(newest, name)))
                 continue
-            out.append(test(title, "running", group, owner, at, since=at, pid=pid, lstart=lstart, around=kind, claude=claude))
+            out.append(test(title, "running", group, owner, at, since=since, pid=pid, lstart=lstart, around=kind, claude=claude))
     return out + copies + live_checks(procs, seated, lines, kinds, queued), names
 
 def live_checks(procs, seated, lines, kinds, queued):

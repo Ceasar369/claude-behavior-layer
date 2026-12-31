@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
-"""Check panes.py say: typed once, its doors kept, and a line reaching a session behind a running call."""
+"""Check panes.py: a pane opens below its launcher, a line is typed once, its doors kept, and a line reaching a session behind a running call."""
 
+import asyncio
 import datetime
 import importlib.util
 import io
@@ -10,6 +11,7 @@ import shutil
 import sys
 import tempfile
 import time
+import types
 import unittest
 from contextlib import ExitStack, redirect_stderr, redirect_stdout
 from unittest.mock import patch
@@ -17,19 +19,30 @@ from unittest.mock import patch
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, os.path.join(os.path.dirname(HERE), "lib"))
 import ais  # noqa: E402
+import heavy  # noqa: E402
+import iterm  # noqa: E402
 import launch  # noqa: E402
+import night  # noqa: E402
 import outside_talk  # noqa: E402
 import panes  # noqa: E402
 import plans  # noqa: E402
 import registry  # noqa: E402
 import sendnow  # noqa: E402
 import successor  # noqa: E402
+import test_panes  # noqa: E402
 import ties  # noqa: E402
 import typist  # noqa: E402
 
-SPEC = importlib.util.spec_from_file_location("panes_tool_test", os.path.join(HERE, "panes.py"))
-TOOL = importlib.util.module_from_spec(SPEC)
-SPEC.loader.exec_module(TOOL)
+
+def loaded(name: str):
+    """One tool of this folder, imported from its file."""
+    spec = importlib.util.spec_from_file_location(f"{name}_tool_panes_test", os.path.join(HERE, f"{name}.py"))
+    tool = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(tool)
+    return tool
+
+
+TOOL, LAUNCH, ITERM = loaded("panes"), loaded("launch"), loaded("iterm")
 
 SID = {n: f"aaaaaaaa-0000-0000-0000-0000000000{n}" for n in ("05", "07", "13", "20", "21", "30")}
 TITLES = {"05": "05-advisor", "07": "07-docs", "13": "13-driver", "20": "20-lead", "21": "21-launched", "30": "30-other"}
@@ -54,9 +67,14 @@ class Say(unittest.TestCase):
                                or True),
                   patch.object(plans, "plan", side_effect=lambda nn: {"stages": [{"missions": []}]}
                                if nn == "20" else {"stages": []}),
-                  patch.object(TOOL.time, "sleep")):
+                  patch.object(TOOL.time, "sleep"),
+                  patch.object(TOOL.prompt_box.iterm, "screen", side_effect=lambda pane: self.drawn(pane))):
             p.start()
             self.addCleanup(p.stop)
+
+    def drawn(self, pane: str) -> list:
+        """A pane's screen; here, one too short to draw its prompt."""
+        return []
 
     def say(self, to: str, line: str, by: str = "", *flags: str) -> tuple:
         """`panes.py say --to TO --line LINE FLAGS`, run by session BY: (stdout, stderr, exit code)."""
@@ -78,6 +96,234 @@ class Say(unittest.TestCase):
         os.makedirs(registry.folder("05"), exist_ok=True)
         with open(os.path.join(registry.folder("05"), "advising.json"), "w") as f:
             json.dump({n: {"title": TITLES[n], "session": SID[n]} for n in numbers}, f)
+
+
+class PlaceTest(unittest.TestCase):
+    def run_tool(self, tool, said: str, *argv: str, split: str = "NEW", why: str = "", queued=lambda: 0) -> tuple:
+        """TOOL run by session 05, whose newest message of mine is SAID, iTerm stubbed: (stdout, stderr, what opened)."""
+        out, err, opened = io.StringIO(), io.StringIO(), []
+        with tempfile.TemporaryDirectory() as top, ExitStack() as stack:
+            path = os.path.join(top, "05.jsonl")
+            with open(path, "w") as f:
+                f.write(json.dumps({"type": "user", "message": {"content": said}}) + "\n")
+
+            def opens(kind, pane):
+                return lambda *a: (opened.append((kind, *a[:2])), iterm.FAILED.__setitem__(0, why), (pane, ""))[-1]
+
+            for p in (patch.dict(os.environ, {"CLAUDE_CODE_SESSION_ID": SID["05"]}), patch.object(registry, "WORK", top),
+                      patch.object(registry, "entries", lambda: {"05": {"number": "05", "session_id": SID["05"],
+                                                                        "transcript": path}}),
+                      patch.object(panes, "me", lambda: "P05"), patch.object(panes, "numbers", lambda: {"P05": "05"}),
+                      patch.object(panes, "settle"), patch.object(panes, "say"), patch.object(time, "sleep"),
+                      patch.object(heavy, "queued", queued), patch.object(launch, "note"), patch.object(launch, "start"),
+                      patch.object(iterm, "find", lambda url: ""), patch.object(iterm, "window_of", lambda p: "W1"),
+                      patch.object(iterm, "split", opens("split", split)), patch.object(iterm, "tab", opens("tab", "TAB")),
+                      patch.object(iterm, "window", opens("window", "WIN")), patch.object(sys, "argv", ["tool", *argv]),
+                      redirect_stdout(out), redirect_stderr(err)):
+                stack.enter_context(p)
+            try:
+                tool.main()
+            except SystemExit as e:
+                err.write(e.code if isinstance(e.code, str) else "")
+        return out.getvalue().strip(), err.getvalue().strip(), opened
+
+    # Guards: seven sessions opened as seven tabs, asked by a session no words of mine told to.
+    def test_a_session_opens_below_and_takes_a_tab_or_a_window_on_my_words_alone(self):
+        browser = ("browser", "--site", "http://localhost:1")
+        for tool, call in ((TOOL, ("boot",)), (TOOL, ("open",)), (LAUNCH, browser)):
+            self.assertEqual(self.run_tool(tool, "Test it.", *call)[2], [("split", "P05", "down")], call)
+            for where in ("tab", "window"):
+                for said in ("Test the skill four times.", "Make sure nothing can open in a tab or in a window.",
+                             "Find first what else opens a pane as a tab or as a window, and leave what I place.", "Never open it in a new tab or a new window.",
+                             "Proven by iTerm's list of tabs and windows once four open below."):
+                    out, err, opened = self.run_tool(tool, said, *call, "--where", where)
+                    self.assertEqual((out, err, opened), ("", panes.ELSEWHERE.format(where), []), (call, said))
+            for said in ("Launch it in a new tab.", "In a separate tab, start a session on themes.", "Launch it as a tab.",
+                         "Open me a new tab for it."):
+                self.assertEqual(self.run_tool(tool, said, *call, "--where", "tab")[0], "TAB", (call, said))
+                self.assertEqual(self.run_tool(tool, said, *call, "--where", "window")[2], [], (call, said))
+
+    # Guards: a builder one session launches starting on a full test line; one I ask in words made to wait.
+    def test_a_sessions_builder_waits_on_five_runs_and_goes_at_four_and_one_my_words_ask_goes_at_once(self):
+        left = []
+
+        def queued():
+            left.pop(0) if len(left) > 1 else None
+            return left[0]
+        call = ("session", "--name", "themes", "--work", "Code: edits spelled out", "--message", "Fix the themes page.")
+        with patch.object(launch, "problems", return_value=[]), patch.object(launch, "free", return_value=["11"]), \
+                patch.object(launch, "arrive", return_value=True), patch.object(launch, "take_row"), \
+                patch.object(registry, "reserve", return_value=True):
+            for said, wait in (("Test it.", True), ("Launch a builder for the themes page.", False)):
+                left[:] = [9, 5, 5, 4] if wait else [9, 5]
+                out, err, opened = self.run_tool(LAUNCH, said, *call, queued=queued)
+                self.assertEqual((out.splitlines()[:2], [kind for kind, *_ in opened]), (["NEW", "11"], ["split"]), err)
+                self.assertEqual(err.count("The launch waits: 5 test runs wait"), int(wait), err)
+                self.assertEqual(left, [4] if wait else [5])
+
+    # Guards: a split iTerm refused printed nothing, so the session tried a tab instead.
+    def test_no_room_below_opens_nothing_and_says_so_in_one_line(self):
+        for tool, call in ((TOOL, ("boot",)), (TOOL, ("open",)), (LAUNCH, ("browser", "--site", "http://localhost:1"))):
+            out, err, opened = self.run_tool(tool, "Test it.", *call, split="",
+                                             why="iterm2.session.SplitPaneException: CANNOT_SPLIT")
+            self.assertEqual((out, err), ("", iterm.NO_ROOM), call)
+            self.assertEqual({kind for kind, *_ in opened}, {"split"}, call)
+
+
+class Refused(Exception):
+    """iTerm's own refusals, as its package raises them."""
+
+
+class Column:
+    """A made-up iTerm: one window, one tab, one column of panes, heights in lines. A pane under 2 lines never splits."""
+
+    def __init__(self, **heights):
+        self.panes = dict(heights)
+
+    def package(self):
+        """The iterm2 package over this column, as tools/iterm.py calls it."""
+        column = self
+
+        class Pane:
+            tab = property(lambda s: s)
+
+            def __init__(self, name):
+                self.session_id, self.preferred_size = name, None
+                self.grid_size = types.SimpleNamespace(width=80, height=column.panes[name])
+
+            async def async_split_pane(self, vertical, before, profile_customizations):
+                high = column.panes[self.session_id]
+                if high < 2:
+                    raise Refused("CANNOT_SPLIT")
+                new, order = f"N{len(column.panes)}", list(column.panes.items())
+                i = [n for n, _ in order].index(self.session_id)
+                order[i:i + 1] = [(self.session_id, high - high // 2), (new, high // 2)]
+                column.panes = dict(order)
+                return Pane(new)
+
+            async def async_update_layout(self):
+                tallest = max((n for n in column.panes if n != self.session_id), key=column.panes.get)
+                gives = min(self.preferred_size[1] - column.panes[self.session_id], column.panes[tallest] - 1)
+                if gives <= 0:
+                    raise Refused("WRONG_TREE")
+                column.panes[tallest] -= gives
+                column.panes[self.session_id] += gives
+
+        async def app(_):
+            return types.SimpleNamespace(
+                current_terminal_window=None, get_session_by_id=lambda p: Pane(p) if p in column.panes else None,
+                get_window_and_tab_for_session=lambda s: (types.SimpleNamespace(window_id="W1"), None))
+
+        return types.SimpleNamespace(async_get_app=app, run_until_complete=lambda run: asyncio.run(run(None)),
+                                     util=types.SimpleNamespace(Size=lambda w, h: (w, h)),
+                                     session=types.SimpleNamespace(SplitPaneException=Refused),
+                                     rpc=types.SimpleNamespace(RPCException=Refused))
+
+
+class RoomTest(unittest.TestCase):
+    def boots(self, column: Column, times: int) -> list:
+        """`panes.py boot`, TIMES in a row from pane P05 of COLUMN: each one's (stdout, stderr)."""
+        def call(*argv):
+            out = io.StringIO()
+            with patch.object(sys, "argv", ["iterm.py", *argv]), redirect_stdout(out):
+                try:
+                    ITERM.main()
+                    iterm.FAILED[0] = ""
+                except Refused as e:
+                    iterm.FAILED[0] = f"iterm2.session.SplitPaneException: {e}"
+            return out.getvalue().strip()
+
+        said = []
+        for _ in range(times):
+            out, err = io.StringIO(), io.StringIO()
+            with patch.dict(sys.modules, {"iterm2": column.package()}), patch.object(iterm, "call", call), \
+                    patch.dict(os.environ, {"CLAUDE_CODE_SESSION_ID": ""}), \
+                    patch.object(panes, "me", lambda: "P05"), patch.object(panes, "settle"), patch.object(panes, "say"), \
+                    patch.object(sys, "argv", ["panes.py", "boot"]), redirect_stdout(out), redirect_stderr(err):
+                try:
+                    TOOL.main()
+                except SystemExit as e:
+                    err.write(str(e.code))
+            said.append((out.getvalue().strip(), err.getvalue().strip()))
+        return said
+
+    # Guards: from a pane with no line to spare, three asks in four opened nothing and said nothing.
+    def test_four_sessions_asked_in_a_row_from_a_small_pane_each_open_below_it(self):
+        column = Column(P00=40, P05=4)
+        self.assertEqual([err for _, err in self.boots(column, 4)], [""] * 4)
+        self.assertEqual(list(column.panes), ["P00", "P05", "N5", "N4", "N3", "N2"])
+        self.assertLess(column.panes["P00"], 40)  # the tall neighbour gave the room
+
+    def test_with_no_room_to_make_the_rest_are_refused_in_one_plain_line(self):
+        column = Column(P00=1, P05=4)
+        said = self.boots(column, 4)
+        opened = [out for out, _ in said if out]
+        self.assertTrue(0 < len(opened) < 4, said)
+        self.assertEqual({err for out, err in said if not out}, {iterm.NO_ROOM})
+        self.assertEqual(len(column.panes), 2 + len(opened))
+
+
+class FourTestPanes(unittest.TestCase):
+    """Session 05, launched by 07, opens test panes through both tools. 30 launched neither. iTerm is stubbed."""
+
+    def setUp(self):
+        top = tempfile.TemporaryDirectory()
+        self.addCleanup(top.cleanup)
+        held = {n: {"number": n, "title": TITLES[n], "session_id": SID[n], "transcript": ""} for n in ("05", "07", "30")}
+        held["05"].update(ties.tie("07", held), title="05-builder")
+        self.pane = "NEW"
+        # Bug: a launch here waited on this Mac's real test line, for as long as it held five runs.
+        for p in (patch.object(heavy, "queued", lambda: 0), patch.object(registry, "WORK", top.name), patch.object(registry, "ROOT", top.name),
+                  patch.object(registry, "entries", lambda: held), patch.object(registry, "claude_records", lambda *a, **k: {}),
+                  patch.object(panes, "me", lambda: "P05"), patch.object(panes, "numbers", lambda: {"P05": "05"}),
+                  patch.object(panes, "open", lambda *a: self.pane), patch.object(panes, "say"),
+                  patch.object(launch, "problems", lambda rows: []), patch.object(launch, "place", lambda *a: self.pane),
+                  patch.object(launch, "start"), patch.object(launch, "arrive", lambda *a: True),
+                  patch.object(LAUNCH, "off_chart", lambda *a: ""), patch.object(LAUNCH, "driven", lambda *a: "Taken.")):
+            p.start()
+            self.addCleanup(p.stop)
+
+    def run_by(self, by: str, tool, *argv: str) -> tuple:
+        """TOOL run by session BY: (stdout, stderr)."""
+        out, err = io.StringIO(), io.StringIO()
+        with patch.dict(os.environ, {"CLAUDE_CODE_SESSION_ID": SID[by]}), patch.object(sys, "argv", ["tool", *argv]), \
+                redirect_stdout(out), redirect_stderr(err):
+            try:
+                tool.main()
+            except SystemExit as e:
+                err.write(e.code if isinstance(e.code, str) else "")
+        return out.getvalue().strip(), err.getvalue().strip()
+
+    # Guards: 65 test sessions opened in two days, 29 of them in one hour, filling my screen.
+    def test_a_fifth_test_pane_is_refused_until_its_launcher_grants_one(self):
+        tested = (LAUNCH, "session", "--name", "try", "--message", "Go.", "--for", "test")
+        # One iTerm never opened counts for nothing.
+        self.pane = ""
+        for call in ((TOOL, "open"), tested):
+            self.run_by("05", *call)
+        self.assertEqual(test_panes.read("05")["opened"], 0)
+        self.pane = "NEW"
+        for call in ((TOOL, "open"), (TOOL, "boot"), tested, tested):
+            self.assertIn("NEW", self.run_by("05", *call)[0], call)
+        for name, call in (("panes.py boot", (TOOL, "boot")), ("panes.py open", (TOOL, "open")), ("launch.py --for test", tested)):
+            out, err = self.run_by("05", *call)
+            self.assertEqual((out, err.count("\n")), ("", 0))
+            self.assertIn("Refused: session 05 opened 4 test panes", err)
+            self.assertIn("ask session 07, your launcher", err)
+            print(f"fifth, {name}: {err}")
+        # The count is no work: left by a session that died, it never holds its number.
+        self.assertEqual((registry.work("05"), registry.files("05")), ([], []))
+        # A pane that is no test, as a helper's, still opens.
+        self.assertIn("NEW", self.run_by("05", *tested[:-1], "help")[0])
+        # Neither itself nor a stranger grants more. Its launcher does.
+        for by in ("05", "30"):
+            self.assertIn("Refused", self.run_by(by, TOOL, "grant", "--to", "05", "--more", "2")[1])
+        print("grant by 07:", self.run_by("07", TOOL, "grant", "--to", "05", "--more", "2")[0])
+        for name, call in (("panes.py boot", (TOOL, "boot")), ("launch.py --for test", tested)):
+            out, err = self.run_by("05", *call)
+            self.assertEqual((out.split()[0], err), ("NEW", ""))
+            print(f"granted, {name}: opened {' '.join(out.split())}")
+        self.assertIn("Refused: session 05 opened 6 test panes", self.run_by("05", TOOL, "boot")[1])
 
 
 class BusyTest(Say):
@@ -116,7 +362,7 @@ class AdvisedTest(Say):
     def test_my_words_naming_an_advised_lead_open_it_and_its_advisor_hears(self):
         self.advise("20")
         mine, line = "Tell session 20 to launch stage B.", "Launch stage B."
-        with patch.object(panes, "mine_in", side_effect=lambda nn, held: [(mine, "2026", mine)] if nn == "30" else []):
+        with patch.object(panes, "mine_in", side_effect=lambda nn, held, until="": [(mine, "2026", mine)] if nn == "30" else []):
             self.assertEqual(self.say("20", line, by="30")[2], 0)
         self.assertEqual(self.typed, [("P20", line), ("P05", f"Session 30 typed into session 20, on my word: {line}")])
 
@@ -142,7 +388,7 @@ class AdvisedTest(Say):
         self.assertEqual(self.say("07", "Session 20, my team's lead, asks what no rule settles.", by="20")[2], 0)
 
 
-class DoorTest(Say):
+class Lines(Say):
     """One session types into another. Each transcript holds lines of mine, minutes ago."""
 
     def setUp(self):
@@ -167,6 +413,10 @@ class DoorTest(Say):
         with open(os.path.join(registry.folder("07"), "waves", "wave-1.md"), "w") as f:
             f.write(f"# Wave 1\nsent: {sent}\n\n## 1 · Yes. Keep it.\nquestion: Keep it?\nagree:\nfeedback:\n")
 
+
+class DoorTest(Lines):
+    """What the door refuses, and lets by."""
+
     # Guards: a session drafted another's answer while that one's wave waited on my page.
     def test_a_waiting_wave_refuses_a_typed_line_but_send_and_stop(self):
         self.wave()
@@ -178,35 +428,24 @@ class DoorTest(Say):
         # Send's own line, a stop, and a line from outside any session, as my buttons type, pass.
         for line, by in (("/clarify-items", "30"), ("/9-stop", "30"), ("Item 1: agree.", "")):
             self.assertEqual(self.say("07", line, by=by)[2], 0, line)
+        # My goodnight passed on goes too, and only while my night runs.
+        self.assertEqual(self.say("07", "I go to sleep.", by="30")[2], 1)
+        with patch.object(night, "goodnight", return_value={"said": "Goodnight."}):
+            self.assertEqual(self.say("07", "I go to sleep.", by="30")[2], 0)
         # Sent, the wave holds nothing.
         self.wave(sent="yes")
         self.assertEqual(self.say("07", "Item 1: agree.", by="30")[2], 0)
 
-    # Guards: a session involved another while I worked with that one.
-    def test_a_session_i_typed_into_lately_is_refused_unless_driven_or_named(self):
-        self.mine("07", [(5, "Rename the field to amount.")])
-        out, err, code = self.say("07", "Check the field name.", by="30")
-        self.assertEqual((code, self.typed), (1, []))
-        self.assertIn("within 30 minutes", err)
-        self.assertIn('"Send to session 07."', err)
-        # Its driver types into it.
-        successor.take("13", ["07"])
-        self.assertEqual(self.say("07", "Check the field name.", by="13")[2], 0)
-        # My newest message to the sender names it.
-        self.mine("30", [(1, "Ask session 07 for its field name.")])
-        self.assertEqual(self.say("07", "Tell me your field name. Which is it?", by="30")[2], 0)
-        # Lines I had asked for were refused: the session's own reply, and a record the
-        # harness adds, read as my newest message.
-        with open(self.held["30"]["transcript"], "a") as f:
-            f.write(json.dumps({"type": "assistant", "message": {"content": [{"type": "text", "text": "Typing it."}]},
-                                "timestamp": datetime.datetime.now(datetime.timezone.utc).isoformat()}) + "\n")
-            f.write(json.dumps({"type": "api-request-blob",
-                                "message": {"content": "Concise output style is active."}}) + "\n")
-        self.assertEqual(self.say("07", "Tell me your field name. Which is it?", by="30")[2], 0)
-        # My line there, past 30 minutes, holds nothing.
-        self.mine("30", [])
-        self.mine("07", [(45, "Rename the field to amount.")])
-        self.assertEqual(self.say("07", "Check the field name.", by="30")[2], 0)
+    # Guards: 16 messages in two days came back to me as drafts to carry, as I had typed there lately.
+    def test_a_session_i_typed_into_a_minute_ago_is_typed_into_at_once(self):
+        self.mine("07", [(1, "Rename the field to count.")])
+        self.assertEqual(self.say("07", "Check the field name.", by="30")[1:], ("", 0))
+        self.assertEqual(self.typed, [("P07", "Check the field name.")])
+        # A mission meets its own lead's waiting wave all the same.
+        successor.take("07", ["21"])
+        self.wave()
+        self.assertIn("wave 1 waits on my page", self.say("07", "Session 21 asks: may I mend the tool?", by="21")[1])
+        self.assertEqual(len(self.typed), 1)
 
     def opened(self, nn: str, ai: str, by: str):
         """Session BY's launch page opens seat NN on AI, which reads its first message; returns what hands it a line."""
@@ -245,32 +484,17 @@ class DoorTest(Say):
             reads(f.read().strip())
         return reads
 
-    # Guards: a session refused its own Codex drawer, whose launch message, riding its start command, read as mine.
-    def test_a_session_types_into_the_outside_ai_it_launched(self):
-        for nn, ai in (("09", "codex-1"), ("14", "gemini-1")):
-            with self.subTest(ai):
-                self.opened(nn, ai, "30")
-                out, err, code = self.say(nn, "The step opens as another screen now. Read the brief again.", by="30")
-                self.assertEqual((err, code), ("", 0))
-
-    # Guards: a kept line read as mine: the door reads a conversation twice, and the first reading used it up.
-    def test_a_line_kept_as_anothers_never_holds_a_claude_session(self):
-        typist.note("07", "Read your mission.", "30")
-        self.mine("07", [(0, "Read your mission.")])
-        self.assertEqual(self.say("07", "Check the field name.", by="30")[1:], ("", 0))
-
-    # Guards: a launch message kept as its launcher's hiding a line I then type there by hand.
-    def test_a_line_i_type_by_hand_into_an_outside_ai_holds_it(self):
+    # Guards: a launch message, riding an outside AI's start command, read as mine, or hiding a line I then type there.
+    def test_only_what_i_type_by_hand_into_an_outside_ai_reads_as_mine(self):
         for nn, ai in (("09", "codex-1"), ("14", "gemini-1")):
             with self.subTest(ai):
                 reads = self.opened(nn, ai, "30")
                 typist.note(nn, "Draw the phone too.", "30")
                 reads("Draw the phone too.")
-                self.assertEqual(self.say(nn, "Read the brief again.", by="30")[2], 0)
+                self.assertEqual([words for words, _, _ in panes.mine_in(nn, self.held)], [])
                 reads("Make the step wider.")
-                out, err, code = self.say(nn, "Read the brief again.", by="30")
-                self.assertEqual(code, 1)
-                self.assertIn(f"Refused: I typed into session {nn} within 30 minutes", err)
+                self.assertEqual([words for words, _, _ in panes.mine_in(nn, self.held)], ["Make the step wider."])
+                self.assertEqual(self.say(nn, "Read the brief again.", by="30")[1:], ("", 0))
 
     # Guards: about 35 launches and messages a day refused over their wording alone.
     def test_wording_refuses_no_line(self):
@@ -278,15 +502,14 @@ class DoorTest(Say):
         for line in ("Go on with your work.", "Session 07 and 13 both wait.", "I expect session 07 to finish both."):
             self.assertEqual(self.say("07", line, by="30")[2], 0, line)
         self.assertEqual(self.say("07", "Then halt.", by="30")[2], 1)
-        # "Send it", naming no session, sends the draft shown before it, past a wave and my own typing.
+        # "Send it", naming no session, sends the draft shown before it, past a wave.
         self.wave()
-        self.mine("07", [(5, "Rename the field to amount.")])
         self.mine("30", [(1, "Send it.")])
         self.assertEqual(self.say("07", "Check the field name.", by="30")[2], 0)
 
     # Guards: my yes to a Ruling telling a session was refused, and the session drafted instead of sending.
     def test_my_words_telling_a_session_send_and_tell_me_sends_nothing(self):
-        self.mine("07", [(5, "Rename the field to amount.")])
+        self.wave()
 
         def sent(words: str, before: str = "") -> bool:
             self.mine("30", [(1, words)])
@@ -309,6 +532,65 @@ class DoorTest(Say):
                       "Don't tell it yet.", "What do I tell them?", "One page must show the reader one theme."):
             with self.subTest(words):
                 self.assertFalse(sent(words))
+
+
+class HeldTest(Lines):
+    """My words sit unsent in session 07's prompt while session 30 types into it."""
+
+    RULE = [["─" * 40, "", 0]]
+
+    def setUp(self):
+        super().setUp()
+        self.screens, self.started = [[]], []
+        for p in (patch.object(TOOL.held.subprocess, "Popen", side_effect=lambda argv, **_: self.started.append(argv)),
+                  patch.object(TOOL.held.time, "sleep")):
+            p.start()
+            self.addCleanup(p.stop)
+
+    def drawn(self, pane: str) -> list:
+        # The last screen stays.
+        return self.screens.pop(0) if len(self.screens) > 1 else self.screens[0]
+
+    def prompt(self, *rows, mark: str = "❯") -> list:
+        first, *rest = rows
+        return [self.RULE, [[f"{mark} ", "", 0], first], *[[r] for r in rest], self.RULE, [["auto mode on", "", 0]]]
+
+    # Guards: a message typed into a prompt holding my unsent words joined them.
+    def test_my_unsent_words_hold_a_message_and_nothing_else_does(self):
+        words, grey = ["my own words", "", 0], ["Yes, go on", "", 1]
+        for name, screen, held in (("typed", self.prompt(words), True), ("two lines", self.prompt(["", "", 0], words), True),
+                                   ("a shell command", self.prompt(["ls", "", 0], mark="!"), True),
+                                   ("suggested", self.prompt(grey), False), ("empty", self.prompt(["", "", 0]), False),
+                                   ("not drawn", [self.RULE], False)):
+            with self.subTest(name):
+                self.screens, self.typed, self.started = [screen], [], []
+                out, err, code = self.say("07", "Check the field name.", by="30")
+                self.assertEqual((code, len(self.started), len(self.typed)), (0, int(held), int(not held)))
+                self.assertEqual((out, err.startswith("Held: my own words")), ("", True) if held else ("P07\n", False))
+
+    def test_a_held_message_goes_once_my_words_are_gone_and_never_on_one_empty_look(self):
+        full, empty = self.prompt(["my own words", "", 0]), self.prompt(["", "", 0])
+        self.screens = [full, full, empty, full, [self.RULE], empty, empty]
+        self.assertEqual(self.say("07", "Check the field name.", "30", "--held", SID["07"])[2], 0)
+        self.assertEqual((self.typed, len(self.screens)), ([("P07", "Check the field name.")], 1))
+
+    # Guards: a held message typed past a wave opened while it waited.
+    def test_a_held_message_meets_the_door_again_by_my_words_as_it_was_sent(self):
+        self.screens = [self.prompt(["", "", 0])]
+        self.wave()
+        self.say("07", "Check the field name.", "30", "--held", SID["07"])
+        self.assertEqual([at for at, _ in self.typed], ["P30"])
+        self.assertIn("wave 1 waits on my page", self.typed.pop()[1])
+        # I asked the send, then typed on: it goes.
+        self.mine("30", [(2, "Tell session 07 to check it."), (-2, "What else is open?")])
+        self.say("07", "Check the field name.", "30", "--held", SID["07"])
+        self.assertEqual(self.typed, [("P07", "Check the field name.")])
+
+    def test_a_held_message_whose_reader_ended_is_told_to_its_sender(self):
+        self.screens = [self.prompt(["", "", 0])]
+        self.say("07", "Check the field name.", "30", "--held", "another-session")
+        self.assertEqual([at for at, _ in self.typed], ["P30"])
+        self.assertIn("session 07 ended first. It read: Check the field name.", self.typed[0][1])
 
 
 class SendNowTest(Say):

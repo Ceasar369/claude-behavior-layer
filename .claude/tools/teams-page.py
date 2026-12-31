@@ -20,7 +20,7 @@ import registry  # noqa: E402
 import serve  # noqa: E402
 import successor  # noqa: E402
 import waves  # noqa: E402
-from missions import first_ask, launched, objectives_path, objectives_text  # noqa: E402
+from missions import OBJECTIVES, first_ask, launched, objectives_path, objectives_text  # noqa: E402
 
 teams = page.tool("teams")
 
@@ -83,8 +83,10 @@ def moved(file: str, seat: str, ended: str) -> str:
 
 
 def finish_of(m: dict) -> list:
-    """Mission M's finish list, read once for its tile and its pane: [] with no mission file."""
-    return finish_rows(objectives_text(objectives_path(m["file"], m["id"]))) if m.get("file") else []
+    """Mission M's finish list, read once for its tile and its pane; with no mission file, its session's own checklist."""
+    if m.get("file"):
+        return finish_rows(objectives_text(objectives_path(m["file"], m["id"])))
+    return finish_rows(objectives_text(os.path.join(registry.folder(m["session"]), OBJECTIVES))) if m.get("session") else []
 
 
 def single(n: str, r: dict, held: dict, running) -> dict:
@@ -332,7 +334,7 @@ def opened(t: dict, m: dict) -> str:
     k = f"{t['seat']}-{m['id']}"
     rel = m.get("file", "")
     mission = read(rel) if rel else m.get("text", "")
-    goals = objectives_path(rel, m["id"]) if rel else ""
+    goals = objectives_path(rel, m["id"]) if rel else OBJECTIVES
     lines = m.get("lines") or []
     if lines:
         sums, table = objectives(lines)
@@ -404,8 +406,8 @@ def files(nn: str) -> list:
     out = [registry.WORK, registry.folder(nn), teams.path(nn), os.path.join(registry.folder(nn), registry.WAVES),
            successor.path(nn), os.path.join(registry.folder(nn), "reports")]
     for n in successor.taken(nn):
-        if file := launched(n):
-            out.append(os.path.dirname(file))
+        file = launched(n)
+        out.append(os.path.dirname(file) if file else os.path.join(registry.folder(n), OBJECTIVES))
     for seat in [nn] + [t["seat"] for t in teams.load(nn)["teams"]]:
         own = registry.folder(seat)
         out += [own, os.path.join(own, plans.PLAN), os.path.join(own, launch.FILE)]

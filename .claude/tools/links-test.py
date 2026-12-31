@@ -123,7 +123,7 @@ class Links(unittest.TestCase):
         with open(os.path.join(ROOT, ".claude", "settings.json")) as f:
             listed = json.load(f)["skillOverrides"]
         shown = {name for name in skills(ROOT) if listed.get(name) != "name-only" and not name[0].isdigit()}
-        self.assertEqual(shown, {"agenda", "blurb", "session-message", "snippet"})
+        self.assertEqual(shown, {"agenda", "blurb", "session-checklist", "session-message", "session-writer", "snippet"})
 
     def test_the_made_up_tree_holds(self):
         self.assertEqual(self.planted({}), [])

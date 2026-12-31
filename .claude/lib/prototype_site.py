@@ -12,6 +12,7 @@ import urllib.parse
 
 import ais
 import prototype_proof
+import prototype_reach
 import prototype_shown
 import registry
 import trial
@@ -242,6 +243,8 @@ def keep(nn: str, subject: str, g: int, v: str) -> str:
     mine = next((x for x in generation.get("variations") or [] if x.get("id") == v), None)
     if not mine:
         sys.exit(f"{subject} holds no g{g}.json naming {v}. Write its record first.")
+    if lost := prototype_reach.unreached(generation):
+        sys.exit(f"{subject} g{g}: no press of mine opens its page {', '.join(lost)}: nobody in `who` walks it.\n{prototype_reach.HOW}")
     if left := prototype_proof.unanswered(prototype_proof.notes_on(subject, g), generation.get("notes")):
         sys.exit(f"{subject} g{g}/{v}: " + "\n".join([*left, prototype_proof.HOW]))
     copy = ais.build_copy(nn)

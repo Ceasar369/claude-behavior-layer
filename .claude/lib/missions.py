@@ -13,6 +13,9 @@ import plans
 import registry
 import transcripts
 
+# The checklist of a session on no mission file, in its own folder, shaped as a mission's objectives file.
+OBJECTIVES = "objectives.md"
+
 # The line that launched a session on extra work, naming its mission's file.
 LAUNCHED = re.compile(r"Read your mission, `?\.claude/state/sessions/(\d{2}/[^\s`,]+?\.md)")
 # Its words, as a transcript's line holds them: a line without them is never parsed.
@@ -72,25 +75,31 @@ def found(nn: str) -> tuple:
     return k, objectives_path(file, k)
 
 
+def _held_by(nn: str, held: dict = None) -> list:
+    """Each transcript of seat NN, its first session's to its last's: a successor works what its first was launched on."""
+    path = ((held if held is not None else registry.entries()).get(nn) or {}).get("transcript", "")
+    return [*(p for p in transcripts.handed(nn) if p != path), *([path] if os.path.isfile(path) else [])]
+
+
 def first_ask(nn: str, held: dict = None) -> str:
     """The first message I typed into session NN's pane, whole, or ""; the mission of a session on no mission file."""
-    path = ((held if held is not None else registry.entries()).get(nn) or {}).get("transcript", "")
-    if not os.path.isfile(path):
-        return ""
-    for d in transcripts.records(path):
-        said = d.get("type") == "user" and transcripts.mine(d).strip()
-        if said:
-            return said
+    for path in _held_by(nn, held):
+        for d in transcripts.records(path):
+            said = d.get("type") == "user" and transcripts.mine(d).strip()
+            if said:
+                return said
     return ""
 
 
 def launched(nn: str, held: dict = None) -> str:
     """The mission file session NN was launched on as extra work, or ""."""
+    return next((hit for path in _held_by(nn, held) if (hit := _launched_in(path))), "")
+
+
+def _launched_in(path: str) -> str:
+    """The mission file the transcript at PATH names as its session's, or ""."""
     # Each read takes only the lines written since the last: 1100's Teams tab asks on every look,
     # and a transcript runs to tens of megabytes.
-    path = ((held if held is not None else registry.entries()).get(nn) or {}).get("transcript", "")
-    if not os.path.isfile(path):
-        return ""
     size = os.path.getsize(path)
     at, hit = SCANNED.get(path, (0, ""))
     if hit or size == at:

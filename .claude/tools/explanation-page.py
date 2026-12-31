@@ -90,6 +90,7 @@ sys.path.insert(0, os.path.join(
 import heavy  # noqa: E402
 import live  # noqa: E402
 import page  # noqa: E402
+import pictures  # noqa: E402
 import serve  # noqa: E402
 import sentences  # noqa: E402
 
@@ -929,13 +930,14 @@ def lint(doc: dict) -> list:
 
 
 def tables_over_charts(doc: dict) -> list:
-    """Each section holding two tables or more, and more tables than charts."""
+    """Each section holding two tables or more, and more tables than charts. A comparison table is never counted."""
     # A path is a chart; a table only sets cases side by side, after their charts.
-    # One lone table passes: a comparison, or what waits on me.
+    # One lone table passes: what waits on me, or dates.
     out = []
     for s in doc["sections"]:
         charts = sum(1 for kind, got in s["blocks"] if kind == "p" and HELD.match(got))
-        tables = sum(1 for kind, _ in s["blocks"] if kind in ("table", "fig"))
+        tables = sum(1 for kind, got in s["blocks"] if kind in ("table", "fig")
+                     and not pictures.compares(got[0] if kind == "fig" else got))
         if tables > 1 and tables > charts:
             out.append(f'The section "{s["title"]}" holds {tables} tables and {charts} charts.'
                        " Draw each step, screen or path as a chart; keep a table only to compare.")

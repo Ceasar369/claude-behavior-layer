@@ -149,6 +149,23 @@ class AnAskIAnsweredThroughAHookNoLongerAsks(unittest.TestCase):
         self.assertEqual(move_of([ASKED, ANSWERED]), "")
 
 
+class ATableOfWhatWaitsOnMeAsksMe(unittest.TestCase):
+    """A lead's silent wake ends on one line of news and its table, with no move: it must still read as waiting on me."""
+
+    # Guards: such a turn read as a note, so 1100 showed the lead at work while two acts waited on me.
+    def test_a_turn_ending_on_the_table_asks_its_first_row_and_any_other_table_asks_nothing(self):
+        def says(text: str) -> list:
+            return [ASKED, {**ASKED, "uuid": "a2", "message": {"content": [{"type": "text", "text": text}]}}]
+        rows = "| Session 23, its Prototype tab | The Search page | Press Send |\n| Session 21, its chat | A message | Send it |"
+        table = f"Session 24's test ended.\n\n| Open | What you see | What you do |\n|---|---|---|\n{rows}"
+        move = move_of(says(table))
+        self.assertEqual(move, "Action: Session 23, its Prototype tab: Press Send")
+        self.assertTrue(wake.asks(move))
+        # In a turn with a move, the move stands.
+        self.assertEqual(move_of(says(f"{table}\n\n**Your move**\n\nAction: do row 1.")), "Action: do row 1.")
+        self.assertFalse(wake.asks(move_of(says(f"Three ran.\n\n| Test | Result | Time |\n|---|---|---|\n{rows}"))))
+
+
 # The wait hooks/unwatched.py arms, as ps shows it: under its session's Claude process.
 ARMED = (800, 1, "python3 .claude/tools/transcript.py wait 99 --rewake")
 
@@ -203,7 +220,7 @@ class AWaitOnAnotherSessionReadsRed(unittest.TestCase):
         self.assertIsNone(on("python3 .claude/tools/transcript.py wait a.md b.md --all"))
         self.assertIsNone(on("pnpm test"))
 
-    # Guards: auto-send hears a turn end on a wait as on me, and that wait turning to me; nothing on it working again.
+    # Guards: a turn ending on a wait is heard as on me, and that wait turning to me; nothing on it working again.
     # A run waiting its turn ended no turn: joining the line is not heard, and its end is.
     def test_a_turn_ending_on_a_wait_is_acted_on(self):
         works, mine, waits, line = ("green", "working"), ("red", "idle"), ("red", "awaiting"), ("green", "queued")

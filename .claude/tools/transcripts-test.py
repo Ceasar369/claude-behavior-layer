@@ -67,8 +67,11 @@ with tempfile.TemporaryDirectory() as top:
                 with open(to, "ab" if start else "wb") as f:
                     f.write(data[start:end])
             registry.TAILS.pop(whole, None)
-            if registry.tail(grown) != registry.tail(whole) or transcripts.last_said(grown) != transcripts.last_said(whole):
-                failed.append((path, f"read on to byte {end}, its tail is not a whole read's"))
+            transcripts.TURNS.pop(whole, None)
+            if any(read(grown) != read(whole) for read in (
+                    registry.tail, transcripts.last_said, lambda p: transcripts.turns(p, "00"),
+                    lambda p: transcripts.closings(p, "2000"))):
+                failed.append((path, f"read on to byte {end}, it is not a whole read's"))
                 break
 print(f"{len(found)} real transcripts read,{len(found) - len({p for p, _ in failed})} whole."
       if found else "No real transcript was found to read.")

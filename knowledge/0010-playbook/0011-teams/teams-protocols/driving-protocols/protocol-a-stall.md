@@ -22,7 +22,9 @@ A question I already saw never rings: its driver brought it to me, in a sentence
 
 A slow run tells its session and the seat above first, the owner 3 minutes on, each once.
 
-A mission marking no objective tells its lead alone, each 15 working minutes, until it marks one. Time waiting on me or on another session never counts. Two rings in a row on one block hand its seat to a fresh session. A mission an hour in tells its lead its minutes and its fullness, marks or none, and again each hour.
+A mission marking no objective tells its lead alone, each 15 working minutes, until it marks one. Time waiting on me or on another session never counts. Two rings in a row on one block hand its seat to a fresh session.
+
+One clock times a mission until it ends, and each session my advisor drives, except a team lead. It runs through each handover, and while another session is awaited. It stops only while the session waits on me. An hour in, its lead hears its minutes, its seats used and its work left, and must act. Each 30 minutes more, that lead and the seat driving it both hear, and the seat above picks its end. Work that builds is never shared out.
 
 In a team I work with myself, slow or frozen work rings only 15 minutes after my last line to any of its sessions. For a silent session, only a sentence I typed there counts, never my Send nor a press.
 

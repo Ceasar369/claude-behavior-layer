@@ -15,10 +15,12 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, os.path.join(os.path.dirname(HERE), "lib"))
 import finish  # noqa: E402
 import hear  # noqa: E402
+import iterm  # noqa: E402
 import outside_talk  # noqa: E402
 import page  # noqa: E402
 import panes  # noqa: E402
 import registry  # noqa: E402
+import serve  # noqa: E402
 import ties  # noqa: E402
 import warm  # noqa: E402
 
@@ -129,11 +131,11 @@ class CloseTest(unittest.TestCase):
             for d in records:
                 f.write(json.dumps(d) + "\n")
 
-    def close(self, nn: str = SESSION, by: str = DRIVER, more: list | None = None) -> tuple:
+    def close(self, nn: str = SESSION, by: str = DRIVER, more: list | None = None, dry: bool = False) -> tuple:
         out, code = io.StringIO(), 0
         with contextlib.redirect_stdout(out):
             try:
-                tool.main_close(nn, by, more)
+                tool.main_close(nn, by, more, dry)
             except SystemExit as e:
                 code = e.code if isinstance(e.code, int) else (print(e.code) or 1)
         return out.getvalue(), code
@@ -174,7 +176,11 @@ class CloseTest(unittest.TestCase):
                 self.setUp()
                 self.reported()
                 make()
+                dry = self.close(dry=True)
+                self.assertFalse(os.path.exists(self.kept()), why)
                 out, code = self.close()
+                # Read dry, it answers the same first line, and keeps nothing.
+                self.assertEqual((dry[0].split("\n")[0], dry[1]), (out.split("\n")[0], code))
                 self.assertEqual(code, 1, out)
                 self.assertIn(f"Refused {SESSION}: I still speak to session {SESSION}", out)
                 self.assertIn(named[why], out)
@@ -294,6 +300,7 @@ class CloseTest(unittest.TestCase):
         self.assertIn("its files are not all saved. Nothing closed.", out)
         self.assertIn("Lint is red.", out)
         self.ship = ("1 path successfully committed to work.", False)
+        self.assertEqual((self.close(dry=True)[1], self.typed, os.path.exists(self.kept())), (0, [], False))
         # A report nobody reads costs a turn. No report written: it
         # keeps the conversation alone, and stops.
         out, code = self.close()
@@ -323,16 +330,6 @@ class CloseTest(unittest.TestCase):
         self.assertEqual(code, 0, out)
         self.assertEqual(sorted(os.listdir(self.kept())), ["kept.md", "lessons.md", "report.md",
                                                            f"transcript-{SESSION}.md"])
-        # It keeps what a gone session left.
-        self.fresh()
-        self.reported()
-        self.state = {"kind": "gone", "at": None, "reset": 0, "move": ""}
-        out, code = self.close()
-        self.assertEqual(code, 0, out)
-        self.assertTrue(os.path.isfile(os.path.join(self.kept(), "report.md")))
-        self.assertTrue(os.path.isfile(os.path.join(self.kept(), f"transcript-{SESSION}.md")))
-        self.assertEqual(self.typed, [])
-        self.assertIn("gone", out)
         # A stopped session keeps its conversation.
         self.fresh()
         self.reported()
@@ -344,6 +341,45 @@ class CloseTest(unittest.TestCase):
         self.assertTrue(os.path.isfile(os.path.join(self.kept(), f"transcript-{SESSION}.md")))
         self.assertIn("stopped already", out)
         self.assertEqual(self.typed, [])
+
+    # Guards: the seat of a session whose process ended with no stop, kept for good however often its lead closed it;
+    # a live session's seat ended because no Claude record was published.
+    def test_closing_a_gone_session_saves_and_keeps_its_work_then_ends_its_seat(self):
+        self.reported()
+        self.held[SESSION]["pane"] = "pane-30"
+        self.state = {"kind": "gone", "at": None, "reset": 0, "move": ""}
+        order = []
+        end = registry.end
+
+        def ended(nn: str, sid: str) -> tuple:
+            order.append(("end", nn, os.path.isfile(os.path.join(self.kept(), "report.md"))))
+            return end(nn, sid)
+
+        def saved(nn: str) -> tuple:
+            order.append(("saved", nn))
+            return "Nothing was saved.\nLint is red.", True
+
+        # The real end runs on the made-up folder; only this Mac's ports, pages and panes are stubbed.
+        with patch.object(registry, "end", side_effect=ended), patch.object(tool.successor, "saved", side_effect=saved), \
+                patch.object(registry.ports, "sweep", return_value=[]), patch.object(serve, "forget"), \
+                patch.object(iterm, "browsers", return_value=[]), patch.object(iterm, "close") as shut:
+            out, code = self.close()
+        self.assertEqual(code, 0, out)
+        self.assertFalse(os.path.exists(registry.folder(SESSION)), out)
+        self.assertTrue(registry.buried(f"sid-{SESSION}"))
+        # Nobody is left to fix a red file: it ends, and says what stays unsaved.
+        self.assertEqual(order, [("saved", SESSION), ("end", SESSION, True)])
+        self.assertIn("Lint is red.", out)
+        self.assertTrue(os.path.isfile(os.path.join(self.kept(), f"transcript-{SESSION}.md")))
+        self.assertNotIn(SESSION, tool.successor.taken(DRIVER))
+        shut.assert_called_once_with("pane-30")
+        self.assertEqual(self.typed, [])
+        self.fresh()
+        self.state = {"kind": "gone", "at": None, "reset": 0, "move": ""}
+        with patch.object(registry, "pid_of", return_value=4242), patch.object(registry, "end") as end:
+            out, code = self.close()
+        self.assertEqual(code, 1, out)
+        end.assert_not_called()
 
     # ---- an item moved to chat, answered through its closer -----------------
 
@@ -770,6 +806,30 @@ class TakeTest(unittest.TestCase):
         # My words to this seat since then hand it back, whatever they say.
         self.said("Thanks.", hh_mm="14:30")
         self.assertEqual(self.take(OTHER)[1], 0)
+
+    # Bug: 24 December, I went to sleep, and no lead was driven: my last words to each held its drive back.
+    def test_my_goodnight_hands_my_advisor_a_lead_i_spoke_to_until_my_night_ends(self):
+        self.held[LEAD]["title"], self.held[OTHER]["title"] = f"{LEAD}-advisor", f"{OTHER}-behaviour-lead"
+        self.said("Thanks.", hh_mm="13:30")
+        self.talk(OTHER, [typed("14:00", "Make the steps even, please.", 2)])
+        kept = {"said": "Goodnight.", "at": "2026-11-22T23:00:00"}
+        with patch.object(registry, "claude_records", return_value={f"sid-{n}": {"pid": 1} for n in self.held}):
+            self.refused(*self.take(OTHER), "I spoke to session 22 myself since")
+            with patch.object(tool.night, "goodnight", return_value=kept):
+                self.assertEqual(self.take(OTHER)[1], 0)
+                self.assertTrue(self.driven()[OTHER]["order"])
+                self.assertEqual(tool.successor.letgo(LEAD, OTHER), "")
+            self.assertEqual(tool.successor.letgo(LEAD, OTHER), "my night ended")
+            # Driven on one topic by day, it is driven in full by night, and on that topic again after.
+            tool.successor.release(LEAD, [OTHER])
+            self.assertNotIn(OTHER, self.driven())
+            tool.successor.take(LEAD, [OTHER], "the docs")
+            with patch.object(tool.night, "goodnight", return_value=kept):
+                self.assertEqual(self.take(OTHER)[1], 0)
+                self.assertEqual((self.driven()[OTHER]["topic"], self.driven()[OTHER]["order"]), ("", True))
+            self.assertEqual(tool.successor.letgo(LEAD, OTHER), "my night ended")
+            tool.successor.release(LEAD, [OTHER])
+            self.assertEqual((self.driven()[OTHER]["topic"], self.driven()[OTHER]["order"]), ("the docs", False))
 
     # ---- a take and the seat's one wait ---------------------------------------
 

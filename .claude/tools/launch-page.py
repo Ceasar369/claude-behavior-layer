@@ -114,7 +114,7 @@ def resume(nn: str) -> None:
 def free(nn: str, rows: list):
     """The numbers each of session NN's rows may take, as its launcher's own launch would."""
     taken = [r.get("n") for r in rows if not launch.browser(r)]
-    return lambda name: launch.free(taken, by=launcher(nn), name=name)
+    return lambda row: launch.free(taken, by=launcher(nn), name=row.get("name", ""), draws=launch.drawer(row))
 
 
 def placed(nn: str, rows: list, fresh: bool = False) -> None:
@@ -168,8 +168,9 @@ def folded(nn: str, rows: list) -> tuple:
         k = r.get("mission")
         if k not in order or r.get("status") == "booting":
             continue
-        ons = [e.get("on") for e in needs.of(plans.mission(nn, k))
-               if e.get("on") in order and not (e.get("on") in stopped and e.get("on") in checked)]
+        ons = [e.get("on") for e in needs.of(plans.mission(nn, k)) if e.get("on") in order
+               and not (needs.ruled(plans.mission(nn, e.get("on")), e) if "ruling" in e
+                        else e.get("on") in stopped and e.get("on") in checked)]
         if ons:
             held[r["uid"]] = (launch.stage(r, p), {launch.stage({"mission": on}, p) for on in ons})
     if not held:

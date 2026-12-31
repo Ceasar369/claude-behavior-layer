@@ -108,6 +108,9 @@ class TablesOverCharts(unittest.TestCase):
         got = tool.tables_over_charts(doc)
         self.assertEqual(len(got), 1)
         self.assertIn('"Path" holds 2 tables and 1 charts', got[0])
+        # Guards: an item's comparison beside its table of dates failing its wave's document.
+        compared = "| Point | Today | Proposed |\n|---|---|---|\n| A | b | c {New} |\nFigure: One point.\n\n"
+        self.assertEqual(tool.tables_over_charts(tool.read("# T\nLine.\n\n## Item\n" + TABLE + compared)), [])
 
 
 class LongSentences(unittest.TestCase):

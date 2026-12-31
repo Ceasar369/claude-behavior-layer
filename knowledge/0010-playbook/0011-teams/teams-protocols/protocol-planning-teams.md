@@ -5,6 +5,8 @@ Up: [[teams-protocols-MOC|Protocols]]
 When I ask you, a thinker, to plan several teams, and a driver then runs them.
 Run by: `thinker-behaviour`, `thinker-parts`.
 
+A night's work is one team, never several: [[the-hand-over|The Hand-Over]], under "How it goes out".
+
 ## The steps, in order
 
 2. **Cut the work into teams, as [[the-stages|The Stages]] rules under Several teams.** Keep each pause point I name before a team launches. Tool: `teams.py pause`.

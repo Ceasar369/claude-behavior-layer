@@ -13,7 +13,7 @@ Every place a flow shows. Its almanac page draws them, read from code. Each flow
 
 ## The questions, in order
 
-1. **Is your group read first?** Starting it, read each flow's `.json` file in your group's almanac folder: a group, or one flow, ruled as a group of one. Its waiting questions come before anything else.
+1. **Is your group read first?** Starting it, read each flow's `.json` file in your group's almanac folder: a group, or one flow, ruled as a group of one. Each flow's waiting questions follow its picture.
 2. **Which flow is ruled now?** One flow is ruled at a time, inside its group. You build nothing. No word of mine lifts it. You hand out none of its thinking: only you bring its waves. You read and rule your group yourself, with your own agents.
 3. **How does the code run the flow today?** Draw it. Your first wave on a flow opens with it, as one plain picture: step by step, what each person sees, me, a user, an admin. It names no file, function, key or tool. Tell it in plain steps too, before any item. Each step says who sees what, and where. Say who reaches it today, and at the first release's launch. A choice hiding in that picture comes first, as its own item. No item answers "as drawn".
 4. **Is one side plainly stale?** Settle each stale line yourself, and list it as `.claude/moments/thinking.md` rules under "Settled is decided by the session", with what it becomes.
@@ -35,7 +35,7 @@ Every place a flow shows. Its almanac page draws them, read from code. Each flow
 
 **A screen people see.** It copies how peers already do it. Its item names the peer, and its file in my references. With no file, research the peers first, as `.claude/moments/thinking.md` rules under "Read before reasoning". No peer does it whole → each part copies one. Truly ours alone → one item, the least that works, saying why no peer needs it. Each item walks one real person through it. Once your group is ruled, a first time or again, list each look I never saw, in a wave of its own: one line each, naming its flow's item, never laying the screen out again, with your recommendation, prototype or copy. I pick. A picked look is prototyped before its mission is written: the mission waits for its winner, and names it under Read first. An unpicked one is built by copying, or, with nothing to copy, from its flow's item. No other moment offers a list.
 
-**Every item.** Its wave first reads [[the-five-sources|The Five Sources]], and it shows them. A label or deadline it proposes is SMART: specific, measurable, achievable, relevant, time-bound. It names our vendor's part, and ours. A fact it makes stale is named.
+**Every item.** A label or deadline it proposes is SMART: specific, measurable, achievable, relevant, time-bound. It names our vendor's part, and ours. A fact it makes stale is named.
 
 **My hand steps.** At the group's last ruling, list each step only my hands take, as `.claude/moments/talking.md` rules under "Your move". I do them while the build runs.
 

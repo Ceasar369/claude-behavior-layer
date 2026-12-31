@@ -26,6 +26,8 @@ A number given → Step 4. Otherwise → Step 1.
 
 Every ruling its part needs is made, or no helper starts. Say which is missing, in one line, and stop.
 
+Its part touches yours, one file of both or a result either needs → no helper starts: the part stays yours.
+
 ## Step 2 — Brief it
 
 One paragraph, in my voice. `.claude/moments/writing.md` rules it, under "Writing for another reader". It names, in order:

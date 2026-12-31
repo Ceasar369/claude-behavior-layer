@@ -11,6 +11,7 @@ import urllib.parse
 import ais
 import prototype_kept
 import prototype_proof
+import prototype_reach
 import prototype_shown
 import prototype_switches
 import prototype_walk
@@ -34,7 +35,7 @@ ACTS = ("click", "type", "drag", "read")
 # What the app's router draws, served 200, at an address no drawing's file answers: some words, yet nothing drawn.
 MISSING = "missing: the app answered Not Found"
 
-SCRIPT = prototype_walk.ROOM + prototype_walk.FAULTS + r"""
+SCRIPT = prototype_walk.ROOM + prototype_walk.FAULTS + prototype_reach.READ + r"""
 const {shots, acts, narrow, shape, words, faults, read, prove, rules, spec, missing} = JSON.parse(fs.readFileSync(0, 'utf8'));
 // A part may sit in a page a drawing frames, as 1100's tabs do.
 async function part(p, name) {
@@ -82,7 +83,7 @@ async function menus(p, ours) {
 }
 async function look(browser, shot) {
   const c = await browser.newContext({...room(shot.size), locale: shot.spanish ? 'es-ES' : 'en-US'}), p = await c.newPage(), said = [];
-  let switches = null, told = 0, shut = [];
+  let switches = null, told = 0, shut = [], holds;
   const proved = [], wrong = s => said.includes(s) || said.push(s);
   p.on('pageerror', e => wrong('error: ' + e.message.slice(0, 300)));
   // A frozen 1100 frames tabs of its own, which this app never serves.
@@ -106,8 +107,10 @@ async function look(browser, shot) {
       .catch(() => wrong('error: nothing drew'));
     if (await p.evaluate(() => document.body.innerText.trim() === 'Not Found')) wrong(missing);
     await wait(900);
+    holds = await reads(p);
+    if (shot.read) switches = [];
     // A drawing speaking no Spanish was read whole in English.
-    if (shot.spanish && await p.evaluate(() => !document.documentElement.lang.startsWith('es'))) switches = [];
+    else if (shot.spanish && await p.evaluate(() => !document.documentElement.lang.startsWith('es'))) switches = [];
     else {
       for (const a of shot.bare ? [] : acts) {
         const got = await act(p, a).catch(e => `error: ${a.join(' ').trim()}: ${e.message.split('\n')[0]}`);
@@ -122,7 +125,7 @@ async function look(browser, shot) {
       }
       await p.setViewportSize({width: shot.size[0], height: shot.size[1]});
       // Last, for these press. A drawing may frame a page of this app's own.
-      const errors = said.length, ours = p.frames().filter(f => new URL(f.url(), shot.url).pathname.startsWith(spec.base));
+      const errors = said.length, ours = p.frames().filter(f => f.url() && new URL(f.url()).pathname.startsWith(spec.base));
       if (shot.size[0] === 1512 && !shot.spanish) {
         shut = await menus(p, ours);
         await faulty(p, shot, shot.size, false, shut);
@@ -132,7 +135,7 @@ async function look(browser, shot) {
     }
   } catch (e) { wrong('error: ' + e.message.split('\n')[0]); await tell(shot.size); }
   await c.close();
-  console.log(JSON.stringify({...shot, said, switches, proved, shut}));
+  console.log(JSON.stringify({...shot, said, switches, proved, shut, reads: holds}));
 }
 (async () => {
   const browser = await chromium.launch(), left = [...shots];
@@ -305,6 +308,8 @@ def check(nn: str, subject: str, g: int, only: str, acts: list, data: str, step:
     signed(nn, os.path.join(home, f"g{g}.json"), gen)
     if "subject" in gen and (old := prototype_shown.outdated(gen)):
         sys.exit(f"{subject} g{g}: {old}")
+    if lost := prototype_reach.unreached(gen):
+        sys.exit(f"{subject} g{g}: no press of mine opens its page {', '.join(lost)}: nobody in `who` walks it.\n{prototype_reach.HOW}")
     if "subject" in gen and (why := redrawn(subject, g, gen)):
         sys.exit(why)
     todo =[v for v in gen["variations"] if only in ("", v["id"])]
@@ -344,6 +349,9 @@ def check(nn: str, subject: str, g: int, only: str, acts: list, data: str, step:
     try:
         section = {v["id"]: shot_path.folder(registry.folder(nn), "prototype", subject, f"g{g}-{v['id']}") for v in todo}
         shots = [s for v in todo for s in opens(v, address(v), section[v["id"]], screens, changed, whole, data, step, who)]
+        shots += [{"v": v["id"], "what": v["id"], "look": n, "screen": s, "steps": [], "url": f"{address(v)}?{urllib.parse.urlencode({'show': n} if n else {'step': s})}",
+                   "size": prototype_walk.SHOWN[1], "sizes": [], "read": True}
+                  for v in todo for n, s in prototype_reach.alone(gen, v, [s[0] for s in screens])]
     except ValueError as wrong:
         sys.exit(f"{subject} g{g}: {wrong}")
     # English first: a fault both languages share is pictured in it.
@@ -380,6 +388,8 @@ def check(nn: str, subject: str, g: int, only: str, acts: list, data: str, step:
                  for x in dict.fromkeys(prototype_switches.faults([s for d in drew for s in d or []], gen))]
         wrong += [prototype_switches.HOW] if wrong else []
         wrong += list(dict.fromkeys(f"{subject} g{g}/{v['id']}: {x}" for d in mine for x in d["shut"]))
+        lost = prototype_reach.faults(v, screens[0][0], [d for d in mine if d.get("reads") and d["size"] == prototype_walk.SHOWN[1] and not d.get("spanish")])
+        wrong += [f"{subject} g{g}/{v['id']}: {x}" for x in lost] + ([prototype_reach.HOW] if lost else [])
         missed, proof = prototype_proof.proof(subject, g, v["id"], gen, [s for d in mine for s in d["proved"]])
         # A winner I locked has passed my own eye: its words alone are asked of it again, at each size no draft tried.
         missed = [x for x in missed if x.startswith(prototype_proof.CUT)] if whole else missed

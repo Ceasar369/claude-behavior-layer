@@ -23,6 +23,8 @@ NOWHERE = os.path.join(tempfile.mkdtemp(), "none")
 page.path = page.launch.path = lambda nn: os.path.join(NOWHERE, nn, "launch.json")
 # Nor holds a real page's launch lock.
 page.launch.held_at = lambda nn: os.path.join(NOWHERE, "launches", f"{nn}.lock")
+# Nor waits on this Mac's real test line.
+schedule.heavy.queued = lambda: 0
 # Nor takes a turn from my real account order.
 page.accounts.take = lambda: page.accounts.FALLBACK
 

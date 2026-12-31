@@ -11,8 +11,6 @@ The running parts the subject names, and the vault folder each carries. [[the-pa
 
 A decision that belongs to another part is named as `.claude/moments/thinking.md` rules under "No session hunts work", and again in your report. It opens no item.
 
-Each wave first reads [[the-five-sources|The Five Sources]], and each item shows them.
-
 ## The questions, in order
 
 1. What stands? Walk every screen with the Playwright MCP, and list every route, backend and frontend. A screen that fails is a candidate.

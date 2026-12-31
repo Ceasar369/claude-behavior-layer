@@ -87,6 +87,7 @@ rules a revision. The drive itself:
 knowledge/0010-playbook/0011-teams/teams-protocols/driving-protocols/."""
 
 plan_page = page.tool("plan-page")
+launcher = page.tool("launch-page")
 # tools/needs.py reads stopped and checked the Plan page's way.
 needs_tool = page.tool("needs")
 
@@ -129,7 +130,7 @@ def coming(nn: str, m: dict) -> bool:
     """Whether queued mission M, with no session yet, is on its way."""
     # Its session claims a number seconds after its launch.
     if any(r.get("kind") != "browser" and registry.kebab(str(r.get("name", ""))) == registry.kebab(m["name"])
-           and not str(r.get("status", "")).startswith("failed") for r in plan_page.launcher.read(nn)):
+           and not str(r.get("status", "")).startswith("failed") for r in launcher.read(nn)):
         return True
     try:
         return time.time() - time.mktime(time.strptime(m["queued"], plan_page.STAMP)) < registry.CLAIM

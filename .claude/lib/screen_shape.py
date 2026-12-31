@@ -106,7 +106,8 @@ SHAPE = r"""() => {
   if (last) {
     const r = last.getBoundingClientRect(), over = document.elementFromPoint(Math.max(1, Math.min(W - 2, (Math.max(0, r.left) + Math.min(W, r.right)) / 2)), Math.min(floor - 1, r.bottom - 2));
     if (r.bottom > floor + 1) said.push(`error: its end is out of reach: ${name(last)}, ${Math.round(r.bottom - floor)} below the window`);
-    else if (over && !last.contains(over) && !over.contains(last)) said.push(`error: its end hides under ${name(over)}`);
+    // An open window covers its page by design, until it is answered.
+    else if (over && !last.contains(over) && !over.contains(last) && !over.closest(':modal')) said.push(`error: its end hides under ${name(over)}`);
   }
   if (roll) roll.scrollTo({top: was, behavior: 'instant'});
   return said;

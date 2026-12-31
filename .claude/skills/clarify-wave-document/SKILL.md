@@ -40,7 +40,7 @@ The parts, in order:
 Each item's section holds, in order:
 
 1. Its chart: the item's own `show:` chart, as written. None → one chart of its decision, by Step 7 of `clarify-document`.
-2. Each comparison table the item holds, whole, with its `Figure:` line.
+2. Each table the item holds, whole, with its `Figure:` line. Two pictures take one line: what they show.
 3. What session NN proposes: its decision, in three plain sentences at most. An explaining item says what it shows instead.
 4. Your verdict, last, as a key-facts list:
 

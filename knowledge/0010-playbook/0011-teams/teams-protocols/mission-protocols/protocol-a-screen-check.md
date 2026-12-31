@@ -20,6 +20,7 @@ Run by: `team-stages`, `team-mission`.
 - Each path passes at every size, in each language.
 - On the iPhone, the keyboard hides no field, and no button the next step presses.
 - The reader finds no picture wrong.
+- What you mended passes its tests, types and style.
 
 ## What you never touch
 

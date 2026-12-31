@@ -7,24 +7,6 @@
   // tab bring the page back to it.
   const opening = () => (items() && items().dataset.first) || "all";
 
-  // A fact shows once: while the active stage's own view shows, its heading
-  // names the stage, and the team bar's name goes.
-  const shown = window.tab;
-  window.tab = (k) => {
-    shown(k);
-    const bar = document.querySelector(".tb-stage");
-    if (bar) bar.classList.toggle("here", String(k) === bar.dataset.at);
-  };
-
-  // Auto-send's pills: the one pressed shows at once, and the switch is kept.
-  window.autoSend = (b) => {
-    document.querySelectorAll("#auto button").forEach((x) => {
-      x.classList.toggle("on", x === b);
-    });
-    live.post({ act: "auto", id: b.dataset.v }).then((got) => {
-      if (!got.ok) live.said(got.said);
-    });
-  };
   window.copy = (b) => {
     navigator.clipboard
       .writeText(b.previousElementSibling.textContent)
@@ -41,8 +23,7 @@
   // a page's window.typeIn, and this page takes none. Once Type typed a line,
   // the Send beside it presses Return alone, so the line goes with any words
   // I added, never typed twice.
-  window.pressType = async (b, k, send, key, act) => {
-    act = act || (key ? "paste" : "type");
+  window.pressType = async (b, k, send, key, act = "paste") => {
     const pair = b.parentElement,
       mine = act + "|" + k + "|" + (key || "");
     const only = send && pair.dataset.typed === mine ? "return" : "";
@@ -112,10 +93,9 @@
     put = 0;
   const rail = () => document.querySelector("nav.nums");
   function rest() {
-    const nav = rail(),
-      stage = document.querySelector(".tb-stage");
+    const nav = rail();
     if (!nav || !innerWidth) return;
-    const now = stage ? stage.dataset.at : "";
+    const now = (items() && items().dataset.active) || "";
     if (now !== at) mine = false;
     at = now;
     const letter =

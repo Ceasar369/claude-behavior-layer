@@ -66,7 +66,7 @@ FLOW = """const at = () => new URL(location.href), es = navigator.language.start
     put('button', es ? 'Continuar' : 'Continue', own(), () => fill === 'Wrong code' ? put('p', 'That code is wrong.', own()) : go('Done')).disabled = fill === 'Faded'; };
   addEventListener('message', e => e.data.proto === 'fill' && draw(e.data.situation)); draw();"""
 DRAWINGS.append(("a flow", None, FLOW))
-WALKED = {"who": [{"name": "Company", "steps": ["Code", "Done"]}], "changed": ["Code", "Email"], "variations": [{"id": f"v{len(DRAWINGS)}"}],
+WALKED = {"who": [{"name": "Company", "steps": ["Code", "Done"]}, {"name": "Reader", "steps": ["Email"]}], "changed": ["Code", "Email"], "variations": [{"id": f"v{len(DRAWINGS)}"}],
           "steps": [{"name": "Code", "ways": [{"name": "By text", "press": "Continue", "ends": [
               {"group": "well", "name": "Happy path"}, {"group": "fails", "name": "Wrong code", "stays": True}]}]},
               {"name": "Done", "ways": [{"name": "As drawn", "press": ""}]}, {"name": "Email", "ways": [{"name": "As drawn"}]}]}
@@ -77,6 +77,12 @@ RECORD = {"changed": [], "who": [{"name": "Company", "steps": ["Code"]}], "steps
 # A step two viewers walk, after the one they open on.
 LATER = {"changed": ["Later"], "who": [{"name": n, "steps": ["Open", "Later"]} for n in ("Company", "Person")],
          "steps": [{"name": s, "ways": [{"name": "As drawn", "press": ""}]} for s in ("Open", "Later")]}
+
+
+# Each page draws its own words, by the step or the look its address names.
+PAGES = """const q = new URL(location.href).searchParams;
+  put('h1', q.get('step') === 'Search' || q.get('show') === '2' ? 'Find a file' : q.get('show') === '3' ? 'Your team' : 'Your profile', own());
+  put('div', '').style = 'height:9000px'; const far = document.createElement('iframe'); far.loading = 'lazy'; far.src = '/proto/far'; document.body.append(far);"""
 
 
 SERVED = []
@@ -175,6 +181,28 @@ class OwnMenus(unittest.TestCase):
                 SERVED.clear()
                 self.assertEqual(f"trial g1/v{fair} draws " in refusal(), bool(opened))
                 self.assertEqual([p.split("step=")[1].split("&")[0] for p in SERVED if "step=" in p], opened)
+
+    # Guards: six docs pages named as looks in no group, five of them opened by no press, and the check clean. A frame
+    # that never loads, far down the page, held a check for eight minutes.
+    def test_a_page_or_a_look_no_press_opens_is_refused_by_name(self):
+        DRAWINGS.append(("a page a step", None, PAGES))
+        self.addCleanup(DRAWINGS.pop)
+        v = f"v{len(DRAWINGS)}"
+        steps = [{"name": s, "ways": [{"name": "As drawn", "press": ""}]} for s in ("Profile", "Search", "Team")]
+        look = lambda n, title: {"n": n, "title": title}
+        for what, walked, parts, wrong in (
+                ("nobody walks it", ["Profile", "Search"], [], ["no press of mine opens its page Team: nobody in `who` walks it."]),
+                ("the drawing never reads it", ["Profile", "Search", "Team"], [], ["its page Team opens Profile again"]),
+                ("a page named as a look", ["Profile", "Search"], [look("1", "Profile"), look("2", "The search"), look("3", "Team")],
+                 ["its look 2, The search, is its page Search", "its look 3, Team, stands on no page"]),
+                ("a page a step, and a part of one", ["Profile", "Search"], [look("1", "Profile")], [])):
+            held = steps if len(walked) > 2 or "nobody" in what else steps[:2]
+            with self.subTest(what), made_up({"changed": None, "who": [{"name": "Reader", "steps": walked}], "steps": held,
+                                              "variations": [{"id": v, "looks": parts}]}, {f"{v}.tsx": "v"}):
+                said = refusal()
+                for words in wrong:
+                    self.assertIn(words, said)
+                self.assertEqual(bool(said), bool(wrong), said)
 
     def test_a_switch_its_user_truly_has_passes_once_its_record_names_it(self):
         one = {"variations": [{"id": "v1"}]}
@@ -420,7 +448,8 @@ class Named(unittest.TestCase):
     def test_a_screen_whose_name_ends_on_a_size_is_checked_under_its_own_name(self):
         v = WALKED["variations"][0]["id"]
         steps = [WALKED["steps"][0], WALKED["steps"][1], {"name": "On a phone", "ways": [{"name": "As drawn"}]}]
-        with made_up({**WALKED, "steps": steps, "changed": ["Code", "On a phone"]}, {f"{v}.tsx": "a flow"}) as root:
+        who = [WALKED["who"][0], {"name": "Reader", "steps": ["On a phone"]}]
+        with made_up({**WALKED, "who": who, "steps": steps, "changed": ["Code", "On a phone"]}, {f"{v}.tsx": "a flow"}) as root:
             self.assertEqual(refusal(), "")
             self.assertIn("02-on-a-phone-screen-mac-en.png", taken(root))
 

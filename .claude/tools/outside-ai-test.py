@@ -458,5 +458,77 @@ class Mission(unittest.TestCase):
                 self.assertIn("codes nothing", launch.outside_wrong({**row, "ai": "grok"}))
 
 
+class Lead(unittest.TestCase):
+    def test_only_a_granted_seat_runs_a_leads_commands_and_no_ai_grants_itself(self):
+        # Guards: any outside AI starting sessions past its lock, or one lead typing as another.
+        with tempfile.TemporaryDirectory() as top:
+            root = os.path.realpath(top)
+            grants, home = os.path.join(root, ".claude", "state", "outside-lead"), os.path.join(root, ".claude", "state", "sessions", "07")
+            for d in (grants, home, os.path.join(root, "code", "prototypes")):
+                os.makedirs(d)
+            ran = []
+            done = subprocess.CompletedProcess([], 0, stdout="21\n", stderr="")
+            launch = ["launch.py", "session", "--work", "A hard knot", "--for", "help", "--account", "2", "--message", "Go."]
+
+            def asks(words: list) -> str:
+                letter = os.path.join(home, "message-out-1.json")
+                outside.run_for(letter, {"run": words, "stdin": ""}, "07", "sid")
+                with open(letter + ".answer") as f:
+                    return f.read()
+            with patch.object(outside, "ROOT", root), patch.object(outside, "GRANTS", grants), patch.object(outside, "HOME", root), \
+                    patch.object(outside, "OWN", []), patch.object(outside.registry, "folder", lambda n: os.path.join(os.path.dirname(home), n)), \
+                    patch.object(outside.registry, "entries", lambda: {str(n): {} for n in range(20, 40)}):
+                writes = lambda file: subprocess.run(outside.locked(["/bin/sh", "-c", f"echo sid > {file}"], "07"),
+                                                     capture_output=True).returncode == 0
+                self.assertTrue(writes(os.path.join(home, "x")))
+                self.assertFalse(writes(os.path.join(grants, "07")))
+                # Granted ahead: the one Codex session of that name takes it, once.
+                with contextlib.redirect_stdout(io.StringIO()):
+                    outside.grant("Night lead")
+                seat = {"number": "09", "title": "09-night-lead", "session_id": "s9", "ai": "codex-1"}
+                for other in ({**seat, "title": "09-docs"}, {**seat, "ai": "grok"}):
+                    outside.granted_ahead(other)
+                    self.assertFalse(outside.leads("09", "s9"))
+                outside.granted_ahead(seat)
+                self.assertTrue(outside.leads("09", "s9"))
+                outside.granted_ahead({**seat, "number": "10", "title": "10-night-lead", "session_id": "s10"})
+                self.assertFalse(outside.leads("10", "s10"))
+                with patch.object(outside.subprocess, "run", lambda *a, **k: ran.append(a[0]) or done), \
+                        patch.object(outside.successor, "taken", lambda n: {"20": {}}):
+                    self.assertIn("granted you no lead", asks(launch))
+                    with open(os.path.join(grants, "07"), "w") as f:
+                        f.write("an-older-session\n")
+                    self.assertIn("granted you no lead", asks(launch))
+                    with open(os.path.join(grants, "07"), "w") as f:
+                        f.write("sid\n")
+                    self.assertIn("21", asks(launch))
+                    self.assertEqual(len(ran), 1)
+                    for bad in (["8-ship.py", "push"], ["launch.py", "page", "07"], [*launch, "--mine", "x"], [*launch, "--min=x"],
+                                launch[:4], launch[:6], ["successor.py", "take", "01", "21"], ["successor.py", "close", "20", "--by", "01"],
+                                ["successor.py", "close", "20", "--by", "07", "--by", "01"],
+                                ["clarify-page.py", "send", "21"], ["panes.py", "say", "--to", "21", "--line", "x"], []):
+                        self.assertIn("Refused", asks(bad), bad)
+                    self.assertEqual(len(ran), 1)
+                    for good in (["successor.py", "close", "20", "--by", "07"], ["clarify-page.py", "send", "20"],
+                                 ["panes.py", "say", "--to", "20", "--line", "x"], ["transcript.py", "wait", "20"]):
+                        self.assertNotIn("Refused", asks(good), good)
+                    with patch.object(outside.successor, "taken", lambda n: {str(n): {} for n in range(20, 20 + outside.MOST)}):
+                        self.assertIn("is the most", asks(launch))
+
+    # A ruled flow: 01 and 02 are my advisor's and my behaviour lead's seats, never an AI's I open unnumbered.
+    def test_an_ai_i_type_myself_takes_3_with_1_and_2_free(self):
+        import launch
+        import registry
+        with tempfile.TemporaryDirectory() as top:
+            def seated(row: dict, pane: str) -> None:
+                registry.write_whole(os.path.join(registry.folder(row["n"]), registry.FIRST), "Go.")
+            with patch.object(registry, "WORK", top), patch.object(registry, "entries", lambda: {}), \
+                    patch.object(registry, "claude_records", lambda *a, **k: {}), \
+                    patch.object(launch, "seated", seated), patch.object(launch.panes, "me", lambda: "P"):
+                got = outside.by_hand("codex")
+        print("an AI typed by hand:", got)
+        self.assertEqual(got, "03")
+
+
 if __name__ == "__main__":
     unittest.main()
