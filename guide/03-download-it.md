@@ -26,7 +26,7 @@ git clone https://github.com/Ceasar369/claude-behavior-layer.git .
 
 My layer's files land at the folder's root, with this guide.
 
-Then, in your first session, type `/behaviour-update`. It answers "Up to date", and renames the clone's remote to `layer`, which only fetches. Your own repository takes the name `origin` when you add it. Every later take is that one command: 20.
+Then, in your first session, type `/8-ship`, then `/behaviour-update`: it refuses while a change of yours is uncommitted, your `.claude/project.json` included. It answers "Up to date", and renames the clone's remote to `layer`, which only fetches. It then rewrites my layer's examples to fit your project. It says only the checks that failed, then what is new. Your own repository takes the name `origin` when you add it. Every later take is that one command: 20.
 
 ## Into your project
 
@@ -120,7 +120,7 @@ Line one: your account, your session's number, the model and its effort. Line tw
 UserPromptSubmit operation blocked by hook: Session successfully renamed to 02.
 ```
 
-Your session is now 02. The top edge of your prompt box shows `02` at once. A bare `/0-session` takes a free number from 02 up. No launch hands out 01: it is the advisor’s seat.
+Your session is now 02. The top edge of your prompt box shows `02` at once. A bare `/0-session` takes a free number from 03 up. No launch hands out 01, the advisor’s seat, or 02, the behaviour lead’s. This guide sits you in 02 all the same: you run no behaviour lead yet.
 
 The status line shows it only after the session's first model turn: the claim spent none. Until then, line one holds no number, and line two shows `?` for each limit. Your first model turn comes in 05.
 

@@ -22,7 +22,7 @@ On a launch page, drag any pane, including one already open. The moves apply onl
 /session-message 03 add a second line to date.txt that says: written by session 03.
 ```
 
-It reaches 03 as if you had typed it there.
+It reaches 03 as if you had typed it there. If words of yours sit unsent in 03's prompt, the line waits, and goes by itself once they are gone.
 
 On a session's Transcript tab, a copy block has Copy. A hand-off has Copy, Type and Send. "Send my verdicts on session 03's page." has Send answers to 03. A hand-off to paste a file into ChatGPT has Copy file.
 
@@ -71,6 +71,8 @@ It commits on the branch your `.claude/project.json` names, `.claude/` included,
 - A new file or folder at your project's root, until you add it by name.
 - A file another running session wrote. That session's stop saves it.
 - A file where gitleaks finds a secret.
+
+It also takes each file its JavaScript or TypeScript code imports and git lacks, under "Taken too, as the saved code needs them:". If another running session still writes that file, nothing is saved, and the answer names it.
 
 `date.txt` is new at the root. Add it, then ship again:
 

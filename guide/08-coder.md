@@ -4,7 +4,7 @@ A session writes code, then checks it against the vault and your docs.
 
 ## What it does
 
-`/5-coder` points the session to what it must know for the code in hand, then codes by the protocol that matches. Once done, it runs `/verify-docs` itself, through `/6-verify`. Each line of the vault or of your docs that the change contradicts comes to you.
+`/5-coder` sizes the work first, by the files it writes, tests included. Past 40, `/coder-checklist` builds it, one line at a time. Otherwise `/5-coder` points the session to what it must know for the code in hand, then codes by the protocol that matches. Once done, it runs `/verify-docs` itself, through `/6-verify`. Each line of the vault or of your docs that the change contradicts comes to you.
 
 ## Your first try
 

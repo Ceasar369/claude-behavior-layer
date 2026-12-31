@@ -134,7 +134,7 @@ One more event is my layer's own: `AfterShip`. `/8-ship`, and a session's stop, 
 
 ## 7. The memory guard, if you want it
 
-It freezes, then ends, a program eating memory before your Mac runs out. It also slows the busiest coding program when every core is full. `.claude/tools/memory-guard.py` holds it. It is optional.
+It freezes, then ends, a program eating memory before your Mac runs out. It also slows the busiest coding program when every core is full. It reports a server of yours that uses over half a core for ten minutes, on 1100's System page and to a running team's lead, and never stops it. `.claude/tools/memory-guard.py` holds it. It is optional.
 
 Its name is the same in every project. Installing it in a second project replaces the first's.
 
@@ -150,9 +150,11 @@ It merges my newest `main` into your branch. When nothing is new, it answers "Up
 
 GitHub's own files, this guide, the README and the website among them, are never added to your project by an update. One you already hold stays as you hold it.
 
-It stops on a file we both changed, and names each one. Your session lays each out, and you choose.
+It stops on a file we both changed, and names each one. Where only your own facts, a filled stand-in or an example clash, your session keeps yours, inside my newest rule. It lays out every other one, and you choose.
 
-It ends on its checks, one line each: your facts print, my own checks pass on your files, 1100 draws, each stand-in still unfilled, and whether `CLAUDE.md` names your branch.
+It then rewrites my layer's examples to fit your project, the example alone, never its rule, and saves them.
+
+It ends on its checks, and says only the failed ones: your facts print, my own checks pass on your files, 1100 draws, no stand-in is left unfilled, and `CLAUDE.md` names your branch. Then it says what is new: each new skill, and how many examples it rewrote.
 
 **A fix of yours, back to me.** You fixed one of my files, and every project should have it. Type:
 

@@ -75,7 +75,7 @@ Twenty-two documents, one step each, in order. Each ends with a check you run wi
 | `11-handovers.md` | A session saved, resumed in a fresh one, then reported |
 | `12-more-hands.md` | Work handed to a new session, followed, and read |
 | `13-self-drive.md` | One task driven to its end by `/team-drive itself`, then the session stops itself |
-| `14-teams.md` | A team of one mission, with a helper |
+| `14-teams.md` | A team lead, and its one mission |
 | `15-chrome.md` | A session clicking in your own Chrome |
 | `16-prototypes.md` | Your prototypes app, one generation, a lock-in |
 | `17-your-first-night.md` | A plan of missions, driven while you sleep |

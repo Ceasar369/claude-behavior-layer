@@ -34,7 +34,7 @@ A hook saves 02's conversation as `handovers/1.md`, turn by turn. Then it answer
 Session 02's successor successfully launched, from handovers/1.md. It takes seat 02 now, and 02's pane closes.
 ```
 
-The successor opens under another number for about fifteen seconds, then takes 02. It reads the copy, takes its role again, reads where the work stands, then lays out the next steps. In my walk: twenty-two seconds to the seat, almost seven minutes to its first turn. The old pane closes.
+The successor opens under another number for about fifteen seconds, then takes 02. It reads the copy, takes its role again, reads where the work stands, then lays out the next steps. A session building by a checklist lays out nothing: its successor reads the list, and goes on at once from its next open line. In my walk: twenty-two seconds to the seat, almost seven minutes to its first turn. The old pane closes.
 
 ## Report
 

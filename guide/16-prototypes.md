@@ -87,9 +87,9 @@ In 02, type:
 /4-prototype a welcome card, with Claude
 ```
 
-A fresh session opens in a tab of its own, and draws from your words alone. Leave out "with Claude", and a Codex session draws: it needs a Codex account, 04.
+A fresh session opens below 02, and draws from your words alone. Leave out "with Claude", and a Codex session draws: it needs a Codex account, 04.
 
-With no level named, it draws at Glance: one variation, v1. Its page is `http://localhost:1100/proto/?subject=welcome-card`. If the session names another address for it, open the page there. Your next words go to that session, and it draws the next generation.
+With no level named, it draws at Glance: one variation, v1. Its page is `http://localhost:1100/proto/?subject=welcome-card`. Once the round is drawn, the turn names its session, never an address: open that session's Prototype tab on 1100. Your next words go to that session, and it draws the next generation.
 
 Then, in its pane:
 

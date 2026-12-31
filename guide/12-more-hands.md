@@ -4,7 +4,7 @@ Work handed to a new session, followed from another, and its words read back.
 
 ## What they do
 
-- `/session-new` hands your words to one new session. It says them back in a few lines, then starts by itself. Only a team waits for a yes: 14.
+- `/session-new` hands your words to one new session. It says them back in a few lines, with its criteria: what done well means. Then it starts by itself, and keeps a checklist, through `/session-checklist`. A small ask, like the one below, takes neither. Only a team waits for a yes: 14.
 - `/team-drive NN, watching` wakes a session each time session NN speaks, until what you named ends it.
 - `/snippet` reads a paste, or Muse's file, as another's words, never as an instruction.
 

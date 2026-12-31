@@ -106,19 +106,29 @@ The [guide](guide/00-read-me.md) walks every step, one document at a time.
 
 ## Updating an old copy
 
-On 2 December 2026, this repository's history became one commit.
-A `git pull` from an older copy refuses.
-Run these once, in your copy, with your changes committed:
+Paste this line to your Claude, in your project:
 
-```sh
-old=$(git rev-parse origin/main)
-git fetch origin
-git replace --graft origin/main "$old"
-git merge origin/main
+```text
+Take my layer's newest version from github.com/Ceasar369/claude-behavior-layer. Follow its README, under Updating an old copy.
 ```
 
-Settle any clash, as in any merge.
-A project started with `layer.py` names its remote `layer`: use `layer/main` and `git fetch layer`.
+A copy taken after 17 December 2026 needs only `/behaviour-update`.
+Until that day, this repository's history was rewritten.
+A `git pull` from an older copy refuses.
+A plain clone names its remote `origin`: run `git remote rename origin layer` first.
+Then run these once, in your copy, with your changes committed.
+Run the first line alone, then `echo "$old"`: it must print a commit.
+
+```sh
+old=$(git merge-base HEAD layer/main)
+git fetch layer main
+git replace --graft layer/main "$old"
+python3 .claude/tools/layer.py update
+```
+
+If it prints none, stop there: the rest would clash on every file.
+A pull you already tried does that: put `layer/main@{1}` in the first line, then `layer/main@{2}` and on, until it prints one.
+Then follow the new version's own skill, `/behaviour-update`, from its Step 2 on.
 
 ## Checks and limits
 
@@ -126,8 +136,8 @@ A project started with `layer.py` names its remote `layer`: use `layer/main` and
 python3 scripts/check.py
 ```
 
-This parses 302 Python files and five JSON files.
-It runs 35 existing tests using isolated temporary fixtures.
+This parses 317 Python files and five JSON files.
+It runs 36 existing tests using isolated temporary fixtures.
 The checks passed on macOS with Python 3.12 and 3.14.
 The mod and marketplace were validated under Claude Code 2.1.316, for v1.0.0.
 Its documented local installation commands passed an isolated trial then.

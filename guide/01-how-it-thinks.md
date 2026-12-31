@@ -6,9 +6,9 @@ Sessions, skills, hooks and 1100, through one real case. Then my rule files.
 
 **A session.** One Claude Code conversation, in one iTerm2 pane.
 
-**A number.** Two digits a session claims, like `01`. Its folder is `.claude/state/sessions/01/`. `01` is the advisor's seat. `02` to `09` are side sessions. `10`, `20` and on are team leads' seats: team lead `10` leads `11` to `19`.
+**A number.** Two digits a session claims, like `01`. Its folder is `.claude/state/sessions/01/`. `01` is the advisor's seat, and `02` the behaviour lead's. `03` to `09` are side sessions. `10`, `20` and on are team leads' seats: team lead `10` leads `11` to `19`.
 
-**The advisor.** `/thinker-advisor` takes seat 01 when it is free. It reads, researches and gives you its second opinion. It launches or drives a session only as its skill's Step 2b says, and never writes outside its own folder. Asked about a session that finished, it stops it itself, after bringing you what it left open.
+**The advisor.** `/thinker-advisor` takes seat 01 when it is free. It reads, researches and gives you its second opinion. Tell it what another session must do, and it types your words there at once. It launches or drives a session only as its skill's Step 2b says, and never writes outside its own folder. Asked about a session that finished, it stops it itself, after bringing you what it left open.
 
 A session whose name ends in `-advisor` or `-behaviour-lead` shows an Advise panel, atop its Transcript tab. Closed, it is a small Advise tab. Open, it lists the sessions on its own list: Type and Send ask the advisor about one, and Follow hands it one to follow. In any session, `/team-answer` helps you answer another session: say "Help me answer session 05".
 
@@ -20,7 +20,7 @@ A session whose name ends in `-advisor` or `-behaviour-lead` shows an Advise pan
 
 **A wave.** One round of decisions a session lays out for you. You answer on 1100, then press Send.
 
-**A plan.** A team lead's work, in stages 1, 2, 3. A stage holds every mission that can run together, nine at most. Nine also run at once, at most. A mission is one session's whole work, written in one file. It wears two letters for life: `AA` and `AB` sit in stage 1, `BA` in stage 2. Every plan runs by need: a mission goes out once each mission it needs has stopped.
+**A plan.** A team lead's work, in stages 1, 2, 3. A stage holds every mission that can run together, nine at most. Nine also run at once, at most. A mission is one session's whole work, written in one file. It wears two letters for life: `AA` and `AB` sit in stage 1, `BA` in stage 2. Every plan runs by need: a mission goes out once each mission it needs has stopped. One may wait on a ruling of yours instead, and goes out once you make it.
 
 ## Two kinds of answer
 
